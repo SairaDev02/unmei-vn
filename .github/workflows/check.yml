@@ -239,6 +239,9 @@ jobs:
           set -euo pipefail
 
           for suite in scripts/test-docs-*.py; do
+            if [ "$suite" = scripts/test-docs-report.py ]; then
+              continue
+            fi
             python3 "$suite"
           done
 

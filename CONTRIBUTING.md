@@ -131,7 +131,7 @@ The hook is a local early warning, not the gate. CI runs the same check with the
 python3 scripts/check-staged-token-limit.py --base origin/main
 ```
 
-A file may exceed the limit only when a maintainer decision is recorded in `scripts/source-size-exceptions.json`. The record holds the file path, the byte count the decision authorized and a reason. The hook and the audit read that one list. The recorded count is a **ceiling**: a file that grows past it is rejected again. The audit reports an exception that no longer describes an oversized file, so that you can remove it.
+A file may exceed the limit only when a maintainer decision is recorded in `scripts/source-size-exceptions.json`. The record holds the file path, the byte count the decision authorized and a reason. The hook and the audit read that one list. In CI the check reads the list from the merge base, so an exception takes effect only after a separate pull request has added it, and each entry there needs a non-empty `authorization`. The recorded count is a **ceiling**: a file that grows past it is rejected again. The audit reports an exception that no longer describes an oversized file, so that you can remove it.
 
 A violation lists each file, its staged size and its estimated tokens. It then explains how to extract cohesive source modules, update imports and tests, stage the resulting files and retry. To run the focused regression suites for the size checks, run:
 
