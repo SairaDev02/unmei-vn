@@ -139,10 +139,8 @@ $ export UNMEI_API_KEY=sk-nano-...     # or NANOGPT_API_KEY
 $ unmei author npc mira --create --question farewell \
     --brief "Mira is the town archivist; her farewell should differ when the \
     player has helped her find the lost ledger."
-✔ Generated and validated: decisions["farewell"] (attempt 1)
+✔ Generated and validated: decisions["farewell"]
   criteria: cordial, grateful, none · fallback: cordial
-  state_keys: ledger_found — all declared in state.ron ✓
-  no scene references mira.farewell yet — label check skipped
 Wrote npcs/mira.ron
 ```
 
@@ -175,11 +173,15 @@ Failure path:
 
 ```console
 $ unmei author npc mira --question trust --brief "..."
-✖ Attempt 3 of 3 failed validation:
+--- best model output ---
+...
+--- validation errors ---
   - fallback "shy" is not a criterion id
   - state_keys["mood"] is not declared in state.ron
-Best model output printed above. Nothing was written.
+✖ generation failed: all 3 attempts failed validation
 ```
+
+The best model output and the validation errors go to stderr, and nothing is written.
 
 ## 8. Non-goals (this slice)
 

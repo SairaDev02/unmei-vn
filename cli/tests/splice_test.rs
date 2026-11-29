@@ -664,11 +664,10 @@ fn npc_writer_refuses_backslash_and_colon_ids_on_native_windows() {
     }
 }
 
-/// A write into an NPC file that had a leading BOM leaves a file that loads,
-/// with no U+FEFF left in it: the read drops the mark and the write does not
-/// put it back.
+/// A write into an NPC file that had a leading BOM leaves a file that loads
+/// and still begins with exactly that one mark.
 #[test]
-fn replace_into_a_bom_file_drops_the_mark_and_stays_loadable() {
+fn replace_into_a_bom_file_keeps_the_mark_and_stays_loadable() {
     let (_dir, root) = temp_pack();
     let npc_path = root.join("npcs/ace.ron");
     let original = std::fs::read_to_string(&npc_path).unwrap();
@@ -685,7 +684,7 @@ fn replace_into_a_bom_file_drops_the_mark_and_stays_loadable() {
     .expect("a BOM file is spliced like any other");
 
     let after = std::fs::read_to_string(&npc_path).unwrap();
-    assert!(!after.starts_with('\u{feff}'), "the write drops the mark");
-    assert!(!after.contains('\u{feff}'), "no mark is left in the file");
+    assert!(after.starts_with('\u{feff}'), "the write keeps the mark");
+    assert_eq!(after.matches('\u{feff}').count(), 1, "exactly one mark");
     unmei_engine::load_pack(&root).expect("the written file still loads");
 }

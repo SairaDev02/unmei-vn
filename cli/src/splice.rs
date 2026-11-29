@@ -91,9 +91,25 @@ pub fn apply_candidate(
             if ron::from_str::<Npc>(&updated_src).ok() != Some(expected) {
                 return Err(SpliceError::ReadBack(npc_path));
             }
-            write_atomic(&npc_path, &updated_src)?;
+            write_atomic_keeping_bom(&npc_path, &updated_src)?;
             Ok(())
         }
+    }
+}
+
+/// Rewrite an existing file, putting back the UTF-8 BOM it began with:
+/// `read_pack_text` strips it, so the text to write never carries it.
+pub fn write_atomic_keeping_bom(path: &Path, contents: &str) -> std::io::Result<()> {
+    use std::io::Read as _;
+    let mut head = [0u8; 3];
+    let had_bom = std::fs::File::open(path)
+        .and_then(|mut file| file.read_exact(&mut head))
+        .is_ok()
+        && head == [0xEF, 0xBB, 0xBF];
+    if had_bom {
+        write_atomic(path, &format!("\u{feff}{contents}"))
+    } else {
+        write_atomic(path, contents)
     }
 }
 

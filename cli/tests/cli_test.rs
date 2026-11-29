@@ -3648,9 +3648,9 @@ fn draft_unsafe_scene_interactive_refuses_before_the_brief_prompt() {
 }
 
 /// A draft write into a scene that had a leading BOM leaves a file that loads,
-/// with the mark dropped and only the addressed run changed.
+/// with the mark kept and only the addressed run changed.
 #[test]
-fn draft_write_into_a_bom_scene_drops_the_mark_and_stays_loadable() {
+fn draft_write_into_a_bom_scene_keeps_the_mark_and_stays_loadable() {
     let fx = Fixture::new();
     let endpoint = format!("http://{}", fx.addr);
     let scene_path = fx.pack_root.join("scenes/first_meeting.unmei");
@@ -3679,9 +3679,10 @@ fn draft_write_into_a_bom_scene_drops_the_mark_and_stays_loadable() {
     .assert()
     .success();
 
-    let after = std::fs::read_to_string(&scene_path).unwrap();
-    assert!(!after.starts_with('\u{feff}'), "the write drops the mark");
-    assert!(!after.contains('\u{feff}'), "no mark is left in the file");
+    let written = std::fs::read_to_string(&scene_path).unwrap();
+    assert!(written.starts_with('\u{feff}'), "the write keeps the mark");
+    let after = written.strip_prefix('\u{feff}').unwrap();
+    assert!(!after.contains('\u{feff}'), "exactly one mark");
 
     let before_lines: Vec<&str> = original.lines().collect();
     let after_lines: Vec<&str> = after.lines().collect();
