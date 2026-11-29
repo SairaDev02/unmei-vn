@@ -488,7 +488,11 @@ fn a_jump_cancels_a_pending_request_and_discards_a_held_answer() {
         drive_runner_to_decision(&mut runtime);
     }
     app.update();
-    pump_until(&mut app, |_| fake.calls() == 1);
+    pump_until(
+        &mut app,
+        "the decision resolver to be called 1 time(s)",
+        |_| fake.calls() == 1,
+    );
     assert!(app.world().resource::<PendingDecision>().0.is_some());
 
     open_timeline(&mut app);
@@ -508,10 +512,14 @@ fn a_jump_cancels_a_pending_request_and_discards_a_held_answer() {
         drive_runner_to_decision(&mut runtime);
     }
     app.update();
-    pump_until(&mut app, |_| fake.calls() == 1);
+    pump_until(
+        &mut app,
+        "the decision resolver to be called 1 time(s)",
+        |_| fake.calls() == 1,
+    );
     esc(&mut app);
     fake.release();
-    pump_until(&mut app, held);
+    pump_until(&mut app, "the decision answer to be held", held);
     assert!(held(&app));
 
     click(&mut app, MenuAction::OpenTimeline);
@@ -1141,10 +1149,14 @@ fn a_jump_begins_only_the_targets_fresh_decision_request() {
     press_and_update(&mut app, KeyCode::Enter);
     press_and_update(&mut app, KeyCode::Enter); // accept
 
-    pump_until(&mut app, |_| fake.calls() == 1);
+    pump_until(
+        &mut app,
+        "the decision resolver to be called 1 time(s)",
+        |_| fake.calls() == 1,
+    );
     assert!(matches!(wait(&app), Some(Wait::Decision { .. })));
     fake.release();
-    pump_until(&mut app, parked_on_say);
+    pump_until(&mut app, "the runner to park on a say line", parked_on_say);
     let Some(Wait::Say { text, .. }) = wait(&app) else {
         panic!(
             "expected the target's say after its decision, got {:?}",

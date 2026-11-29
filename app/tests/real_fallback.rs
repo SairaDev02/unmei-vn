@@ -276,13 +276,15 @@ fn a_real_http_500_reaches_the_authored_fallback_through_the_headless_app() {
 
     // Settle extra frames so a delayed write would be observed, then re-check
     // the absence of fallback-only churn.
-    for _ in 0..8 {
+    let window = Instant::now() + Duration::from_millis(500);
+    while Instant::now() < window {
         app.update();
+        assert!(
+            !autosave.exists(),
+            "no fallback-only autosave may appear within the settle window"
+        );
+        std::thread::sleep(Duration::from_millis(5));
     }
-    assert!(
-        !autosave.exists(),
-        "no fallback-only autosave may appear after the frame settles"
-    );
 
     // The body the test sent is the production request for this decision point,
     // so the 500 — not a config or transport mistake — selected the fallback.

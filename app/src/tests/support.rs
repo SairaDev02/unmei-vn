@@ -407,20 +407,45 @@ pub(super) fn app_parked_on_decision(fake: &FakeResolver) -> (App, tempfile::Tem
 
     // `start_decision` calls the resolver inside the spawned future, so the
     // call is observed on the task pool — a frame after the spawn.
-    pump_until(&mut app, |_| fake.calls() == 1);
+    pump_until(&mut app, "the decision resolver to be called once", |_| {
+        fake.calls() == 1
+    });
     (app, dir)
 }
 
-/// Update until `check` holds. The fake's answer is polled through the async
-/// task pool, so it can land on a later frame than the release.
-pub(super) fn pump_until(app: &mut App, mut check: impl FnMut(&App) -> bool) {
-    for _ in 0..64 {
-        if check(app) {
-            return;
-        }
+/// How long any one async wait may last: `base` times `UNMEI_TEST_PATIENCE` (a
+/// whole number above 0, default 1), so a slow runner scales the bound.
+fn patient(base: Duration) -> Duration {
+    let scale = std::env::var("UNMEI_TEST_PATIENCE")
+        .ok()
+        .and_then(|value| value.parse::<u32>().ok())
+        .filter(|scale| *scale > 0)
+        .unwrap_or(1);
+    base * scale
+}
+
+/// Update until `check` holds, for up to a real-time deadline. The fake's
+/// answer is polled through the async task pool, so it can land on a later
+/// frame than the release. `awaiting` names what the wait is for.
+pub(super) fn pump_until(app: &mut App, awaiting: &str, check: impl FnMut(&App) -> bool) {
+    pump_until_within(app, patient(Duration::from_secs(10)), awaiting, check);
+}
+
+pub(super) fn pump_until_within(
+    app: &mut App,
+    within: Duration,
+    awaiting: &str,
+    mut check: impl FnMut(&App) -> bool,
+) {
+    let deadline = Instant::now() + within;
+    while !check(app) {
+        assert!(
+            Instant::now() < deadline,
+            "timed out after {within:?} waiting for {awaiting}"
+        );
         app.update();
+        std::thread::sleep(Duration::from_millis(1));
     }
-    panic!("the condition never became true");
 }
 
 /// Whether a completed answer is buffered in `HeldDecision`.
@@ -579,15 +604,23 @@ pub(super) fn switch_mode(app: &mut App, mode: MenuMode) {
 /// Play the demo script to its end through the app systems, taking the first
 /// choice and the author fallback at the decide point.
 pub(super) fn play_to_end(app: &mut App) {
-    for _ in 0..64 {
+    let within = patient(Duration::from_secs(10));
+    let deadline = Instant::now() + within;
+    loop {
         match app.world().resource::<Runtime>().runner.wait().cloned() {
             Some(Wait::Say { .. }) => press_and_update(app, KeyCode::Space),
             Some(Wait::Choice { .. }) => press_and_update(app, KeyCode::Digit1),
-            Some(Wait::Decision { .. }) => app.update(),
+            Some(Wait::Decision { .. }) => {
+                app.update();
+                std::thread::sleep(Duration::from_millis(1));
+            }
             None => return,
         }
+        assert!(
+            Instant::now() < deadline,
+            "timed out after {within:?} waiting for the demo script to end"
+        );
     }
-    panic!("the demo script never ended");
 }
 
 /// Whether the built pause tree carries a real control with this action. The

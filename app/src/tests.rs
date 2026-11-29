@@ -66,6 +66,7 @@ mod monitor_drawer;
 mod monitor_reading;
 mod overlay;
 mod play_path;
+mod pump;
 mod reading;
 mod save_slots;
 mod settings_file;
