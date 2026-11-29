@@ -40,3 +40,7 @@ The additive floor above is not enough on its own: a slot can decode, match the 
 The Decision paragraph now reflects the landed consolidation: `save.rs` keeps the slot vocabulary, suffix selection and slot operations; `engine/src/sidecar.rs` owns the shared `sibling_path` naming rule and `write_atomic` write idiom. This is the same ownership correction recorded in [ADR 0007](0007-settings-file-beside-the-pack.md), not a change to the sibling layout.
 
 The version sentence also makes the existing zero-version refusal explicit: accepted versions are `1..=SAVE_VERSION`, so zero and newer versions are unsupported. The plan-only restoration design in [Runtime hardening — Save restoration](../runtime-hardening.md#save-restoration--one-semantic-validity-owner-2026-10-14) preserves that rule. Neither correction changes the format, version policy, semantic checks or Legacy save eligibility, or implements the pending restoration design.
+
+## Amendment (2026-11-29, durable slot writes)
+
+Each slot write is now durable as well as atomic: `write_save` goes through `engine/src/sidecar.rs`'s `write_durable`, which syncs the temp file before the rename and, on Unix, syncs the parent directory after it. The sibling layout, format and version policy are unchanged. The credential file is the only other durable write; the settings file and the read log stay atomic but not durable, because losing their last write costs the player nothing they cannot redo.

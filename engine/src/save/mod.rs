@@ -156,10 +156,11 @@ impl SaveFile {
     }
 }
 
-/// Write a save to its fixed path, atomically ([`crate::sidecar::write_atomic`]).
+/// Write a save to its fixed path, atomically and durably
+/// ([`crate::sidecar::write_durable`]).
 pub fn write_save(path: &Path, save: &SaveFile) -> Result<(), SaveError> {
     let text = save.to_ron()?;
-    crate::sidecar::write_atomic(path, &text)
+    crate::sidecar::write_durable(path, &text)
         .map_err(|error| save_io_error(path.to_path_buf(), error.to_string()))
 }
 

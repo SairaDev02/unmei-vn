@@ -49,7 +49,7 @@ Four sibling files beside the pack directory, in `Slot::ALL` order:
 | `Autosave` | `<pack-dir>.autosave.save.ron` | the game |
 
 - RON, one `SaveFile` per file; siblings of the pack, so the pack directory stays pristine and portable — the `docs/slice-save-audio.md` §1 posture, kept.
-- Each write is atomic (temp sibling + rename), exactly as `write_save` does today, and the temp name derives from the slot path so two slots never share one.
+- Each write is atomic (temp sibling + rename), and the temp name derives from the slot path so two slots never share one. *(Amended 2026-11-29: each write is also durable. `write_save` syncs the temp file before the rename and, on Unix, syncs the parent directory after it, through `sidecar::write_durable`. The credential file is the only other durable write. The settings file and the read log stay atomic but not durable.)*
 - 1-indexed, and the extension stays `.save.ron`, so a slot file is recognisable beside the pack.
 
 ### 2. Engine API (all in `engine/src/save.rs`, Bevy-free)
