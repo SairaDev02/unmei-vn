@@ -126,15 +126,17 @@ cargo test --locked --workspace
 stale lockfile fails the gate instead of being resolved and rewritten under it.
 `cargo fmt --check` stays flag-free because it resolves no dependencies.
 
-The `check` job also runs the repository-invariant checker first
-(`python3 scripts/check-invariants.py` and its `--self-test` sensitivity proof;
-[`CONTRIBUTING.md` § Local repository invariant checks](../CONTRIBUTING.md#local-repository-invariant-checks)):
-the engine's Bevy-free dependency graph (resolved with `--locked`, so a stale
-lockfile fails the check instead of being rewritten) and the license-sync rule
-between `deny.toml` and `packaging/about.toml` on every branch and PR, and the
-two tracked-path rules on pushes to `main` and PRs into it.
+The repository-invariant checker, `python3 scripts/check-invariants.py`
+([`CONTRIBUTING.md` § Local repository invariant checks](../CONTRIBUTING.md#local-repository-invariant-checks)),
+runs in two jobs. The `actionlint` job, which compiles nothing, runs its
+`--self-test` sensitivity proof and, on every branch and PR, the line-ending
+rule and the license-sync rule between `deny.toml` and `packaging/about.toml`.
+It runs the two tracked-path rules on pushes to `main` and PRs into it. The
+`check` job runs only `--rules engine` before fmt: the engine's Bevy-free
+dependency graph, resolved with `--locked`, so a stale lockfile fails the check
+instead of being rewritten.
 
-The same job runs the comment budget gate, `python3 scripts/no-new-comments.py`, and its logic
+The `actionlint` job also runs the comment budget gate, `python3 scripts/no-new-comments.py`, and its logic
 suite, `python3 scripts/test-comments.py`
 ([`docs/agents/comments.md` § Budget gate](agents/comments.md#budget-gate)).
 
