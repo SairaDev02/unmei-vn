@@ -93,6 +93,66 @@ fn the_resolved_pack_origin_reaches_the_error_screen_hint() {
 }
 
 #[test]
+fn f9_on_a_slot_that_cannot_be_statted_reports_row_16_not_a_missing_slot() {
+    captures::install();
+    let dir = tempfile::tempdir().unwrap();
+    let long_name = "p".repeat(245);
+    let pack_root = dir.path().join(&long_name);
+    copy_dir(&demo_pack_root(), &pack_root);
+    let loaded = load_pack(&pack_root).expect("pack loads");
+    let slot_path = save::save_path_for(&loaded.pack, Slot::Manual(1));
+    assert!(
+        slot_path.try_exists().is_err(),
+        "the over-long sidecar name makes the stat itself fail"
+    );
+    let mut app = app_for_pack(pack_root);
+    force_single_threaded(&mut app);
+
+    captures::take();
+    assert!(app.world().get_resource::<Runtime>().is_some(), "booted");
+    press_and_update(&mut app, KeyCode::F9);
+
+    let all = captures::take();
+    let records: Vec<_> = all
+        .iter()
+        .filter(|r| r.1 == crate::failure::LOG_TARGET)
+        .collect();
+    assert_eq!(records.len(), 1, "row 16 logs once: {all:?}");
+    assert_eq!(records[0].0, log::Level::Error);
+    assert!(records[0].2.contains("slot1"), "{:?}", records[0].2);
+}
+
+#[test]
+fn the_failure_records_whether_the_session_log_was_opened() {
+    let logged = |opened: bool| {
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .init_resource::<ButtonInput<KeyCode>>()
+            .init_resource::<ButtonInput<MouseButton>>()
+            .insert_resource(
+                RuntimeConfig::new(PathBuf::from("definitely/not/a/pack"), None)
+                    .with_dev_mode(true),
+            );
+        if opened {
+            let log =
+                crate::failure::SessionLog::open(dir.path().join("pack.log"), "header").unwrap();
+            app.insert_resource(log);
+        }
+        app.add_plugins(RuntimeCorePlugin);
+        app.update();
+        let Some(StartupFailure::Pack { log_opened, .. }) =
+            app.world().get_resource::<StartupFailure>()
+        else {
+            panic!("a missing pack is a pack failure");
+        };
+        *log_opened
+    };
+    assert!(logged(true), "an opened log may be pointed at");
+    assert!(!logged(false), "no log, no pointer");
+}
+
+#[test]
 fn the_error_screen_quits_nonzero_on_a_key_or_a_click() {
     // Each fresh app gets one quit; `should_exit` drains the message.
     for quit in [KeyCode::Escape, KeyCode::Enter, KeyCode::Space] {

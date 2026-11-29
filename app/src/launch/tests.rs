@@ -180,6 +180,23 @@ fn errors_beat_help_even_when_help_comes_first() {
 }
 
 #[test]
+fn an_invalid_flag_combination_beats_help_and_version() {
+    for args in [
+        vec!["--help", "--dev", "--check"],
+        vec!["--check", "--dev", "-h"],
+        vec!["-V", "--dev", "--check"],
+        vec!["--version", "--check", "--preview", "out"],
+        vec!["--help", "--take", "--check"],
+        vec!["--help", "--format", "json"],
+    ] {
+        assert!(
+            parse_strs(&args).is_err(),
+            "{args:?} should be a usage error"
+        );
+    }
+}
+
+#[test]
 fn unknown_options_are_rejected() {
     for arg in ["--bogus", "--dev=false", "--pack", "--no-dev", "-", "-dev"] {
         let error = parse_strs(&[arg]).unwrap_err();

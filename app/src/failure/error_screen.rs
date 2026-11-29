@@ -32,6 +32,9 @@ pub enum StartupFailure {
         /// `true` when no `PACK_DIR` was given and the default rule supplied the
         /// path, which is the only case that shows [`default_pack_hint`].
         defaulted: bool,
+        /// `true` when the session log was actually opened, so the "and N
+        /// more" line may point at it.
+        log_opened: bool,
     },
     /// No `PACK_DIR` was given and the executable's folder is unknown, so
     /// `demo-pack` beside it cannot be derived. There is no pack, so there is no
@@ -61,12 +64,13 @@ impl StartupFailure {
     /// the default-rule hint, then up to [`MAX_SCREEN_LINES`] `file:line:
     /// message` lines, then the log pointer when there are more.
     pub fn screen_lines(&self) -> Vec<String> {
-        let (errors, defaulted, pack_root) = match self {
+        let (errors, defaulted, log_opened, pack_root) = match self {
             StartupFailure::Pack {
                 pack_root,
                 errors,
                 defaulted,
-            } => (errors, *defaulted, pack_root),
+                log_opened,
+            } => (errors, *defaulted, *log_opened, pack_root),
             StartupFailure::NoExecutable => {
                 return vec![NO_EXECUTABLE_MESSAGE.to_string()];
             }
@@ -83,11 +87,15 @@ impl StartupFailure {
                 .map(ToString::to_string),
         );
         if errors.len() > MAX_SCREEN_LINES {
-            lines.push(format!(
-                "… and {} more — see {}",
-                errors.len() - MAX_SCREEN_LINES,
-                session_log_file_name(pack_root)
-            ));
+            let more = errors.len() - MAX_SCREEN_LINES;
+            lines.push(if log_opened {
+                format!(
+                    "… and {more} more — see {}",
+                    session_log_file_name(pack_root)
+                )
+            } else {
+                format!("… and {more} more")
+            });
         }
         lines
     }
@@ -138,6 +146,7 @@ mod tests {
             pack_root: PathBuf::from("/games/pack"),
             errors,
             defaulted: false,
+            log_opened: true,
         };
         let lines = failure.screen_lines();
         assert_eq!(lines.len(), MAX_SCREEN_LINES + 1);
@@ -160,9 +169,33 @@ mod tests {
             pack_root: PathBuf::from("/games/demo-pack"),
             errors,
             defaulted: false,
+            log_opened: true,
         };
         let lines = failure.screen_lines();
         assert_eq!(lines[MAX_SCREEN_LINES], "… and 5 more — see demo-pack.log");
+    }
+
+    #[test]
+    fn the_error_screen_pointer_is_dropped_when_the_log_was_not_opened() {
+        let errors = (0..25)
+            .map(|i| {
+                Finding::at_line(
+                    format!("scenes/s{i}.unmei"),
+                    i,
+                    rules::PACK_SCENE_SYNTAX,
+                    "boom",
+                )
+            })
+            .collect();
+        let failure = StartupFailure::Pack {
+            pack_root: PathBuf::from("/games/demo-pack"),
+            errors,
+            defaulted: false,
+            log_opened: false,
+        };
+        let lines = failure.screen_lines();
+        assert_eq!(lines.len(), MAX_SCREEN_LINES + 1);
+        assert_eq!(lines[MAX_SCREEN_LINES], "… and 5 more");
     }
 
     /// The hint explains the default rule, so it shows only when the default was
@@ -181,6 +214,7 @@ mod tests {
             pack_root: PathBuf::from("/games/demo-pack"),
             errors: errors.clone(),
             defaulted: true,
+            log_opened: true,
         };
         assert!(
             defaulted.screen_lines().iter().any(|line| line == HINT),
@@ -192,6 +226,7 @@ mod tests {
             pack_root: PathBuf::from("/games/my-pack"),
             errors,
             defaulted: false,
+            log_opened: true,
         };
         assert!(
             !explicit
@@ -247,6 +282,7 @@ mod tests {
             pack_root: PathBuf::from("/games/pack"),
             errors,
             defaulted: false,
+            log_opened: true,
         };
         let lines = failure.screen_lines();
         assert_eq!(lines.len(), MAX_SCREEN_LINES);
