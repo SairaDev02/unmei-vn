@@ -108,9 +108,13 @@ Run focused local checks for changed behavior before pushing to avoid needless
 CI reruns, then obtain the applicable workspace-gate results locally or through
 the standard CI run. GitHub Actions remains the independent repository gate: automatic
 Clippy and full workspace tests in `check.yml` are explicitly allowed at their
-existing per-push/PR cadence. A workflow/documentation-only PR does not require
-a redundant local full-suite pass; the completed standard GitHub `check` run can
-supply its Clippy and workspace-test evidence. The standard CI gate remains:
+existing per-push/PR cadence. The `changes` job skips the `check` job when a push
+or PR changes no Rust input: no `.rs` file, Cargo file, `rust-toolchain.toml`,
+`.cargo/` path, path under `app/`, `engine/`, `cli/` or `examples/`, invariant
+checker script or `check.yml`. A skipped `check` run counts as passing but
+supplies no Clippy or workspace-test evidence. A PR that changes only other
+workflows or documentation therefore has no Rust evidence to claim, and needs
+none. The standard CI gate remains:
 
 ```sh
 cargo fmt --check
