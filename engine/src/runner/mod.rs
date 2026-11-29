@@ -104,6 +104,7 @@ pub struct ScriptRunner {
     state: HashMap<String, StateValue>,
     wait: Option<Wait>,
     decision_landings: Vec<DecisionLanding>,
+    chosen_scene: Option<String>,
 }
 
 impl ScriptRunner {
@@ -118,6 +119,7 @@ impl ScriptRunner {
             state,
             wait: None,
             decision_landings: Vec::new(),
+            chosen_scene: None,
         }
     }
 
@@ -161,6 +163,7 @@ impl ScriptRunner {
         self.state = state;
         self.wait = wait;
         self.decision_landings.clear();
+        self.chosen_scene = None;
         Ok(())
     }
 
@@ -173,14 +176,14 @@ impl ScriptRunner {
     /// position, so only a restore moves it on.
     pub fn run(&mut self) -> Result<RunOutcome, RunnerError> {
         let mut staged = Vec::new();
-        let mut entered_scene = None;
         if self.wait.is_some() {
             return Ok(RunOutcome {
                 staged,
                 wait: self.wait.clone(),
-                entered_scene,
+                entered_scene: None,
             });
         }
+        let mut entered_scene = self.chosen_scene.take();
         // Every backward move is a `jump` (`if`/`else` only skip forward), and
         // state changes only by literal `set`, so the run is deterministic:
         // landing on the same position with the same state twice in one call
@@ -308,7 +311,7 @@ impl ScriptRunner {
         };
         let target = target.clone();
         self.wait = None;
-        self.jump_to(&target);
+        self.chosen_scene = self.jump_to(&target);
         Ok(())
     }
 

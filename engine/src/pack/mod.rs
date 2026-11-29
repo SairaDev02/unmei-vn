@@ -57,7 +57,7 @@ mod entries;
 mod state_rules;
 mod validate;
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -173,13 +173,14 @@ pub fn load_pack(root: &Path) -> Result<LoadedPack, Vec<Finding>> {
 
     let manifest = read_manifest(root, &mut errors, &mut warnings);
     let state = read_state(root, &mut errors);
-    let scenes = read_scenes(root, &mut errors);
+    let (scenes, unparsed) = read_scenes(root, &mut errors);
     let npcs = read_npcs(root, &mut errors);
 
     validate(
         manifest.as_ref(),
         state.as_ref(),
         &scenes,
+        &unparsed,
         &npcs,
         &mut errors,
         &mut warnings,
@@ -315,9 +316,14 @@ fn read_state(root: &Path, errors: &mut Vec<Finding>) -> Option<HashMap<String, 
 
 /// Read and parse every `scenes/*.unmei`. A file reports at most one finding,
 /// because the parser stops at its first syntax error; a scene that does not
-/// parse stays out of the semantic pass.
-fn read_scenes(root: &Path, errors: &mut Vec<Finding>) -> HashMap<String, Scene> {
+/// parse stays out of the semantic pass, and its id is returned so a reference
+/// to it is not also reported as missing.
+fn read_scenes(
+    root: &Path,
+    errors: &mut Vec<Finding>,
+) -> (HashMap<String, Scene>, BTreeSet<String>) {
     let mut scenes: HashMap<String, Scene> = HashMap::new();
+    let mut unparsed: BTreeSet<String> = BTreeSet::new();
     let scenes_dir = root.join("scenes");
     let scene_files = match check_pack_dir(&scenes_dir).and_then(|()| fs::read_dir(&scenes_dir)) {
         Ok(d) => {
@@ -362,10 +368,13 @@ fn read_scenes(root: &Path, errors: &mut Vec<Finding>) -> HashMap<String, Scene>
             Ok(scene) => {
                 scenes.insert(stem, scene);
             }
-            Err(e) => errors.push(e),
+            Err(e) => {
+                unparsed.insert(stem);
+                errors.push(e);
+            }
         }
     }
-    scenes
+    (scenes, unparsed)
 }
 
 /// Read and decode every `npcs/*.ron`.
@@ -421,6 +430,10 @@ fn read_npcs(root: &Path, errors: &mut Vec<Finding>) -> HashMap<String, Npc> {
                         format!("npc id `{}` does not match filename stem `{stem}`", npc.id),
                     ));
                     continue;
+                }
+                let mut npc = npc;
+                if npc.model.as_deref().is_some_and(|m| m.trim().is_empty()) {
+                    npc.model = None;
                 }
                 npcs.insert(stem, npc);
             }

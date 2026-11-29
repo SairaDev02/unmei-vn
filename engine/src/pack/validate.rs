@@ -15,6 +15,7 @@ pub(super) fn validate(
     manifest: Option<&Manifest>,
     state: Option<&HashMap<String, StateValue>>,
     scenes: &HashMap<String, Scene>,
+    unparsed: &BTreeSet<String>,
     npcs: &HashMap<String, Npc>,
     errors: &mut Vec<Finding>,
     warnings: &mut Vec<Finding>,
@@ -28,7 +29,7 @@ pub(super) fn validate(
     if let Some(state) = state {
         super::state_rules::validate(state, scenes, errors);
     }
-    validate_targets(scenes, npcs, errors);
+    validate_targets(scenes, unparsed, npcs, errors);
     validate_npc_configs(state, npcs, errors, warnings);
 }
 
@@ -54,6 +55,7 @@ fn validate_entry(manifest: &Manifest, scenes: &HashMap<String, Scene>, errors: 
 /// decoded.
 fn validate_targets(
     scenes: &HashMap<String, Scene>,
+    unparsed: &BTreeSet<String>,
     npcs: &HashMap<String, Npc>,
     errors: &mut Vec<Finding>,
 ) {
@@ -64,7 +66,10 @@ fn validate_targets(
             let line_no = scene.source_line(idx);
             match line {
                 Line::Jump(target) => {
-                    if !scene.labels.contains_key(target) && !scenes.contains_key(target) {
+                    if !scene.labels.contains_key(target)
+                        && !scenes.contains_key(target)
+                        && !unparsed.contains(target)
+                    {
                         errors.push(Finding::at_line(
                             &file,
                             line_no,
@@ -77,7 +82,10 @@ fn validate_targets(
                 }
                 Line::Choice(options) => {
                     for (text, target) in options {
-                        if !scene.labels.contains_key(target) && !scenes.contains_key(target) {
+                        if !scene.labels.contains_key(target)
+                            && !scenes.contains_key(target)
+                            && !unparsed.contains(target)
+                        {
                             errors.push(Finding::at_line(
                                 &file,
                                 line_no,
