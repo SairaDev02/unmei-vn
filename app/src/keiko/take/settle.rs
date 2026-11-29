@@ -43,15 +43,16 @@ pub(super) fn settle(
     let mut quiet = 0u32;
     // A live answer arrives on the network's schedule, so its pending frames
     // wait in real time and do not spend the quiet-frame budget (spec §6).
-    let live_deadline = std::time::Instant::now() + LIVE_ANSWER_LIMIT;
-    let asset_deadline = std::time::Instant::now() + PENDING_WORK_LIMIT;
+    let mut live_wait = WaitClock::default();
+    let mut asset_wait = WaitClock::default();
     while quiet < 600 {
         frame(app, &state.timed, &state.clock, Duration::ZERO);
         observe_step(app, state);
         let observation = &state.observation;
         let decision_pending = observation.decision.is_some() && !(held_decision || held_key_check);
         if decision_pending && request.live.is_some() {
-            if std::time::Instant::now() >= live_deadline {
+            asset_wait.idle();
+            if live_wait.expired(std::time::Instant::now(), LIVE_ANSWER_LIMIT) {
                 return Err(Finding::new(
                     request.case_file.clone(),
                     Location::File,
@@ -63,6 +64,7 @@ pub(super) fn settle(
             previous = None;
             continue;
         }
+        live_wait.idle();
         let assets_settled = app
             .world()
             .get_resource::<crate::presentation::assets::AssetWatch>()
@@ -76,20 +78,25 @@ pub(super) fn settle(
         let stable = previous
             .as_ref()
             .is_some_and(|previous| previous.same_world(observation));
-        if !decision_pending && (key_check_pending || !assets_settled) && stable {
-            if std::time::Instant::now() >= asset_deadline {
-                return Err(Finding::new(
-                    request.case_file.clone(),
-                    Location::File,
-                    rules::UNSETTLED,
-                    format!(
-                        "an asset load or key check did not finish within {} s",
-                        PENDING_WORK_LIMIT.as_secs()
-                    ),
-                ));
+        if !decision_pending && (key_check_pending || !assets_settled) {
+            let expired = asset_wait.expired(std::time::Instant::now(), PENDING_WORK_LIMIT);
+            if stable {
+                if expired {
+                    return Err(Finding::new(
+                        request.case_file.clone(),
+                        Location::File,
+                        rules::UNSETTLED,
+                        format!(
+                            "an asset load or key check did not finish within {} s",
+                            PENDING_WORK_LIMIT.as_secs()
+                        ),
+                    ));
+                }
+                std::thread::sleep(Duration::from_millis(1));
+                continue;
             }
-            std::thread::sleep(Duration::from_millis(1));
-            continue;
+        } else {
+            asset_wait.idle();
         }
         quiet += 1;
         if !decision_pending && !key_check_pending && assets_settled && stable {
@@ -115,3 +122,49 @@ const LIVE_ANSWER_LIMIT: Duration = Duration::from_secs(60);
 /// with the observation unchanged, waits in real time and spends no quiet
 /// frame (spec §4.3).
 const PENDING_WORK_LIMIT: Duration = Duration::from_secs(120);
+
+/// When the wait now in progress began, so each wait counts its own limit
+/// (spec §4.3, §6).
+#[derive(Default)]
+struct WaitClock {
+    since: Option<std::time::Instant>,
+}
+
+impl WaitClock {
+    /// Whether the wait that is in progress at `now` has outlasted `limit`; the
+    /// first call of a wait starts its clock.
+    fn expired(&mut self, now: std::time::Instant, limit: Duration) -> bool {
+        let since = *self.since.get_or_insert(now);
+        now.duration_since(since) >= limit
+    }
+
+    /// The wait ended, so the next one starts a fresh clock.
+    fn idle(&mut self) {
+        self.since = None;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Instant;
+
+    #[test]
+    fn each_wait_counts_its_limit_from_when_it_begins() {
+        let start = Instant::now();
+        let at = |seconds| start + Duration::from_secs(seconds);
+        let limit = Duration::from_secs(120);
+        let mut clock = WaitClock::default();
+
+        assert!(!clock.expired(at(0), limit));
+        assert!(!clock.expired(at(100), limit));
+        clock.idle();
+
+        assert!(
+            !clock.expired(at(200), limit),
+            "the first wait's age is not the second's"
+        );
+        assert!(!clock.expired(at(319), limit));
+        assert!(clock.expired(at(320), limit));
+    }
+}

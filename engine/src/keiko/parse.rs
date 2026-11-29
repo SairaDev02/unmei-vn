@@ -293,8 +293,10 @@ pub(super) fn optional_id(
 }
 
 pub(super) fn parse_f32(text: &str, file: &str, line: usize) -> Result<f32, Finding> {
-    text.parse()
-        .map_err(|_| syntax(file, line, format!("`{text}` is not a number")))
+    text.parse::<f32>()
+        .ok()
+        .filter(|value| value.is_finite())
+        .ok_or_else(|| syntax(file, line, format!("`{text}` is not a finite number")))
 }
 
 /// `2s`, `0.5s`, `250ms`: a decimal number and a unit.

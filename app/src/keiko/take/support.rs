@@ -216,6 +216,7 @@ pub(super) fn missing_title(world: &World) -> Option<String> {
         ));
     }
     Some(match menu {
+        Some(menu) if !menu.open => "the play surface is up and no menu is open".to_string(),
         Some(menu) => format!("the menu is open: {}, on {:?}", menu.open, menu.view),
         None => "there is no menu".to_string(),
     })
@@ -409,6 +410,24 @@ mod tests {
             );
             assert!(!base.path().join("escaped.ron").exists(), "{header}");
         }
+    }
+
+    #[test]
+    fn a_boot_that_lands_on_play_says_the_play_surface_is_up() {
+        let mut world = World::new();
+        let mut menu = crate::menu::MenuState::default();
+        menu.open = false;
+        menu.view = crate::menu::MenuView::Title;
+        world.insert_resource(menu.clone());
+        let why = missing_title(&world).expect("the title is not up");
+        assert!(why.contains("play surface is up"), "{why}");
+        assert!(!why.contains("on Title"), "{why}");
+
+        menu.open = true;
+        menu.view = crate::menu::MenuView::Slots;
+        world.insert_resource(menu);
+        let why = missing_title(&world).expect("the title is not up");
+        assert_eq!(why, "the menu is open: true, on Slots");
     }
 
     #[test]

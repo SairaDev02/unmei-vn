@@ -101,6 +101,20 @@ fn an_unknown_verb_or_a_malformed_step_is_a_syntax_finding() {
 }
 
 #[test]
+fn a_click_position_must_be_finite() {
+    for text in [
+        "keiko 1\nclick nan nan\n",
+        "keiko 1\nclick inf 0\n",
+        "keiko 1\nclick 0 -inf\n",
+        "keiko 1\nclick 1 NaN\n",
+    ] {
+        let finding = parse(text).expect_err("must fail");
+        assert_eq!(finding.rule, rules::CASE_SYNTAX, "{text:?}");
+    }
+    assert!(parse("keiko 1\nclick 640 360.5\n").is_ok());
+}
+
+#[test]
 fn a_duration_takes_seconds_or_milliseconds_and_rounds_later() {
     assert_eq!(
         parse_ok("keiko 1\nwait 2s\n").steps[0].step,

@@ -21,6 +21,10 @@ use bevy::ui::IsDefaultUiCamera;
 use bevy::window::{PrimaryWindow, Window, WindowRef};
 
 use super::steps::{ActivationError, FrameRun};
+
+mod readback;
+pub use readback::CaptureError;
+use readback::{landed, write_png, READBACK_LIMIT};
 use unmei_engine::keiko::{Case, Click, Expect, Step};
 
 /// The reference frame size every take renders at (spec §13).
@@ -128,8 +132,8 @@ impl Rendered {
         app: &mut App,
         run: FrameRun,
         name: Option<&str>,
-    ) -> Result<PathBuf, String> {
-        let camera = self.camera(app)?;
+    ) -> Result<PathBuf, CaptureError> {
+        let camera = self.camera(app).map_err(CaptureError::Unavailable)?;
         self.point_at(app, camera, true);
         run(app);
         run(app);
@@ -140,8 +144,8 @@ impl Rendered {
         // grows (spec §13).
         self.point_at(app, camera, false);
 
-        let landed: Arc<Mutex<Option<Vec<u8>>>> = Arc::new(Mutex::new(None));
-        let sink = landed.clone();
+        let landed_bytes: Arc<Mutex<Option<Vec<u8>>>> = Arc::new(Mutex::new(None));
+        let sink = landed_bytes.clone();
         let entity = app
             .world_mut()
             .spawn(Readback::texture(self.image.clone()))
@@ -154,7 +158,7 @@ impl Rendered {
         run(app);
         app.world_mut().entity_mut(entity).remove::<Readback>();
         let deadline = std::time::Instant::now() + READBACK_LIMIT;
-        while landed.lock().unwrap().is_none() && std::time::Instant::now() < deadline {
+        while landed_bytes.lock().unwrap().is_none() && std::time::Instant::now() < deadline {
             run(app);
             std::thread::sleep(std::time::Duration::from_millis(1));
         }
@@ -165,20 +169,11 @@ impl Rendered {
             run(app);
         }
 
-        let data = landed
-            .lock()
-            .unwrap()
-            .take()
-            .ok_or("the frame did not come back from the rasterizer")?;
-        let expected = (WIDTH * HEIGHT * 4) as usize;
-        if data.len() != expected {
-            return Err(format!(
-                "the frame came back with {} bytes, not {expected}",
-                data.len()
-            ));
-        }
+        let data = landed(landed_bytes.lock().unwrap().take())?;
         self.count += 1;
-        let path = self.frames.join(self.file_name(name)?);
+        let path = self
+            .frames
+            .join(self.file_name(name).map_err(CaptureError::Unavailable)?);
         write_png(&path, &data)?;
         eprintln!("frame {}: {}", self.count, path.display());
         Ok(path)
@@ -284,11 +279,6 @@ impl Rendered {
     }
 }
 
-/// How long a readback may take before the step gives up. The copy finishes on
-/// the rasterizer's own schedule, not in a frame, so zero-length frames spent in
-/// microseconds cannot bound it; a starved machine needs seconds.
-const READBACK_LIMIT: std::time::Duration = std::time::Duration::from_secs(120);
-
 /// One left-button message for the stand-in window.
 fn button(app: &mut App, run: FrameRun, window: Entity, state: ButtonState) {
     app.world_mut().write_message(MouseButtonInput {
@@ -297,16 +287,6 @@ fn button(app: &mut App, run: FrameRun, window: Entity, state: ButtonState) {
         window,
     });
     run(app);
-}
-
-/// Write the readback bytes as a PNG, creating the frames folder.
-fn write_png(path: &Path, data: &[u8]) -> Result<(), String> {
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)
-            .map_err(|error| format!("cannot create {}: {error}", parent.display()))?;
-    }
-    image::save_buffer(path, data, WIDTH, HEIGHT, image::ExtendedColorType::Rgba8)
-        .map_err(|error| format!("cannot write {}: {error}", path.display()))
 }
 
 /// A path component that cannot leave the frames folder. The preview names its
