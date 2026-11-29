@@ -6,7 +6,7 @@
 //! pack-adjacent settings file, `<pack-dir>.log` — this file is **not** a pack
 //! sibling: a pack directory can be zipped and shared without carrying a
 //! working key. The path is one pure helper, the read is the whole file trimmed,
-//! the write is one atomic temp-sibling-plus-rename, and `NANOGPT_API_KEY`
+//! the write is one atomic and durable temp-sibling-plus-rename, and `NANOGPT_API_KEY`
 //! (when non-empty) overrides the stored value rather than replacing it.
 //!
 //! Two rules shape the code here:
@@ -612,9 +612,10 @@ pub(crate) fn setup_credentials(
     *state = preloaded.state.clone();
 }
 
-/// One atomic write: a stale `credentials.tmp` is removed best-effort, a fresh
+/// One atomic, durable write: a stale `credentials.tmp` is removed best-effort, a fresh
 /// temp is created `0600` (Unix) with `create_new`, and the rename replaces the
-/// target. The `unmei/` directory is created `0700` (Unix) when it is missing.
+/// target. The temp is synced before the rename, and on Unix the directory is
+/// synced after it. The `unmei/` directory is created `0700` (Unix) when it is missing.
 /// On any failure the temp is removed best-effort, so no partial credential file
 /// is ever left behind.
 pub fn write(config_dir: &Path, key: &str) -> Result<(), CredentialError> {
@@ -639,7 +640,11 @@ pub fn write(config_dir: &Path, key: &str) -> Result<(), CredentialError> {
         .open(&temp)
         .map_err(|error| CredentialError::new(&temp.display().to_string(), error))?;
 
-    if let Err(error) = file.write_all(key.as_bytes()).and_then(|()| file.flush()) {
+    if let Err(error) = file
+        .write_all(key.as_bytes())
+        .and_then(|()| file.flush())
+        .and_then(|()| file.sync_all())
+    {
         drop(file);
         let _ = std::fs::remove_file(&temp);
         return Err(CredentialError::new(&temp.display().to_string(), error));
@@ -650,6 +655,8 @@ pub fn write(config_dir: &Path, key: &str) -> Result<(), CredentialError> {
         let _ = std::fs::remove_file(&temp);
         return Err(CredentialError::new(&path.display().to_string(), error));
     }
+    unmei_engine::sidecar::sync_parent_dir(&path)
+        .map_err(|error| CredentialError::new(&path.display().to_string(), error))?;
     Ok(())
 }
 
