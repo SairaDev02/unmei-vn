@@ -147,7 +147,7 @@ The preview is a generated Keiko case run through Keiko's take engine, the one r
 - **`--at SCENE:LINE`** writes one frame, `DIR/at-<scene>-<line>.png`, at the park that line produces. The line must be a say-line, a `choice` or a `decide`. Any other line is a `keiko.case.reference` finding, and so is a line the default picks cannot reach.
 - **`--scene ID`** writes a frame at every park the replay meets from the scene's first line until it leaves the scene, `DIR/scene-<id>-<line>.png`, taking the default picks and fallbacks (C5).
 - **`--preview DIR` alone** writes the fixture states of §9.2.
-- **`--state FILE`** and **`--pick N,N,...`** override the initial state and the picks, in the formats the Keiko spec §12 defines. They apply to every mode above. *(Amended 2026-11-20: a `--state` file that cannot be read or decoded is a `keiko.case.reference` finding naming the file, because it is the request's own argument rather than part of the pack.)*
+- **`--state FILE`** and **`--pick N,N,...`** override the initial state and the picks, in the formats the Keiko spec §12 defines. They apply to every mode above. *(Amended 2026-11-20: a `--state` file that cannot be read or decoded is a `keiko.case.reference` finding naming the file, because it is the request's own argument rather than part of the pack.)* *(Amended 2026-11-29: a `--pick` outside `1..=min(9, options)` at the choice it reaches is a `keiko.case.reference` finding that names the pick and the choice's option count, and writes no frame. The replay no longer clamps it, and a `pick` step takes 1 to 9.)*
 
 A rerun overwrites the files it names and leaves every other file in `DIR` alone.
 

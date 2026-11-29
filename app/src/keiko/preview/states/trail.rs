@@ -149,7 +149,7 @@ pub(super) fn trail(pack: &Pack, request: &PreviewRequest) -> Trail {
             Ok(None) if matches!(wait, Wait::Say { .. }) => moves.push(Move::Advance),
             Ok(None) => {}
             Err(stopped) => {
-                trail.stopped = Some(stopped);
+                trail.stopped = Some(stopped.message());
                 return trail;
             }
         }
