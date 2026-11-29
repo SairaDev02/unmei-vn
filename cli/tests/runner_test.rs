@@ -264,6 +264,96 @@ fn draft_once<'a>(fx: &'a Fixture, chat: &'a Chat) -> DraftCommand<'a, Chat> {
     }
 }
 
+/// A scene edited after the run was resolved: the draft writes nothing,
+/// reports the change and fails, in both the one-shot and the `accept` path.
+#[tokio::test]
+async fn draft_refuses_to_write_over_a_scene_that_changed() {
+    for interactive in [false, true] {
+        let fx = fixture();
+        let edited = format!("{}\nNarrator: added meanwhile\n", fx.scene_text);
+        std::fs::write(&fx.scene_path, &edited).unwrap();
+        let chat = Chat::structured(vec![Ok(valid_draft_reply())]);
+        let mut io = Io::new("\naccept\n");
+        let command = if interactive {
+            draft_command(&fx, &chat, false)
+        } else {
+            draft_once(&fx, &chat)
+        };
+
+        let err = runner::run_draft(command, &mut io.terminal())
+            .await
+            .expect_err("a changed scene must not be overwritten");
+
+        assert!(
+            err.to_string().contains("changed while drafting"),
+            "interactive={interactive}: {err}"
+        );
+        assert_eq!(
+            std::fs::read_to_string(&fx.scene_path).unwrap(),
+            edited,
+            "interactive={interactive}: nothing was written"
+        );
+    }
+}
+
+/// Input that deletes a file when the `accept` line is read, the moment an
+/// author could remove the scene while the session waits at its prompt.
+struct DeletesOnAccept {
+    inner: Cursor<Vec<u8>>,
+    file: PathBuf,
+}
+
+impl std::io::Read for DeletesOnAccept {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        self.inner.read(buf)
+    }
+}
+
+impl std::io::BufRead for DeletesOnAccept {
+    fn fill_buf(&mut self) -> std::io::Result<&[u8]> {
+        self.inner.fill_buf()
+    }
+
+    fn consume(&mut self, amt: usize) {
+        self.inner.consume(amt);
+    }
+
+    fn read_line(&mut self, buf: &mut String) -> std::io::Result<usize> {
+        let read = self.inner.read_line(buf)?;
+        if buf.trim().eq_ignore_ascii_case("accept") {
+            std::fs::remove_file(&self.file).unwrap();
+        }
+        Ok(read)
+    }
+}
+
+/// A scene deleted while the session waits at its prompt is never recreated.
+#[tokio::test]
+async fn draft_does_not_recreate_a_scene_deleted_before_accept() {
+    let fx = fixture();
+    let chat = Chat::structured(vec![Ok(valid_draft_reply())]);
+    let mut input = DeletesOnAccept {
+        inner: Cursor::new(b"\naccept\n".to_vec()),
+        file: fx.scene_path.clone(),
+    };
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let mut terminal = Terminal {
+        input: &mut input,
+        out: &mut out,
+        err: &mut err,
+    };
+
+    let error = runner::run_draft(draft_command(&fx, &chat, false), &mut terminal)
+        .await
+        .expect_err("a deleted scene must not be recreated");
+
+    assert!(
+        error.to_string().contains("changed while drafting"),
+        "{error}"
+    );
+    assert!(!fx.scene_path.exists(), "the scene stayed deleted");
+}
+
 /// Exhaustion → feedback → validated preview → accept: every exhausted error
 /// reaches the next regeneration's first prompt, the feedback rides along, and
 /// success clears the corrections before the next feedback turn.
