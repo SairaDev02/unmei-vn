@@ -858,6 +858,81 @@ async fn create_dry_run_shows_the_pin() {
     assert_eq!(pack_bytes(&fx.root), before);
 }
 
+/// `--create` on an NPC whose file exists refuses before any provider call and
+/// before any dry-run output, with or without `--dry-run`.
+#[tokio::test]
+async fn create_on_an_existing_npc_refuses_before_any_provider_call() {
+    for dry_run in [false, true] {
+        let fx = fixture();
+        let before = pack_bytes(&fx.root);
+        let chat = Chat::free(vec![Ok(create_reply())]);
+        let mut io = Io::new("");
+        let command = NpcCommand {
+            npc_id: "ace",
+            dry_run,
+            ..create_command(&fx, &chat, Some("pin/x"))
+        };
+
+        let err = runner::run_npc(command, &mut io.terminal())
+            .await
+            .expect_err("--create must refuse an NPC that already exists");
+
+        assert!(
+            err.to_string().contains("already exists"),
+            "dry_run={dry_run}: {err}"
+        );
+        assert!(
+            chat.free_prompts().is_empty(),
+            "dry_run={dry_run}: no provider call"
+        );
+        assert_eq!(io.out(), "", "dry_run={dry_run}: no dry-run output");
+        assert_eq!(pack_bytes(&fx.root), before);
+    }
+}
+
+/// A scene with a leading BOM keeps it, once, after a draft.
+#[tokio::test]
+async fn draft_keeps_a_leading_bom() {
+    let fx = fixture();
+    std::fs::write(&fx.scene_path, format!("\u{feff}{}", fx.scene_text)).unwrap();
+    let chat = Chat::structured(vec![Ok(valid_draft_reply())]);
+    let mut io = Io::new("");
+
+    runner::run_draft(draft_once(&fx, &chat), &mut io.terminal())
+        .await
+        .unwrap();
+
+    let written = std::fs::read(&fx.scene_path).unwrap();
+    let expected = format!("\u{feff}{}", fx.scene_text.replace(DEMO_RUN, DRAFTED_RUN));
+    assert_eq!(String::from_utf8(written).unwrap(), expected);
+}
+
+/// An NPC file with a leading BOM keeps it, once, after a replace.
+#[tokio::test]
+async fn npc_replace_keeps_a_leading_bom() {
+    let fx = fixture();
+    let npc_path = fx.root.join("npcs/ace.ron");
+    let plain = std::fs::read_to_string(&npc_path).unwrap();
+    std::fs::write(&npc_path, format!("\u{feff}{plain}")).unwrap();
+    let chat = Chat::free(vec![Ok(valid_npc_reply())]);
+    let mut io = Io::new("");
+    let command = NpcCommand {
+        interactive: false,
+        ..npc_command(&fx, &chat)
+    };
+
+    runner::run_npc(command, &mut io.terminal()).await.unwrap();
+
+    let written = String::from_utf8(std::fs::read(&npc_path).unwrap()).unwrap();
+    let body = written
+        .strip_prefix('\u{feff}')
+        .expect("the BOM is still the first character");
+    assert!(!body.starts_with('\u{feff}'), "exactly one BOM");
+    assert!(body.contains("greet"), "{body}");
+    let loaded = unmei_engine::load_pack(&fx.root).unwrap();
+    assert!(loaded.pack.npcs["ace"].decisions.contains_key("greet"));
+}
+
 /// N25: replace never adds, changes or removes a pin, whatever pin it is handed.
 #[tokio::test]
 async fn replace_leaves_the_pin_alone() {

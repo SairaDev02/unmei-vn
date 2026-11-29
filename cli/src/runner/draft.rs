@@ -10,7 +10,7 @@ use super::{write_missing_pin_notes, RunnerError, RunnerOutcome, Terminal};
 use crate::draft;
 use crate::gen;
 use crate::provider::AuthorChat;
-use crate::splice::write_atomic;
+use crate::splice::write_atomic_keeping_bom;
 use crate::target::{CheckedPack, SceneTarget};
 use crate::terminal::{
     discarded, draft_preview, eof_discard, input, print_exhausted, read_line, read_paragraph,
@@ -102,7 +102,7 @@ fn write_if_unchanged<C: AuthorChat>(
 ) -> Result<(), RunnerError> {
     match read_pack_text(command.scene_path) {
         Ok(current) if current == command.scene_text => {
-            write_atomic(command.scene_path, edited_scene)?;
+            write_atomic_keeping_bom(command.scene_path, edited_scene)?;
             Ok(())
         }
         _ => Err(RunnerError::Message(format!(

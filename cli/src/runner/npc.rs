@@ -50,8 +50,14 @@ pub async fn run_npc<C: AuthorChat>(
     // Terminal target preflight, before any warning, prompt, session, attempt
     // or provider work (contract §10). The check repeats the generation core's
     // own preflight; either boundary may be called on its own.
-    NpcTarget::new(command.npc_id)?;
+    let target = NpcTarget::new(command.npc_id)?;
     CheckedPack::new(command.pack)?;
+    if command.create {
+        let path = target.path_in(command.pack_root);
+        if path.exists() {
+            return Err(crate::splice::SpliceError::AlreadyExists(path).into());
+        }
+    }
 
     warn_if_unsteered(
         command.pack_root,
