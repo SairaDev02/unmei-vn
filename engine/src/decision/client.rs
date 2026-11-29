@@ -128,14 +128,14 @@ impl DecisionsClient {
         let request = build_decision_request(model, question_id, config, state);
         // The call runs on the shared runtime: `reqwest` needs a Tokio reactor,
         // which a caller's executor (e.g. Bevy's task pool) may not be.
-        let task = shared_runtime().spawn(send_decision(
+        let task = AbortOnDrop(shared_runtime().spawn(send_decision(
             self.http.clone(),
             self.endpoint.clone(),
             self.api_key.clone(),
             request,
             question_id.to_string(),
             config.clone(),
-        ));
+        )));
         task.await.map_err(|_| DecisionError::Task)?
     }
 
@@ -265,13 +265,34 @@ pub(super) fn shared_runtime() -> &'static tokio::runtime::Runtime {
     })
 }
 
+/// A spawned task's handle that aborts the task when dropped, so dropping the
+/// app-side future cancels the request instead of detaching it.
+pub(super) struct AbortOnDrop<T>(pub(super) tokio::task::JoinHandle<T>);
+
+impl<T> Future for AbortOnDrop<T> {
+    type Output = Result<T, tokio::task::JoinError>;
+
+    fn poll(
+        mut self: Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<Self::Output> {
+        Pin::new(&mut self.0).poll(cx)
+    }
+}
+
+impl<T> Drop for AbortOnDrop<T> {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
+}
+
 mod key_check;
 
 pub use key_check::HttpKeyCheck;
 
 #[cfg(test)]
 mod tests {
-    use super::key_check::{key_check_request, send_key_check};
+    use super::key_check::{check_endpoint, key_check_request, send_key_check};
     use super::*;
     use crate::content::{Criteria, Fallback, QuestionType};
     use crate::decision::{KeyCheck, KeyVerdict, KEY_ENDPOINT};
@@ -429,6 +450,87 @@ mod tests {
             }
         });
         (format!("http://{addr}/"), count)
+    }
+
+    /// A loopback server that reads one request, then reports whether the
+    /// client closed the connection within `CLOSE_WAIT` while it held its answer.
+    fn holding_listener() -> (
+        String,
+        std::sync::mpsc::Receiver<()>,
+        std::sync::mpsc::Receiver<bool>,
+    ) {
+        const CLOSE_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind loopback");
+        let addr = listener.local_addr().expect("local addr");
+        let (arrived_tx, arrived_rx) = std::sync::mpsc::channel();
+        let (closed_tx, closed_rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let Ok((mut stream, _)) = listener.accept() else {
+                return;
+            };
+            read_full_request(&mut stream);
+            let _ = arrived_tx.send(());
+            stream
+                .set_read_timeout(Some(CLOSE_WAIT))
+                .expect("set read timeout");
+            let mut byte = [0u8; 1];
+            let closed = match stream.read(&mut byte) {
+                Ok(read) => read == 0,
+                Err(error) => !matches!(
+                    error.kind(),
+                    std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+                ),
+            };
+            let _ = closed_tx.send(closed);
+        });
+        (format!("http://{addr}/"), arrived_rx, closed_rx)
+    }
+
+    async fn wait_for_arrival(arrived: std::sync::mpsc::Receiver<()>) {
+        tokio::task::spawn_blocking(move || {
+            arrived
+                .recv_timeout(std::time::Duration::from_secs(10))
+                .expect("the request reached the loopback server");
+        })
+        .await
+        .expect("join");
+    }
+
+    /// Dropping the app-side `decide` future aborts the request on the shared
+    /// runtime, so the server sees the connection close while it holds its answer.
+    #[tokio::test]
+    async fn dropping_decide_closes_the_connection() {
+        let (url, arrived, closed) = holding_listener();
+        let client = DecisionsClient::new(url, DUMMY_KEY);
+        let app_side = tokio::spawn(async move {
+            let _ = client
+                .decide("m", "q", &decision_config(), &HashMap::new())
+                .await;
+        });
+        wait_for_arrival(arrived).await;
+        app_side.abort();
+        let _ = app_side.await;
+        let closed = tokio::task::spawn_blocking(move || closed.recv().expect("report"))
+            .await
+            .expect("join");
+        assert!(closed, "the client kept the connection open after the drop");
+    }
+
+    /// Dropping the app-side key check aborts its ping the same way.
+    #[tokio::test]
+    async fn dropping_the_key_check_closes_the_connection() {
+        let (url, arrived, closed) = holding_listener();
+        let checker = HttpKeyCheck::new();
+        let app_side = tokio::spawn(async move {
+            check_endpoint(checker.http.clone(), url, DUMMY_KEY.to_string()).await
+        });
+        wait_for_arrival(arrived).await;
+        app_side.abort();
+        let _ = app_side.await;
+        let closed = tokio::task::spawn_blocking(move || closed.recv().expect("report"))
+            .await
+            .expect("join");
+        assert!(closed, "the client kept the connection open after the drop");
     }
 
     /// N10: an `sk-or-` key never reaches the network, and takes the fallback.
