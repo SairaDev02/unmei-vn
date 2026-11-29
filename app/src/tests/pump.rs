@@ -1,23 +1,14 @@
 use super::*;
 
 #[test]
-fn a_condition_flipped_after_more_than_64_updates_still_passes() {
+fn a_condition_that_holds_after_more_than_64_updates_still_passes() {
     let mut app = headless_app();
-    let flag = Arc::new(AtomicBool::new(false));
-    let setter = Arc::clone(&flag);
-    let flipper = std::thread::spawn(move || {
-        std::thread::sleep(Duration::from_millis(300));
-        setter.store(true, Ordering::SeqCst);
-    });
-
     let mut checks = 0u32;
-    pump_until(&mut app, "the delayed flag", |_| {
+    pump_until(&mut app, "the hundredth check", |_| {
         checks += 1;
-        flag.load(Ordering::SeqCst)
+        checks > 100
     });
-
-    flipper.join().expect("flipper thread");
-    assert!(checks > 64, "the wait outlasted 64 updates, got {checks}");
+    assert_eq!(checks, 101);
 }
 
 #[test]
