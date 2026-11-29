@@ -6,10 +6,12 @@ The default mode reads the staged Git blobs only: what the commit will contain.
 a push without a local hook.
 
 A file may exceed the budget when a maintainer decision is recorded in
-``scripts/source-size-exceptions.json``, which is read from the index (what the
-commit will contain) and then from the working tree, or, in range mode, from the
-revision being checked. The recorded byte count is a ceiling: a file that grows
-past it is a violation again. Both modes and ``scripts/audit-source-size.py``
+``scripts/source-size-exceptions.json``. Staged mode reads it from the index (what
+the commit will contain) and then from the working tree. Range mode reads it from
+the merge base of ``--base`` and ``--head``, so an exception takes effect only
+after a separate change has added it, and every entry there must carry a
+non-empty ``authorization``. The recorded byte count is a ceiling: a file that
+grows past it is a violation again. Both modes and ``scripts/audit-source-size.py``
 share one verdict, so an exception means one thing everywhere.
 """
 
@@ -81,14 +83,17 @@ def excluded(path: str) -> bool:
     )
 
 
-def load_exceptions(source: str, max_bytes: int = MAX_BYTES) -> list[dict]:
+def load_exceptions(
+    source: str, max_bytes: int = MAX_BYTES, require_authorization: bool = False
+) -> list[dict]:
     """Parse a recorded source-size exception list.
 
     One schema for both consumers: this hook reads it from the index, and
     ``audit-source-size.py`` loads this function from the audited revision. Each
     entry names the path, the byte count the maintainer decision authorized, a
     reason, and optionally where the decision is recorded. The count is a
-    ceiling: a file that grows past it is a violation again.
+    ceiling: a file that grows past it is a violation again. With
+    ``require_authorization`` every entry must also name its decision.
     """
     try:
         data = json.loads(source)
@@ -108,12 +113,15 @@ def load_exceptions(source: str, max_bytes: int = MAX_BYTES) -> list[dict]:
             raise ValueError(f"{EXCEPTIONS_PATH}: {path!r} needs 'bytes' above {max_bytes:,}")
         if not isinstance(reason, str) or not reason.strip():
             raise ValueError(f"{EXCEPTIONS_PATH}: {path!r} needs a non-empty 'reason'")
+        authorization = raw.get("authorization", "")
+        if require_authorization and (not isinstance(authorization, str) or not authorization.strip()):
+            raise ValueError(f"{EXCEPTIONS_PATH}: {path!r} needs a non-empty 'authorization'")
         policy.append(
             {
                 "path": path,
                 "bytes": recorded,
                 "reason": reason,
-                "authorization": raw.get("authorization", ""),
+                "authorization": authorization,
             }
         )
     return policy
@@ -137,12 +145,15 @@ def staged_exceptions() -> list[dict]:
 
 
 def tree_exceptions(rev: str) -> list[dict]:
-    """The exception list ``rev`` records, or none when it records none."""
+    """The exception list ``rev`` records, or none when it records none.
+
+    Every entry must carry an ``authorization``: this is the range-mode reader.
+    """
     try:
         source = git("show", f"{rev}:{EXCEPTIONS_PATH}").decode("utf-8")
     except subprocess.CalledProcessError:
         return []
-    return load_exceptions(source, MAX_BYTES)
+    return load_exceptions(source, MAX_BYTES, require_authorization=True)
 
 
 def ceilings(entries: list[dict]) -> dict[str, int]:
@@ -219,7 +230,8 @@ def oversized_changed_files(
     changed = set(git(
         "diff", "--name-only", "-z", "--no-ext-diff", "--diff-filter=ACMRT", f"{base}...{head}"
     ).split(b"\0"))
-    return sort_oversized(tree_files(head, changed), ceilings(tree_exceptions(head)))
+    merge_base = git("merge-base", base, head).decode("ascii").strip()
+    return sort_oversized(tree_files(head, changed), ceilings(tree_exceptions(merge_base)))
 
 
 def main(argv: list[str] | None = None) -> int:

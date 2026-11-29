@@ -44,8 +44,8 @@ PACKAGE_EXCLUDES = ("unmei-app",)
 BUILD_INPUT_PATHS = ("LICENSE", "Cargo.toml", "Cargo.lock", "rust-toolchain.toml",
                      "app", "engine", "cli", "packaging", DEMO_PACK_SOURCE)
 
-# Never-ship names: a tracked one is still refused, and selection reads the Git
-# index, never the working tree, so no untracked sidecar, log or credential enters.
+# Never-ship names: a tracked one is dropped from the archive without an error, and
+# selection reads the Git index, never the working tree, so no untracked sidecar, log or credential enters.
 FORBIDDEN_DEMO_SUFFIXES = (".log", ".tmp", ".temp", ".bak", ".swp",
                            ".save.ron", ".read.ron", ".settings.ron")
 FORBIDDEN_DEMO_NAMES = {"credentials", ".env", ".env.local", "unmei.author.ron"}
