@@ -288,6 +288,9 @@ where
         positional = Some(token.clone());
     }
 
+    let keiko_mode = keiko.clone().finish(dev, check.requested())?;
+    let check = check.finish(dev, keiko_mode.is_some())?;
+
     // The settled precedence: usage errors beat both exits (they returned
     // above), and help beats version, so `-V --help` prints help.
     if help {
@@ -297,8 +300,6 @@ where
         return Ok(LaunchRequest::Version);
     }
 
-    let keiko_mode = keiko.clone().finish(dev, check.requested())?;
-    let check = check.finish(dev, keiko_mode.is_some())?;
     Ok(LaunchRequest::Run(Launch {
         pack_dir: positional.map(PathBuf::from),
         force_dev: dev,
