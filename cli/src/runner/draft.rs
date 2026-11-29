@@ -4,7 +4,7 @@
 use std::collections::HashSet;
 use std::path::Path;
 
-use unmei_engine::Pack;
+use unmei_engine::{read_pack_text, Pack};
 
 use super::{write_missing_pin_notes, RunnerError, RunnerOutcome, Terminal};
 use crate::draft;
@@ -89,9 +89,27 @@ async fn draft_one_shot<C: AuthorChat>(
         writeln!(terminal.out, "--dry-run: nothing written")?;
         return Ok(RunnerOutcome::Completed);
     }
-    write_atomic(command.scene_path, &outcome.edited_scene)?;
+    write_if_unchanged(command, &outcome.edited_scene)?;
     report_draft(command.scene_id, command.run, &outcome, terminal)?;
     Ok(RunnerOutcome::Completed)
+}
+
+/// Write the edited scene only if the file still holds the text the draft was
+/// built from; an edited or deleted scene is never overwritten or recreated.
+fn write_if_unchanged<C: AuthorChat>(
+    command: &DraftCommand<'_, C>,
+    edited_scene: &str,
+) -> Result<(), RunnerError> {
+    match read_pack_text(command.scene_path) {
+        Ok(current) if current == command.scene_text => {
+            write_atomic(command.scene_path, edited_scene)?;
+            Ok(())
+        }
+        _ => Err(RunnerError::Message(format!(
+            "scene `{}` changed while drafting — nothing was written",
+            command.scene_id
+        ))),
+    }
 }
 
 /// The guided drafting `-i` session: brief → generate → preview → feedback /
@@ -175,7 +193,7 @@ async fn draft_interactive<C: AuthorChat>(
                             writeln!(terminal.out, "--dry-run: nothing written")?;
                             return Ok(RunnerOutcome::Completed);
                         }
-                        write_atomic(command.scene_path, &outcome.edited_scene)?;
+                        write_if_unchanged(command, &outcome.edited_scene)?;
                         report_draft(command.scene_id, command.run, &outcome, terminal)?;
                         return Ok(RunnerOutcome::Completed);
                     }
