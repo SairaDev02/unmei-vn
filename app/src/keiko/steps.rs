@@ -188,7 +188,7 @@ pub fn apply(
             };
             render
                 .capture(app, run, name.as_deref())
-                .map_err(|message| fail(rules::RENDER_UNAVAILABLE, message))?;
+                .map_err(|error| fail(error.rule(), error.into_message()))?;
             Ok(Applied::Input)
         }
         Step::Click(click) => {

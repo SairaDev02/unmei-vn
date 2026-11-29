@@ -221,7 +221,7 @@ A **take** executes one case from its first line to its last, in its own sandbox
 - **Frame step.** A frame that moves the clock moves it by exactly 1/60 s. Only `wait` moves the clock.
 - **The settle rule.** After boot and after every input step, the take runs zero-duration frames until the world is **quiet**: no decision task in flight (unless a hold or slow fault holds it), no key check in flight (unless a `key-check hold` keeps it, until `release-key-check` runs), every asset handle the presentation watches has loaded or failed, and two consecutive frames leave the observation unchanged. A press needs one frame for its release, which settling covers.
 - **Boot.** A take first settles on the title, or for a `start` case at the first park (§12).
-- **Not settling.** If 600 frames pass without becoming quiet, the take ends as failed with `keiko.unsettled`. While a pending asset load or key check is the only thing keeping the world from quiet, settling spends no frames and waits in real time for up to 120 s, then ends with `keiko.unsettled`.
+- **Not settling.** If 600 frames pass without becoming quiet, the take ends as failed with `keiko.unsettled`. While a pending asset load or key check is the only thing keeping the world from quiet, settling spends no frames and waits in real time for up to 120 s, then ends with `keiko.unsettled`. *(Amended 2026-11-29: each wait's limit is counted from when that wait begins, not from the start of settling, so time spent before it and earlier waits in the same settle do not use it up.)*
 - **The focus check (added 2026-11-27).** After boot and after every step, once the world has settled, the take checks the menu's focus. The take fails with `keiko.focus.hidden` when the surface's control list (§3.2) is not empty and the focus names no control on that list. The finding names the focus and the surface. A surface with an empty list is not checked. On an empty Gallery or Timeline the player has no card focus, whatever card its focus value holds ([Timeline](title-and-menu.md#timeline)), so a card focus there counts as no focus and passes. *(Amended 2026-11-27, in the build: the overlay's empty Timeline lists Save and Load, so its list is not empty.)* The check runs in every take and every mode, so a case never asks for it.
 - **Panics.** Each take runs under `catch_unwind`. A panic ends the take as failed with `keiko.panic` and its message, and the next take builds a fresh app.
 - **The end.** A take passes when every step applied and every assertion passed.
@@ -271,7 +271,7 @@ state: affinity_level="low" letters_found=0 met_ace=true
 *Decided 2026-11-17: in live mode, a landing set by the case wins.*
 
 - **Offline (every take without `--live`).** The take installs a Keiko resolver through the [resolver seam](adr/0009-decision-resolver-seam.md). For a decision the case sets with `decide`, it answers with that landing key. For any other decision, it lands on the author's fallback and writes exactly the log line the player writes with no key (failure row 10), so a case observes the offline posture unchanged. No key and no network are needed.
-- **Live (`--take --live`).** Decisions the case sets still use their landing. Every other decision goes to NanoGPT through the real `DecisionsClient`, with the key from `NANOGPT_API_KEY` only, never the credential file (K17). With no key in the environment, `--live` is a usage error. While a live answer is pending, the clock does not move and settling waits in real time, up to 60 s. The take's result is marked `live` and nondeterministic in text and JSON.
+- **Live (`--take --live`).** Decisions the case sets still use their landing. Every other decision goes to NanoGPT through the real `DecisionsClient`, with the key from `NANOGPT_API_KEY` only, never the credential file (K17). With no key in the environment, `--live` is a usage error. While a live answer is pending, the clock does not move and settling waits in real time, up to 60 s. *(Amended 2026-11-29: counted from when that wait begins.)* The take's result is marked `live` and nondeterministic in text and JSON.
 - **Faults** on decisions are in §7.2.
 
 ## 7. Fixtures and faults (K18, K19)
@@ -383,7 +383,7 @@ A finding has the shape of the check's findings ([plugin family C3](plugin-famil
 
 ### 10.2 Rule ids
 
-`keiko.case.version`, `keiko.case.syntax`, `keiko.case.header-order`, `keiko.case.reference` (an unknown NPC, question, action, scene, state key, settings key, control id or fixture path, or a question id set for two NPCs, rule 38), `keiko.step.no-target`, `keiko.step.disabled`, `keiko.expect`, plus the §9.2 ids and `keiko.unwind` (§9.5). *(Amended 2026-11-27: `keiko.focus.hidden` and `keiko.unwind`.)*
+`keiko.case.version`, `keiko.case.syntax`, `keiko.case.header-order`, `keiko.case.reference` (an unknown NPC, question, action, scene, state key, settings key, control id or fixture path, or a question id set for two NPCs, rule 38), `keiko.step.no-target`, `keiko.step.disabled`, `keiko.expect`, plus the §9.2 ids and `keiko.unwind` (§9.5). *(Amended 2026-11-27: `keiko.focus.hidden` and `keiko.unwind`.)* *(Amended 2026-11-29: `keiko.render.write`, a `frame` step whose PNG cannot be written. `keiko.render.unavailable` is a machine with no fallback adapter.)*
 
 ### 10.3 Exit codes
 
@@ -414,7 +414,7 @@ Keiko owns the one replay that reaches a line offline. The plugin family's previ
 - **The reveal.** Before `click <control>` acts and before `expect control <id> rect` measures, Keiko scrolls the control's nearest scroll container until its node is in view, with the same scroll-into-view the Settings walk uses for the focused control. A node already in view stays where it is, and a control in no scroll container is left as it is. `click <x> <y>` scrolls nothing. *(Added 2026-11-28, issue #220.)*
 - **A click that lands on nothing fails.** After the reveal, `click <control>` fails with `keiko.step.no-target` when the node's centre is still outside the 1280×720 screen or is clipped away by its scroll container. The finding names the control and the centre, and the step presses nothing. A control that a covering surface takes the click from still counts as a click that lands on a node, so rule 36 holds. *(Added 2026-11-28, issue #220.)*
 - **`expect control <id> rect`** (§3.5) reads the same laid-out node `click <control>` aims at: the topmost visible node carrying the control's action. It compares geometry only, so fonts, colours and anti-aliasing never enter it, and K14 holds. *(Added 2026-11-27.)*
-- **The render path** is the one the preview's software rendering ([plugin family C7](plugin-family.md#5-pack-wide-check-and-preview)) reuses. A machine with no fallback adapter fails `frame`, `click` and `expect control <id> rect` with `keiko.render.unavailable`. It does not fail the rest of the case's steps before them. *(Amended 2026-11-27: the rect assertion.)*
+- **The render path** is the one the preview's software rendering ([plugin family C7](plugin-family.md#5-pack-wide-check-and-preview)) reuses. A machine with no fallback adapter fails `frame`, `click` and `expect control <id> rect` with `keiko.render.unavailable`. It does not fail the rest of the case's steps before them. *(Amended 2026-11-27: the rect assertion.)* *(Amended 2026-11-29: `keiko.render.unavailable` is reserved for a machine with no fallback adapter. A `frame` readback that does not land within 120 s ends with `keiko.unsettled`, like the other real-time waits, and a PNG write failure is `keiko.render.write`.)*
 - **CI.** The Linux `check` job installs the Mesa Vulkan driver for this slice.
 
 **Where a frame lands and how it is numbered.** `<pack-parent>` is the folder that holds the real pack, so the frames sit beside it, never inside it, and outlive the take and its sandbox without `--keep`. In `<n>[-<name>].png`, `<n>` is the 1-based ordinal of the `frame` step in the case, so a rerun overwrites the same files. Every mode that runs a `frame` step writes its PNG, `--observe` and `--step` included, so rule 25's "never writes" means the case file. *(Amended 2026-11-18.)*
@@ -503,6 +503,9 @@ Keiko's takes are release evidence under [Keiko replaces the human walks](releas
 53. In the Settings view, through the title's door and the overlay's, `settings.back` lies within 1280×720 at scroll 0, and every other control on the list lies within 1280×720 once its scroll container has revealed it. *(Added 2026-11-28, issue #220.)*
 54. `activate title.settings`, then `click settings.clear-key` scrolls the control into view and clicks it, so its action runs. `expect control settings.clear-key rect` reports the revealed node's rect, not the one at scroll 0. *(Added 2026-11-28, issue #220.)*
 55. A `click <control>` whose node's centre cannot be brought inside 1280×720 fails with `keiko.step.no-target` and presses nothing. *(Added 2026-11-28, issue #220.)*
+56. `click nan nan` and `click inf 0` each fail with `keiko.case.syntax` on their line. *(Added 2026-11-29, issue #234.)*
+57. A `frame` readback that does not land within 120 s ends with `keiko.unsettled`, and a PNG that cannot be written ends with `keiko.render.write`. Neither is `keiko.render.unavailable`. *(Added 2026-11-29, issue #234.)*
+58. Two consecutive pending waits in one settle each get their full limit, counted from when each begins. *(Added 2026-11-29, issue #234.)*
 
 ## 16. Amendments
 
@@ -539,6 +542,7 @@ Each of these was amended in place on 2026-11-17, with a dated pointer to the se
 
 - **2026-11-28 (issue #220):** The maintainer decided that Settings' back control is pinned outside the scroll ([title-and-menu §5](title-and-menu.md#5-settings-from-the-title)), that `click <control>` and `expect control <id> rect` reveal the control before they act or measure, and that a `click` that lands on nothing fails with `keiko.step.no-target`. §3.5's `rect` row and §13 are amended, and §15 gains rules 53–55. No rule id is added, so the case version stays 1.
 - **2026-11-29 (issue #240):** §9.1 states the story walk's 1–9 option cap, which the code has followed since issue #191. No behaviour changes, so the case version stays 1.
+- **2026-11-29 (issue #234):** The maintainer decided that a `frame` readback that does not land within 120 s ends with `keiko.unsettled` and that a PNG write failure gets the new rule id `keiko.render.write`. A settle wait counts its limit from when it begins, `click` refuses a non-finite coordinate with `keiko.case.syntax`, and §15 gains rules 56–58. The id is additive, so the case version stays 1.
 
 The requirements' list also names `check.yml`. It needs no change, because the gate is an integration test (§14).
 
