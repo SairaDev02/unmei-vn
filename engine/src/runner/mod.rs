@@ -84,7 +84,16 @@ pub enum RunnerError {
     /// on it, so this is the cycle that is wait-free only on some state.
     #[error("`jump {target}` in scene `{scene}` closes a cycle that reaches no say-line, choice or decide")]
     WaitFreeCycle { scene: String, target: String },
+    /// A decision landed on `label` in `scene` with the state it had at an
+    /// earlier landing there, with no say-line or `choice` in between: the
+    /// decide loop repeats forever. Pack load rejects a loop that every landing
+    /// closes, so this is the loop the loader cannot see, or one a restored
+    /// save entered.
+    #[error("decision landing `{label}` in scene `{scene}` repeats with unchanged state and no say-line or choice in between")]
+    RepeatedDecisionLanding { scene: String, label: String },
 }
+
+type DecisionLanding = (String, usize, HashMap<String, StateValue>);
 
 /// The runtime script program: a [`Pack`] plus the current scene, program
 /// counter, flat state map, and current wait.
@@ -94,6 +103,7 @@ pub struct ScriptRunner {
     pc: usize,
     state: HashMap<String, StateValue>,
     wait: Option<Wait>,
+    decision_landings: Vec<DecisionLanding>,
 }
 
 impl ScriptRunner {
@@ -107,6 +117,7 @@ impl ScriptRunner {
             pc: 0,
             state,
             wait: None,
+            decision_landings: Vec::new(),
         }
     }
 
@@ -149,6 +160,7 @@ impl ScriptRunner {
         self.pc = pc;
         self.state = state;
         self.wait = wait;
+        self.decision_landings.clear();
         Ok(())
     }
 
@@ -186,6 +198,7 @@ impl ScriptRunner {
             self.pc += 1;
             match line {
                 Line::Say { speaker, text } => {
+                    self.decision_landings.clear();
                     let wait = Wait::Say {
                         speaker,
                         text: interpolate(&text, &self.state),
@@ -198,6 +211,7 @@ impl ScriptRunner {
                     });
                 }
                 Line::Choice(options) => {
+                    self.decision_landings.clear();
                     let wait = Wait::Choice { options };
                     self.wait = Some(wait.clone());
                     return Ok(RunOutcome {
@@ -317,6 +331,17 @@ impl ScriptRunner {
             .copied();
         match idx {
             Some(idx) => {
+                let landed = self.decision_landings.iter().any(|(scene, pc, state)| {
+                    *scene == self.scene_id && *pc == idx && *state == self.state
+                });
+                if landed {
+                    return Err(RunnerError::RepeatedDecisionLanding {
+                        scene: self.scene_id.clone(),
+                        label,
+                    });
+                }
+                self.decision_landings
+                    .push((self.scene_id.clone(), idx, self.state.clone()));
                 self.pc = idx;
                 self.wait = None;
                 Ok(())

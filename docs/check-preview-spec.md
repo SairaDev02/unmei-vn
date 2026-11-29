@@ -83,7 +83,7 @@ Every finding the loader, the check and the preview produce carries one id from 
 | `pack.manifest.tagline-length` | warning | A tagline longer than the title column fits. |
 | `pack.scene.syntax` | error | Every parser error: commands, arguments, blocks, labels, literals and `{var}` syntax. |
 | `pack.scene.target` | error | A `jump` or choice target that is neither a label in the scene nor a scene file. |
-| `pack.scene.cycle` | error | A jump cycle with no say-line, `choice`, `decide` or `if` on it. |
+| `pack.scene.cycle` | error | A jump cycle with no say-line, `choice`, `decide` or `if` on it, or a `decide` whose every landing leads back to a `decide` with no say-line or `choice` on the way. |
 | `pack.state` | error | An undeclared state key, a kind mismatch, an ordering operator on a non-number and a bare non-bool condition. |
 | `pack.npc` | error | An NPC id that does not match its file stem. |
 | `pack.decision` | error | An unknown NPC or question, a missing landing label, a fallback outside the landing space and an undeclared `state_keys` entry. |

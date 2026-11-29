@@ -635,6 +635,50 @@ fn a_wait_free_cycle_after_a_say_lands_on_row_13_with_the_hold() {
     );
 }
 
+/// An offline decide loop that passes no say-line while `met_ace` is false.
+/// Its `if` keeps pack load from seeing the cycle.
+const SPINNING_DECIDE_LOOP: &str = "label top\nif met_ace\nA: met.\nendif\ndecide ace.greet -> reply\nlabel reply.warm\njump top\nlabel reply.cold\njump top\nlabel reply.none\njump top\n";
+
+#[test]
+fn an_offline_decide_loop_with_no_say_line_lands_on_row_13_with_one_log_line() {
+    captures::install();
+    let pack = temp_custom_pack(&[("a", SPINNING_DECIDE_LOOP)], None, "a");
+    let mut app = boot_app_unstarted(pack.path().join("pack"), None);
+    app.init_resource::<crate::failure::TapLog>();
+    app.update();
+    force_single_threaded(&mut app);
+    captures::take();
+
+    enter_play(&mut app);
+    for _ in 0..10 {
+        app.update();
+    }
+
+    let (recorded, _) = app.world().resource::<crate::failure::TapLog>().since(0);
+    let rows: Vec<u32> = recorded
+        .iter()
+        .filter(|line| line.row == 12 || line.row == 13)
+        .map(|line| line.row)
+        .collect();
+    assert_eq!(rows, vec![13], "{recorded:?}");
+    let stopped: Vec<_> = failure_lines()
+        .into_iter()
+        .filter(|(_, _, line)| line.starts_with("the story can't continue"))
+        .collect();
+    assert_eq!(stopped.len(), 1, "{stopped:?}");
+    assert_eq!(stopped[0].0, log::Level::Error);
+    assert!(
+        stopped[0].2.contains("`reply.cold` in scene `a`"),
+        "row 13's string with the runner's detail: {:?}",
+        stopped[0].2
+    );
+    assert!(app.world().resource::<DefensiveHold>().is_held());
+    assert_eq!(
+        app.world().resource::<Notice>().text.as_deref(),
+        Some("the story can't continue — Esc for the menu")
+    );
+}
+
 #[test]
 fn new_game_on_an_entry_scene_that_never_parks_lands_on_row_13_with_the_hold() {
     captures::install();

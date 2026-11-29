@@ -1864,6 +1864,70 @@ fn a_loop_that_exits_through_an_if_loads() {
     load_with_scenes(&[("scenes/scene_a.unmei", src)]).unwrap();
 }
 
+const DECIDE_LOOP: &str = "label top\ndecide ace.greet -> reply\nlabel reply.warm\njump top\nlabel reply.cold\njump top\nlabel reply.none\njump top\n";
+
+fn decide_cycle_errors(errs: &[unmei_engine::Finding]) -> Vec<(String, String)> {
+    errs.iter()
+        .filter(|e| e.message.contains("every landing returns to a decide"))
+        .map(|e| (e.file.clone(), e.path.to_string()))
+        .collect()
+}
+
+#[test]
+fn a_decide_loop_with_no_say_line_is_an_error_at_the_decide() {
+    let errs = load_with_scenes(&[("scenes/scene_a.unmei", DECIDE_LOOP)]).unwrap_err();
+    assert_eq!(
+        decide_cycle_errors(&errs),
+        vec![("scenes/scene_a.unmei".to_string(), "line 2".to_string())],
+        "{errs:?}"
+    );
+    assert!(
+        errs[0].message.contains("`decide ace.greet -> reply`"),
+        "{errs:?}"
+    );
+}
+
+#[test]
+fn a_decide_loop_across_scene_files_is_one_error() {
+    let errs = load_with_scenes(&[
+        (
+            "scenes/scene_a.unmei",
+            "decide ace.greet -> reply\nlabel reply.warm\njump scene_b\nlabel reply.cold\njump scene_b\nlabel reply.none\njump scene_b\n",
+        ),
+        ("scenes/scene_b.unmei", "jump scene_a\n"),
+    ])
+    .unwrap_err();
+    assert_eq!(
+        decide_cycle_errors(&errs),
+        vec![("scenes/scene_a.unmei".to_string(), "line 1".to_string())],
+        "{errs:?}"
+    );
+}
+
+#[test]
+fn a_decide_loop_that_passes_a_say_line_loads() {
+    let src = "label top\ndecide ace.greet -> reply\nlabel reply.warm\nNarrator: Warm.\njump top\nlabel reply.cold\nNarrator: Cold.\njump top\nlabel reply.none\nNarrator: None.\njump top\n";
+    load_with_scenes(&[("scenes/scene_a.unmei", src)]).unwrap();
+}
+
+#[test]
+fn a_decide_loop_that_passes_a_choice_loads() {
+    let src = "label top\ndecide ace.greet -> reply\nlabel reply.warm\njump ask\nlabel reply.cold\njump ask\nlabel reply.none\njump ask\nlabel ask\nchoice\n  \"Again\" -> top\n  \"Stop\" -> out\nend\nlabel out\nNarrator: Out.\n";
+    load_with_scenes(&[("scenes/scene_a.unmei", src)]).unwrap();
+}
+
+#[test]
+fn a_decide_loop_with_one_landing_that_leaves_loads() {
+    let src = "label top\ndecide ace.greet -> reply\nlabel reply.warm\nNarrator: Warm.\nlabel reply.cold\njump top\nlabel reply.none\njump top\n";
+    load_with_scenes(&[("scenes/scene_a.unmei", src)]).unwrap();
+}
+
+#[test]
+fn a_decide_loop_that_exits_through_an_if_loads() {
+    let src = "label top\nif met_ace\nNarrator: Met.\nendif\ndecide ace.greet -> reply\nlabel reply.warm\njump top\nlabel reply.cold\njump top\nlabel reply.none\njump top\n";
+    load_with_scenes(&[("scenes/scene_a.unmei", src)]).unwrap();
+}
+
 /// The authored spellings of a non-finite number: RON's `NaN` / `inf` /
 /// `-inf`, and an exponent too large for `f64`, which overflows to infinity.
 const NON_FINITE: [&str; 4] = ["NaN", "inf", "-inf", "1e400"];
