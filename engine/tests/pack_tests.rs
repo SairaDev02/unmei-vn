@@ -1814,6 +1814,69 @@ fn load_with_scenes(
     load_pack(&root)
 }
 
+#[test]
+fn a_jump_into_a_scene_that_failed_to_parse_reports_only_the_parse_error() {
+    let errs = load_with_scenes(&[
+        ("scenes/scene_a.unmei", "Narrator: Hi.\njump scene_b\n"),
+        ("scenes/scene_b.unmei", "frobnicate now\n"),
+    ])
+    .unwrap_err();
+    let files: Vec<&str> = errs.iter().map(|e| e.file.as_str()).collect();
+    assert_eq!(files, vec!["scenes/scene_b.unmei"], "{errs:?}");
+    assert!(
+        !errs.iter().any(|e| e.message.contains("neither a label")),
+        "{errs:?}"
+    );
+}
+
+#[test]
+fn a_choice_into_a_scene_that_failed_to_parse_reports_only_the_parse_error() {
+    let errs = load_with_scenes(&[
+        ("scenes/scene_a.unmei", "choice\n  \"Go\" -> scene_b\nend\n"),
+        ("scenes/scene_b.unmei", "frobnicate now\n"),
+    ])
+    .unwrap_err();
+    let files: Vec<&str> = errs.iter().map(|e| e.file.as_str()).collect();
+    assert_eq!(files, vec!["scenes/scene_b.unmei"], "{errs:?}");
+}
+
+#[test]
+fn a_jump_to_a_name_that_is_no_scene_at_all_is_still_a_target_error() {
+    let errs = load_with_scenes(&[
+        ("scenes/scene_a.unmei", "jump nowhere\n"),
+        ("scenes/scene_b.unmei", "frobnicate now\n"),
+    ])
+    .unwrap_err();
+    assert!(
+        errs.iter()
+            .any(|e| e.file == "scenes/scene_a.unmei" && e.message.contains("neither a label")),
+        "{errs:?}"
+    );
+}
+
+#[test]
+fn an_empty_or_whitespace_only_model_is_no_pin() {
+    for model in ["\"\"", "\"   \"", "\"\\t\""] {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut files = valid_pack_files();
+        files[3] = (
+            "npcs/ace.ron",
+            ACE_RON.replace("model: \"typesafe/jev-1.13\"", &format!("model: {model}")),
+        );
+        let root = write_pack(tmp.path(), &files);
+        let pack = load_pack(&root).expect("a blank model still loads").pack;
+        assert_eq!(pack.npcs["ace"].model, None, "model {model}");
+    }
+}
+
+#[test]
+fn a_model_with_text_keeps_its_exact_pin() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = write_pack(tmp.path(), &valid_pack_files());
+    let pack = load_pack(&root).unwrap().pack;
+    assert_eq!(pack.npcs["ace"].model.as_deref(), Some("typesafe/jev-1.13"));
+}
+
 fn cycle_errors(errs: &[unmei_engine::Finding]) -> Vec<(String, String)> {
     errs.iter()
         .filter(|e| e.message.contains("reaches no say-line, choice or decide"))

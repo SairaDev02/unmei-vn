@@ -190,7 +190,7 @@ Two further questions in the same map, showing the typed shapes:
 ```
 
 Schema (`Npc`, `DecisionConfig`):
-- `id`, `name`: strings; `model`: optional string (pinned model id — the mitigation for the alpha API's model risk; the response `model` is logged at decision time). **The runtime has no default model** *(2026-11-16)*: an NPC with no pin never calls the model and takes the fallback. `unmei author npc --create` writes a pin, but once written it is the author's data ([`author-cli.md`](author-cli.md) §1). Authored as a **plain RON string** (`model: "id"` or omitted) — never RON's `Some("id")` wrapping.
+- `id`, `name`: strings; `model`: optional string (pinned model id — the mitigation for the alpha API's model risk; the response `model` is logged at decision time). **The runtime has no default model** *(2026-11-16)*: an NPC with no pin never calls the model and takes the fallback. *(Amended 2026-11-29: an empty or whitespace-only `model` is no pin. The loader reads it as omitted, so it is not a load error and no call is made.)* `unmei author npc --create` writes a pin, but once written it is the author's data ([`author-cli.md`](author-cli.md) §1). Authored as a **plain RON string** (`model: "id"` or omitted) — never RON's `Some("id")` wrapping.
 - `decisions`: map of question id → config. Each has:
   - `type`: `"choice"` (the default when the key is absent), `"noul"`, or `"score"` — the Decisions question type. The CLI omits the key for `choice`, so existing configs and regenerated choice files are unchanged.
   - `instructions`: string. (The Decisions wire format also accepts JSON structures here; the slice's CLI emits and validates strings only.)
