@@ -839,3 +839,34 @@ fn bom_author_config_resolves_like_a_plain_one() {
     assert_eq!(with_bom.base_url, plain.base_url);
     assert_eq!(with_bom.model, plain.model);
 }
+
+/// An author file that cannot be read as text is an error naming the path,
+/// not a silent fall back to the defaults.
+#[test]
+fn unreadable_author_file_is_an_error_naming_the_path() {
+    let _env = ENV_LOCK.lock().unwrap();
+    set_env("UNMEI_API_KEY", "test-key-999");
+    let utf16: Vec<u8> = "( model: \"author/m1\" )"
+        .encode_utf16()
+        .flat_map(u16::to_le_bytes)
+        .collect();
+    let utf16_with_bom: Vec<u8> = [0xff, 0xfe].into_iter().chain(utf16.clone()).collect();
+    for bytes in [utf16, utf16_with_bom, vec![0xff, 0xfe, 0xfd, b'(', b')']] {
+        let dir = tmp_dir();
+        let path = dir.path().join("unmei.author.ron");
+        std::fs::write(&path, bytes).unwrap();
+        let err = resolve_provider(input(dir.path(), Some("author/m1"), None))
+            .expect_err("an unreadable author file must not fall back to the defaults");
+        assert!(err.contains(&path.display().to_string()), "{err}");
+    }
+}
+
+/// A missing author file is the one read failure that means "use the defaults".
+#[test]
+fn missing_author_file_falls_back_to_the_defaults() {
+    let _env = ENV_LOCK.lock().unwrap();
+    set_env("UNMEI_API_KEY", "test-key-999");
+    let dir = tmp_dir();
+    let cfg = resolve_provider(input(dir.path(), Some("author/m1"), None)).unwrap();
+    assert_eq!(cfg.base_url, DEFAULT_BASE_URL);
+}

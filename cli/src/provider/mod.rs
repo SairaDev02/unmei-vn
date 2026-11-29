@@ -146,7 +146,8 @@ pub fn resolve_provider(input: ConfigInput<'_>) -> Result<ProviderConfig, String
     let file: AuthorFile = match read_pack_text(&file_path) {
         Ok(src) => ron::from_str(&src)
             .map_err(|e| format!("invalid RON in {}: {e}", file_path.display()))?,
-        Err(_) => AuthorFile::default(),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => AuthorFile::default(),
+        Err(e) => return Err(format!("cannot read {}: {e}", file_path.display())),
     };
 
     let base_url = input
