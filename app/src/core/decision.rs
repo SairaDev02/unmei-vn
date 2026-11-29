@@ -6,7 +6,7 @@ use std::sync::Arc;
 use bevy::prelude::*;
 use bevy::tasks::{block_on, poll_once, AsyncComputeTaskPool, Task};
 use unmei_engine::decision::{resolve_or_fallback, DecisionError, ResolvedDecision};
-use unmei_engine::runner::Wait;
+use unmei_engine::runner::{RunnerError, Wait};
 use unmei_engine::{DecisionResolver, ScriptRunner};
 
 use crate::failure::{Failure, FailureOutlets, FailureRow, Failures};
@@ -110,6 +110,9 @@ pub(super) fn apply_resolution(
             if resolved.fallback_reason.is_none() {
                 autosave.arm();
             }
+        }
+        Err(error @ RunnerError::RepeatedDecisionLanding { .. }) => {
+            failures.report_runner_call(error);
         }
         // Row 12 — defensive: the loader's validation makes it unreachable.
         // `report` engages the hold from the row's posture.
