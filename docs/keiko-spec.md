@@ -323,7 +323,7 @@ Because takes are deterministic (§4.3, §6), each command lands exactly where t
 ### 9.1 The walk
 
 - **Start.** A fresh take of the pack at `new-game`, or the end of case `--from ID`, inheriting its headers. Exploration adds `setting play.text_speed 0` (instant text) unless the case sets the text speed.
-- **Moves.** At a say park, `advance`. At a choice, each option in index order. At a decision point, each landing key in ascending byte order, then `fallback`, each as a `decide` header on that branch. Breadth first. *(Amended 2026-11-17: sorted, not declared, order. The engine holds a question's criteria in an unordered map, so declared order does not survive loading, and a sort keeps exploration deterministic.)*
+- **Moves.** At a say park, `advance`. At a choice, each option in index order, options 1–9 only, because a take presses a digit key to pick. *(Amended 2026-11-29: the 1–9 cap, decided with issue #191.)* At a decision point, each landing key in ascending byte order, then `fallback`, each as a `decide` header on that branch. Breadth first. *(Amended 2026-11-17: sorted, not declared, order. The engine holds a question's criteria in an unordered map, so declared order does not survive loading, and a sort keeps exploration deterministic.)*
 - **Visited.** A park whose (scene, line, state map) was already reached is not expanded again (K23).
 - **Replay.** Each branch is a fresh take replaying its own step list from the start, so findings reproduce from a plain case.
 - **Budget.** `--budget N` caps the steps applied, replays included, across the whole walk. The default is 10,000. When the budget is spent, exploration stops and reports `budget spent` in the coverage summary. The same pack and budget always give the same result.
@@ -538,6 +538,7 @@ Each of these was amended in place on 2026-11-17, with a dated pointer to the se
 - **2026-11-28:** The sandbox pack skips any `.git/` folder and copies only regular files under the 16 MiB pack file limit (§4.2). Fixture and fault paths must stay inside their folder (§7.1). A case whose paths stay in `tests/` and the pack is unchanged, so the case version stays 1.
 
 - **2026-11-28 (issue #220):** The maintainer decided that Settings' back control is pinned outside the scroll ([title-and-menu §5](title-and-menu.md#5-settings-from-the-title)), that `click <control>` and `expect control <id> rect` reveal the control before they act or measure, and that a `click` that lands on nothing fails with `keiko.step.no-target`. §3.5's `rect` row and §13 are amended, and §15 gains rules 53–55. No rule id is added, so the case version stays 1.
+- **2026-11-29 (issue #240):** §9.1 states the story walk's 1–9 option cap, which the code has followed since issue #191. No behaviour changes, so the case version stays 1.
 
 The requirements' list also names `check.yml`. It needs no change, because the gate is an integration test (§14).
 
