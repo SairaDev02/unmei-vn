@@ -156,8 +156,9 @@ behavioral regressions, coverage work, or shipped-path observations.
 bounds each of its waits at 30 seconds. If those waits time out on your machine, set
 `UNMEI_TEST_PATIENCE` to a whole number above 0, which multiplies each bound. For example,
 `UNMEI_TEST_PATIENCE=3 cargo test --locked -p unmei-app --test real_fallback` gives each wait 90
-seconds. When the variable is unset, 0 or not a whole number, each wait stays at 30 seconds. No
-other test reads it.
+seconds. The app's unit tests bound each async wait (`pump_until`, `play_to_end`) at 10 seconds
+and scale it the same way. When the variable is unset, 0 or not a whole number, each wait keeps
+its base bound. No other test reads it.
 
 Use feature-enabled and ignored live tests only when relevant and their prerequisites are available.
 

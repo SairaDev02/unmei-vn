@@ -576,7 +576,22 @@ jump quiet
     let before = std::fs::read_dir(pack.join("tests/findings"))
         .unwrap()
         .count();
-    let _ = run(&pack, &["--explore", "--budget", "500", "--format", "json"]);
+    let rerun = run(&pack, &["--explore", "--budget", "500", "--format", "json"]);
+    assert_eq!(
+        rerun.status.code(),
+        output.status.code(),
+        "the rerun exits as the first run did: {}",
+        stdout(&rerun)
+    );
+    let rerun_json: serde_json::Value =
+        serde_json::from_str(stdout(&rerun).trim()).unwrap_or_else(|error| {
+            panic!("the rerun's JSON must parse ({error}): {}", stdout(&rerun))
+        });
+    assert_eq!(
+        rerun_json["findings"].as_array().map(Vec::len),
+        Some(findings.len()),
+        "the rerun reports the same findings"
+    );
     let after = std::fs::read_dir(pack.join("tests/findings"))
         .unwrap()
         .count();

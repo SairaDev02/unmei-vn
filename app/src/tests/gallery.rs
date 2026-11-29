@@ -408,7 +408,7 @@ fn the_gallery_opens_at_every_parked_wait_leaving_the_session_unchanged() {
     let (mut held_app, _dir) = app_parked_on_decision(&fake);
     esc(&mut held_app);
     fake.release();
-    pump_until(&mut held_app, held);
+    pump_until(&mut held_app, "the decision answer to be held", held);
     let before = parked_position(&held_app);
     held_app.world_mut().resource_mut::<MenuState>().focus = MenuFocus::GalleryButton;
     press_and_update(&mut held_app, KeyCode::Enter);

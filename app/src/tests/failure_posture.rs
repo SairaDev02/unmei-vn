@@ -189,7 +189,7 @@ fn a_defensive_failure_holds_the_runner_and_shows_the_notice() {
     captures::take();
     app.world_mut().resource_mut::<Notice>().text = None;
     fake.release();
-    pump_until(&mut app, on_hold);
+    pump_until(&mut app, "the runner to go on hold", on_hold);
 
     let records = failure_lines();
     assert_eq!(records.len(), 1, "row 12 logs once: {records:?}");
