@@ -28,16 +28,17 @@ struct RevealLine {
 
 impl TextReveal {
     /// Arm (or drop) the reveal for a newly parked wait. Only a say-line with a
-    /// non-zero pace reveals; every other park — a choice, the decision
-    /// placeholder, the end-of-scene marker — is whole immediately, exactly as
-    /// before.
+    /// non-zero pace reveals; at Instant the line is armed already complete, so
+    /// a later change of pace leaves it whole. Every other park — a choice, the
+    /// decision placeholder, the end-of-scene marker — is whole immediately,
+    /// exactly as before.
     pub(crate) fn arm(&mut self, wait: &Option<Wait>, speed: f32) {
         self.line = match wait {
-            Some(Wait::Say { speaker, text }) if speed > 0.0 => Some(RevealLine {
+            Some(Wait::Say { speaker, text }) => Some(RevealLine {
                 speaker: speaker.clone(),
                 text: text.clone(),
                 progress: 0.0,
-                completed: false,
+                completed: speed <= 0.0,
             }),
             _ => None,
         };

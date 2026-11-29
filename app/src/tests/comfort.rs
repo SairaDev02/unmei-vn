@@ -459,6 +459,56 @@ fn auto_waits_for_the_reveal_and_then_dwells_two_seconds() {
 }
 
 #[test]
+fn auto_dwells_two_seconds_after_the_speed_leaves_instant_on_a_parked_line() {
+    let pack = temp_pack();
+    let mut app = app_for_pack(pack.path().join("pack"));
+    let node = spawn_dialogue(&mut app);
+    render_dialogue(&mut app);
+    enable_auto(&mut app);
+    let line = wait(&app);
+    let (speaker, text) = say_parts(&app);
+
+    set_text_speed(&mut app, 0.02);
+    render_dialogue(&mut app);
+    assert_eq!(
+        dialogue_text(&app, node),
+        format!("{speaker}: {text}"),
+        "the parked line stays drawn in full"
+    );
+    tick_auto(&mut app);
+
+    advance_time(&mut app, 1.9);
+    tick_auto(&mut app);
+    assert_eq!(wait(&app), line, "1.9 s is short of the dwell");
+
+    advance_time(&mut app, 0.2);
+    tick_auto(&mut app);
+    assert_ne!(
+        wait(&app),
+        line,
+        "the say advances 2.0 s after it was whole"
+    );
+}
+
+#[test]
+fn leaving_a_pace_for_instant_mid_line_completes_the_line_at_once() {
+    let pack = temp_pack();
+    let mut app = app_for_pack(pack.path().join("pack"));
+    let node = spawn_dialogue(&mut app);
+    set_text_speed(&mut app, 0.02);
+    render_dialogue(&mut app);
+    advance_time(&mut app, 0.1);
+    let (speaker, text) = say_parts(&app);
+    render_dialogue(&mut app);
+    assert_ne!(dialogue_text(&app, node), format!("{speaker}: {text}"));
+
+    set_text_speed(&mut app, 0.0);
+    render_dialogue(&mut app);
+    assert_eq!(dialogue_text(&app, node), format!("{speaker}: {text}"));
+    assert!(app.world().resource::<TextReveal>().is_complete(0.0));
+}
+
+#[test]
 fn a_manual_advance_onto_an_identical_line_restarts_the_dwell() {
     let pack = temp_pack();
     let pack_root = pack.path().join("pack");
