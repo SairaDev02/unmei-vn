@@ -124,15 +124,7 @@ pub fn surface_ids(
 /// when the surface lists controls and the focus names none of them.
 pub fn hidden_focus(world: &World) -> Option<String> {
     let menu = world.get_resource::<MenuState>()?;
-    let (gallery_entries, timeline_entries) = world
-        .get_resource::<crate::Runtime>()
-        .map(|runtime| {
-            (
-                runtime.runner.pack().gallery_entries().len(),
-                runtime.runner.pack().timeline_entries().len(),
-            )
-        })
-        .unwrap_or((0, 0));
+    let (gallery_entries, timeline_entries) = entry_counts(world);
     let ids = surface_ids(menu, gallery_entries, timeline_entries);
     if ids.is_empty() {
         return None;
@@ -155,6 +147,27 @@ pub fn hidden_focus(world: &World) -> Option<String> {
         super::steps::surface_name(menu),
         ids.join(", ")
     ))
+}
+
+/// The current surface's control list, read from the world.
+pub fn current_ids(world: &World) -> Vec<String> {
+    let Some(menu) = world.get_resource::<MenuState>() else {
+        return Vec::new();
+    };
+    let (gallery_entries, timeline_entries) = entry_counts(world);
+    surface_ids(menu, gallery_entries, timeline_entries)
+}
+
+fn entry_counts(world: &World) -> (usize, usize) {
+    world
+        .get_resource::<crate::Runtime>()
+        .map(|runtime| {
+            (
+                runtime.runner.pack().gallery_entries().len(),
+                runtime.runner.pack().timeline_entries().len(),
+            )
+        })
+        .unwrap_or((0, 0))
 }
 
 fn view_ids(menu: &MenuState, gallery_entries: usize, timeline_entries: usize) -> Vec<String> {

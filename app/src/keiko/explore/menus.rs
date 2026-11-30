@@ -204,8 +204,11 @@ pub fn run(pack_root: &Path, pack: &Pack, budget: u32, from: Option<&str>, keep:
             "play" => &["Escape"],
             _ => &MOVES,
         };
+        let draws = matches!(surface, "settings" | "gallery" | "timeline")
+            || (surface == "confirm" && branch.draws);
         for key in moves {
-            let child = branch.with_step(press(key));
+            let mut child = branch.with_step(press(key));
+            child.draws = draws;
             let cost = child.steps.len() as u32;
             if used + cost > budget {
                 budget_spent = true;

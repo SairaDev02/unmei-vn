@@ -51,6 +51,10 @@ pub struct TakeRequest<'a> {
     /// step alone (the preview, spec §9.1). `None` keeps §13's folder beside the
     /// real pack and its ordinal names.
     pub frames: Option<PathBuf>,
+    /// Draw even when the case has no step that asks for it, so the focus
+    /// check's visibility half runs (the menu walk, spec §9.5). A machine with
+    /// no fallback adapter still does not draw.
+    pub draw: bool,
 }
 
 /// What one take produced.
@@ -151,6 +155,7 @@ fn run_with(request: TakeRequest, #[cfg(test)] plugins: Vec<impl Plugin>) -> Tak
         resolver,
         key_check_release,
         render: None,
+        revealed: None,
     };
 
     // The app owns the open session-log file, and Kira's backend (in every app
@@ -159,7 +164,8 @@ fn run_with(request: TakeRequest, #[cfg(test)] plugins: Vec<impl Plugin>) -> Tak
     // still open. A take installs no audio backend at all (spec §4.1).
     // Only a case that draws pays for the renderer, and only a machine with a
     // fallback adapter can build one at all (spec §13).
-    let rendered = super::render::draws(request.case) && super::render::available();
+    let rendered =
+        (request.draw || super::render::draws(request.case)) && super::render::available();
     let outcome = 'run: {
         let built = catch_unwind(AssertUnwindSafe(|| {
             let _build = rendered.then(super::render::build_lock);
@@ -239,10 +245,10 @@ fn run_with(request: TakeRequest, #[cfg(test)] plugins: Vec<impl Plugin>) -> Tak
         };
         let outcome = catch_unwind(AssertUnwindSafe(|| {
             boot(&mut app, &mut state, &request)?;
-            check_focus(&app, &request, Location::File)?;
+            check_focus(&mut app, &mut state, &request, Location::File)?;
             for step in &request.case.steps {
                 step_once(&mut app, &mut state, &request, &step.step, step.line)?;
-                check_focus(&app, &request, Location::Line(step.line))?;
+                check_focus(&mut app, &mut state, &request, Location::Line(step.line))?;
             }
             // A key still held when the take ends is released.
             release_held(&mut app);
@@ -279,6 +285,10 @@ pub(super) struct TakeState {
     /// The rendered composition, when the case asks for a frame or a click and
     /// the machine has a software rasterizer (spec §13).
     render: Option<super::render::Rendered>,
+    /// The focus a `click <control>` or rect assertion left after its reveal
+    /// scrolled the view. While the focus stays there the view is Keiko's, not
+    /// the player's, so the check's visibility half waits (spec §4.3).
+    revealed: Option<crate::menu::MenuFocus>,
 }
 
 /// Boot the app and settle on the first surface (spec §4.3), then honour a
@@ -294,9 +304,24 @@ fn boot(app: &mut App, state: &mut TakeState, request: &TakeRequest) -> Result<(
     Ok(())
 }
 
-/// The focus check after boot and after every step (spec §4.3).
-fn check_focus(app: &App, request: &TakeRequest, path: Location) -> Result<(), Finding> {
-    match super::controls::hidden_focus(app.world()) {
+/// The focus check after boot and after every step (spec §4.3). A take that
+/// draws also checks that the focus is in view.
+fn check_focus(
+    app: &mut App,
+    state: &mut TakeState,
+    request: &TakeRequest,
+    path: Location,
+) -> Result<(), Finding> {
+    let hidden = super::controls::hidden_focus(app.world()).or_else(|| {
+        state.render.as_ref()?;
+        let focus = focus_of(app);
+        if state.revealed.is_some() && state.revealed == focus {
+            return None;
+        }
+        state.revealed = None;
+        super::render::offscreen_focus(app.world_mut())
+    });
+    match hidden {
         None => Ok(()),
         Some(message) => Err(Finding::new(
             request.case_file.clone(),
@@ -414,7 +439,21 @@ fn step_once(
             )?;
         }
     }
+    let reveals = matches!(
+        step,
+        Step::Click(unmei_engine::keiko::Click::Control(_))
+            | Step::Expect(Expect::ControlRect { .. })
+    );
+    if reveals && state.render.is_some() {
+        state.revealed = focus_of(app);
+    }
     Ok(())
+}
+
+fn focus_of(app: &App) -> Option<crate::menu::MenuFocus> {
+    app.world()
+        .get_resource::<crate::menu::MenuState>()
+        .map(|menu| menu.focus)
 }
 
 /// One frame of the take's clock. Only this function moves time.
@@ -469,3 +508,6 @@ mod tests;
 
 #[cfg(test)]
 mod walk_tests;
+
+#[cfg(test)]
+mod onscreen_tests;

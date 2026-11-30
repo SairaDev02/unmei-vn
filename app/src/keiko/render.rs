@@ -22,7 +22,9 @@ use bevy::window::{PrimaryWindow, Window, WindowRef};
 
 use super::steps::{ActivationError, FrameRun};
 
+mod onscreen;
 mod readback;
+pub use onscreen::offscreen_focus;
 pub use readback::CaptureError;
 use readback::{landed, write_png, READBACK_LIMIT};
 use unmei_engine::keiko::{Case, Click, Expect, Step};

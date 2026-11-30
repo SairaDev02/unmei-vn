@@ -244,6 +244,7 @@ fn run_one(
         keep,
         live,
         frames: None,
+        draw: false,
     });
     output::CaseRun {
         case: id.to_string(),
@@ -413,6 +414,7 @@ fn append_step(
         keep,
         live: None,
         frames: None,
+        draw: false,
     });
     let run = output::CaseRun {
         case: id.to_string(),
