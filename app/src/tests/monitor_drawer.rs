@@ -365,12 +365,18 @@ fn a_decision_completes_normally_while_monitor_is_open() {
         drive_runner_to_decision(&mut runtime);
     }
     app.update();
-    pump_until(&mut app, |_| fake.calls() == 1);
+    pump_until(
+        &mut app,
+        "the decision resolver to be called 1 time(s)",
+        |_| fake.calls() == 1,
+    );
 
     tap_key(&mut app, KeyCode::F3);
     assert!(drawer_open(&app));
     fake.release();
-    pump_until(&mut app, |app| autosave_path(app).exists());
+    pump_until(&mut app, "the autosave file to be written", |app| {
+        autosave_path(app).exists()
+    });
 
     assert!(drawer_open(&app), "the drawer stayed open");
     assert!(
@@ -401,14 +407,18 @@ fn closing_monitor_alone_does_not_apply_a_held_answer() {
         drive_runner_to_decision(&mut runtime);
     }
     app.update();
-    pump_until(&mut app, |_| fake.calls() == 1);
+    pump_until(
+        &mut app,
+        "the decision resolver to be called 1 time(s)",
+        |_| fake.calls() == 1,
+    );
 
     tap_key(&mut app, KeyCode::Escape);
     assert!(menu(&app).open);
     tap_key(&mut app, KeyCode::F3);
     assert!(drawer_open(&app));
     fake.release();
-    pump_until(&mut app, held);
+    pump_until(&mut app, "the decision answer to be held", held);
 
     tap_key(&mut app, KeyCode::F3);
     assert!(!drawer_open(&app));
@@ -420,7 +430,9 @@ fn closing_monitor_alone_does_not_apply_a_held_answer() {
     tap_key(&mut app, KeyCode::Escape);
     assert!(!menu(&app).open);
     assert!(!held(&app));
-    pump_until(&mut app, |app| autosave_path(app).exists());
+    pump_until(&mut app, "the autosave file to be written", |app| {
+        autosave_path(app).exists()
+    });
     assert!(
         matches!(
             app.world().resource::<Runtime>().runner.wait(),
@@ -1152,7 +1164,9 @@ fn a_key_check_completes_while_monitor_is_open() {
     let checker = rig.checker.clone();
     let key = format!("sk-nano-{}", "k".repeat(60));
     commit_key_at(&mut rig.app, &key);
-    pump_until(&mut rig.app, |_| checker.calls() == 1);
+    pump_until(&mut rig.app, "the key check to be called 1 time(s)", |_| {
+        checker.calls() == 1
+    });
     assert_eq!(
         rig.app.world().resource::<CredentialsState>().row,
         KeyRow::Checking,
@@ -1164,7 +1178,7 @@ fn a_key_check_completes_while_monitor_is_open() {
 
     checker.release(KeyVerdict::Accepted);
     let fingerprint = credentials::fingerprint(&key);
-    pump_until(&mut rig.app, |app| {
+    pump_until(&mut rig.app, "the key row to read Set", |app| {
         app.world().resource::<CredentialsState>().row
             == KeyRow::Set {
                 fingerprint: fingerprint.clone(),

@@ -211,67 +211,7 @@ impl fmt::Display for Finding {
 
 /// The fixed rule ids: Keiko's case and step rules, and the pack rules the
 /// check-and-preview spec's §4 table fixes. Adding a rule is an additive change.
-pub mod rules {
-    pub const CASE_VERSION: &str = "keiko.case.version";
-    pub const CASE_SYNTAX: &str = "keiko.case.syntax";
-    pub const CASE_HEADER_ORDER: &str = "keiko.case.header-order";
-    pub const CASE_REFERENCE: &str = "keiko.case.reference";
-    pub const STEP_NO_TARGET: &str = "keiko.step.no-target";
-    pub const STEP_DISABLED: &str = "keiko.step.disabled";
-    pub const EXPECT: &str = "keiko.expect";
-    pub const PANIC: &str = "keiko.panic";
-    pub const NOTICE: &str = "keiko.notice";
-    pub const DEFENSIVE: &str = "keiko.defensive";
-    pub const STUCK: &str = "keiko.stuck";
-    pub const UNSETTLED: &str = "keiko.unsettled";
-    pub const RENDER_UNAVAILABLE: &str = "keiko.render.unavailable";
-
-    pub const PACK_FILE_READ: &str = "pack.file.read";
-    pub const PACK_FILE_RON: &str = "pack.file.ron";
-    pub const PACK_MANIFEST: &str = "pack.manifest";
-    pub const PACK_MANIFEST_UNLISTED: &str = "pack.manifest.unlisted";
-    pub const PACK_MANIFEST_TAGLINE_LENGTH: &str = "pack.manifest.tagline-length";
-    pub const PACK_SCENE_SYNTAX: &str = "pack.scene.syntax";
-    pub const PACK_SCENE_TARGET: &str = "pack.scene.target";
-    pub const PACK_SCENE_CYCLE: &str = "pack.scene.cycle";
-    pub const PACK_STATE: &str = "pack.state";
-    pub const PACK_NPC: &str = "pack.npc";
-    pub const PACK_DECISION: &str = "pack.decision";
-    pub const PACK_DECISION_NO_NONE: &str = "pack.decision.no-none";
-    pub const PACK_ASSET_MISSING: &str = "pack.asset.missing";
-    pub const PACK_ASSET_DECODE: &str = "pack.asset.decode";
-
-    pub const FLOW_UNREACHABLE_SCENE: &str = "flow.unreachable-scene";
-    pub const FLOW_UNREACHABLE_LABEL: &str = "flow.unreachable-label";
-    pub const FLOW_NO_EXIT: &str = "flow.no-exit";
-
-    pub const PREVIEW_STATE_UNREACHABLE: &str = "preview.state.unreachable";
-
-    pub const UI_FILE_READ: &str = "ui.file.read";
-    pub const UI_PARSE: &str = "ui.parse";
-    pub const UI_VERSION: &str = "ui.version";
-    pub const UI_PATH_ESCAPE: &str = "ui.path.escape";
-    pub const UI_CAP: &str = "ui.cap";
-    pub const UI_TOKEN_UNKNOWN: &str = "ui.token.unknown";
-    pub const UI_TOKEN_CYCLE: &str = "ui.token.cycle";
-    pub const UI_SURFACE_UNKNOWN: &str = "ui.surface.unknown";
-    pub const UI_SLOT_UNKNOWN: &str = "ui.slot.unknown";
-    pub const UI_SLOT_MISSING: &str = "ui.slot.missing";
-    pub const UI_SLOT_DUPLICATE: &str = "ui.slot.duplicate";
-    pub const UI_COPY_UNKNOWN: &str = "ui.copy.unknown";
-    pub const UI_COPY_PLACEHOLDER: &str = "ui.copy.placeholder";
-    pub const UI_FONT_LICENSE: &str = "ui.font.license";
-    pub const UI_FONT_UNKNOWN: &str = "ui.font.unknown";
-    pub const UI_MOTION_FORBIDDEN: &str = "ui.motion.forbidden";
-    pub const UI_MOTION_FLASH: &str = "ui.motion.flash";
-    pub const UI_TEXT_UNSTYLED: &str = "ui.text.unstyled";
-    pub const UI_IMAGE_FORMAT: &str = "ui.image.format";
-
-    /// The finding rule a failure row the pack causes is filed under.
-    pub fn log_row(row: u32) -> String {
-        format!("keiko.log.row-{row}")
-    }
-}
+pub mod rules;
 
 #[cfg(test)]
 mod tests {

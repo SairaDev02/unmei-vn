@@ -245,7 +245,7 @@ const RESERVED_DEVICES: &[&str] = &[
 /// The device basename an id resolves to, if any: the part before the first
 /// dot, compared case-insensitively.
 fn reserved_device(id: &str) -> Option<String> {
-    let base = id.split('.').next().unwrap_or(id);
+    let base = id.split('.').next().unwrap_or(id).trim_end_matches(' ');
     let upper = base.to_uppercase();
     RESERVED_DEVICES
         .iter()
@@ -511,6 +511,31 @@ mod tests {
             Case {
                 id: "LPT\u{00B3}",
                 windows: false,
+                linux: true,
+            },
+            Case {
+                id: "CON ",
+                windows: false,
+                linux: true,
+            },
+            Case {
+                id: "NUL.",
+                windows: false,
+                linux: true,
+            },
+            Case {
+                id: "nul  .txt",
+                windows: false,
+                linux: true,
+            },
+            Case {
+                id: "COM1 . ",
+                windows: false,
+                linux: true,
+            },
+            Case {
+                id: "CONSOLE ",
+                windows: true,
                 linux: true,
             },
         ];

@@ -6,7 +6,7 @@
 //! and the state rules, which live in `state_rules`, only when `state.ron` did
 //! (check-and-preview spec §3).
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use crate::content::{Line, Manifest, Npc, Scene, StateValue};
 use crate::finding::{rules, Finding, Location};
@@ -15,6 +15,7 @@ pub(super) fn validate(
     manifest: Option<&Manifest>,
     state: Option<&HashMap<String, StateValue>>,
     scenes: &HashMap<String, Scene>,
+    unparsed: &BTreeSet<String>,
     npcs: &HashMap<String, Npc>,
     errors: &mut Vec<Finding>,
     warnings: &mut Vec<Finding>,
@@ -24,10 +25,11 @@ pub(super) fn validate(
         validate_declared_order(manifest, scenes, errors, warnings);
     }
     validate_wait_free_cycles(scenes, errors);
+    validate_decide_cycles(scenes, npcs, errors);
     if let Some(state) = state {
         super::state_rules::validate(state, scenes, errors);
     }
-    validate_targets(scenes, npcs, errors);
+    validate_targets(scenes, unparsed, npcs, errors);
     validate_npc_configs(state, npcs, errors, warnings);
 }
 
@@ -53,6 +55,7 @@ fn validate_entry(manifest: &Manifest, scenes: &HashMap<String, Scene>, errors: 
 /// decoded.
 fn validate_targets(
     scenes: &HashMap<String, Scene>,
+    unparsed: &BTreeSet<String>,
     npcs: &HashMap<String, Npc>,
     errors: &mut Vec<Finding>,
 ) {
@@ -63,7 +66,10 @@ fn validate_targets(
             let line_no = scene.source_line(idx);
             match line {
                 Line::Jump(target) => {
-                    if !scene.labels.contains_key(target) && !scenes.contains_key(target) {
+                    if !scene.labels.contains_key(target)
+                        && !scenes.contains_key(target)
+                        && !unparsed.contains(target)
+                    {
                         errors.push(Finding::at_line(
                             &file,
                             line_no,
@@ -76,7 +82,10 @@ fn validate_targets(
                 }
                 Line::Choice(options) => {
                     for (text, target) in options {
-                        if !scene.labels.contains_key(target) && !scenes.contains_key(target) {
+                        if !scene.labels.contains_key(target)
+                            && !scenes.contains_key(target)
+                            && !unparsed.contains(target)
+                        {
                             errors.push(Finding::at_line(
                                 &file,
                                 line_no,
@@ -303,6 +312,124 @@ fn validate_wait_free_cycles(scenes: &HashMap<String, Scene>, errors: &mut Vec<F
                 "`jump {target}` closes a cycle that reaches no say-line, choice or decide — play would freeze here"
             ),
         ));
+    }
+}
+
+/// Reject every `decide` whose landings all lead back to a `decide` with no
+/// say-line, `choice` or `if` on the way: whichever way the decision falls, the
+/// player never gets a stop. A decide loop with one landing that leaves it, or
+/// that passes a say-line, loads. Each such loop is reported once, at its first
+/// `decide` in (scene id, line) order.
+fn validate_decide_cycles(
+    scenes: &HashMap<String, Scene>,
+    npcs: &HashMap<String, Npc>,
+    errors: &mut Vec<Finding>,
+) {
+    let mut ids: Vec<&str> = scenes.keys().map(String::as_str).collect();
+    ids.sort_unstable();
+    let mut trapped: BTreeMap<Pos<'_>, Vec<Pos<'_>>> = BTreeMap::new();
+    for scene_id in ids {
+        for (idx, line) in scenes[scene_id].lines.iter().enumerate() {
+            if let Line::Decide { .. } = line {
+                if let Some(next) = decide_successors(scenes, npcs, (scene_id, idx)) {
+                    trapped.insert((scene_id, idx), next);
+                }
+            }
+        }
+    }
+    loop {
+        let before = trapped.len();
+        let alive: BTreeSet<Pos<'_>> = trapped.keys().copied().collect();
+        trapped.retain(|_, next| next.iter().all(|p| alive.contains(p)));
+        if trapped.len() == before {
+            break;
+        }
+    }
+
+    let reach = |from: Pos<'_>| -> BTreeSet<Pos<'_>> {
+        let mut seen = BTreeSet::new();
+        let mut stack = vec![from];
+        while let Some(p) = stack.pop() {
+            for q in &trapped[&p] {
+                if seen.insert(*q) {
+                    stack.push(*q);
+                }
+            }
+        }
+        seen
+    };
+    let reaches: BTreeMap<Pos<'_>, BTreeSet<Pos<'_>>> =
+        trapped.keys().map(|p| (*p, reach(*p))).collect();
+    for (&(scene_id, idx), own) in &reaches {
+        let repeated = reaches.iter().any(|(e, theirs)| {
+            *e < (scene_id, idx) && theirs.contains(&(scene_id, idx)) && own.contains(e)
+        });
+        if repeated {
+            continue;
+        }
+        let scene = &scenes[scene_id];
+        let Line::Decide {
+            npc_id,
+            question,
+            prefix,
+        } = &scene.lines[idx]
+        else {
+            continue;
+        };
+        errors.push(Finding::at_line(
+            format!("scenes/{scene_id}.unmei"),
+            scene.source_line(idx),
+            rules::PACK_SCENE_CYCLE,
+            format!(
+                "`decide {npc_id}.{question} -> {prefix}` closes a cycle in which every landing returns to a decide, with no say-line or choice — play would freeze here"
+            ),
+        ));
+    }
+}
+
+/// The `decide` each landing of the `decide` at `pos` runs into, or `None` when
+/// some landing leaves the loop (it reaches a say-line, `choice`, `if` or the
+/// end of the scene) or the `decide` is one the loader reports otherwise.
+fn decide_successors<'a>(
+    scenes: &'a HashMap<String, Scene>,
+    npcs: &HashMap<String, Npc>,
+    (scene_id, idx): Pos<'a>,
+) -> Option<Vec<Pos<'a>>> {
+    let scene = &scenes[scene_id];
+    let Line::Decide {
+        npc_id,
+        question,
+        prefix,
+    } = &scene.lines[idx]
+    else {
+        return None;
+    };
+    let keys = npcs.get(npc_id)?.decisions.get(question)?.landing_keys();
+    if keys.is_empty() {
+        return None;
+    }
+    keys.iter()
+        .map(|key| {
+            let label = *scene.labels.get(&format!("{prefix}.{key}"))?;
+            next_decide(scenes, (scene_id, label))
+        })
+        .collect()
+}
+
+/// The first `decide` reached from `start` without parking, or `None` when
+/// something else parks or ends first, or the walk loops without a `decide`.
+fn next_decide<'a>(scenes: &'a HashMap<String, Scene>, start: Pos<'a>) -> Option<Pos<'a>> {
+    let mut seen = BTreeSet::new();
+    let mut pos = start;
+    loop {
+        if !seen.insert(pos) {
+            return None;
+        }
+        match scenes[pos.0].lines[pos.1] {
+            Line::Decide { .. } => return Some(pos),
+            Line::Say { .. } | Line::Choice(_) | Line::If { .. } => return None,
+            _ => pos = step(scenes, pos)?,
+        }
     }
 }
 

@@ -83,7 +83,7 @@ Every finding the loader, the check and the preview produce carries one id from 
 | `pack.manifest.tagline-length` | warning | A tagline longer than the title column fits. |
 | `pack.scene.syntax` | error | Every parser error: commands, arguments, blocks, labels, literals and `{var}` syntax. |
 | `pack.scene.target` | error | A `jump` or choice target that is neither a label in the scene nor a scene file. |
-| `pack.scene.cycle` | error | A jump cycle with no say-line, `choice`, `decide` or `if` on it. |
+| `pack.scene.cycle` | error | A jump cycle with no say-line, `choice`, `decide` or `if` on it, or a `decide` whose every landing leads back to a `decide` with no say-line or `choice` on the way. |
 | `pack.state` | error | An undeclared state key, a kind mismatch, an ordering operator on a non-number and a bare non-bool condition. |
 | `pack.npc` | error | An NPC id that does not match its file stem. |
 | `pack.decision` | error | An unknown NPC or question, a missing landing label, a fallback outside the landing space and an undeclared `state_keys` entry. |
@@ -168,7 +168,7 @@ The preview is a generated Keiko case run through Keiko's take engine, the one r
 - **`--at SCENE:LINE`** writes one frame, `DIR/at-<scene>-<line>.png`, at the park that line produces. The line must be a say-line, a `choice` or a `decide`. Any other line is a `keiko.case.reference` finding, and so is a line the default picks cannot reach.
 - **`--scene ID`** writes a frame at every park the replay meets from the scene's first line until it leaves the scene, `DIR/scene-<id>-<line>.png`, taking the default picks and fallbacks (C5).
 - **`--preview DIR` alone** writes the fixture states of §9.2.
-- **`--state FILE`** and **`--pick N,N,...`** override the initial state and the picks, in the formats the Keiko spec §12 defines. They apply to every mode above. *(Amended 2026-11-20: a `--state` file that cannot be read or decoded is a `keiko.case.reference` finding naming the file, because it is the request's own argument rather than part of the pack.)*
+- **`--state FILE`** and **`--pick N,N,...`** override the initial state and the picks, in the formats the Keiko spec §12 defines. They apply to every mode above. *(Amended 2026-11-20: a `--state` file that cannot be read or decoded is a `keiko.case.reference` finding naming the file, because it is the request's own argument rather than part of the pack.)* *(Amended 2026-11-29: a `--pick` outside `1..=min(9, options)` at the choice it reaches is a `keiko.case.reference` finding that names the pick and the choice's option count, and writes no frame. The replay no longer clamps it, and a `pick` step takes 1 to 9.)*
 
 A rerun overwrites the files it names and leaves every other file in `DIR` alone.
 

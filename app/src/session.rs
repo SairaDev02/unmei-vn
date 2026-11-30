@@ -128,7 +128,7 @@ impl SessionTransitions<'_> {
     /// value, so a later edit can still be refused at restore.
     pub(crate) fn read(&mut self, slot: Slot, origin: LoadOrigin) -> ReadOutcome {
         let path = save::save_path_for(self.runtime.runner.pack(), slot);
-        if origin == LoadOrigin::DevShortcut && !path.exists() {
+        if origin == LoadOrigin::DevShortcut && matches!(path.try_exists(), Ok(false)) {
             // Nothing to load is not a failure: a clean no-op with no log or
             // Notice (`docs/runtime-hardening.md` § Dev mode, Enabled F5/F9).
             return ReadOutcome::Missing;

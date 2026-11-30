@@ -34,7 +34,9 @@ fn a_model_answered_decision_writes_the_autosave_once() {
     );
 
     fake.release();
-    pump_until(&mut app, |app| autosave_path(app).exists());
+    pump_until(&mut app, "the autosave file to be written", |app| {
+        autosave_path(app).exists()
+    });
 
     let runtime = app.world().resource::<Runtime>();
     let save = save::read_slot(runtime.runner.pack(), Slot::Autosave).expect("autosaved");
@@ -56,7 +58,7 @@ fn a_fallback_resolved_decision_writes_no_autosave() {
     let fake = FakeResolver::new(fallback_answer("cold"));
     let (mut app, _dir) = app_parked_on_decision(&fake);
     fake.release();
-    pump_until(&mut app, parked_on_say);
+    pump_until(&mut app, "the runner to park on a say line", parked_on_say);
     assert!(
         !autosave_path(&app).exists(),
         "a fallback resolve never autosaves"
@@ -76,7 +78,11 @@ fn loading_a_decision_wait_refires_the_decide_line() {
 
     // The restored decision-wait re-fires `decide`; the re-fire is a fresh
     // async request, so it can land on a later frame than the load.
-    pump_until(&mut app, |_| fake.calls() == 2);
+    pump_until(
+        &mut app,
+        "the decision resolver to be called 2 time(s)",
+        |_| fake.calls() == 2,
+    );
     assert!(matches!(
         app.world().resource::<Runtime>().runner.wait(),
         Some(Wait::Decision { .. })
@@ -100,7 +106,7 @@ fn fake_resolver_withholds_a_model_answer_then_lands_the_runner() {
     ));
 
     fake.release();
-    pump_until(&mut app, parked_on_say);
+    pump_until(&mut app, "the runner to park on a say line", parked_on_say);
     let runtime = app.world().resource::<Runtime>();
     let Some(Wait::Say { speaker, text }) = runtime.runner.wait() else {
         panic!(
@@ -118,7 +124,7 @@ fn fake_resolver_delivers_a_fallback_resolution() {
     let fake = FakeResolver::new(fallback_answer("cold"));
     let (mut app, _dir) = app_parked_on_decision(&fake);
     fake.release();
-    pump_until(&mut app, parked_on_say);
+    pump_until(&mut app, "the runner to park on a say line", parked_on_say);
     let runtime = app.world().resource::<Runtime>();
     let Some(Wait::Say { text, .. }) = runtime.runner.wait() else {
         panic!(
@@ -155,7 +161,7 @@ fn a_model_answer_arriving_while_open_is_held_until_resume() {
     esc(&mut app);
     assert!(menu(&app).open);
     fake.release();
-    pump_until(&mut app, held);
+    pump_until(&mut app, "the decision answer to be held", held);
 
     assert_eq!(parked_position(&app), parked, "the answer is not applied");
     assert!(matches!(
@@ -200,7 +206,7 @@ fn a_held_fallback_writes_no_autosave() {
 
     esc(&mut app);
     fake.release();
-    pump_until(&mut app, held);
+    pump_until(&mut app, "the decision answer to be held", held);
     assert_eq!(parked_position(&app), parked, "the held fallback waits");
     assert!(held(&app));
 
@@ -224,7 +230,7 @@ fn loading_discards_the_held_answer_and_refires_the_decide_line() {
     press_and_update(&mut app, KeyCode::F5);
     esc(&mut app);
     fake.release();
-    pump_until(&mut app, held);
+    pump_until(&mut app, "the decision answer to be held", held);
 
     switch_mode(&mut app, MenuMode::Load);
     app.world_mut().resource_mut::<MenuState>().focus = MenuFocus::Card(0);
@@ -237,9 +243,13 @@ fn loading_discards_the_held_answer_and_refires_the_decide_line() {
     // the task pool, so it can be observed on a later frame. This fake is
     // already released, so the fresh request answers at once rather than
     // parking: the runner carries on to the next say.
-    pump_until(&mut app, |_| fake.calls() == 2);
+    pump_until(
+        &mut app,
+        "the decision resolver to be called 2 time(s)",
+        |_| fake.calls() == 2,
+    );
     assert_eq!(fake.calls(), 2, "the restored decision re-fired");
-    pump_until(&mut app, parked_on_say);
+    pump_until(&mut app, "the runner to park on a say line", parked_on_say);
 }
 
 /// The load's own state transition, observed without the immediate re-fire that
@@ -256,7 +266,7 @@ fn a_load_clears_the_held_and_pending_decision_state() {
 
     esc(&mut app);
     fake.release();
-    pump_until(&mut app, held);
+    pump_until(&mut app, "the decision answer to be held", held);
 
     let path = PathBuf::from("held.slot1.save.ron");
     let save = std::sync::Mutex::new(Some(save));

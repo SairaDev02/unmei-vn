@@ -57,7 +57,7 @@ mod entries;
 mod state_rules;
 mod validate;
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -110,10 +110,57 @@ fn is_line_break(c: char) -> bool {
     c.is_control() || matches!(c, '\u{2028}' | '\u{2029}')
 }
 
+/// The largest pack file Unmei reads or copies, in bytes (content format §2).
+pub const PACK_FILE_LIMIT: u64 = 16 * 1024 * 1024;
+
+/// Check that `path` is a regular file of at most [`PACK_FILE_LIMIT`] bytes,
+/// without following it: a downloaded pack is untrusted, so a symlink, folder,
+/// pipe or device in it is refused rather than read (content format §2).
+pub fn check_pack_file(path: &Path) -> std::io::Result<u64> {
+    let meta = fs::symlink_metadata(path)?;
+    if !meta.file_type().is_file() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "not a regular file; a pack file cannot be a symlink, folder or device",
+        ));
+    }
+    within_pack_file_limit(meta.len())
+}
+
+fn within_pack_file_limit(len: u64) -> std::io::Result<u64> {
+    if len > PACK_FILE_LIMIT {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            format!("the file is over the {PACK_FILE_LIMIT}-byte limit for a pack file"),
+        ));
+    }
+    Ok(len)
+}
+
+/// Check that a pack folder such as `scenes/` is a real folder, not a symlink
+/// to somewhere else.
+fn check_pack_dir(path: &Path) -> std::io::Result<()> {
+    if fs::symlink_metadata(path)?.file_type().is_dir() {
+        Ok(())
+    } else {
+        Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "not a folder; a pack folder cannot be a symlink",
+        ))
+    }
+}
+
 /// Read one authored pack text file: UTF-8, with a single leading byte order
 /// mark dropped (content format §2). Any other U+FEFF is part of the text.
+/// The file must pass [`check_pack_file`].
 pub fn read_pack_text(path: &Path) -> std::io::Result<String> {
-    let text = fs::read_to_string(path)?;
+    use std::io::Read as _;
+    check_pack_file(path)?;
+    let mut text = String::new();
+    fs::File::open(path)?
+        .take(PACK_FILE_LIMIT + 1)
+        .read_to_string(&mut text)?;
+    within_pack_file_limit(text.len() as u64)?;
     Ok(match text.strip_prefix('\u{feff}') {
         Some(stripped) => stripped.to_string(),
         None => text,
@@ -130,13 +177,14 @@ pub fn load_pack(root: &Path) -> Result<LoadedPack, Vec<Finding>> {
 
     let manifest = read_manifest(root, &mut errors, &mut warnings);
     let state = read_state(root, &mut errors);
-    let scenes = read_scenes(root, &mut errors);
+    let (scenes, unparsed) = read_scenes(root, &mut errors);
     let npcs = read_npcs(root, &mut errors);
 
     validate(
         manifest.as_ref(),
         state.as_ref(),
         &scenes,
+        &unparsed,
         &npcs,
         &mut errors,
         &mut warnings,
@@ -273,11 +321,16 @@ fn read_state(root: &Path, errors: &mut Vec<Finding>) -> Option<HashMap<String, 
 
 /// Read and parse every `scenes/*.unmei`. A file reports at most one finding,
 /// because the parser stops at its first syntax error; a scene that does not
-/// parse stays out of the semantic pass.
-fn read_scenes(root: &Path, errors: &mut Vec<Finding>) -> HashMap<String, Scene> {
+/// parse stays out of the semantic pass, and its id is returned so a reference
+/// to it is not also reported as missing.
+fn read_scenes(
+    root: &Path,
+    errors: &mut Vec<Finding>,
+) -> (HashMap<String, Scene>, BTreeSet<String>) {
     let mut scenes: HashMap<String, Scene> = HashMap::new();
+    let mut unparsed: BTreeSet<String> = BTreeSet::new();
     let scenes_dir = root.join("scenes");
-    let scene_files = match fs::read_dir(&scenes_dir) {
+    let scene_files = match check_pack_dir(&scenes_dir).and_then(|()| fs::read_dir(&scenes_dir)) {
         Ok(d) => {
             let mut files: Vec<PathBuf> = d
                 .filter_map(|e| e.ok())
@@ -320,17 +373,20 @@ fn read_scenes(root: &Path, errors: &mut Vec<Finding>) -> HashMap<String, Scene>
             Ok(scene) => {
                 scenes.insert(stem, scene);
             }
-            Err(e) => errors.push(e),
+            Err(e) => {
+                unparsed.insert(stem);
+                errors.push(e);
+            }
         }
     }
-    scenes
+    (scenes, unparsed)
 }
 
 /// Read and decode every `npcs/*.ron`.
 fn read_npcs(root: &Path, errors: &mut Vec<Finding>) -> HashMap<String, Npc> {
     let mut npcs: HashMap<String, Npc> = HashMap::new();
     let npcs_dir = root.join("npcs");
-    let npc_files = match fs::read_dir(&npcs_dir) {
+    let npc_files = match check_pack_dir(&npcs_dir).and_then(|()| fs::read_dir(&npcs_dir)) {
         Ok(d) => {
             let mut files: Vec<PathBuf> = d
                 .filter_map(|e| e.ok())
@@ -379,6 +435,10 @@ fn read_npcs(root: &Path, errors: &mut Vec<Finding>) -> HashMap<String, Npc> {
                         format!("npc id `{}` does not match filename stem `{stem}`", npc.id),
                     ));
                     continue;
+                }
+                let mut npc = npc;
+                if npc.model.as_deref().is_some_and(|m| m.trim().is_empty()) {
+                    npc.model = None;
                 }
                 npcs.insert(stem, npc);
             }

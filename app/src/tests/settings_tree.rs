@@ -81,7 +81,7 @@ fn settings_body(app: &App) -> Entity {
         .iter_entities()
         .find_map(|entity| {
             entity
-                .get::<crate::presentation::settings_view::SettingsBody>()
+                .get::<crate::presentation::settings_view::SettingsTree>()
                 .map(|_| entity.id())
         })
         .expect("the Settings body draws")
@@ -139,15 +139,7 @@ fn settings_section() -> (App, tempfile::TempDir) {
 #[test]
 fn the_settings_section_draws_the_plugin_s_tree() {
     let (app, _pack) = settings_section();
-    let body = settings_body(&app);
-    let held = children_of(&app, body);
-    assert_eq!(
-        held.len(),
-        1,
-        "the body holds the surface's tree root and nothing else"
-    );
-    let root = held[0];
-
+    let root = settings_body(&app);
     let tree = settings_tree(&app);
     let NodeKind::Box(frame) = &tree.kind else {
         panic!("a tree's root is a box");
@@ -197,10 +189,6 @@ fn the_settings_section_draws_the_plugin_s_tree() {
         is_within(&app, heading, root),
         "the heading is the tree's own slot"
     );
-    assert!(
-        !held.contains(&heading),
-        "no hand-built heading stands beside the tree"
-    );
     for group in ["Audio", "Play", "Decisions"] {
         assert!(
             is_within(&app, text_entity(&app, group), root),
@@ -212,7 +200,7 @@ fn the_settings_section_draws_the_plugin_s_tree() {
 #[test]
 fn every_settings_control_is_a_tree_slot_that_carries_its_action() {
     let (app, _pack) = settings_section();
-    let root = children_of(&app, settings_body(&app))[0];
+    let root = settings_body(&app);
     let mut placed = Vec::new();
     slots_of(&settings_tree(&app), &mut placed);
 

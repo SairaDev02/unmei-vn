@@ -267,6 +267,7 @@ fn the_error_screen_splits_its_sans_intro_and_mono_machine_lines() {
             "boom",
         )],
         defaulted: false,
+        log_opened: true,
     });
     app.world_mut()
         .run_system_once(crate::presentation::play::draw_error_screen)
@@ -345,6 +346,7 @@ fn every_app_text_entity_names_a_bundled_face() {
         pack_root: PathBuf::from("/games/pack"),
         errors: Vec::new(),
         defaulted: false,
+        log_opened: true,
     });
     error
         .world_mut()

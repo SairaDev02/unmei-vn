@@ -13,12 +13,15 @@ keywords:
 
 **Status (2026-11-18).** Slices 1 and 2 are **built**, on the integration branch `spec/28-keiko`. A case may carry `frame` and `click`: both draw the player's own composition at 1280×720 on wgpu's fallback adapter ([`app/src/keiko/render.rs`](../app/src/keiko/render.rs)), and a machine without one fails them with `keiko.render.unavailable`. This page turns the accepted [Keiko requirements](keiko.md) (K1–K31) into a build-ready spec. The decisions §10 of the requirements left open were settled with the maintainer on 2026-11-17 and are recorded where they apply. Each section names the requirement it implements. When this page and the requirements disagree, the requirements win and this page is wrong.
 
-**Slices.** The build ships in two slices. Each slice is complete and mergeable on its own.
+**Slice 3 (specified 2026-11-27, issue #179).** Slice 3 is built on the branch `claude/keiko-improvements-d652c3`. It adds planned routes for `activate` (§3.1), layout assertions (§3.5, §13), the always-on focus check (§4.3), the menu walk (§9.5) and fixture packs for menu states the demo pack cannot reach (§14).
+
+**Slices.** The build ships in three slices. Each slice is complete and mergeable on its own.
 
 | Slice | Contents | Done when |
 |---|---|---|
 | 1 | Commands (§1), cases (§2–§3), takes (§4), observations (§5), decisions (§6), fixtures and faults (§7), stepping (§8), exploration (§9), output (§10), check and packaging (§11), the shared replay (§12), the gate and the docs (§14). | §15's slice-1 rules pass, and the [requirements' Done when](keiko.md#done-when-for-the-build) holds. |
 | 2 | Frames and position clicks on the software rasterizer (§13). | §15's slice-2 rules pass. |
+| 3 | Fixture packs E and the new G and L cases (§14), planned routes (§3.1, §3.2), the menu walk (§9.5), the always-on focus check (§4.3) and layout assertions (§3.5, §13), built in that order. | §15's slice-3 rules pass. |
 
 The smoke-checklist migration needs no GPU, so slice 1 meets the requirements' Done when without slice 2.
 
@@ -32,11 +35,11 @@ Keiko is hosted by `unmei-play` as flags on the pack. The launch grammar in [`ap
 unmei-play [PACK_DIR] --take [ID...] [--live] [--keep] [--format text|json]
 unmei-play [PACK_DIR] --step ID STEP [--keep] [--format text|json]
 unmei-play [PACK_DIR] --observe ID [--keep] [--format text|json]
-unmei-play [PACK_DIR] --explore [--budget N] [--from ID] [--keep] [--format text|json]
+unmei-play [PACK_DIR] --explore [--menus] [--budget N] [--from ID] [--keep] [--format text|json]
 ```
 
 - **One Keiko mode per invocation.** `--take`, `--step`, `--observe` and `--explore` are mutually exclusive. When the plugin family's `--check` and `--preview` are built, they join the same exclusive group.
-- **Mode modifiers.** `--live` is valid only with `--take`. `--budget` and `--from` are valid only with `--explore`. `--keep` and `--format` are valid with every mode. `--dev` is a usage error alongside a Keiko mode, because a case sets dev mode itself (§2.2).
+- **Mode modifiers.** `--live` is valid only with `--take`. `--menus`, `--budget` and `--from` are valid only with `--explore`. `--menus` selects the menu walk (§9.5) in place of the story walk (§9.1). *(Amended 2026-11-27.)* `--keep` and `--format` are valid with every mode. `--dev` is a usage error alongside a Keiko mode, because a case sets dev mode itself (§2.2).
 - **Values.** `ID` is a case id: the file stem of `tests/<id>.keiko`, matching `[a-z0-9][a-z0-9_-]*` or `findings/<stem>` (§9.4). `STEP` is one step line (§3), passed as one argument. `--take` with no `ID` runs every case under `tests/`, `tests/findings/` included, in byte order of their relative paths.
 - **PACK_DIR.** It resolves exactly as for play ([`resolve_pack`](../app/src/launch/pack.rs)), so the demo pack beside the executable is the default.
 - **Usage errors** exit 2 before any startup work, as today.
@@ -96,14 +99,23 @@ A step is an **intent**, a **raw input**, a **clock move**, an **assertion** or 
 |---|---|
 | `new-game` | Activates `title.new-game` (below). |
 | `continue` | Activates `title.continue`. |
-| `advance [n]` | Presses `Space` `n` times (default 1), settling after each. A line still revealing takes one press to finish revealing, exactly as for a player. |
+| `advance [n]` | Presses `Space` `n` times (default 1), settling after each. A line still revealing takes one press to finish revealing, exactly as for a player. `n` is at most 1000. A larger `n` is a `keiko.case.syntax` finding at parse time. *(Amended 2026-11-27: the limit.)* |
 | `pick <n>` / `pick "<text>"` | Presses `Digit<n>` for the option with that 1-based index, or with that exact source text. A text that matches no option, or more than one, fails the step with `keiko.step.no-target`. |
 | `menu` | Presses `Escape` (opens the overlay, or backs out of the current view). |
-| `activate <control>` | Moves focus to the control by its walk keys (the arrows, as a player would), then presses `Enter`. It fails with `keiko.step.no-target` if the control is not on the current surface, and with `keiko.step.disabled` if it is disabled. |
+| `activate <control>` | Moves focus to the control along its planned route (below), then presses `Enter`. It fails with `keiko.step.no-target` if the control is not on the current surface or no route reaches it, and with `keiko.step.disabled` if it is disabled. *(Amended 2026-11-27: a planned route, not the arrows tried in a fixed order.)* |
 | `save <1-3>` | `menu` if the overlay is closed, then activates `overlay.save-tab` and `overlay.slot.<n>`. A confirm that appears is left open for the case to answer. |
 | `load <1-3\|autosave>` | The same with `overlay.load-tab`. |
 | `auto` | Presses `KeyA`. |
 | `skip` | Presses `Tab` (seen skip). |
+
+**Planned routes (added 2026-11-27).** `activate` plans its route before it presses a key:
+
+- **One walk function.** The menu module gains one pure function that maps a surface's walk context, a focus and a key to the focus that key moves to, or to no move. The context covers the view, the confirm, the legacy picker, the door, the Gallery's columns and the entry counts. The player's own menu input calls the same function for every focus move, so the plan and the player cannot disagree. The function holds no world access and changes no state. Moves that change something besides focus, such as a slider step or a still browse, are not focus moves and are never planned.
+- **The walk keys** are `ArrowDown`, `ArrowRight`, `ArrowUp`, `ArrowLeft` and `Tab`, in that order.
+- **The search.** Keiko searches breadth first from the current focus over the walk keys and takes the shortest key sequence to the target. Between two routes of the same length, it takes the one whose first differing key comes first in the order above. The search ends when no new focus is reachable.
+- **The presses.** Keiko presses each key of the route as real input, settling after each (K9, §4.3). After each press, the focus must be the route's next stop. If it is not, the step fails with `keiko.step.no-target` and names the key and the focus the player reached.
+- **No route.** When the search exhausts without reaching the target, the step fails with `keiko.step.no-target`, naming the starting focus and the number of stops searched. Nothing is pressed.
+- **No fallback.** There is no fixed key order and no `Tab` fallback. `Tab` is planned only where the surface's walk uses it.
 
 ### 3.2 Control ids (K10)
 
@@ -120,7 +132,14 @@ A control is named by a stable role id, never by its displayed text. This table 
 | Timeline | `timeline.card.<n>` (1-based, in declared order) |
 | Confirm | `confirm.yes`, `confirm.no` |
 
-Each id maps to one `MenuFocus` value in [`app/src/menu/state.rs`](../app/src/menu/state.rs). The build adds the map beside that enum, with a test that every `MenuFocus` variant has exactly one id. A control added later gets an id in the same change (additive, §2.1). The play frame's five quick-row controls are clicked rather than walked, so each has an id and a focus value while none joins a walk. *(Amended 2026-11-24, with #114.)*
+Each id maps to one `MenuFocus` value in [`app/src/menu/state.rs`](../app/src/menu/state.rs). The map is `focus_ids` in [`app/src/keiko/controls.rs`](../app/src/keiko/controls.rs), with a test that every `MenuFocus` variant has exactly one id. A control added later gets an id in the same change (additive, §2.1). The play frame's five quick-row controls are clicked rather than walked, so each has an id and a focus value while none joins a walk. *(Amended 2026-11-24, with #114.)*
+
+**The control list (added 2026-11-27).** Each surface has a **control list**: the controls it draws that its walk can focus, plus its pointer-only controls, in walk order. The observation's `controls` field (§5.1), `activate`, the focus check (§4.3) and the menu walk (§9.5) all read this one list.
+
+- **The overlay's sub-views.** The Settings, Gallery and Timeline views opened from the overlay's door draw the overlay's top bar narrowed to Save and Load. Their lists therefore begin with `overlay.save-tab` and `overlay.load-tab`. The same views opened from the title's door draw no top bar, and their lists do not hold these ids.
+- **Pointer-only controls.** The play frame's five quick-row ids, `settings.back` and `legacy.cancel` are drawn, but no walk key focuses them. A player reaches them by a click or leaves with `Esc`. They stay on their surfaces' lists. `activate` on one fails with `keiko.step.no-target` (§3.1), so a case uses `click` or `menu` instead. `settings.back` is the title's door's control: the contents page moved its way out to its own left column, so the Settings section the page draws has no back control, its list omits the id, and a case asserting one there reads it absent. *(Amended 2026-11-26.)*
+- **The page's foot.** The Gallery and the Timeline lists end with `overlay.resume` and, when the page draws it, `overlay.exit-to-title`, because their walks continue onto the contents page's foot. A view with no cards lists the foot too, since its walk reaches it on any arrow. *(Amended 2026-11-26, with #117.)*
+- **Empty lists.** The still, the error screen, an empty Gallery and an empty Timeline list no control other than that foot.
 
 ### 3.3 Raw input
 
@@ -131,7 +150,7 @@ Each id maps to one `MenuFocus` value in [`app/src/menu/state.rs`](../app/src/me
 | `type "<text>"` | One `KeyboardInput` message per character, into whatever owns text entry. |
 | `paste "<text>"` | Fills the in-memory clipboard port, then presses `Ctrl+V`. The system clipboard is never touched. |
 
-`<key>` is a Bevy `KeyCode` variant name: `Enter`, `Space`, `Escape`, `Tab`, `ControlLeft`, `KeyA`, `Digit1`, `F3`, `ArrowUp`, `PageDown` and so on. Any other name fails with `keiko.case.syntax`.
+`<key>` is one of a fixed table of names, `KEY_NAMES` in [`app/src/keiko/steps.rs`](../app/src/keiko/steps.rs): `Enter`, `Space`, `Escape`, `Tab`, `Backspace`, `Delete`, `Home`, `End`, `PageUp`, `PageDown`, `ArrowUp`, `ArrowDown`, `ArrowLeft`, `ArrowRight`, `ControlLeft`, `ControlRight`, `ShiftLeft`, `ShiftRight`, `AltLeft`, `KeyA`, `KeyC`, `KeyF`, `KeyN`, `KeyR`, `KeyV`, `KeyX`, `F3`, `F5`, `F9`, `F11` and `Digit1` to `Digit9`. Any other name, including other Bevy `KeyCode` variants such as `KeyB`, `Digit0` and `F1`, fails with `keiko.case.syntax`.
 
 ### 3.4 The clock and fault steps (K4, K19)
 
@@ -143,6 +162,8 @@ Each id maps to one `MenuFocus` value in [`app/src/menu/state.rs`](../app/src/me
 | `unblock <target>` | Removes a `write-blocked` obstruction (§7.2). |
 
 A fault step for a fault the case did not declare fails with `keiko.case.reference`.
+
+**Limits (added 2026-11-27).** A duration is malformed, and a case with one fails with `keiko.case.syntax` on its line, when it is too large for the runtime's `Duration`, so no value panics the parser. `wait` and the `decision-slow` fault (§7.2) take at most 60 s, the same as the live-answer limit (§6). A longer one is also a `keiko.case.syntax` finding at parse time, so `--check` catches it before any take runs. `wait 60s` parses.
 
 ### 3.5 Assertions (K11, K12)
 
@@ -159,6 +180,7 @@ An assertion compares against the current observation (§5). A failing assertion
 | `expect notice "<text>"` / `expect notice contains "<text>"` / `expect notice none` | The Notice shows this text, contains it, or is not shown. |
 | `expect control <id> enabled\|disabled\|focused\|absent` | The control is in that condition on the current surface. |
 | `expect control <id> label "<text>"` | The control shows exactly this label. |
+| `expect control <id> rect <x> <y> <w> <h> [±<t>]` | The control's laid-out node has its top-left corner at (`x`, `y`) and the size `w`×`h`, each within `t` reference pixels. `t` defaults to `0.5`. The node is the one `click` targets (§13), at the 1280×720 reference size. A control with no visible node fails, and the observed value is `absent`. Before it measures, the step scrolls the control's nearest scroll container until the node is in view (§13). This step makes the take draw (§13). *(Added 2026-11-27. Amended 2026-11-28: the reveal.)* |
 | `expect bg <id>\|none`, `expect sprite <npc> <pose>\|none`, `expect music <id>\|none` | The staging matches. |
 | `expect auto on\|off`, `expect skip seen\|force\|off` | The player's auto or skip mode matches. |
 | `expect decision pending\|held\|none` | A decision is waiting for its answer, has an answer held by the paused overlay, or neither. |
@@ -191,7 +213,7 @@ A **take** executes one case from its first line to its last, in its own sandbox
 *Decided 2026-11-17: copy the text files, read the assets in place.*
 
 - **Where.** A fresh root per invocation, `<os-temp>/unmei-keiko-<pid>-<nonce>/`, and inside it one folder per take, `take-<n>/`.
-- **The sandbox pack.** `take-<n>/<pack-name>/` holds a copy of every file in the pack folder except `assets/` and `tests/`. Sidecars therefore land in `take-<n>/`, beside the sandbox pack, by the normal [sidecar rule](../engine/src/sidecar.rs).
+- **The sandbox pack.** `take-<n>/<pack-name>/` holds a copy of every file in the pack folder except `assets/`, `tests/` and any `.git/` folder. Each copied file follows the pack file rule of [content format §2](content-format.md#2-pack-layout): a symlink, a non-regular file or a file over 16 MiB fails the take before boot *(amended 2026-11-28)*. Sidecars therefore land in `take-<n>/`, beside the sandbox pack, by the normal [sidecar rule](../engine/src/sidecar.rs).
 - **Assets.** `RuntimeConfig` gains an `asset_root`, defaulting to `<pack_root>/assets`. `shipping_app`, `schedule_app` and the pack loader's asset checks in [`app/src/core/pack.rs`](../app/src/core/pack.rs) read it instead of joining `assets` themselves. A take sets it to the original pack's `assets/` folder, read-only. The Keiko asset reader wraps Bevy's file reader and applies the asset faults. It is installed only by `keiko_app`.
 - **Credentials.** `take-<n>/config/` is the config dir passed to `credentials::resolve_launch`. `NANOGPT_API_KEY` and the endpoint override are never read, except by `--live` (§6).
 - **Cleanup.** The take folder is deleted when the take ends, unless `--keep` is given, in which case its path is printed. The root is deleted at exit if it is empty.
@@ -199,9 +221,10 @@ A **take** executes one case from its first line to its last, in its own sandbox
 ### 4.3 Frames and settling (K4)
 
 - **Frame step.** A frame that moves the clock moves it by exactly 1/60 s. Only `wait` moves the clock.
-- **The settle rule.** After boot and after every input step, the take runs zero-duration frames until the world is **quiet**: no decision task in flight (unless a hold or slow fault holds it), every asset handle the presentation watches has loaded or failed, and two consecutive frames leave the observation unchanged. A press needs one frame for its release, which settling covers.
+- **The settle rule.** After boot and after every input step, the take runs zero-duration frames until the world is **quiet**: no decision task in flight (unless a hold or slow fault holds it), no key check in flight (unless a `key-check hold` keeps it, until `release-key-check` runs), every asset handle the presentation watches has loaded or failed, and two consecutive frames leave the observation unchanged. A press needs one frame for its release, which settling covers.
 - **Boot.** A take first settles on the title, or for a `start` case at the first park (§12).
-- **Not settling.** If 600 frames pass without becoming quiet, the take ends as failed with `keiko.unsettled`.
+- **Not settling.** If 600 frames pass without becoming quiet, the take ends as failed with `keiko.unsettled`. While a pending asset load or key check is the only thing keeping the world from quiet, settling spends no frames and waits in real time for up to 120 s, then ends with `keiko.unsettled`. *(Amended 2026-11-29: each wait's limit is counted from when that wait begins, not from the start of settling, so time spent before it and earlier waits in the same settle do not use it up.)*
+- **The focus check (added 2026-11-27).** After boot and after every step, once the world has settled, the take checks the menu's focus. The take fails with `keiko.focus.hidden` when the surface's control list (§3.2) is not empty and the focus names no control on that list. The finding names the focus and the surface. A surface with an empty list is not checked. On an empty Gallery or Timeline the player has no card focus, whatever card its focus value holds ([Timeline](title-and-menu.md#timeline)), so a card focus there counts as no focus and passes. *(Amended 2026-11-27, in the build: the overlay's empty Timeline lists Save and Load, so its list is not empty.)* The check runs in every take and every mode, so a case never asks for it.
 - **Panics.** Each take runs under `catch_unwind`. A panic ends the take as failed with `keiko.panic` and its message, and the next take builds a fresh app.
 - **The end.** A take passes when every step applied and every assertion passed.
 
@@ -220,13 +243,14 @@ After each step the take builds an **observation** from the world. Building it r
 | `speaker`, `text`, `revealed` | The name tab text, the full say-line, and whether the reveal has finished. |
 | `choices` | `[{ "index": 1, "text": "..." }]`. |
 | `notice` | The Notice text, or `null`. |
-| `controls` | On menu surfaces: `[{ "id", "label", "enabled", "focused" }]` in walk order. |
+| `controls` | On menu surfaces: `[{ "id", "label", "enabled", "focused" }]`, the surface's control list (§3.2) in walk order. |
 | `staging` | `{ "background", "sprites": { npc: pose }, "music" }`. |
 | `auto`, `skip` | `true`/`false`, and `"seen"`, `"force"` or `"off"`. |
 | `decision` | `null`, or `{ "question": "ace.greet", "status": "pending" \| "held" }`. |
 | `error` | On the error screen: its messages, in order. |
 | `state` | The state map. |
 | `slots` | `[{ "slot": "1", "status": "empty" \| "unreadable" \| "ok", "scene" }]`. |
+| `live` | `true` once the take has called the real model (`--take --live`), otherwise `false`. |
 | `log` | The take's failure lines (§3.5) written since the previous observation: `[{ "level", "row", "text" }]`. Each is an `error` or `warn` line under `unmei::failure`, never a session log line. *(Amended 2026-11-19: not the session log.)* |
 
 The read log is not printed in full. It is asserted with `expect read` and `expect unread`.
@@ -249,14 +273,14 @@ state: affinity_level="low" letters_found=0 met_ace=true
 *Decided 2026-11-17: in live mode, a landing set by the case wins.*
 
 - **Offline (every take without `--live`).** The take installs a Keiko resolver through the [resolver seam](adr/0009-decision-resolver-seam.md). For a decision the case sets with `decide`, it answers with that landing key. For any other decision, it lands on the author's fallback and writes exactly the log line the player writes with no key (failure row 10), so a case observes the offline posture unchanged. No key and no network are needed.
-- **Live (`--take --live`).** Decisions the case sets still use their landing. Every other decision goes to NanoGPT through the real `DecisionsClient`, with the key from `NANOGPT_API_KEY` only, never the credential file (K17). With no key in the environment, `--live` is a usage error. While a live answer is pending, the clock does not move and settling waits in real time, up to 60 s. The take's result is marked `live` and nondeterministic in text and JSON.
+- **Live (`--take --live`).** Decisions the case sets still use their landing. Every other decision goes to NanoGPT through the real `DecisionsClient`, with the key from `NANOGPT_API_KEY` only, never the credential file (K17). With no key in the environment, `--live` is a usage error. While a live answer is pending, the clock does not move and settling waits in real time, up to 60 s. *(Amended 2026-11-29: counted from when that wait begins.)* The take's result is marked `live` and nondeterministic in text and JSON.
 - **Faults** on decisions are in §7.2.
 
 ## 7. Fixtures and faults (K18, K19)
 
 ### 7.1 Fixtures
 
-`fixture <kind> <path>` copies `tests/<path>` into the sandbox before boot. Without a fixture, a take starts with no sidecars and no credential (K18).
+`fixture <kind> <path>` copies `tests/<path>` into the sandbox before boot. A fixture path, and the path of a `pack-file` or `pack-file-missing` fault, must be relative and stay inside its folder: a `..`, a root or a drive prefix is a `keiko.case.reference` finding, and a fixture must be a regular file under the 16 MiB pack file limit *(amended 2026-11-28)*. Without a fixture, a take starts with no sidecars and no credential (K18).
 
 | Kind | Destination |
 |---|---|
@@ -301,7 +325,7 @@ Because takes are deterministic (§4.3, §6), each command lands exactly where t
 ### 9.1 The walk
 
 - **Start.** A fresh take of the pack at `new-game`, or the end of case `--from ID`, inheriting its headers. Exploration adds `setting play.text_speed 0` (instant text) unless the case sets the text speed.
-- **Moves.** At a say park, `advance`. At a choice, each option in index order. At a decision point, each landing key in ascending byte order, then `fallback`, each as a `decide` header on that branch. Depth first. *(Amended 2026-11-17: sorted, not declared, order. The engine holds a question's criteria in an unordered map, so declared order does not survive loading, and a sort keeps exploration deterministic.)*
+- **Moves.** At a say park, `advance`. At a choice, each option in index order, options 1–9 only, because a take presses a digit key to pick. *(Amended 2026-11-29: the 1–9 cap, decided with issue #191.)* At a decision point, each landing key in ascending byte order, then `fallback`, each as a `decide` header on that branch. Breadth first. *(Amended 2026-11-17: sorted, not declared, order. The engine holds a question's criteria in an unordered map, so declared order does not survive loading, and a sort keeps exploration deterministic.)*
 - **Visited.** A park whose (scene, line, state map) was already reached is not expanded again (K23).
 - **Replay.** Each branch is a fresh take replaying its own step list from the start, so findings reproduce from a plain case.
 - **Budget.** `--budget N` caps the steps applied, replays included, across the whole walk. The default is 10,000. When the budget is spent, exploration stops and reports `budget spent` in the coverage summary. The same pack and budget always give the same result.
@@ -314,8 +338,9 @@ Because takes are deterministic (§4.3, §6), each command lands exactly where t
 | `keiko.notice` | A Notice was shown. |
 | `keiko.defensive` | A defensive failure (failure posture `Defensive`). |
 | `keiko.log.row-<n>` | A `warn` or `error` line from a failure row the pack causes: pack warnings, missing or undecodable assets, a missing decide point or decision label. |
-| `keiko.stuck` | A park that is not the pack's end, where every move leaves the scene, line and wait unchanged. |
+| `keiko.stuck` | A park that is not the pack's end, where every move lands on a park already reached, which includes a move that goes nowhere. A park is the key `scene\|line\|state`, so the wait is not part of it. A hub whose every option returns to an already reached park is therefore reported. |
 | `keiko.unsettled` | The settle rule did not reach quiet. |
+| `keiko.focus.hidden` | The focus check failed (§4.3). *(Added 2026-11-27.)* |
 
 Taking a fallback is never a finding (K24). Exploration offline never calls the model, so no transport or answer finding can occur.
 
@@ -325,11 +350,26 @@ The summary lists, per scene, the say-lines and choices reached out of the total
 
 ### 9.4 Saved findings (K26)
 
-Each finding is saved as `tests/findings/<rule>-<hash>.keiko`, where `<hash>` is the first 8 hex digits of the SHA-256 of its step list. A file that already exists is left alone, so a rerun adds nothing new. The case holds a comment with the finding's message, the branch's headers and steps, and a closing assertion that the finding does not occur (for example `expect notice none` or `expect no-log warn row 7`). The case therefore fails while the problem exists and passes once it is fixed, and the author keeps it as a regression test.
+Each finding is saved as `tests/findings/<rule>-<hash>.keiko`, where `<hash>` is the first 8 hex digits of the SHA-256 of its `decide` headers and step list, so branches that differ only in a `decide` keep separate files. A file that already exists is left alone, so a rerun adds nothing new. The case holds a comment with the finding's message, the branch's headers and steps, and a closing assertion that the finding does not occur (for example `expect notice none` or `expect no-log warn row 7`). The case therefore fails while the problem exists and passes once it is fixed, and the author keeps it as a regression test. *(Amended 2026-11-27: the digest also covers `decide` headers.)*
 
 A finding with no closing assertion the case grammar can express is reported but not saved, because a case without one would pass while the problem exists (rule 29). This happens, for example, with a stuck park that has no say-line after it. *(Amended 2026-11-17.)*
 
+A `keiko.focus.hidden` finding is saved with no closing assertion. The focus check (§4.3) runs in every take, so the saved case fails while the focus can go hidden and passes once it cannot. *(Amended 2026-11-27.)*
+
 **One problem is one finding.** Exploration reports and saves a finding at most once per (rule, message) pair, keeping the first branch in walk order that hits it. A pack whose every branch replays the same failed asset load therefore yields one `keiko.log.row-<n>` finding, not one per branch, and a loop reached by two paths yields one `keiko.stuck` finding. The walk order and the budget accounting are unchanged. *(Amended 2026-11-18.)*
+
+### 9.5 The menu walk (added 2026-11-27)
+
+`--explore --menus` walks the menus instead of the story. It shares exploration's budget, replay, findings, saving and output. Only the moves, the visited rule, the findings it raises and the coverage differ.
+
+- **Start.** A fresh take of the pack, settled on the title, or the end of case `--from ID`, inheriting its headers.
+- **Stops.** A **stop** is the surface name, the focused control's id (or none) and the surface's control list (§3.2). A stop already reached is not expanded again. A slider step or any other change outside focus and the list therefore adds no stop.
+- **Moves.** At each stop, the walk tries `press ArrowUp`, `press ArrowDown`, `press ArrowLeft`, `press ArrowRight`, `press Tab`, `press Enter` and `press Escape`, in that order. On the `play` surface, the only move is `press Escape`, because the story belongs to the story walk. The `error` surface has no moves. A move that exits the player ends its branch, and the exit is not a finding.
+- **Order.** Breadth first, so a saved finding holds the shortest key sequence the walk found. Each branch is a fresh take replaying its own steps from the start, as in §9.1.
+- **Unwinding.** From every stop on a surface other than `title` and `play`, the walk presses `Escape` up to four times. If none of those presses reaches `title` or `play`, the walk raises `keiko.unwind`. These presses count against the budget.
+- **Findings.** The menu walk raises `keiko.panic`, `keiko.unsettled`, `keiko.focus.hidden` and `keiko.unwind`. Notices and log rows are the story walk's findings, so the menu walk does not raise them.
+- **Saving.** `keiko.focus.hidden` is saved as §9.4 says. `keiko.unwind` has no closing assertion the case grammar can express, so it is reported but not saved (§9.4).
+- **Coverage.** The summary lists, per surface, the controls the walk focused out of the controls listed, and names the ones never focused. As in §9.3, coverage never fails the command.
 
 ## 10. Output and exit codes (K27)
 
@@ -339,20 +379,20 @@ Text is the default. With `--format json`, every mode prints one JSON document t
 
 - `--take`: `{ "takes": [{ "case", "result": "pass" | "fail", "live", "failure": <finding> | null, "observation" }] }`.
 - `--step` and `--observe`: `{ "result", "failure", "observation" }`.
-- `--explore`: `{ "findings": [<finding> + "case": path], "coverage", "budget": { "limit", "used" } }`. An unsaved finding (§9.4) carries `"saved": false` in place of `case`, and the text form marks it `unsaved`. *(Amended 2026-11-17.)*
+- `--explore`: `{ "findings": [<finding> + "case": path], "coverage", "budget": { "limit", "used" } }`. An unsaved finding (§9.4) carries `"saved": false` in place of `case`, and the text form marks it `unsaved`. *(Amended 2026-11-17.)* With `--menus`, `coverage` is `{ "surfaces": [{ "surface", "focused", "listed", "never_focused": [id] }] }`. *(Amended 2026-11-27.)*
 
 A finding has the shape of the check's findings ([plugin family C3](plugin-family.md#5-pack-wide-check-and-preview)): `{ "file", "path", "rule", "message" }`. For a case, `file` is the case path and `path` is `line <n>`.
 
 ### 10.2 Rule ids
 
-`keiko.case.version`, `keiko.case.syntax`, `keiko.case.header-order`, `keiko.case.reference` (an unknown NPC, question, action, scene, state key, settings key, control id or fixture path, or a question id set for two NPCs, rule 38), `keiko.step.no-target`, `keiko.step.disabled`, `keiko.expect`, plus the §9.2 ids.
+`keiko.case.version`, `keiko.case.syntax`, `keiko.case.header-order`, `keiko.case.reference` (an unknown NPC, question, action, scene, state key, settings key, control id or fixture path, or a question id set for two NPCs, rule 38), `keiko.step.no-target`, `keiko.step.disabled`, `keiko.expect`, plus the §9.2 ids and `keiko.unwind` (§9.5). *(Amended 2026-11-27: `keiko.focus.hidden` and `keiko.unwind`.)* *(Amended 2026-11-29: `keiko.render.write`, a `frame` step whose PNG cannot be written. `keiko.render.unavailable` is a machine with no fallback adapter.)*
 
 ### 10.3 Exit codes
 
 | Code | Meaning |
 |---|---|
 | 0 | Every take passed; a step applied; exploration found nothing. |
-| 1 | A take failed or a case was invalid; a step failed; exploration saved at least one finding. |
+| 1 | A take failed or a case was invalid; a step failed; exploration found at least one finding, saved or not. |
 | 2 | Usage error. |
 
 ## 11. Check and packaging
@@ -372,8 +412,11 @@ Keiko owns the one replay that reaches a line offline. The plugin family's previ
 ## 13. Slice 2: frames and position clicks (K14, K9)
 
 - **`frame [name]`** renders the current frame through the headless render path on the software rasterizer (wgpu's fallback adapter: WARP on Windows, llvmpipe on Linux), at the 1280×720 reference size. It writes `<pack-parent>/<pack-name>.keiko/frames/<case>/<n>[-<name>].png` and prints the path. It never compares the frame with anything (K14).
-- **`click <control>`** moves the cursor to the centre of that control's laid-out node and presses and releases the left button, so the hit test is the player's own. **`click <x> <y>`** does the same at reference coordinates.
-- **The render path** is the one the preview's software rendering ([plugin family C7](plugin-family.md#5-pack-wide-check-and-preview)) reuses. A machine with no fallback adapter fails `frame` and `click` with `keiko.render.unavailable`. It does not fail the rest of the case's steps before them.
+- **`click <control>`** moves the cursor to the centre of that control's laid-out node and presses and releases the left button, so the hit test is the player's own. **`click <x> <y>`** does the same at reference coordinates. *(Amended 2026-11-28: the reveal and the failing click, below.)*
+- **The reveal.** Before `click <control>` acts and before `expect control <id> rect` measures, Keiko scrolls the control's nearest scroll container until its node is in view, with the same scroll-into-view the Settings walk uses for the focused control. A node already in view stays where it is, and a control in no scroll container is left as it is. `click <x> <y>` scrolls nothing. *(Added 2026-11-28, issue #220.)*
+- **A click that lands on nothing fails.** After the reveal, `click <control>` fails with `keiko.step.no-target` when the node's centre is still outside the 1280×720 screen or is clipped away by its scroll container. The finding names the control and the centre, and the step presses nothing. A control that a covering surface takes the click from still counts as a click that lands on a node, so rule 36 holds. *(Added 2026-11-28, issue #220.)*
+- **`expect control <id> rect`** (§3.5) reads the same laid-out node `click <control>` aims at: the topmost visible node carrying the control's action. It compares geometry only, so fonts, colours and anti-aliasing never enter it, and K14 holds. *(Added 2026-11-27.)*
+- **The render path** is the one the preview's software rendering ([plugin family C7](plugin-family.md#5-pack-wide-check-and-preview)) reuses. A machine with no fallback adapter fails `frame`, `click` and `expect control <id> rect` with `keiko.render.unavailable`. It does not fail the rest of the case's steps before them. *(Amended 2026-11-27: the rect assertion.)* *(Amended 2026-11-29: `keiko.render.unavailable` is reserved for a machine with no fallback adapter. A `frame` readback that does not land within 120 s ends with `keiko.unsettled`, like the other real-time waits, and a PNG write failure is `keiko.render.write`.)*
 - **CI.** The Linux `check` job installs the Mesa Vulkan driver for this slice.
 
 **Where a frame lands and how it is numbered.** `<pack-parent>` is the folder that holds the real pack, so the frames sit beside it, never inside it, and outlive the take and its sandbox without `--keep`. In `<n>[-<name>].png`, `<n>` is the 1-based ordinal of the `frame` step in the case, so a rerun overwrites the same files. Every mode that runs a `frame` step writes its PNG, `--observe` and `--step` included, so rule 25's "never writes" means the case file. *(Amended 2026-11-18.)*
@@ -381,8 +424,13 @@ Keiko owns the one replay that reaches a line offline. The plugin family's previ
 ## 14. The gate and the docs (Done when)
 
 - **Fixture packs.** The smoke checklist's recipes D, L, G and B become fixture packs under `app/tests/keiko/<name>/`, each with its own `tests/`. The S/K recipes (disposable sidecars and credential faults) run their cases over D's pack with their own fixtures, because every take already has its own sandbox. *(Amended 2026-11-18.)*
+- **Menu states the demo pack cannot reach (slice 3, added 2026-11-27).** These packs and cases use only the grammar of §3:
+  - **E** is a new fixture pack, `app/tests/keiko/e/`, that declares no Gallery entry and no Timeline order. Its cases open the empty Gallery from both doors and the empty Timeline. They check that `Enter` and every arrow leave the surface unchanged, and that `Esc` backs out.
+  - **L** already declares a Timeline order. It gains a case that walks every card with `activate` and checks the walk's clamps at both ends.
+  - **G** gains a case for the title's gallery door. The case opens the Gallery with `activate title.gallery`, activates every card, and presses each arrow from the first and last cards, checking the focus after each press.
+  - Each pack also runs `--explore --menus` in the gate (below) and saves no finding.
 - **Migrated cases.** Every smoke case that needs no real GPU, audio device or physical input becomes a case over a fixture pack. That means T1–T4, P1, S1–S3, K1–K4 (with `key-check` faults in place of network blocking), G2 without its visual check, R1–R3, L1–L2, M1, the input-ownership parts of M2, and B1. A1's held and slow answers become `decision-hold` and `decision-slow` cases.
-- **The gate.** `app/tests/keiko_gate.rs` runs the built `unmei-play` (`CARGO_BIN_EXE_unmei-play`) with `--take` over the demo pack and each fixture pack, and with `--explore --budget 10000` over the demo pack, and fails on a non-zero exit. The `check` workflow's existing test step runs it, so `check.yml` needs no new job.
+- **The gate.** `app/tests/keiko_gate.rs` runs the built `unmei-play` (`CARGO_BIN_EXE_unmei-play`) with `--take` over the demo pack, and with `--explore --menus --budget 10000` over the demo pack and over each fixture pack (slice 3), and fails on a non-zero exit. It also holds the binary-level rules of §15 that need a real process: usage errors, isolation, case validation, determinism and sandbox cleanup. `app/tests/keiko_fixtures.rs` runs `--take` over each fixture pack, and `app/tests/keiko_rules.rs` runs the story walk, `--explore --budget N`, with the other behaviour rules over a copy of the demo pack. *(Amended 2026-11-27.)* The `check` workflow's existing test step runs it, so `check.yml` needs no new job.
 - **Docs.** The demo pack's `AGENT-GUIDE.md` gains a Keiko section and the Guide a Keiko page (K28). [`testing.md`](testing.md) names Keiko as the player-level end-to-end layer. The smoke checklist is retired, and its rendered, audio and physical-input checks become accepted unverified residuals (*amended 2026-11-17*, [K31](keiko.md#8-relation-to-other-work)). The [release runbook](release-runbook.md) gains the release run of §14.1. `GLOSSARY.md` gains the terms in [requirements §9](keiko.md#9-contracts-this-will-amend).
 
 ### 14.1 Release evidence (added 2026-11-17)
@@ -416,7 +464,7 @@ Keiko's takes are release evidence under [Keiko replaces the human walks](releas
 21. Fixtures land at their sidecar paths, and a take without fixtures starts with no slots, no read log and Continue disabled.
 22. A take leaves no folder behind without `--keep`, and leaves exactly its take folder with `--keep`.
 23. A system that panics (a test-only plugin in a test build) ends the take with `keiko.panic` and the next take passes.
-24. A world that never becomes quiet ends with `keiko.unsettled` after 600 frames.
+24. A world that never becomes quiet ends with `keiko.unsettled` after 600 frames. A world that waits only on an asset load or a key check ends with `keiko.unsettled` after 120 s.
 25. `--step` appends only a step that passed, creates a missing case with its version line, and leaves the file byte-identical on failure. `--observe` never writes the case file; a `frame` step still writes its PNG (§13). *(Amended 2026-11-18.)*
 26. A case built by `--step` passes under `--take` unchanged.
 27. Exploration of the demo pack reaches both choice options and every landing key of `ace.greet`, and saves no finding.
@@ -438,6 +486,29 @@ Keiko's takes are release evidence under [Keiko replaces the human walks](releas
 
 38. A case that sets `decide` or a decision fault for one question id on two different NPCs fails with `keiko.case.reference` before boot. The [resolver seam](adr/0009-decision-resolver-seam.md) identifies a decision point by its question id alone, so the take could not tell the two apart.
 
+**Slice 3, added 2026-11-27**
+
+39. Fixture pack E's cases pass: on the empty Gallery from both doors and on the empty Timeline, `Enter` and every arrow leave the observation unchanged, and `Esc` backs out to the door.
+40. The menu's walk function (§3.1) gives the same focus as the player's input for every walk key, from every focus, on every surface the fixture packs reach. The player's menu input calls that function, and no other code moves the focus for a walk key.
+41. `activate` reaches every control on every control list that the fixture packs' cases reach, except the pointer-only controls (§3.2). Each route is the shortest one, ties broken by the walk-key order, and Keiko presses no other key. For example, `activate overlay.timeline` from the slot grid's first card presses `Tab` three times, then `Enter`.
+42. `activate settings.back`, `activate legacy.cancel` and `activate` on a control no route reaches each fail with `keiko.step.no-target`, naming the starting focus and the number of stops searched, and press nothing.
+43. In a take that draws, every control on the control list of every surface the fixture packs reach has a visible laid-out node. The overlay's Settings, Gallery and Timeline lists hold `overlay.save-tab` and `overlay.load-tab`, and the title's door lists do not.
+44. A test-only plugin that moves the focus onto a control the surface does not list (such as `overlay.resume` on the Gallery after `ArrowDown` from the last card) fails a take with `keiko.focus.hidden` at that step, in every mode.
+45. Under the same plugin, `--explore --menus` raises only `keiko.focus.hidden` findings, one per distinct stop it reaches the defect from, and saves each one. Each saved case fails under `--take`, and passes once the plugin is removed. *(Amended 2026-11-27, in the build: the Gallery's two doors are two stops, so the plugin yields more than one finding.)*
+46. A test-only plugin that makes `Esc` inert on the Settings view makes `--explore --menus` report only unsaved `keiko.unwind` findings, one of them for the Settings surface. *(Amended 2026-11-27, in the build: a confirm over Settings unwinds into the same inert view.)*
+47. `--explore --menus` over the demo pack and over each fixture pack saves no finding, and a rerun gives byte-identical JSON. The same budget gives the same findings and coverage, and a smaller budget reports `budget spent`.
+48. `--menus` without `--explore` exits 2.
+49. `expect control title.new-game rect` with the node's own geometry passes. It fails with `keiko.expect` when any value is off by more than the tolerance, and reports the observed rect. An absent control reports `absent`. With no fallback adapter, it fails with `keiko.render.unavailable`.
+50. A rect with a negative value, a tolerance without a number, or fewer than four numbers fails with `keiko.case.syntax`.
+51. `wait 1e20s` and `fault decision-slow ace.greet 1e20s` fail with `keiko.case.syntax` on their line and do not panic.
+52. `wait 61s`, `fault decision-slow ace.greet 61s` and `advance 1001` each fail with `keiko.case.syntax` on their line. `wait 60s` and `advance 1000` parse.
+53. In the Settings view, through the title's door and the overlay's, `settings.back` lies within 1280×720 at scroll 0, and every other control on the list lies within 1280×720 once its scroll container has revealed it. *(Added 2026-11-28, issue #220.)*
+54. `activate title.settings`, then `click settings.clear-key` scrolls the control into view and clicks it, so its action runs. `expect control settings.clear-key rect` reports the revealed node's rect, not the one at scroll 0. *(Added 2026-11-28, issue #220.)*
+55. A `click <control>` whose node's centre cannot be brought inside 1280×720 fails with `keiko.step.no-target` and presses nothing. *(Added 2026-11-28, issue #220.)*
+56. `click nan nan` and `click inf 0` each fail with `keiko.case.syntax` on their line. *(Added 2026-11-29, issue #234.)*
+57. A `frame` readback that does not land within 120 s ends with `keiko.unsettled`, and a PNG that cannot be written ends with `keiko.render.write`. Neither is `keiko.render.unavailable`. *(Added 2026-11-29, issue #234.)*
+58. Two consecutive pending waits in one settle each get their full limit, counted from when each begins. *(Added 2026-11-29, issue #234.)*
+
 ## 16. Amendments
 
 Each of these was amended in place on 2026-11-17, with a dated pointer to the section here:
@@ -454,6 +525,29 @@ Each of these was amended in place on 2026-11-17, with a dated pointer to the se
 - **2026-11-19:** §4.1's take session log holds the version header only, because a take installs no global log subscriber. §3.5's `log`/`no-log` assertions and §5's `log` field read the take's failure lines (`unmei::failure`, `error` and `warn` only), not the session log, so `expect log info` never matches and `expect no-log info` always passes. The grammar and the case version are unchanged.
 - **2026-11-24:** §3.2 gains the play frame's five quick-row ids, which the row's controls are reached by while play is up. The grammar and the case version are unchanged.
 - **2026-11-26:** §3.2's Settings row scopes `settings.back` to the title's door: Default look §4 moved the contents page's way out to its left column, so the Settings section the page draws has no back control and a case asserting one there reads it absent. The grammar and the case version are unchanged.
+- **2026-11-26 (#117):** §3.2's control lists end with the contents page's foot for the Gallery and the Timeline, whose walks continue onto it, and an empty view reaches that foot on any arrow. The change is additive, so the case version stays 1.
+- **2026-11-27 (slice 3, issue #179):** The maintainer decided all five of the issue's proposals, built in the order fixture packs, planned routes, menu walk, focus check, layout assertions. The decisions were layout assertions without golden images, so K14 holds; one rule id, `keiko.focus.hidden`, for the walk and the always-on check; and the menu walk as a mode of `--explore`. The changes:
+  - §1 gains `--menus`.
+  - §3.1's `activate` plans its route over the menu's one walk function.
+  - §3.2 defines the control list, adds the sub-views' top-bar ids and names the pointer-only controls.
+  - §3.5 and §13 gain `expect control <id> rect`.
+  - §4.3 gains the focus check.
+  - §9.2 and §10.2 gain `keiko.focus.hidden`, and §10.2 gains `keiko.unwind`.
+  - §9.4 saves `keiko.focus.hidden` without a closing assertion.
+  - §9.5 is new.
+  - §14 gains pack E, the new G and L cases, and the gate's menu walk.
+  - §15 gains rules 39–50.
+
+  Every change is additive, so the case version stays 1.
+- **2026-11-27 (slice 3 build):** §4.3 counts a card focus on an empty Gallery or Timeline as no focus, and rules 45 and 46 expect one finding per distinct stop instead of exactly one. The [requirements](keiko.md) K11, K23, K24 and K25 are amended in place, and the [glossary](../GLOSSARY.md) entries for Exploration and Finding name the menu walk.
+- **2026-11-27 (issues #184, #194):** A duration too large for `Duration` is a `keiko.case.syntax` finding instead of a panic. The maintainer decided that `wait` and `decision-slow` take at most 60 s, that `advance` takes a count of at most 1000, and that going over a limit is a parse-time `keiko.case.syntax` finding. §3.1 and §3.4 state the limits, and §15 gains rules 51 and 52. The grammar is unchanged, so the case version stays 1.
+
+- **2026-11-27 (issue #195):** Seven statements now follow the code, and the maintainer decided that the docs follow the code on both open rows. §9.1 and the glossary say the story walk is breadth first. §10.3 says exploration exits 1 on any finding, saved or not. §9.2's `keiko.stuck` is a park whose every move lands on an already reached park, with the hub consequence stated. §5.1 gains the `live` field. §3.3 lists the fixed key names. §3.2 names `focus_ids` in `app/src/keiko/controls.rs`. §14 says what `keiko_gate.rs`, `keiko_fixtures.rs` and `keiko_rules.rs` each run. No behaviour changes, so the case version stays 1.
+- **2026-11-28:** The sandbox pack skips any `.git/` folder and copies only regular files under the 16 MiB pack file limit (§4.2). Fixture and fault paths must stay inside their folder (§7.1). A case whose paths stay in `tests/` and the pack is unchanged, so the case version stays 1.
+
+- **2026-11-28 (issue #220):** The maintainer decided that Settings' back control is pinned outside the scroll ([title-and-menu §5](title-and-menu.md#5-settings-from-the-title)), that `click <control>` and `expect control <id> rect` reveal the control before they act or measure, and that a `click` that lands on nothing fails with `keiko.step.no-target`. §3.5's `rect` row and §13 are amended, and §15 gains rules 53–55. No rule id is added, so the case version stays 1.
+- **2026-11-29 (issue #240):** §9.1 states the story walk's 1–9 option cap, which the code has followed since issue #191. No behaviour changes, so the case version stays 1.
+- **2026-11-29 (issue #234):** The maintainer decided that a `frame` readback that does not land within 120 s ends with `keiko.unsettled` and that a PNG write failure gets the new rule id `keiko.render.write`. A settle wait counts its limit from when it begins, `click` refuses a non-finite coordinate with `keiko.case.syntax`, and §15 gains rules 56–58. The id is additive, so the case version stays 1.
 
 The requirements' list also names `check.yml`. It needs no change, because the gate is an integration test (§14).
 

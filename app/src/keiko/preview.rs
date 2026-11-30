@@ -131,22 +131,23 @@ fn walk(pack: &Pack, scene: &str, parks: Parks, request: &PreviewRequest) -> Res
     let mut picks = request.picks.iter().copied();
     let mut framed = false;
     let mut parks_met = 0usize;
+    let stopped = |why: String| {
+        let stopped = match parks.target() {
+            Some(line) => format!("the replay stopped before line {line}: {why}"),
+            None => format!("the replay stopped: {why}"),
+        };
+        Finding::new(
+            "preview",
+            Location::File,
+            unmei_engine::keiko::rules::DEFENSIVE,
+            stopped,
+        )
+    };
     for _ in 0..MAX_PARKS {
         // A cycle with no say-line, choice or decide stops the player with a
         // defensive failure (row 13). The replay must report why it stopped
         // rather than hand back a case that quietly ends short of the line.
-        let outcome = runner.run().map_err(|error| {
-            let stopped = match parks.target() {
-                Some(line) => format!("the replay stopped before line {line}: {error}"),
-                None => format!("the replay stopped: {error}"),
-            };
-            Finding::new(
-                "preview",
-                Location::File,
-                unmei_engine::keiko::rules::DEFENSIVE,
-                stopped,
-            )
-        })?;
+        let outcome = runner.run().map_err(|error| stopped(error.to_string()))?;
         let Some(wait) = outcome.wait else {
             break;
         };
@@ -170,46 +171,29 @@ fn walk(pack: &Pack, scene: &str, parks: Parks, request: &PreviewRequest) -> Res
                 break;
             }
         }
-        // Move past the park, taking the default picks and the author's
-        // decision fallbacks (spec §9.1).
-        match wait {
-            Wait::Say { .. } => {
-                walk.steps.push("advance".to_string());
-                if runner.advance_say().is_err() {
-                    break;
+        if let Wait::Decision {
+            npc_id, question, ..
+        } = &wait
+        {
+            // A held decision is what makes a parked decision observable, so
+            // a framed one declares the fault and releases it to move on.
+            if frame {
+                let point = format!("{npc_id}.{question}");
+                if !walk.holds.contains(&point) {
+                    walk.holds.push(point.clone());
                 }
+                walk.steps.push(format!("release-decision {point}"));
             }
-            Wait::Choice { options } => {
-                let index = picks.next().unwrap_or(1).clamp(1, options.len().max(1));
-                walk.steps.push(format!("pick {index}"));
-                if runner.choose(index - 1).is_err() {
-                    break;
-                }
-            }
-            Wait::Decision {
-                npc_id, question, ..
-            } => {
-                // A held decision is what makes a parked decision observable, so
-                // a framed one declares the fault and releases it to move on.
-                if frame {
-                    let point = format!("{npc_id}.{question}");
-                    if !walk.holds.contains(&point) {
-                        walk.holds.push(point.clone());
-                    }
-                    walk.steps.push(format!("release-decision {point}"));
-                }
-                let landing = pack
-                    .npcs
-                    .get(&npc_id)
-                    .and_then(|npc| npc.decisions.get(&question))
-                    .map(|config| config.fallback.landing_key());
-                let Some(landing) = landing else {
-                    break;
-                };
-                if runner.resolve_decision(&landing).is_err() {
-                    break;
-                }
-            }
+        }
+        let moved =
+            move_past(&mut runner, pack, &wait, &mut picks).map_err(|refused| match refused {
+                Refused::Pick(message) => reference(message),
+                Refused::Stops(why) => stopped(why),
+            })?;
+        match moved {
+            Some(index) => walk.steps.push(format!("pick {index}")),
+            None if matches!(wait, Wait::Say { .. }) => walk.steps.push("advance".to_string()),
+            None => {}
         }
     }
     if let Some(line) = parks.target() {
@@ -231,6 +215,73 @@ fn walk(pack: &Pack, scene: &str, parks: Parks, request: &PreviewRequest) -> Res
     }
     Ok(walk)
 }
+
+/// Move the runner past the park it waits on, taking the default picks and
+/// the author's decision fallbacks (spec §9.1). Both walkers of the script use
+/// it, so they stop for the same reasons. A taken choice returns its 1-based
+/// option.
+pub(super) fn move_past(
+    runner: &mut ScriptRunner,
+    pack: &Pack,
+    wait: &Wait,
+    picks: &mut impl Iterator<Item = usize>,
+) -> Result<Option<u32>, Refused> {
+    let stops = |error| Refused::Stops(format!("the script stops: {error}"));
+    match wait {
+        Wait::Say { .. } => runner.advance_say().map(|()| None).map_err(stops),
+        Wait::Choice { options } => {
+            let index = picks.next().unwrap_or(1);
+            let highest = options.len().min(MAX_PICK);
+            if index < 1 || index > highest {
+                return Err(Refused::Pick(format!(
+                    "--pick {index} is outside 1..={highest}: the choice has {} options and a pick takes 1 to {MAX_PICK}",
+                    options.len()
+                )));
+            }
+            runner
+                .choose(index - 1)
+                .map(|()| Some(index as u32))
+                .map_err(stops)
+        }
+        Wait::Decision {
+            npc_id, question, ..
+        } => {
+            let landing = pack
+                .npcs
+                .get(npc_id)
+                .and_then(|npc| npc.decisions.get(question))
+                .map(|config| config.fallback.landing_key())
+                .ok_or_else(|| {
+                    Refused::Stops(format!(
+                        "decision `{npc_id}.{question}` has no fallback to land"
+                    ))
+                })?;
+            runner
+                .resolve_decision(&landing)
+                .map(|()| None)
+                .map_err(stops)
+        }
+    }
+}
+
+/// Why the replay cannot move past a park.
+pub(super) enum Refused {
+    /// A `--pick` the choice cannot take.
+    Pick(String),
+    /// The script itself stops.
+    Stops(String),
+}
+
+impl Refused {
+    pub(super) fn message(self) -> String {
+        match self {
+            Refused::Pick(message) | Refused::Stops(message) => message,
+        }
+    }
+}
+
+/// The highest option a `pick` step can take (spec §6).
+const MAX_PICK: usize = 9;
 
 /// How many parks a walk may meet before the scene counts as never ending.
 const MAX_PARKS: usize = 10_000;
@@ -270,184 +321,4 @@ pub fn parse_state(value: &str) -> Option<StateValue> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::keiko::take::{self, TakeRequest};
-    use unmei_engine::keiko::Step;
-
-    #[test]
-    fn parse_state_reads_the_state_ron_form() {
-        assert_eq!(parse_state("1"), Some(StateValue::Num(1.0)));
-        assert_eq!(parse_state("true"), Some(StateValue::Bool(true)));
-        assert_eq!(
-            parse_state("\"high\""),
-            Some(StateValue::Str("high".to_string()))
-        );
-        assert_eq!(parse_state("high"), None);
-    }
-
-    /// A scene whose loop parks only while `met_ace` holds: with the declared
-    /// `false` it spins, a cycle pack load cannot see because it passes through
-    /// an `if`.
-    const SPINNING_SCENE: &str = "A: entry.\nlabel top\nif met_ace\nA: met.\nendif\njump top\n";
-
-    fn spinning_pack() -> (tempfile::TempDir, Pack) {
-        let dir = tempfile::tempdir().expect("a temp dir");
-        let root = dir.path().join("spin");
-        std::fs::create_dir_all(root.join("scenes")).unwrap();
-        std::fs::create_dir_all(root.join("npcs")).unwrap();
-        std::fs::write(root.join("pack.ron"), "(name: \"spin\", entry: \"a\")").unwrap();
-        std::fs::write(root.join("state.ron"), "(met_ace: false,)").unwrap();
-        std::fs::write(root.join("scenes/a.unmei"), SPINNING_SCENE).unwrap();
-        let loaded = unmei_engine::load_pack(&root).expect("the pack loads");
-        (dir, loaded.pack)
-    }
-
-    /// Two options that land on different say-lines, so a settled line names
-    /// which option the replay took.
-    const CHOICE_SCENE: &str = "Narrator: entry.
-choice
-  \"Left\" -> left
-  \"Right\" -> right
-end
-label left
-Narrator: the left line.
-jump done
-label right
-Narrator: the right line.
-label done
-Narrator: done.
-";
-
-    /// Lines 7 and 10 are the two options' say-lines.
-    const LEFT_LINE: u32 = 7;
-    const RIGHT_LINE: u32 = 10;
-
-    fn choice_pack() -> (tempfile::TempDir, std::path::PathBuf, Pack) {
-        let dir = tempfile::tempdir().expect("a temp dir");
-        let root = dir.path().join("pick");
-        std::fs::create_dir_all(root.join("scenes")).unwrap();
-        std::fs::create_dir_all(root.join("npcs")).unwrap();
-        std::fs::write(root.join("pack.ron"), "(name: \"pick\", entry: \"a\")").unwrap();
-        std::fs::write(root.join("state.ron"), "(met: false,)").unwrap();
-        std::fs::write(root.join("scenes/a.unmei"), CHOICE_SCENE).unwrap();
-        let loaded = unmei_engine::load_pack(&root).expect("the pack loads");
-        (dir, root, loaded.pack)
-    }
-
-    /// The steps the replay generates settle at the line the request names. The
-    /// `frame` step is dropped so this stays a unit test with no rasterizer; the
-    /// binary gate proves the frame itself.
-    fn settled_line(pack: &Pack, root: &std::path::Path, request: &PreviewRequest) -> u32 {
-        let mut case = build_case(pack, request).expect("the replay reaches the line");
-        case.steps
-            .retain(|line| !matches!(line.step, Step::Frame(_)));
-        let result = take::run(TakeRequest {
-            case: &case,
-            case_file: "preview".to_string(),
-            original_pack: root,
-            pack,
-            take_index: 1,
-            keep: false,
-            live: None,
-            frames: None,
-        });
-        assert_eq!(result.outcome, Ok(()), "{:?}", result.outcome);
-        result.observation.line.expect("a parked line")
-    }
-
-    /// `--pick` decides which option the replay takes, and a line the picks
-    /// cannot reach is a reference finding (spec §9.1, §13 rule 23).
-    #[test]
-    fn the_picks_select_the_branch_the_replay_takes() {
-        let (_dir, root, pack) = choice_pack();
-        let second = PreviewRequest {
-            at: Some(("a".to_string(), RIGHT_LINE)),
-            picks: vec![2],
-            ..PreviewRequest::default()
-        };
-        assert_eq!(settled_line(&pack, &root, &second), RIGHT_LINE);
-
-        let first = PreviewRequest {
-            at: Some(("a".to_string(), LEFT_LINE)),
-            ..PreviewRequest::default()
-        };
-        assert_eq!(settled_line(&pack, &root, &first), LEFT_LINE);
-
-        let unreachable = PreviewRequest {
-            at: Some(("a".to_string(), LEFT_LINE)),
-            picks: vec![2],
-            ..PreviewRequest::default()
-        };
-        let error = build_case(&pack, &unreachable).expect_err("the pick cannot reach it");
-        assert_eq!(
-            error.rule,
-            unmei_engine::keiko::rules::CASE_REFERENCE,
-            "{error:?}"
-        );
-        assert!(
-            error.message.contains("reaches no park at line 7"),
-            "{error:?}"
-        );
-    }
-
-    /// The replay stops on the runner's wait-free cycle. It must report why in
-    /// the preview's own finding shape, not return a silently shortened case.
-    #[test]
-    fn a_replay_that_closes_a_wait_free_cycle_reports_the_runner_error() {
-        let (_dir, pack) = spinning_pack();
-        let request = PreviewRequest {
-            at: Some(("a".to_string(), 5)),
-            ..PreviewRequest::default()
-        };
-        let error = build_case(&pack, &request).expect_err("the replay cannot reach line 5");
-        assert_eq!(
-            error.rule,
-            unmei_engine::keiko::rules::DEFENSIVE,
-            "{error:?}"
-        );
-        assert!(
-            error
-                .message
-                .contains("closes a cycle that reaches no say-line"),
-            "{error:?}"
-        );
-        assert!(
-            error.message.contains("`jump top` in scene `a`"),
-            "{error:?}"
-        );
-    }
-
-    /// A scene whose say-line loops back to itself never leaves the scene, so
-    /// the walk stops with the defensive rule rather than hand back a case
-    /// holding ten thousand frames.
-    #[test]
-    fn a_scene_that_never_ends_reports_the_defensive_rule() {
-        let dir = tempfile::tempdir().expect("a temp dir");
-        let root = dir.path().join("loop");
-        std::fs::create_dir_all(root.join("scenes")).unwrap();
-        std::fs::create_dir_all(root.join("npcs")).unwrap();
-        std::fs::write(root.join("pack.ron"), "(name: \"loop\", entry: \"a\")").unwrap();
-        std::fs::write(root.join("state.ron"), "(met: false,)").unwrap();
-        std::fs::write(
-            root.join("scenes/a.unmei"),
-            "label top\nNarrator: again.\njump top\n",
-        )
-        .unwrap();
-        let loaded = unmei_engine::load_pack(&root).expect("the pack loads");
-        let request = PreviewRequest {
-            scene: Some("a".to_string()),
-            ..PreviewRequest::default()
-        };
-        let error = build_case(&loaded.pack, &request).expect_err("the scene never ends");
-        assert_eq!(
-            error.rule,
-            unmei_engine::keiko::rules::DEFENSIVE,
-            "{error:?}"
-        );
-        assert!(
-            error.message.contains("did not end within 10000 parks"),
-            "{error:?}"
-        );
-    }
-}
+mod tests;

@@ -219,6 +219,10 @@ where
                     keiko.keep();
                     continue;
                 }
+                "--menus" => {
+                    keiko.menus();
+                    continue;
+                }
                 "--format" | "--budget" | "--from" => {
                     let value = tokens
                         .get(index)
@@ -296,6 +300,9 @@ where
         positional = Some(token.clone());
     }
 
+    let keiko_mode = keiko.clone().finish(dev, check.requested())?;
+    let check = check.finish(dev, keiko_mode.is_some())?;
+
     // The settled precedence: usage errors beat both exits (they returned
     // above), and help beats version, so `-V --help` prints help.
     if help {
@@ -305,8 +312,6 @@ where
         return Ok(LaunchRequest::Version);
     }
 
-    let keiko_mode = keiko.clone().finish(dev, check.requested())?;
-    let check = check.finish(dev, keiko_mode.is_some())?;
     let export_ui = export.finish(dev, check, keiko_mode.as_ref())?;
     Ok(LaunchRequest::Run(Launch {
         pack_dir: positional.map(PathBuf::from),
@@ -394,6 +399,8 @@ Testing (Keiko):
                   NANOGPT_API_KEY; results are marked nondeterministic.
   --budget N      With --explore only: the step budget (default 10000).
   --from ID       With --explore only: start from the end of an existing case.
+  --menus         With --explore only: walk the menus instead of the story,
+                  pressing every walk key, Enter and Esc from each focus.
   --keep          Keep each take's sandbox and print its path.
   --format F      `text` (the default) or `json`.
   A case sets dev mode itself, so `--dev` cannot be combined with a Keiko mode.

@@ -288,6 +288,88 @@ class CommandLineTests(unittest.TestCase):
         self.assertEqual(status, 0)
         self.assertEqual(json.loads(out.read_text())["status"], "passed")
 
+    def write_sums(self, directory, *paths):
+        (directory / "SHA256SUMS").write_text(
+            "".join(f"{accept.sha256_file(path)}  {path.name}\n" for path in paths),
+            encoding="utf-8")
+
+    def run_accept(self, directory, os_name):
+        out = self.root / "slot.json"
+        original = accept.Runner
+        accept.Runner = FakeRunner
+        self.addCleanup(setattr, accept, "Runner", original)
+        stderr = io.StringIO()
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(stderr):
+            status = accept.main(["accept", "--archive-dir", str(directory),
+                                  "--os", os_name, "--out", str(out)])
+        return status, stderr.getvalue()
+
+    def test_an_unreadable_zip_exits_2(self) -> None:
+        directory = self.root / "package"
+        directory.mkdir()
+        player = directory / f"{PLAYER}.zip"
+        player.write_bytes(b"not a zip archive")
+        cli = directory / f"{CLI}.zip"
+        packaging.write_zip(cli, cli_entries(), COMMIT_EPOCH)
+        self.write_sums(directory, player, cli)
+        status, stderr = self.run_accept(directory, "windows")
+        self.assertEqual(status, 2, stderr)
+        self.assertIn("refused", stderr)
+
+    def test_an_unreadable_tarball_exits_2(self) -> None:
+        linux_player = PLAYER.replace("windows", "linux")
+        linux_cli = CLI.replace("windows", "linux")
+        directory = self.root / "package"
+        directory.mkdir()
+        player = directory / f"{linux_player}.tar.gz"
+        player.write_bytes(b"not a tarball")
+        cli = directory / f"{linux_cli}.tar.gz"
+        cli.write_bytes(b"not a tarball either")
+        (directory / "SHA256SUMS").write_text(
+            "".join(f"{accept.sha256_file(path)}  {path.name}\n" for path in (player, cli)),
+            encoding="utf-8")
+        status, stderr = self.run_accept(directory, "linux")
+        self.assertEqual(status, 2, stderr)
+        self.assertIn("refused", stderr)
+
+    def test_a_missing_readme_is_a_named_failure_not_a_crash(self) -> None:
+        directory = self.root / "package"
+        directory.mkdir()
+        entries = [e for e in player_entries() if not e.arcname.endswith("/README")]
+        player = directory / f"{PLAYER}.zip"
+        cli = directory / f"{CLI}.zip"
+        packaging.write_zip(player, entries, COMMIT_EPOCH)
+        packaging.write_zip(cli, cli_entries(), COMMIT_EPOCH)
+        (directory / "SHA256SUMS").write_text(
+            "".join(f"{accept.sha256_file(path)}  {path.name}\n" for path in (player, cli)),
+            encoding="utf-8")
+        status, stderr = self.run_accept(directory, "windows")
+        self.assertEqual(status, 1, stderr)
+        self.assertIn("README is missing", stderr)
+
+    def test_a_listed_archive_that_vanishes_exits_2(self) -> None:
+        directory = self.root / "package"
+        directory.mkdir()
+        player = directory / f"{PLAYER}.zip"
+        cli = directory / f"{CLI}.zip"
+        packaging.write_zip(player, player_entries(), COMMIT_EPOCH)
+        packaging.write_zip(cli, cli_entries(), COMMIT_EPOCH)
+        (directory / "SHA256SUMS").write_text(
+            "".join(f"{accept.sha256_file(path)}  {path.name}\n" for path in (player, cli)),
+            encoding="utf-8")
+
+        class Vanishing(FakeRunner):
+            def extract(self, archive, into):
+                raise FileNotFoundError(archive)
+
+        original = accept.Runner
+        accept.Runner = Vanishing
+        self.addCleanup(setattr, accept, "Runner", original)
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            status = accept.main(["accept", "--archive-dir", str(directory),
+                                  "--os", "windows", "--out", str(self.root / "slot.json")])
+        self.assertEqual(status, 2)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,7 +1,7 @@
 //! The per-take sandbox (spec §4.2): a fresh temp root holding a text-only copy
 //! of the pack, the sidecars a take writes, its config dir and its session log.
 //!
-//! The pack's own `assets/` and `tests/` are never copied: assets are read in
+//! The pack's own `assets/` and `tests/` are never copied, nor is a `.git/`: assets are read in
 //! place through [`RuntimeConfig::asset_root`](crate::RuntimeConfig) and the
 //! cases stay in the original pack, so nothing a take does can write to the
 //! user's pack.
@@ -11,13 +11,13 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-/// The first free `unmei-keiko-<pid>-<n>` root from `nonce` on, created on the
-/// spot so no two takes can pick it. A recycled process id can leave a kept
-/// sandbox behind, and a take that reused it would boot with another run's
-/// slots, read log or settings instead of a clean one (spec §4.2).
-fn fresh_root(mut nonce: u64) -> io::Result<PathBuf> {
+/// The first free `unmei-keiko-<pid>-<n>` root under `base` from `nonce` on,
+/// created on the spot so no two takes can pick it. A recycled process id can
+/// leave a kept sandbox behind, and a take that reused it would boot with
+/// another run's slots, read log or settings instead of a clean one (spec §4.2).
+fn fresh_root_in(base: &Path, mut nonce: u64) -> io::Result<PathBuf> {
     loop {
-        let root = std::env::temp_dir().join(format!("unmei-keiko-{}-{nonce}", std::process::id()));
+        let root = base.join(format!("unmei-keiko-{}-{nonce}", std::process::id()));
         match fs::create_dir(&root) {
             Ok(()) => return Ok(root),
             Err(error) if error.kind() == io::ErrorKind::AlreadyExists => nonce += 1,
@@ -47,8 +47,15 @@ impl Sandbox {
     /// Create the root and its first take folder, and copy the pack's text files
     /// into it.
     pub fn create(original_pack: &Path, take_index: usize) -> io::Result<Self> {
-        let root = fresh_root(NONCE.fetch_add(1, Ordering::Relaxed))?;
-        Self::create_in(&root, original_pack, take_index)
+        Self::create_under(&std::env::temp_dir(), original_pack, take_index)
+    }
+
+    /// [`Sandbox::create`] with its root under `base`.
+    fn create_under(base: &Path, original_pack: &Path, take_index: usize) -> io::Result<Self> {
+        let root = fresh_root_in(base, NONCE.fetch_add(1, Ordering::Relaxed))?;
+        Self::create_in(&root, original_pack, take_index).inspect_err(|_| {
+            let _ = fs::remove_dir_all(&root);
+        })
     }
 
     /// Create the sandbox under `root`, so a test can name its own root.
@@ -159,7 +166,9 @@ impl Sandbox {
     ///
     /// Removal is retried briefly: a task-pool thread can still be flushing the
     /// take's last log line on Windows, and a folder whose file is still open
-    /// cannot be removed. A leftover is always empty when this gives up.
+    /// cannot be removed. When it gives up, the sandbox root stays with
+    /// whatever `remove_dir_all` could not delete, such as the locked file, and
+    /// its path is written to stderr.
     pub fn finish(&self, keep: bool) -> Option<PathBuf> {
         if keep {
             return Some(self.take_dir.clone());
@@ -171,17 +180,24 @@ impl Sandbox {
             }
             std::thread::sleep(std::time::Duration::from_millis(10));
         }
+        eprintln!(
+            "unmei-play: could not remove the take sandbox {}",
+            self.root.display()
+        );
         None
     }
 }
 
-/// Copy every file of a pack except `assets/` and `tests/`, recursively.
+/// Copy every file of a pack except `assets/`, `tests/` and `.git/`,
+/// recursively. Each file must pass
+/// [`check_pack_file`](unmei_engine::check_pack_file), so a symlink or an
+/// oversized file fails the copy rather than reaching outside the pack.
 fn copy_text_pack(from: &Path, to: &Path) -> io::Result<()> {
     fs::create_dir_all(to)?;
     for entry in fs::read_dir(from)? {
         let entry = entry?;
         let name = entry.file_name();
-        if name == "assets" || name == "tests" {
+        if name == "assets" || name == "tests" || name == ".git" {
             continue;
         }
         let source = entry.path();
@@ -189,9 +205,19 @@ fn copy_text_pack(from: &Path, to: &Path) -> io::Result<()> {
         if entry.file_type()?.is_dir() {
             copy_text_pack(&source, &target)?;
         } else {
-            fs::copy(&source, &target)?;
+            copy_pack_file(&source, &target)?;
         }
     }
+    Ok(())
+}
+
+/// Copy one pack file into the sandbox once it passes
+/// [`check_pack_file`](unmei_engine::check_pack_file), naming the file in the
+/// error.
+pub(crate) fn copy_pack_file(source: &Path, target: &Path) -> io::Result<()> {
+    unmei_engine::check_pack_file(source)
+        .map_err(|error| io::Error::new(error.kind(), format!("{}: {error}", source.display())))?;
+    fs::copy(source, target)?;
     Ok(())
 }
 
@@ -240,7 +266,7 @@ mod tests {
         fs::create_dir_all(taken.join("take-1")).unwrap();
         fs::write(taken.join("take-1/old.slot1.save.ron"), "stale").unwrap();
 
-        let root = fresh_root(start).unwrap();
+        let root = fresh_root_in(&std::env::temp_dir(), start).unwrap();
         assert_ne!(root, taken, "a fresh root is never an existing one");
         assert_eq!(
             fs::read_dir(&root).unwrap().count(),
@@ -249,6 +275,78 @@ mod tests {
         );
         fs::remove_dir_all(&root).unwrap();
         fs::remove_dir_all(&taken).unwrap();
+    }
+
+    #[test]
+    fn a_failed_pack_copy_leaves_no_sandbox_folder() {
+        let base = tempfile::tempdir().unwrap();
+        let missing = base.path().join("no-such-pack");
+        let watched = base.path().join("temp");
+        fs::create_dir(&watched).unwrap();
+
+        assert!(Sandbox::create_under(&watched, &missing, 1).is_err());
+        assert_eq!(
+            fs::read_dir(&watched).unwrap().count(),
+            0,
+            "no unmei-keiko folder is left behind"
+        );
+    }
+
+    #[test]
+    fn a_sandbox_skips_a_git_folder() {
+        let source = tempfile::tempdir().unwrap();
+        let pack = source.path().join("demo-pack");
+        fs::create_dir_all(pack.join(".git/objects")).unwrap();
+        fs::write(pack.join("pack.ron"), "(name: \"x\")").unwrap();
+        fs::File::create(pack.join(".git/objects/big.pack"))
+            .unwrap()
+            .set_len(unmei_engine::PACK_FILE_LIMIT + 1)
+            .unwrap();
+
+        let sandbox = Sandbox::create_in(&source.path().join("root"), &pack, 1).unwrap();
+        assert!(sandbox.pack_root().join("pack.ron").exists());
+        assert!(!sandbox.pack_root().join(".git").exists());
+    }
+
+    #[test]
+    fn a_pack_file_over_the_limit_fails_the_sandbox() {
+        let source = tempfile::tempdir().unwrap();
+        let pack = source.path().join("demo-pack");
+        fs::create_dir_all(pack.join("scenes")).unwrap();
+        fs::File::create(pack.join("scenes/a.unmei"))
+            .unwrap()
+            .set_len(unmei_engine::PACK_FILE_LIMIT + 1)
+            .unwrap();
+
+        let error = Sandbox::create_in(&source.path().join("root"), &pack, 1).unwrap_err();
+        assert!(error.to_string().contains("limit"), "{error}");
+        assert!(!source
+            .path()
+            .join("root/take-1/demo-pack/scenes/a.unmei")
+            .exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_symlink_in_the_pack_fails_the_sandbox() {
+        let source = tempfile::tempdir().unwrap();
+        let outside = source.path().join("outside");
+        fs::create_dir_all(&outside).unwrap();
+        fs::write(outside.join("secret"), "host file").unwrap();
+        for link in ["notes.txt", "linked-folder"] {
+            let pack = source.path().join(format!("pack-{link}"));
+            fs::create_dir_all(&pack).unwrap();
+            let target = if link == "notes.txt" {
+                outside.join("secret")
+            } else {
+                outside.clone()
+            };
+            std::os::unix::fs::symlink(target, pack.join(link)).unwrap();
+
+            let root = source.path().join(format!("root-{link}"));
+            assert!(Sandbox::create_in(&root, &pack, 1).is_err(), "{link}");
+            assert!(!root.join(format!("take-1/pack-{link}/{link}")).exists());
+        }
     }
 
     #[test]

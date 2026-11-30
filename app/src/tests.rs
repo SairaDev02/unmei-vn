@@ -70,6 +70,7 @@ mod monitor_reading;
 mod overlay;
 mod play_frame;
 mod play_path;
+mod pump;
 mod reading;
 mod render;
 mod save_slots;

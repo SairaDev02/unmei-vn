@@ -57,7 +57,11 @@ class SizeLimitTests(unittest.TestCase):
         if text is None:
             payload = {
                 "exceptions": [
-                    {"path": path, "bytes": size, "reason": f"fixture exception for {path}"}
+                    {
+                        "path": path, "bytes": size,
+                        "reason": f"fixture exception for {path}",
+                        "authorization": "fixture maintainer decision",
+                    }
                     for path, size in entries
                 ]
             }
@@ -262,23 +266,69 @@ class SizeLimitTests(unittest.TestCase):
 
     def test_range_mode_a_covered_exception_passes(self) -> None:
         self.write("engine/src/small.rs", "x" * 10)
-        self.commit("baseline")
-        self.write("app/src/credentials.rs", "x" * 30_000)
         self.exceptions(("app/src/credentials.rs", 30_000))
-        self.commit("oversized with an exception")
+        self.commit("baseline with an exception")
+        self.write("app/src/credentials.rs", "x" * 30_000)
+        self.commit("oversized under the recorded exception")
         result = self.check_range("HEAD~1")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("recorded exception", result.stderr)
 
-    def test_range_mode_the_exception_list_comes_from_the_checked_revision(self) -> None:
+    def test_range_mode_a_change_cannot_authorize_itself(self) -> None:
         self.write("engine/src/small.rs", "x" * 10)
         self.commit("baseline")
         self.write("app/src/credentials.rs", "x" * 30_000)
-        self.commit("oversized with no exception")
         self.exceptions(("app/src/credentials.rs", 30_000))
+        self.commit("oversized with its own exception")
         result = self.check_range("HEAD~1")
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertIn("app/src/credentials.rs", result.stderr)
+
+    def test_range_mode_reads_the_exception_list_from_the_merge_base(self) -> None:
+        self.write("engine/src/small.rs", "x" * 10)
+        self.commit("baseline")
+        trunk = self.git("rev-parse", "--abbrev-ref", "HEAD").stdout.strip()
+        self.git("checkout", "-qb", "feature")
+        self.write("app/src/credentials.rs", "x" * 30_000)
+        self.commit("oversized on the branch")
+        self.git("checkout", "-q", trunk)
+        self.exceptions(("app/src/credentials.rs", 30_000))
+        self.commit("trunk grants the exception later")
+        self.assertEqual(self.check_range(trunk, "feature").returncode, 1)
+
+    def test_range_mode_dropping_a_base_exception_does_not_revoke_it(self) -> None:
+        self.write("app/src/credentials.rs", "x" * 30_000)
+        self.exceptions(("app/src/credentials.rs", 30_000))
+        self.commit("baseline with an exception")
+        self.write("app/src/credentials.rs", "x" * 30_001)
+        self.exceptions(text='{"exceptions": []}\n')
+        self.commit("grow and drop the list")
+        result = self.check_range("HEAD~1")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("past its recorded 30,000 bytes", result.stderr)
+
+    def test_range_mode_a_base_exception_without_authorization_fails_closed(self) -> None:
+        for authorization in (None, "", "   "):
+            with self.subTest(authorization=authorization):
+                entry = {"path": "app/src/credentials.rs", "bytes": 30_000, "reason": "fixture"}
+                if authorization is not None:
+                    entry["authorization"] = authorization
+                self.write("engine/src/small.rs", "x" * 10)
+                self.exceptions(text=json.dumps({"exceptions": [entry]}) + "\n")
+                self.commit("baseline with an unauthorized exception")
+                self.write("engine/src/small.rs", "x" * 11)
+                self.commit("touch a small file")
+                result = self.check_range("HEAD~1")
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertIn("authorization", result.stderr)
+
+    def test_staged_mode_still_accepts_an_exception_without_authorization(self) -> None:
+        self.write("app/src/credentials.rs", "x" * 30_000)
+        self.exceptions(text=json.dumps({"exceptions": [
+            {"path": "app/src/credentials.rs", "bytes": 30_000, "reason": "fixture"}
+        ]}) + "\n")
+        self.git("add", ".")
+        self.assertEqual(self.check().returncode, 0)
 
     def test_range_mode_the_hooks_exemptions_apply(self) -> None:
         self.write("engine/src/small.rs", "x" * 10)

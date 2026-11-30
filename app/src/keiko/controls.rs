@@ -101,13 +101,74 @@ fn indexed(id: &str, family: &str) -> Option<usize> {
     number.checked_sub(1)
 }
 
-/// The ids on the current surface, in walk order. While no menu is up the
-/// surface is the play frame, whose quick row is clicked rather than walked.
+/// The current surface's control list (spec §3.2), in walk order. The
+/// overlay's Settings, Gallery and Timeline views draw its top bar narrowed to
+/// Save and Load, so their lists begin with those two; the title's doors draw
+/// no top bar.
 pub fn surface_ids(
     menu: &MenuState,
     gallery_entries: usize,
     timeline_entries: usize,
 ) -> Vec<String> {
+    let mut ids = view_ids(menu, gallery_entries, timeline_entries);
+    let sub_view = matches!(
+        menu.view,
+        MenuView::Settings | MenuView::Gallery | MenuView::Timeline
+    );
+    let still = menu.view == MenuView::Gallery && menu.gallery_still;
+    if menu.open && menu.confirm.is_none() && sub_view && !still && !menu.title_surface_up() {
+        ids.splice(
+            0..0,
+            ["overlay.save-tab", "overlay.load-tab"].map(str::to_string),
+        );
+    }
+    ids
+}
+
+/// The focus check (spec §4.3): a message naming the focus and the surface
+/// when the surface lists controls and the focus names none of them.
+pub fn hidden_focus(world: &World) -> Option<String> {
+    let menu = world.get_resource::<MenuState>()?;
+    let (gallery_entries, timeline_entries) = world
+        .get_resource::<crate::Runtime>()
+        .map(|runtime| {
+            (
+                runtime.runner.pack().gallery_entries().len(),
+                runtime.runner.pack().timeline_entries().len(),
+            )
+        })
+        .unwrap_or((0, 0));
+    if !menu.open {
+        return None;
+    }
+    let ids = surface_ids(menu, gallery_entries, timeline_entries);
+    if ids.is_empty() {
+        return None;
+    }
+    let empty_grid = match menu.focus {
+        MenuFocus::GalleryCard(_) => menu.view == MenuView::Gallery && gallery_entries == 0,
+        MenuFocus::TimelineCard(_) => menu.view == MenuView::Timeline && timeline_entries == 0,
+        _ => false,
+    };
+    if empty_grid {
+        return None;
+    }
+    let focused = id_for_focus(menu.focus);
+    if focused.as_ref().is_some_and(|id| ids.contains(id)) {
+        return None;
+    }
+    let name = focused.unwrap_or_else(|| format!("{:?}", menu.focus));
+    Some(format!(
+        "the focus `{name}` is not on the {} surface's control list ({})",
+        super::steps::surface_name(menu),
+        ids.join(", ")
+    ))
+}
+
+/// A surface's own list, before the sub-views' narrowed top bar is added. The
+/// play frame's five quick-row ids are the closed menu's list: they are clicked,
+/// never walked (`docs/keiko-spec.md` §3.2).
+fn view_ids(menu: &MenuState, gallery_entries: usize, timeline_entries: usize) -> Vec<String> {
     if menu.confirm.is_some() {
         return vec!["confirm.yes".to_string(), "confirm.no".to_string()];
     }
@@ -213,10 +274,13 @@ pub fn surface_ids(
     }
 }
 
-/// The page's foot, which every section that shares the page's column draws: the
-/// Gallery's and the Timeline's walks end on it exactly as the ledger's does
+/// The page's foot, which every section sharing the page's column draws: the
+/// Gallery's and the Timeline's walks end on it as the ledger's does
 /// (`docs/title-and-menu.md` § Default look §4).
 fn foot_ids(menu: &MenuState) -> Vec<String> {
+    if menu.title_surface_up() {
+        return Vec::new();
+    }
     let mut ids = vec!["overlay.resume".to_string()];
     if crate::menu::exit_to_title_shown(menu) {
         ids.push("overlay.exit-to-title".to_string());
@@ -231,6 +295,9 @@ pub fn is_enabled(menu: &MenuState, id: &str, world: &World) -> bool {
     match id {
         "title.continue" => menu.continue_enabled,
         "overlay.legacy" => menu.legacy_importable,
+        "settings.clear-key" => world
+            .get_resource::<crate::credentials::CredentialsState>()
+            .is_some_and(|state| !state.row.is_from_environment()),
         id if id.starts_with("overlay.slot.") || id == "overlay.legacy" => {
             let slot = match id {
                 "overlay.slot.1" => Slot::Manual(1),
@@ -245,9 +312,6 @@ pub fn is_enabled(menu: &MenuState, id: &str, world: &World) -> bool {
                 .map(|info| crate::menu::card_action(info, menu.mode).action.is_some())
                 .unwrap_or(false)
         }
-        "settings.clear-key" => world
-            .get_resource::<crate::credentials::CredentialsState>()
-            .is_some_and(|state| !state.row.is_from_environment()),
         id if id.starts_with("timeline.card.") => {
             let Some(index) = indexed(id, "timeline.card.") else {
                 return false;
@@ -276,6 +340,11 @@ pub(super) fn action_for_id(id: &str) -> Option<MenuAction> {
         "title.settings" => MenuAction::OpenSettings,
         "title.gallery" => MenuAction::Gallery,
         "title.quit" => MenuAction::Quit,
+        "play.save" => MenuAction::QuickSave,
+        "play.load" => MenuAction::QuickLoad,
+        "play.auto" => MenuAction::QuickAuto,
+        "play.skip" => MenuAction::QuickSkip,
+        "play.menu" => MenuAction::QuickMenu,
         "overlay.save-tab" => MenuAction::SetMode(MenuMode::Save),
         "overlay.load-tab" => MenuAction::SetMode(MenuMode::Load),
         "overlay.slot.1" => MenuAction::Card(0),
@@ -307,11 +376,6 @@ pub(super) fn action_for_id(id: &str) -> Option<MenuAction> {
         "settings.clear-key" => MenuAction::ClearKey,
         "confirm.yes" => MenuAction::ConfirmAccept,
         "confirm.no" => MenuAction::ConfirmCancel,
-        "play.save" => MenuAction::QuickSave,
-        "play.load" => MenuAction::QuickLoad,
-        "play.auto" => MenuAction::QuickAuto,
-        "play.skip" => MenuAction::QuickSkip,
-        "play.menu" => MenuAction::QuickMenu,
         id if id.starts_with("gallery.card.") => {
             MenuAction::GalleryCard(indexed(id, "gallery.card.")?)
         }
@@ -368,54 +432,12 @@ fn labels_by_action(world: &mut World) -> Vec<(MenuAction, String)> {
         .collect();
     nodes
         .into_iter()
-        .map(|(action, entity)| (action, node_label(world, entity)))
+        .map(|(action, entity)| (action, super::labels::node_label(world, entity)))
         .filter(|(_, label)| !label.is_empty())
         .collect()
 }
 
-/// The label a control shows. A rendered control's words may be drawn by a
-/// sibling slot — the confirm's accept label is — so the renderer records them on
-/// the control itself and that is the label the gate reads.
-fn node_label(world: &World, entity: Entity) -> String {
-    if let Some(words) = world.get::<crate::presentation::render::ControlLabel>(entity) {
-        return words.0.clone();
-    }
-    let mut label = String::new();
-    collect_label(world, entity, &mut label, 0);
-    label.split_whitespace().collect::<Vec<_>>().join(" ")
-}
-
-fn collect_label(world: &World, entity: Entity, out: &mut String, depth: usize) {
-    if depth > 6 {
-        return;
-    }
-    // A hidden node's text is not on screen, so it is not part of the
-    // control's label. The key row's placeholder is the one such child: it is
-    // drawn only while the row is `Not set` and the field empty.
-    if world.get::<Visibility>(entity) == Some(&Visibility::Hidden) {
-        return;
-    }
-    // Separate fragments with one space: a control's label is the text its
-    // parts show, in reading order, not those parts run together. `node_label`
-    // then collapses the result to single spaces.
-    if out.chars().last().is_some_and(|last| last != ' ') {
-        out.push(' ');
-    }
-    if let Some(text) = world.get::<Text>(entity) {
-        out.push_str(text.as_str());
-    }
-    if let Some(span) = world.get::<bevy::text::TextSpan>(entity) {
-        out.push_str(&span.0);
-    }
-    if let Some(children) = world.get::<Children>(entity) {
-        for child in children.iter() {
-            collect_label(world, child, out, depth + 1);
-        }
-    }
-}
-
-/// Every id in the engine's table maps to a focus target and back, and every
-/// focus target the walk does not generate is in the engine's table.
+/// Every id in the engine's table maps to a focus target and back.
 pub fn the_table_is_one_to_one() -> Result<(), String> {
     let mut fixed: Vec<&str> = Vec::new();
     for (focus, id) in focus_ids() {

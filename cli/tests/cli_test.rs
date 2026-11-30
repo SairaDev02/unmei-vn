@@ -615,6 +615,46 @@ fn requests_go_to_configured_endpoint() {
     );
 }
 
+/// N17: a `base_url` in `unmei.author.ron` is ignored with one stderr line
+/// naming it, and the requests go to `--base-url`.
+#[test]
+fn a_pack_file_base_url_is_ignored_with_a_notice() {
+    let fx = Fixture::new();
+    let endpoint = format!("http://{}", fx.addr);
+    std::fs::write(
+        fx.pack_root.join("unmei.author.ron"),
+        "( base_url: \"http://127.0.0.1:9/elsewhere\u{1b}[2J\" )",
+    )
+    .unwrap();
+    let out = run_cli(
+        &[
+            "author",
+            "npc",
+            "ace",
+            "--question",
+            "greet",
+            "--pack",
+            fx.pack_root.to_str().unwrap(),
+            "--base-url",
+            &endpoint,
+            "--model",
+            "author/m1",
+        ],
+        &[],
+    )
+    .assert()
+    .success();
+    let stderr = String::from_utf8(out.get_output().stderr.clone()).unwrap();
+    let notices: Vec<&str> = stderr
+        .lines()
+        .filter(|line| line.contains("http://127.0.0.1:9/elsewhere"))
+        .collect();
+    assert_eq!(notices.len(), 1, "{stderr}");
+    assert!(notices[0].contains("ignored"), "{stderr}");
+    assert!(!stderr.contains('\u{1b}'), "{stderr:?}");
+    assert!(!fx.requests.lock().unwrap().is_empty());
+}
+
 /// RED (ADR 0014 / contract §4): a malformed `unmei.author.ron` refuses
 /// before any provider request or write, leaving the pack byte-identical.
 #[test]
@@ -3608,9 +3648,9 @@ fn draft_unsafe_scene_interactive_refuses_before_the_brief_prompt() {
 }
 
 /// A draft write into a scene that had a leading BOM leaves a file that loads,
-/// with the mark dropped and only the addressed run changed.
+/// with the mark kept and only the addressed run changed.
 #[test]
-fn draft_write_into_a_bom_scene_drops_the_mark_and_stays_loadable() {
+fn draft_write_into_a_bom_scene_keeps_the_mark_and_stays_loadable() {
     let fx = Fixture::new();
     let endpoint = format!("http://{}", fx.addr);
     let scene_path = fx.pack_root.join("scenes/first_meeting.unmei");
@@ -3639,9 +3679,10 @@ fn draft_write_into_a_bom_scene_drops_the_mark_and_stays_loadable() {
     .assert()
     .success();
 
-    let after = std::fs::read_to_string(&scene_path).unwrap();
-    assert!(!after.starts_with('\u{feff}'), "the write drops the mark");
-    assert!(!after.contains('\u{feff}'), "no mark is left in the file");
+    let written = std::fs::read_to_string(&scene_path).unwrap();
+    assert!(written.starts_with('\u{feff}'), "the write keeps the mark");
+    let after = written.strip_prefix('\u{feff}').unwrap();
+    assert!(!after.contains('\u{feff}'), "exactly one mark");
 
     let before_lines: Vec<&str> = original.lines().collect();
     let after_lines: Vec<&str> = after.lines().collect();

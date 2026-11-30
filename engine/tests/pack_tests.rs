@@ -1814,6 +1814,69 @@ fn load_with_scenes(
     load_pack(&root)
 }
 
+#[test]
+fn a_jump_into_a_scene_that_failed_to_parse_reports_only_the_parse_error() {
+    let errs = load_with_scenes(&[
+        ("scenes/scene_a.unmei", "Narrator: Hi.\njump scene_b\n"),
+        ("scenes/scene_b.unmei", "frobnicate now\n"),
+    ])
+    .unwrap_err();
+    let files: Vec<&str> = errs.iter().map(|e| e.file.as_str()).collect();
+    assert_eq!(files, vec!["scenes/scene_b.unmei"], "{errs:?}");
+    assert!(
+        !errs.iter().any(|e| e.message.contains("neither a label")),
+        "{errs:?}"
+    );
+}
+
+#[test]
+fn a_choice_into_a_scene_that_failed_to_parse_reports_only_the_parse_error() {
+    let errs = load_with_scenes(&[
+        ("scenes/scene_a.unmei", "choice\n  \"Go\" -> scene_b\nend\n"),
+        ("scenes/scene_b.unmei", "frobnicate now\n"),
+    ])
+    .unwrap_err();
+    let files: Vec<&str> = errs.iter().map(|e| e.file.as_str()).collect();
+    assert_eq!(files, vec!["scenes/scene_b.unmei"], "{errs:?}");
+}
+
+#[test]
+fn a_jump_to_a_name_that_is_no_scene_at_all_is_still_a_target_error() {
+    let errs = load_with_scenes(&[
+        ("scenes/scene_a.unmei", "jump nowhere\n"),
+        ("scenes/scene_b.unmei", "frobnicate now\n"),
+    ])
+    .unwrap_err();
+    assert!(
+        errs.iter()
+            .any(|e| e.file == "scenes/scene_a.unmei" && e.message.contains("neither a label")),
+        "{errs:?}"
+    );
+}
+
+#[test]
+fn an_empty_or_whitespace_only_model_is_no_pin() {
+    for model in ["\"\"", "\"   \"", "\"\\t\""] {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut files = valid_pack_files();
+        files[3] = (
+            "npcs/ace.ron",
+            ACE_RON.replace("model: \"typesafe/jev-1.13\"", &format!("model: {model}")),
+        );
+        let root = write_pack(tmp.path(), &files);
+        let pack = load_pack(&root).expect("a blank model still loads").pack;
+        assert_eq!(pack.npcs["ace"].model, None, "model {model}");
+    }
+}
+
+#[test]
+fn a_model_with_text_keeps_its_exact_pin() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = write_pack(tmp.path(), &valid_pack_files());
+    let pack = load_pack(&root).unwrap().pack;
+    assert_eq!(pack.npcs["ace"].model.as_deref(), Some("typesafe/jev-1.13"));
+}
+
 fn cycle_errors(errs: &[unmei_engine::Finding]) -> Vec<(String, String)> {
     errs.iter()
         .filter(|e| e.message.contains("reaches no say-line, choice or decide"))
@@ -1861,6 +1924,70 @@ fn a_loop_that_exits_through_an_if_loads() {
     // The runner owns a cycle with an `if` on it; pack load leaves it alone.
     let src =
         "label top\nif met_ace\njump out\nendif\nset met_ace = true\njump top\nlabel out\nNarrator: Out.\n";
+    load_with_scenes(&[("scenes/scene_a.unmei", src)]).unwrap();
+}
+
+const DECIDE_LOOP: &str = "label top\ndecide ace.greet -> reply\nlabel reply.warm\njump top\nlabel reply.cold\njump top\nlabel reply.none\njump top\n";
+
+fn decide_cycle_errors(errs: &[unmei_engine::Finding]) -> Vec<(String, String)> {
+    errs.iter()
+        .filter(|e| e.message.contains("every landing returns to a decide"))
+        .map(|e| (e.file.clone(), e.path.to_string()))
+        .collect()
+}
+
+#[test]
+fn a_decide_loop_with_no_say_line_is_an_error_at_the_decide() {
+    let errs = load_with_scenes(&[("scenes/scene_a.unmei", DECIDE_LOOP)]).unwrap_err();
+    assert_eq!(
+        decide_cycle_errors(&errs),
+        vec![("scenes/scene_a.unmei".to_string(), "line 2".to_string())],
+        "{errs:?}"
+    );
+    assert!(
+        errs[0].message.contains("`decide ace.greet -> reply`"),
+        "{errs:?}"
+    );
+}
+
+#[test]
+fn a_decide_loop_across_scene_files_is_one_error() {
+    let errs = load_with_scenes(&[
+        (
+            "scenes/scene_a.unmei",
+            "decide ace.greet -> reply\nlabel reply.warm\njump scene_b\nlabel reply.cold\njump scene_b\nlabel reply.none\njump scene_b\n",
+        ),
+        ("scenes/scene_b.unmei", "jump scene_a\n"),
+    ])
+    .unwrap_err();
+    assert_eq!(
+        decide_cycle_errors(&errs),
+        vec![("scenes/scene_a.unmei".to_string(), "line 1".to_string())],
+        "{errs:?}"
+    );
+}
+
+#[test]
+fn a_decide_loop_that_passes_a_say_line_loads() {
+    let src = "label top\ndecide ace.greet -> reply\nlabel reply.warm\nNarrator: Warm.\njump top\nlabel reply.cold\nNarrator: Cold.\njump top\nlabel reply.none\nNarrator: None.\njump top\n";
+    load_with_scenes(&[("scenes/scene_a.unmei", src)]).unwrap();
+}
+
+#[test]
+fn a_decide_loop_that_passes_a_choice_loads() {
+    let src = "label top\ndecide ace.greet -> reply\nlabel reply.warm\njump ask\nlabel reply.cold\njump ask\nlabel reply.none\njump ask\nlabel ask\nchoice\n  \"Again\" -> top\n  \"Stop\" -> out\nend\nlabel out\nNarrator: Out.\n";
+    load_with_scenes(&[("scenes/scene_a.unmei", src)]).unwrap();
+}
+
+#[test]
+fn a_decide_loop_with_one_landing_that_leaves_loads() {
+    let src = "label top\ndecide ace.greet -> reply\nlabel reply.warm\nNarrator: Warm.\nlabel reply.cold\njump top\nlabel reply.none\njump top\n";
+    load_with_scenes(&[("scenes/scene_a.unmei", src)]).unwrap();
+}
+
+#[test]
+fn a_decide_loop_that_exits_through_an_if_loads() {
+    let src = "label top\nif met_ace\nNarrator: Met.\nendif\ndecide ace.greet -> reply\nlabel reply.warm\njump top\nlabel reply.cold\njump top\nlabel reply.none\njump top\n";
     load_with_scenes(&[("scenes/scene_a.unmei", src)]).unwrap();
 }
 
@@ -1936,4 +2063,95 @@ fn non_finite_condition_literal_is_a_load_error() {
             assert_eq!(err.path, Location::Line(1), "{scene}");
         }
     }
+}
+
+/// The load findings for one pack file, by rule id.
+fn read_findings(errs: &[unmei_engine::Finding], file: &str) -> Vec<String> {
+    errs.iter()
+        .filter(|e| e.file == file && e.rule == "pack.file.read")
+        .map(|e| e.message.clone())
+        .collect()
+}
+
+#[test]
+fn a_pack_text_file_over_the_size_limit_is_a_read_finding() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = write_pack(tmp.path(), &valid_pack_files());
+    let scene = fs::OpenOptions::new()
+        .write(true)
+        .open(root.join("scenes/scene_a.unmei"))
+        .unwrap();
+    scene.set_len(unmei_engine::PACK_FILE_LIMIT + 1).unwrap();
+    drop(scene);
+
+    let errs = load_pack(&root).unwrap_err();
+    let found = read_findings(&errs, "scenes/scene_a.unmei");
+    assert_eq!(found.len(), 1, "{errs:?}");
+    assert!(found[0].contains("limit"), "{found:?}");
+}
+
+#[test]
+fn read_pack_text_refuses_a_folder_and_an_oversized_file() {
+    let tmp = tempfile::tempdir().unwrap();
+    let folder = tmp.path().join("pack.ron");
+    fs::create_dir(&folder).unwrap();
+    assert!(unmei_engine::read_pack_text(&folder).is_err());
+
+    let big = tmp.path().join("big.ron");
+    fs::File::create(&big)
+        .unwrap()
+        .set_len(unmei_engine::PACK_FILE_LIMIT + 1)
+        .unwrap();
+    let err = unmei_engine::read_pack_text(&big).unwrap_err();
+    assert!(err.to_string().contains("limit"), "{err}");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_symlinked_pack_file_or_folder_is_a_read_finding() {
+    let outside = tempfile::tempdir().unwrap();
+    fs::write(outside.path().join("secret.unmei"), SCENE_A).unwrap();
+    fs::create_dir(outside.path().join("npcs")).unwrap();
+
+    let tmp = tempfile::tempdir().unwrap();
+    let root = write_pack(tmp.path(), &valid_pack_files());
+    fs::remove_file(root.join("state.ron")).unwrap();
+    std::os::unix::fs::symlink(outside.path().join("secret.unmei"), root.join("state.ron"))
+        .unwrap();
+    std::os::unix::fs::symlink(
+        outside.path().join("secret.unmei"),
+        root.join("scenes/linked.unmei"),
+    )
+    .unwrap();
+    fs::remove_dir_all(root.join("npcs")).unwrap();
+    std::os::unix::fs::symlink(outside.path().join("npcs"), root.join("npcs")).unwrap();
+
+    let errs = load_pack(&root).unwrap_err();
+    assert_eq!(read_findings(&errs, "state.ron").len(), 1, "{errs:?}");
+    assert_eq!(
+        read_findings(&errs, "scenes/linked.unmei").len(),
+        1,
+        "{errs:?}"
+    );
+    assert_eq!(read_findings(&errs, "npcs/").len(), 1, "{errs:?}");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_fifo_in_the_pack_is_refused_without_blocking() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = write_pack(tmp.path(), &valid_pack_files());
+    let fifo = root.join("scenes/pipe.unmei");
+    let made = std::process::Command::new("mkfifo")
+        .arg(&fifo)
+        .status()
+        .unwrap();
+    assert!(made.success());
+
+    let errs = load_pack(&root).unwrap_err();
+    assert_eq!(
+        read_findings(&errs, "scenes/pipe.unmei").len(),
+        1,
+        "{errs:?}"
+    );
 }

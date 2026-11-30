@@ -63,3 +63,65 @@ fn a_cycle_across_two_scene_files_is_caught() {
         .expect("run() returns on a cross-scene cycle");
     assert!(matches!(outcome, Err(RunnerError::WaitFreeCycle { .. })));
 }
+
+const DECIDE_LOOP_ON_AN_IF: &str = "label top\nif met_ace\nNarrator: Met.\nendif\ndecide ace.greet -> reply\nlabel reply.cold\njump top\n";
+
+fn decide_loop_runner() -> ScriptRunner {
+    let state = HashMap::from([("met_ace".to_string(), StateValue::Bool(false))]);
+    ScriptRunner::new(test_pack(&[("start", DECIDE_LOOP_ON_AN_IF)], state))
+}
+
+#[test]
+fn a_repeated_decision_landing_with_unchanged_state_is_a_runner_error() {
+    let mut runner = decide_loop_runner();
+    assert!(matches!(
+        runner.run().unwrap().wait,
+        Some(Wait::Decision { .. })
+    ));
+    runner.resolve_decision("cold").unwrap();
+    assert!(matches!(
+        runner.run().unwrap().wait,
+        Some(Wait::Decision { .. })
+    ));
+    assert_eq!(
+        runner.resolve_decision("cold"),
+        Err(RunnerError::RepeatedDecisionLanding {
+            scene: "start".to_string(),
+            label: "reply.cold".to_string(),
+        })
+    );
+    assert!(
+        matches!(runner.wait(), Some(Wait::Decision { .. })),
+        "the runner stays parked where the failure left it"
+    );
+}
+
+#[test]
+fn a_decision_landing_after_a_say_line_is_not_a_repeat() {
+    let src = "label top\ndecide ace.greet -> reply\nlabel reply.cold\nNarrator: Cold.\njump top\n";
+    let mut runner = ScriptRunner::new(test_pack(&[("start", src)], HashMap::new()));
+    for _ in 0..3 {
+        assert!(matches!(
+            runner.run().unwrap().wait,
+            Some(Wait::Decision { .. })
+        ));
+        runner.resolve_decision("cold").unwrap();
+        assert!(matches!(runner.run().unwrap().wait, Some(Wait::Say { .. })));
+        runner.advance_say().unwrap();
+    }
+}
+
+#[test]
+fn a_decision_landing_with_changed_state_is_not_a_repeat() {
+    let src =
+        "label top\ndecide ace.greet -> reply\nlabel reply.cold\nset met_ace = true\njump top\n";
+    let state = HashMap::from([("met_ace".to_string(), StateValue::Bool(false))]);
+    let mut runner = ScriptRunner::new(test_pack(&[("start", src)], state));
+    for _ in 0..2 {
+        assert!(matches!(
+            runner.run().unwrap().wait,
+            Some(Wait::Decision { .. })
+        ));
+        runner.resolve_decision("cold").unwrap();
+    }
+}

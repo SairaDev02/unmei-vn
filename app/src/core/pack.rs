@@ -28,6 +28,7 @@ pub(crate) fn setup_pack(
     mut failures: Failures,
     mut menu: ResMut<MenuState>,
     mut read_log: ResMut<crate::read_log::ReadLogState>,
+    session_log: Option<Res<crate::failure::SessionLog>>,
 ) {
     let loaded = match load_pack(&config.pack_root) {
         Ok(loaded) => loaded,
@@ -49,6 +50,7 @@ pub(crate) fn setup_pack(
                 pack_root,
                 errors,
                 defaulted: config.pack_origin == crate::launch::PackOrigin::Defaulted,
+                log_opened: session_log.is_some(),
             });
             return;
         }

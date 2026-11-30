@@ -435,6 +435,42 @@ fn jump_out_of_an_arm_resolves_label_then_scene_file() {
 }
 
 #[test]
+fn a_choice_into_another_scene_file_reports_entered_scene_once() {
+    let pack = test_pack(
+        &[
+            ("scene", "choice\n  \"Go\" -> scene_b\nend\n"),
+            ("scene_b", "Narrator: B.\nNarrator: Again.\n"),
+        ],
+        HashMap::new(),
+    );
+    let mut runner = ScriptRunner::new(pack);
+    let parked = runner.run().unwrap();
+    assert_eq!(parked.entered_scene, None);
+
+    runner.choose(0).unwrap();
+    let outcome = runner.run().unwrap();
+    assert_eq!(outcome.entered_scene.as_deref(), Some("scene_b"));
+    assert_eq!(say_text(outcome.wait.as_ref().unwrap()).1, "B.");
+
+    assert_eq!(say_after(&mut runner), "Again.");
+}
+
+#[test]
+fn a_choice_that_stays_in_its_scene_reports_no_entered_scene() {
+    let pack = test_pack(
+        &[(
+            "scene",
+            "choice\n  \"Go\" -> after\nend\nlabel after\nNarrator: Here.\n",
+        )],
+        HashMap::new(),
+    );
+    let mut runner = ScriptRunner::new(pack);
+    runner.run().unwrap();
+    runner.choose(0).unwrap();
+    assert_eq!(runner.run().unwrap().entered_scene, None);
+}
+
+#[test]
 fn entered_scene_marks_only_cross_scene_jumps() {
     // A jump landing in a different scene file reports the scene it entered.
     let cross = test_pack(
