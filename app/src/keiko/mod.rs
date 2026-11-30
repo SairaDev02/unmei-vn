@@ -11,6 +11,7 @@ pub mod controls;
 pub mod decide;
 pub mod explore;
 pub mod finding;
+mod labels;
 pub mod observe;
 mod observe_text;
 pub mod output;
