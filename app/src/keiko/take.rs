@@ -162,6 +162,7 @@ fn run_with(request: TakeRequest, #[cfg(test)] plugins: Vec<impl Plugin>) -> Tak
     let rendered = super::render::draws(request.case) && super::render::available();
     let outcome = 'run: {
         let built = catch_unwind(AssertUnwindSafe(|| {
+            let _build = rendered.then(super::render::build_lock);
             // The launch credential read is the read-only seam `main` uses, pointed at
             // the take's own config dir: an `env-key` fixture wins, then a `credential`
             // fixture, and an absent file is the offline posture (spec §7.1).
