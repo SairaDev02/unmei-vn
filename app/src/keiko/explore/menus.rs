@@ -114,8 +114,17 @@ fn branch_findings(result: &TakeResult) -> Option<Finding> {
     .then(|| finding.clone())
 }
 
-/// Run the menu walk.
-pub fn run(pack_root: &Path, pack: &Pack, budget: u32, from: Option<&str>, keep: bool) -> Report {
+/// Run the menu walk. With `draw`, the moves from the surfaces that scroll run
+/// as takes that draw (spec §9.5); a test that only needs the walk's moves
+/// passes `false` and keeps the walk at its undrawn cost.
+pub fn run(
+    pack_root: &Path,
+    pack: &Pack,
+    budget: u32,
+    from: Option<&str>,
+    keep: bool,
+    draw: bool,
+) -> Report {
     let mut used = 0u32;
     let mut budget_spent = false;
     let mut collected = Collected::default();
@@ -204,8 +213,11 @@ pub fn run(pack_root: &Path, pack: &Pack, budget: u32, from: Option<&str>, keep:
             "play" => &["Escape"],
             _ => &MOVES,
         };
+        let draws = draw && matches!(surface, "settings" | "gallery" | "timeline")
+            || (surface == "confirm" && branch.draws);
         for key in moves {
-            let child = branch.with_step(press(key));
+            let mut child = branch.with_step(press(key));
+            child.draws = draws;
             let cost = child.steps.len() as u32;
             if used + cost > budget {
                 budget_spent = true;

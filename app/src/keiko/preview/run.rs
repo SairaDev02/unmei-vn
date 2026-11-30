@@ -134,6 +134,7 @@ fn take_request<'a>(
         keep,
         live: None,
         frames: Some(args.dir.clone()),
+        draw: false,
     }
 }
 

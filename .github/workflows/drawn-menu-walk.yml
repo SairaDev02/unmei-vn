@@ -1,0 +1,72 @@
+name: drawn menu walk
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "app/**"
+      - "engine/**"
+      - "examples/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
+      - ".github/workflows/drawn-menu-walk.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "app/**"
+      - "engine/**"
+      - "examples/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
+      - ".github/workflows/drawn-menu-walk.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_INCREMENTAL: 0
+  CARGO_PROFILE_DEV_DEBUG: 0
+
+jobs:
+  drawn-menu-walk:
+    name: drawn menu walk
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install Linux dependencies
+        run: >
+          sudo apt-get update && sudo apt-get install -y
+          libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev
+          libfontconfig1-dev mesa-vulkan-drivers
+
+      - name: Install pinned toolchain
+        run: rustup toolchain install --no-self-update
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: Build unmei-play
+        run: cargo build --locked -p unmei-app --bin unmei-play
+
+      - name: Drawn menu walk over the demo pack
+        run: |
+          pack="$RUNNER_TEMP/demo-pack"
+          cp -r examples/demo-pack "$pack"
+          rm -rf "$pack/tests"
+          mkdir "$pack/tests"
+          printf 'keiko 1\n\nexpect control title.new-game rect 0 0 0 0 ±10000\n' > "$pack/tests/draws.keiko"
+          target/debug/unmei-play "$pack" --take draws
+          rm -rf "$pack/tests" "$RUNNER_TEMP/demo-pack.keiko"
+          start=$(date +%s)
+          target/debug/unmei-play "$pack" --explore --menus --budget 10000
+          echo "drawn menu walk: $(( $(date +%s) - start )) s"
