@@ -150,8 +150,8 @@ $ export UNMEI_API_KEY=sk-...
 $ unmei author draft first_meeting --from start#2 \
     --brief "Ace is guarded; the player is a stranger at the school gate."
 ✔ Generated and validated: first_meeting `start#2` (attempt 1)
-  1 say-line · speaker Ace ✓ · no control flow ✓
-Wrote scenes/first_meeting.unmei (run replaced; 1 line changed)
+  1 say-line(s) · run L10 · speakers: Ace
+Wrote scenes/first_meeting.unmei
 ```
 
 The model returned:
@@ -176,11 +176,15 @@ Failure path:
 
 ```console
 $ unmei author draft reunion --from reply.warm --brief "..."
-✖ Attempt 3 of 3 failed validation:
+--- best model output ---
+...
+--- validation errors ---
   - line 14: generated line `sprite ace happy` is a command, not a say-line
   - line 15: unknown variable `{affinity}` in say-line
-Best model output printed above. Nothing was written.
+✖ all 3 attempts failed validation — nothing was written
 ```
+
+The best model output and the validation errors go to stderr.
 
 ## 9. Non-goals (this cut)
 

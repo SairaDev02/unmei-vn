@@ -5,9 +5,9 @@ use super::model::{
     Click, ControlCondition, DecisionState, Expect, LogLevel, Pick, SkipMode, SlotExpect, Step,
 };
 use super::parse::{
-    bare_at, manual_slot, on_off, open_closed, optional_id, parse_duration, parse_f32,
+    bare_at, manual_slot, on_off, open_closed, optional_id, parse_clock_duration, parse_f32,
     parse_load_target, parse_write_target, quoted_only, quoted_unless_none, syntax, value_text,
-    Token,
+    Token, MAX_ADVANCE_COUNT,
 };
 use super::rules;
 use crate::finding::Finding;
@@ -39,6 +39,13 @@ pub(super) fn parse_step(
                     .map_err(|_| syntax(file, line, "advance takes a whole number"))?,
                 _ => return Err(syntax(file, line, "advance [n]")),
             };
+            if count > MAX_ADVANCE_COUNT {
+                return Err(syntax(
+                    file,
+                    line,
+                    format!("advance takes at most {MAX_ADVANCE_COUNT}"),
+                ));
+            }
             Step::Advance(count)
         }
         "pick" => Step::Pick(match rest {
@@ -103,7 +110,11 @@ pub(super) fn parse_step(
             let [duration] = rest else {
                 return Err(syntax(file, line, "wait <duration>"));
             };
-            Step::Wait(parse_duration(bare_at(duration, file, line)?, file, line)?)
+            Step::Wait(parse_clock_duration(
+                bare_at(duration, file, line)?,
+                file,
+                line,
+            )?)
         }
         "release-decision" => {
             let [point] = rest else {
@@ -253,11 +264,19 @@ pub(super) fn parse_expect(rest: &[Token], file: &str, line: usize) -> Result<Ex
                         label: text.clone(),
                     }
                 }
+                [Token::Bare(rect), numbers @ ..] if rect == "rect" => {
+                    let (rect, tolerance) = parse_rect(numbers, file, line)?;
+                    Expect::ControlRect {
+                        id,
+                        rect,
+                        tolerance,
+                    }
+                }
                 _ => {
                     return Err(syntax(
                         file,
                         line,
-                        "expect control <id> enabled|disabled|focused|absent|label \"<text>\"",
+                        "expect control <id> enabled|disabled|focused|absent|label \"<text>\"|rect <x> <y> <w> <h> [±<t>]",
                     ))
                 }
             }
@@ -426,6 +445,41 @@ pub(super) fn parse_expect(rest: &[Token], file: &str, line: usize) -> Result<Ex
         other => return Err(syntax(file, line, format!("unknown assertion `{other}`"))),
     };
     Ok(expect)
+}
+
+/// The tolerance a rect assertion uses when it names none (spec §3.5).
+const RECT_TOLERANCE: f32 = 0.5;
+
+/// `<x> <y> <w> <h> [±<t>]`: four non-negative numbers and an optional
+/// non-negative tolerance.
+fn parse_rect(tokens: &[Token], file: &str, line: usize) -> Result<([f32; 4], f32), Finding> {
+    let usage = "expect control <id> rect <x> <y> <w> <h> [±<t>]";
+    let number = |text: &str| -> Result<f32, Finding> {
+        text.parse::<f32>()
+            .ok()
+            .filter(|value| value.is_finite() && *value >= 0.0)
+            .ok_or_else(|| syntax(file, line, usage))
+    };
+    let (values, tolerance) = match tokens {
+        [x, y, w, h] => ([x, y, w, h], None),
+        [x, y, w, h, t] => ([x, y, w, h], Some(t)),
+        _ => return Err(syntax(file, line, usage)),
+    };
+    let mut rect = [0.0; 4];
+    for (slot, token) in rect.iter_mut().zip(values) {
+        *slot = number(bare_at(token, file, line)?)?;
+    }
+    let tolerance = match tolerance {
+        None => RECT_TOLERANCE,
+        Some(token) => {
+            let text = bare_at(token, file, line)?;
+            number(
+                text.strip_prefix('±')
+                    .ok_or_else(|| syntax(file, line, usage))?,
+            )?
+        }
+    };
+    Ok((rect, tolerance))
 }
 
 /// The surface names a case can assert.

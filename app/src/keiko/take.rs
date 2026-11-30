@@ -14,7 +14,7 @@ use std::time::Duration;
 use bevy::ecs::system::RunSystemOnce;
 use bevy::prelude::*;
 use bevy::time::TimeUpdateStrategy;
-use unmei_engine::keiko::{Case, Expect, Fault, KeyCheckFault, Step};
+use unmei_engine::keiko::{Case, Expect, Fault, Step};
 use unmei_engine::Pack;
 
 use super::assert::evaluate;
@@ -26,7 +26,9 @@ use super::steps::{apply, Applied, FRAME};
 use crate::failure::{SessionLog, SessionLogResult};
 use crate::{Runtime, RuntimeConfig};
 
+mod settle;
 mod support;
+use settle::settle;
 use support::*;
 
 /// A live run's client, built from the environment key only.
@@ -138,28 +140,6 @@ fn run_with(request: TakeRequest, #[cfg(test)] plugins: Vec<impl Plugin>) -> Tak
         })
         .collect();
     let asset_faults = Arc::new(super::assets::AssetFaults::of(faults.iter()));
-    // The launch credential read is the read-only seam `main` uses, pointed at
-    // the take's own config dir: an `env-key` fixture wins, then a `credential`
-    // fixture, and an absent file is the offline posture (spec §7.1).
-    let launch = crate::credentials::resolve_launch(
-        Some(&sandbox.credential_dir()),
-        sandbox.env_key().as_deref(),
-        |key| {
-            let endpoint = request
-                .live
-                .as_ref()
-                .map(|live| live.endpoint.clone())
-                .unwrap_or_else(|| unmei_engine::DEFAULT_ENDPOINT.to_string());
-            super::decide::live_client(&endpoint, key)
-        },
-    );
-    let config = RuntimeConfig::new(
-        sandbox.pack_root().to_path_buf(),
-        Some(resolver.clone() as Arc<dyn unmei_engine::DecisionResolver>),
-    )
-    .with_dev_mode(request.case.dev())
-    .with_asset_root(sandbox.asset_root().to_path_buf());
-
     let mut state = TakeState {
         observation: super::observe::empty(),
         records: Vec::new(),
@@ -180,73 +160,95 @@ fn run_with(request: TakeRequest, #[cfg(test)] plugins: Vec<impl Plugin>) -> Tak
     // Only a case that draws pays for the renderer, and only a machine with a
     // fallback adapter can build one at all (spec §13).
     let rendered = super::render::draws(request.case) && super::render::available();
-    let outcome = {
-        let mut app = if rendered {
-            crate::composition::keiko_app_rendered(
-                config,
-                session_log,
-                crate::credentials::ClipboardPort::Memory(None),
-                key_check,
-                crate::DecisionFactory { builder: None },
-                asset_faults,
+    let outcome = 'run: {
+        let built = catch_unwind(AssertUnwindSafe(|| {
+            let _build = rendered.then(super::render::build_lock);
+            // The launch credential read is the read-only seam `main` uses, pointed at
+            // the take's own config dir: an `env-key` fixture wins, then a `credential`
+            // fixture, and an absent file is the offline posture (spec §7.1).
+            let launch = crate::credentials::resolve_launch(
+                Some(&sandbox.credential_dir()),
+                sandbox.env_key().as_deref(),
+                |key| {
+                    let endpoint = request
+                        .live
+                        .as_ref()
+                        .map(|live| live.endpoint.clone())
+                        .unwrap_or_else(|| unmei_engine::DEFAULT_ENDPOINT.to_string());
+                    super::decide::live_client(&endpoint, key)
+                },
+            );
+            let config = RuntimeConfig::new(
+                sandbox.pack_root().to_path_buf(),
+                Some(state.resolver.clone() as Arc<dyn unmei_engine::DecisionResolver>),
             )
-        } else {
-            crate::composition::keiko_app(
-                config,
-                session_log,
-                crate::credentials::ClipboardPort::Memory(None),
-                key_check,
-                crate::DecisionFactory { builder: None },
-                asset_faults,
-            )
-        };
-        // The launch read is preloaded, so the sandbox's credential fixture and
-        // the `env-key` fixture are what the app sees (spec §7.1).
-        app.insert_resource(crate::credentials::StartupCredentials {
-            state: launch.state,
-            warning: launch.warning,
-        });
-        #[cfg(test)]
-        for plugin in plugins {
-            app.add_plugins(plugin);
-        }
-        if rendered {
-            // A rendered app's plugins are finished before its first frame, as
-            // `App::run` does: the renderer's resources are unpacked there.
-            app.finish();
-            // Frames land beside the real pack unless the caller chose a folder,
-            // so they outlive the take without `--keep` (spec §13).
-            let (frames, naming) = match &request.frames {
-                Some(dir) => (dir.clone(), super::render::Naming::Exact),
-                None => (
-                    super::render::frames_beside(request.original_pack, &request.case_file),
-                    super::render::Naming::Ordinal,
-                ),
+            .with_dev_mode(request.case.dev())
+            .with_asset_root(sandbox.asset_root().to_path_buf());
+            let mut app = if rendered {
+                crate::composition::keiko_app_rendered(
+                    config,
+                    session_log,
+                    crate::credentials::ClipboardPort::Memory(None),
+                    key_check,
+                    crate::DecisionFactory { builder: None },
+                    asset_faults,
+                )
+            } else {
+                crate::composition::keiko_app(
+                    config,
+                    session_log,
+                    crate::credentials::ClipboardPort::Memory(None),
+                    key_check,
+                    crate::DecisionFactory { builder: None },
+                    asset_faults,
+                )
             };
-            state.render = Some(super::render::Rendered::new(&mut app, frames, naming));
-        }
+            // The launch read is preloaded, so the sandbox's credential fixture and
+            // the `env-key` fixture are what the app sees (spec §7.1).
+            app.insert_resource(crate::credentials::StartupCredentials {
+                state: launch.state,
+                warning: launch.warning,
+            });
+            #[cfg(test)]
+            for plugin in plugins {
+                app.add_plugins(plugin);
+            }
+            #[cfg(test)]
+            support::apply_test_hook(&mut app);
+            if rendered {
+                // A rendered app's plugins are finished before its first frame, as
+                // `App::run` does: the renderer's resources are unpacked there.
+                app.finish();
+                // Frames land beside the real pack unless the caller chose a folder,
+                // so they outlive the take without `--keep` (spec §13).
+                let (frames, naming) = match &request.frames {
+                    Some(dir) => (dir.clone(), super::render::Naming::Exact),
+                    None => (
+                        super::render::frames_beside(request.original_pack, &request.case_file),
+                        super::render::Naming::Ordinal,
+                    ),
+                };
+                state.render = Some(super::render::Rendered::new(&mut app, frames, naming));
+            }
+            app
+        }))
+        .map_err(|payload| panic_finding(payload, &request));
+        let mut app = match built {
+            Ok(app) => app,
+            Err(finding) => break 'run Err(finding),
+        };
         let outcome = catch_unwind(AssertUnwindSafe(|| {
             boot(&mut app, &mut state, &request)?;
+            check_focus(&app, &request, Location::File)?;
             for step in &request.case.steps {
                 step_once(&mut app, &mut state, &request, &step.step, step.line)?;
+                check_focus(&app, &request, Location::Line(step.line))?;
             }
             // A key still held when the take ends is released.
             release_held(&mut app);
             Ok::<(), Finding>(())
         }))
-        .unwrap_or_else(|payload| {
-            let message = payload
-                .downcast_ref::<String>()
-                .cloned()
-                .or_else(|| payload.downcast_ref::<&str>().map(|text| text.to_string()))
-                .unwrap_or_else(|| "a panic with no message".to_string());
-            Err(Finding::new(
-                request.case_file.clone(),
-                Location::File,
-                rules::PANIC,
-                message,
-            ))
-        });
+        .unwrap_or_else(|payload| Err(panic_finding(payload, &request)));
         // The observation is rebuilt once more so a failing step reports the
         // last frame it actually saw.
         state.observation = observe(&mut app, Vec::new(), state.live.load(Ordering::Relaxed));
@@ -292,6 +294,19 @@ fn boot(app: &mut App, state: &mut TakeState, request: &TakeRequest) -> Result<(
     Ok(())
 }
 
+/// The focus check after boot and after every step (spec §4.3).
+fn check_focus(app: &App, request: &TakeRequest, path: Location) -> Result<(), Finding> {
+    match super::controls::hidden_focus(app.world()) {
+        None => Ok(()),
+        Some(message) => Err(Finding::new(
+            request.case_file.clone(),
+            path,
+            rules::FOCUS_HIDDEN,
+            message,
+        )),
+    }
+}
+
 /// `start <scene>` with the `state` overrides: enter play, then replace the
 /// position through the one restart recipe the Timeline uses.
 fn start_at_scene(
@@ -313,6 +328,9 @@ fn start_at_scene(
         .expect("a start header")
         .to_string();
 
+    if let Some(why) = support::missing_title(app.world()) {
+        return Err(fail(format!("boot settled without the title: {why}")));
+    }
     // Enter play through the title's own New Game, so the live session the menu
     // keeps is real.
     let mut frame_run = |app: &mut App| frame(app, &state.timed, &state.clock, Duration::ZERO);
@@ -385,89 +403,19 @@ fn step_once(
         }
         Applied::Assert(expect) => {
             observe_step(app, state);
-            evaluate(&expect, &state.observation, &state.all_log, app).map_err(|finding| {
-                let mut finding = finding;
-                finding.file = request.case_file.clone();
-                finding.path = Location::Line(line);
-                finding
-            })?;
+            let drawn = state.render.is_some();
+            evaluate(&expect, &state.observation, &state.all_log, app, drawn).map_err(
+                |finding| {
+                    let mut finding = finding;
+                    finding.file = request.case_file.clone();
+                    finding.path = Location::Line(line);
+                    finding
+                },
+            )?;
         }
     }
     Ok(())
 }
-
-/// The settle rule: zero-duration frames until the world is quiet, or 600
-/// frames, whichever comes first (spec §4.3).
-pub(super) fn settle(
-    app: &mut App,
-    state: &mut TakeState,
-    request: &TakeRequest,
-) -> Result<(), Finding> {
-    let held_decision = request.case.headers.iter().any(|line| {
-        matches!(
-            line.header,
-            unmei_engine::keiko::Header::Fault {
-                fault: Fault::DecisionHold { .. } | Fault::DecisionSlow { .. }
-            }
-        )
-    }) || request.case.headers.iter().any(|line| {
-        matches!(
-            line.header,
-            unmei_engine::keiko::Header::Fault {
-                fault: Fault::KeyCheck {
-                    verdict: KeyCheckFault::Hold
-                }
-            }
-        )
-    });
-
-    let mut previous: Option<Observation> = None;
-    let mut quiet = 0u32;
-    // A live answer arrives on the network's schedule, so its pending frames
-    // wait in real time and do not spend the quiet-frame budget (spec §6).
-    let live_deadline = std::time::Instant::now() + LIVE_ANSWER_LIMIT;
-    while quiet < 600 {
-        frame(app, &state.timed, &state.clock, Duration::ZERO);
-        observe_step(app, state);
-        let observation = &state.observation;
-        let decision_pending = observation.decision.is_some() && !held_decision;
-        if decision_pending && request.live.is_some() {
-            if std::time::Instant::now() >= live_deadline {
-                return Err(Finding::new(
-                    request.case_file.clone(),
-                    Location::File,
-                    rules::UNSETTLED,
-                    "the live decision did not answer within 60 s",
-                ));
-            }
-            std::thread::sleep(Duration::from_millis(2));
-            previous = None;
-            continue;
-        }
-        let assets_settled = app
-            .world()
-            .get_resource::<crate::presentation::assets::AssetWatch>()
-            .is_none_or(|watch| watch.is_empty());
-        let stable = previous
-            .as_ref()
-            .is_some_and(|previous| previous.same_world(observation));
-        quiet += 1;
-        if !decision_pending && assets_settled && stable {
-            state.records.push(observation.clone());
-            return Ok(());
-        }
-        previous = Some(observation.clone());
-    }
-    Err(Finding::new(
-        request.case_file.clone(),
-        Location::File,
-        rules::UNSETTLED,
-        "the world did not become quiet within 600 frames",
-    ))
-}
-
-/// How long a live answer may take before the take gives up (spec §6).
-const LIVE_ANSWER_LIMIT: Duration = Duration::from_secs(60);
 
 /// One frame of the take's clock. Only this function moves time.
 fn frame(app: &mut App, timed: &AtomicU64, clock: &AtomicU64, delta: Duration) {
@@ -514,4 +462,10 @@ impl Plugin for NoExtraPlugin {
 }
 
 #[cfg(test)]
+pub(crate) use support::with_test_hook;
+
+#[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod walk_tests;

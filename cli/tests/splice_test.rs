@@ -381,6 +381,43 @@ fn write_atomic_replaces_and_cleans_up() {
     );
 }
 
+/// A file already at the old `<name>.<pid>.tmp` name is never written to or
+/// moved: the temp is a fresh file of its own.
+#[test]
+fn write_atomic_never_reuses_an_existing_temp_path() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("scene.unmei");
+    std::fs::write(&path, "old contents").unwrap();
+    let planted = dir
+        .path()
+        .join(format!("scene.unmei.{}.tmp", std::process::id()));
+    std::fs::write(&planted, "planted").unwrap();
+
+    unmei::splice::write_atomic(&path, "new contents").unwrap();
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "new contents");
+    assert_eq!(std::fs::read_to_string(&planted).unwrap(), "planted");
+}
+
+#[cfg(unix)]
+#[test]
+fn write_atomic_does_not_follow_a_symlink_beside_the_target() {
+    let dir = tempfile::tempdir().unwrap();
+    let outside = tempfile::tempdir().unwrap();
+    let victim = outside.path().join("victim");
+    std::fs::write(&victim, "untouched").unwrap();
+    let path = dir.path().join("scene.unmei");
+    std::os::unix::fs::symlink(
+        &victim,
+        dir.path()
+            .join(format!("scene.unmei.{}.tmp", std::process::id())),
+    )
+    .unwrap();
+
+    unmei::splice::write_atomic(&path, "new contents").unwrap();
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "new contents");
+    assert_eq!(std::fs::read_to_string(&victim).unwrap(), "untouched");
+}
+
 /// RED: an unsafe NPC id is a typed terminal refusal before any join.
 /// The existing NPC file, an outside sentinel and every sibling in `npcs/`
 /// are left exactly as they were, and no forbidden path appears.
@@ -627,11 +664,10 @@ fn npc_writer_refuses_backslash_and_colon_ids_on_native_windows() {
     }
 }
 
-/// A write into an NPC file that had a leading BOM leaves a file that loads,
-/// with no U+FEFF left in it: the read drops the mark and the write does not
-/// put it back.
+/// A write into an NPC file that had a leading BOM leaves a file that loads
+/// and still begins with exactly that one mark.
 #[test]
-fn replace_into_a_bom_file_drops_the_mark_and_stays_loadable() {
+fn replace_into_a_bom_file_keeps_the_mark_and_stays_loadable() {
     let (_dir, root) = temp_pack();
     let npc_path = root.join("npcs/ace.ron");
     let original = std::fs::read_to_string(&npc_path).unwrap();
@@ -648,7 +684,7 @@ fn replace_into_a_bom_file_drops_the_mark_and_stays_loadable() {
     .expect("a BOM file is spliced like any other");
 
     let after = std::fs::read_to_string(&npc_path).unwrap();
-    assert!(!after.starts_with('\u{feff}'), "the write drops the mark");
-    assert!(!after.contains('\u{feff}'), "no mark is left in the file");
+    assert!(after.starts_with('\u{feff}'), "the write keeps the mark");
+    assert_eq!(after.matches('\u{feff}').count(), 1, "exactly one mark");
     unmei_engine::load_pack(&root).expect("the written file still loads");
 }

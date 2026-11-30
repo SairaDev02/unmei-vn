@@ -1712,7 +1712,7 @@ fn an_answer_arriving_while_the_title_is_up_is_held_until_continue() {
     reenter_title(&mut app);
 
     fake.release();
-    pump_until(&mut app, held);
+    pump_until(&mut app, "the decision answer to be held", held);
     assert!(held(&app), "the answer is held while the title is up");
 
     app.world_mut().resource_mut::<MenuState>().focus = MenuFocus::TitleContinue;
@@ -1970,7 +1970,7 @@ fn a_forced_restore_refusal_cannot_close_the_menu_or_enter_play() {
     // The in-flight answer lands while the title is up: it is held, not
     // applied, so a refused load owes it back untouched.
     fake.release();
-    pump_until(&mut app, held);
+    pump_until(&mut app, "the decision answer to be held", held);
     assert!(held(&app), "the answer is held behind the title");
 
     // A real, loadable autosave so the read accepts the slot.
@@ -2266,7 +2266,11 @@ fn continue_onto_a_decision_wait_refires_the_decide_line() {
         app.world().resource::<Runtime>().runner.wait(),
         Some(Wait::Decision { .. })
     ));
-    pump_until(&mut app, |_| fake.calls() == 1);
+    pump_until(
+        &mut app,
+        "the decision resolver to be called 1 time(s)",
+        |_| fake.calls() == 1,
+    );
     assert_eq!(fake.calls(), 1, "the restored decision re-fired");
 }
 
@@ -2524,7 +2528,7 @@ fn exit_to_title_then_continue_applies_a_held_answer_without_a_second_decide() {
     assert!(live_session(&app), "the session is kept");
 
     fake.release();
-    pump_until(&mut app, held);
+    pump_until(&mut app, "the decision answer to be held", held);
     assert!(held(&app), "the answer is held while the title is up");
     assert!(!autosave_path(&app).exists(), "held means no write yet");
 
@@ -2558,7 +2562,7 @@ fn a_held_fallback_answer_across_the_title_writes_no_autosave() {
     assert!(menu(&app).title_up());
 
     fake.release();
-    pump_until(&mut app, held);
+    pump_until(&mut app, "the decision answer to be held", held);
     assert!(held(&app), "the fallback is held while the title is up");
     app.world_mut().resource_mut::<MenuState>().focus = MenuFocus::TitleContinue;
     press_and_update(&mut app, KeyCode::Enter);
@@ -2638,7 +2642,7 @@ fn quitting_with_a_held_answer_writes_no_autosave() {
     reenter_title(&mut app);
 
     fake.release();
-    pump_until(&mut app, held);
+    pump_until(&mut app, "the decision answer to be held", held);
     assert!(held(&app), "the answer is held while the title is up");
 
     app.world_mut().resource_mut::<MenuState>().focus = MenuFocus::TitleQuit;

@@ -2,8 +2,6 @@
 //! top-anchored panel holding the shared body.
 
 use bevy::prelude::*;
-use bevy::ui::ScrollPosition;
-use bevy::ui_widgets::ScrollArea;
 
 use super::super::assets::AssetWatch;
 use super::super::overlay::confirm_dialog;
@@ -12,8 +10,7 @@ use super::super::title::{
     spawn_title_backdrop, title_gradient, veil_gradient, TITLE_SETTINGS_WIDTH,
 };
 use super::super::MenuRoot;
-use super::groups::settings_body;
-use super::SettingsBody;
+use super::groups::{settings_body, settings_scroll};
 use crate::credentials::CredentialsState;
 use crate::menu::MenuState;
 use crate::settings::SettingsState;
@@ -88,35 +85,21 @@ pub(in crate::presentation) fn build_title_settings(
                 BorderColor::all(FAINT),
             ))
             .with_children(|panel| {
-                // The scroll viewport is the panel's content box, so the border
-                // and padding stay a fixed frame and the focused control is
-                // revealed against the real clip, not under the border.
-                panel
-                    .spawn((
-                        SettingsBody,
-                        ScrollArea,
-                        ScrollPosition::default(),
-                        Node {
-                            width: Val::Percent(100.0),
-                            flex_grow: 1.0,
-                            min_height: Val::Px(0.0),
-                            flex_direction: FlexDirection::Column,
-                            row_gap: Val::Px(10.0),
-                            overflow: Overflow::scroll_y(),
-                            ..default()
-                        },
-                    ))
-                    .with_children(|body| {
-                        settings_body(
-                            body,
-                            look,
-                            faces,
-                            menu,
-                            settings,
-                            credentials,
-                            copy::text("settings.back.title"),
-                        );
-                    });
+                // The tree's own split is the viewport: the box holding the
+                // heading and the groups scrolls, and the back control beside it
+                // stays on screen at any scroll position.
+                let Some(rendered) = settings_body(
+                    panel,
+                    look,
+                    faces,
+                    menu,
+                    settings,
+                    credentials,
+                    copy::text("settings.back.title"),
+                ) else {
+                    return;
+                };
+                settings_scroll(&mut panel.commands(), &rendered);
             });
 
             if let Some(confirm) = menu.confirm {

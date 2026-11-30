@@ -5,7 +5,7 @@
 use std::future::Future;
 use std::pin::Pin;
 
-use super::shared_runtime;
+use super::{shared_runtime, AbortOnDrop};
 use crate::decision::{
     is_openrouter_key, verdict_from_status, KeyCheck, KeyVerdict, KEY_CHECK_TIMEOUT, KEY_ENDPOINT,
 };
@@ -60,13 +60,19 @@ impl KeyCheck for HttpKeyCheck {
         }
         // Run on the shared runtime: `reqwest` needs a reactor, and the app
         // polls this future from Bevy's compute task pool.
-        Box::pin(async move {
-            shared_runtime()
-                .spawn(send_key_check(http, KEY_ENDPOINT, key))
-                .await
-                .unwrap_or(KeyVerdict::Unreachable)
-        })
+        Box::pin(check_endpoint(http, KEY_ENDPOINT.to_string(), key))
     }
+}
+
+/// Spawn one ping on the shared runtime; dropping the returned future aborts it.
+pub(super) async fn check_endpoint(
+    http: reqwest::Client,
+    endpoint: String,
+    key: String,
+) -> KeyVerdict {
+    AbortOnDrop(shared_runtime().spawn(async move { send_key_check(http, &endpoint, key).await }))
+        .await
+        .unwrap_or(KeyVerdict::Unreachable)
 }
 
 /// Build one key-validation request builder. Kept separate from

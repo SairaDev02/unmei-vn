@@ -382,9 +382,9 @@ fn send_settings_wheel(app: &mut App, y: f32) {
 
 /// Both Settings doors mount a bounded, scrollable viewport with the groups at
 /// their natural height, so the lower controls the 1280×720 clipping hid keep
-/// their reach (`docs/title-and-menu.md` § Title layout §5). The viewport's one
-/// child is the plugin's tree root, at the height its own content needs: a root
-/// that filled the viewport would leave the body nothing to scroll.
+/// their reach (`docs/title-and-menu.md` § Title layout §5). The viewport is the
+/// plugin tree's own body box, so its content is the tree's: a body that filled
+/// the viewport would leave the lower rows clipped instead of scrollable.
 #[test]
 fn both_settings_doors_have_a_bounded_scroll_body() {
     for door in [SettingsDoor::Title, SettingsDoor::Overlay] {
@@ -416,16 +416,14 @@ fn both_settings_doors_have_a_bounded_scroll_body() {
             node.max_height != bevy::ui::Val::Auto || node.flex_grow >= 1.0,
             "{door:?}: the viewport is bounded"
         );
-        let held = children_of(&app, body);
         assert_eq!(
-            held.len(),
-            1,
-            "{door:?}: the body holds the surface's tree root"
-        );
-        assert_eq!(
-            app.world().get::<Node>(held[0]).unwrap().height,
+            node.height,
             bevy::ui::Val::Auto,
-            "{door:?}: the tree keeps its natural height"
+            "{door:?}: the body keeps its content's natural height"
+        );
+        assert!(
+            !children_of(&app, body).is_empty(),
+            "{door:?}: the tree fills the body"
         );
     }
 }
@@ -808,7 +806,7 @@ fn the_key_field_focus_model_walks_edits_commits_and_discards() {
         key,
         "the key is on disk before the ping"
     );
-    pump_until(&mut app, |app| {
+    pump_until(&mut app, "the key row to read Set", |app| {
         app.world().resource::<CredentialsState>().row
             == KeyRow::Set {
                 fingerprint: credentials::fingerprint(&key),
@@ -1178,10 +1176,12 @@ fn a_committed_key_is_on_disk_before_the_ping_and_shows_accepted() {
     press_and_update(&mut rig.app, KeyCode::Enter);
     assert!(!menu(&rig.app).key_editing, "Checking… disables the input");
 
-    pump_until(&mut rig.app, |_| checker.calls() == 1);
+    pump_until(&mut rig.app, "the key check to be called 1 time(s)", |_| {
+        checker.calls() == 1
+    });
     checker.release(KeyVerdict::Accepted);
     let fingerprint = credentials::fingerprint(&key);
-    pump_until(&mut rig.app, |app| {
+    pump_until(&mut rig.app, "the key row to read Set", |app| {
         app.world().resource::<CredentialsState>().row
             == KeyRow::Set {
                 fingerprint: fingerprint.clone(),
@@ -1201,10 +1201,12 @@ fn an_unreachable_ping_shows_not_checked_and_rebuilds_the_resolver() {
     let key = format!("sk-nano-{}", "b".repeat(60));
     commit_key_at(&mut rig.app, &key);
 
-    pump_until(&mut rig.app, |_| checker.calls() == 1);
+    pump_until(&mut rig.app, "the key check to be called 1 time(s)", |_| {
+        checker.calls() == 1
+    });
     checker.release(KeyVerdict::Unreachable);
     let fingerprint = credentials::fingerprint(&key);
-    pump_until(&mut rig.app, |app| {
+    pump_until(&mut rig.app, "the key row to read SetUnchecked", |app| {
         app.world().resource::<CredentialsState>().row
             == KeyRow::SetUnchecked {
                 fingerprint: fingerprint.clone(),
@@ -1230,10 +1232,12 @@ fn a_rejected_ping_keeps_the_file_and_leaves_the_resolver_alone() {
     let key = format!("sk-nano-{}", "c".repeat(60));
     commit_key_at(&mut rig.app, &key);
 
-    pump_until(&mut rig.app, |_| checker.calls() == 1);
+    pump_until(&mut rig.app, "the key check to be called 1 time(s)", |_| {
+        checker.calls() == 1
+    });
     checker.release(KeyVerdict::Rejected);
     let fingerprint = credentials::fingerprint(&key);
-    pump_until(&mut rig.app, |app| {
+    pump_until(&mut rig.app, "the key row to read Rejected", |app| {
         app.world().resource::<CredentialsState>().row
             == KeyRow::Rejected {
                 fingerprint: fingerprint.clone(),
@@ -1266,7 +1270,9 @@ fn a_ping_that_never_answers_still_leaves_the_key_on_disk() {
     let key = format!("sk-nano-{}", "d".repeat(60));
     commit_key_at(&mut rig.app, &key);
 
-    pump_until(&mut rig.app, |_| checker.calls() == 1);
+    pump_until(&mut rig.app, "the key check to be called 1 time(s)", |_| {
+        checker.calls() == 1
+    });
     // Never release: the ping stays in flight across several frames.
     for _ in 0..4 {
         rig.app.update();
@@ -1302,10 +1308,12 @@ fn a_rejected_verdict_is_live_not_persisted() {
     let checker = rig.checker.clone();
     let key = format!("sk-nano-{}", "e".repeat(60));
     commit_key_at(&mut rig.app, &key);
-    pump_until(&mut rig.app, |_| checker.calls() == 1);
+    pump_until(&mut rig.app, "the key check to be called 1 time(s)", |_| {
+        checker.calls() == 1
+    });
     checker.release(KeyVerdict::Rejected);
     let fingerprint = credentials::fingerprint(&key);
-    pump_until(&mut rig.app, |app| {
+    pump_until(&mut rig.app, "the key row to read Rejected", |app| {
         app.world().resource::<CredentialsState>().row
             == KeyRow::Rejected {
                 fingerprint: fingerprint.clone(),
@@ -1331,10 +1339,12 @@ fn an_accepted_key_applies_in_session_to_a_decision_without_a_relaunch() {
 
     let key = format!("sk-nano-{}", "f".repeat(60));
     commit_key_at(&mut rig.app, &key);
-    pump_until(&mut rig.app, |_| checker.calls() == 1);
+    pump_until(&mut rig.app, "the key check to be called 1 time(s)", |_| {
+        checker.calls() == 1
+    });
     checker.release(KeyVerdict::Accepted);
     let fingerprint = credentials::fingerprint(&key);
-    pump_until(&mut rig.app, |app| {
+    pump_until(&mut rig.app, "the key row to read Set", |app| {
         app.world().resource::<CredentialsState>().row
             == KeyRow::Set {
                 fingerprint: fingerprint.clone(),
@@ -1353,14 +1363,22 @@ fn an_accepted_key_applies_in_session_to_a_decision_without_a_relaunch() {
         let mut runtime = rig.app.world_mut().resource_mut::<Runtime>();
         drive_runner_to_decision(&mut runtime);
     }
-    pump_until(&mut rig.app, |_| resolver.calls() == 1);
+    pump_until(
+        &mut rig.app,
+        "the decision resolver to be called 1 time(s)",
+        |_| resolver.calls() == 1,
+    );
     assert_eq!(
         resolver.calls(),
         1,
         "the rebuilt resolver is the one called"
     );
     resolver.release();
-    pump_until(&mut rig.app, parked_on_say);
+    pump_until(
+        &mut rig.app,
+        "the runner to park on a say line",
+        parked_on_say,
+    );
     let runtime = rig.app.world().resource::<Runtime>();
     let Some(Wait::Say { text, .. }) = runtime.runner.wait() else {
         panic!(
@@ -1414,7 +1432,7 @@ fn a_commit_without_a_checker_is_trusted_without_a_ping() {
     commit_key_at(&mut rig.app, &key);
 
     let fingerprint = credentials::fingerprint(&key);
-    pump_until(&mut rig.app, |app| {
+    pump_until(&mut rig.app, "the key row to read Set", |app| {
         app.world().resource::<CredentialsState>().row
             == KeyRow::Set {
                 fingerprint: fingerprint.clone(),
@@ -1439,7 +1457,9 @@ fn clearing_while_checking_cancels_the_ping_and_never_lands_a_stale_verdict() {
     let checker = rig.checker.clone();
     let key = format!("sk-nano-{}", "h".repeat(60));
     commit_key_at(&mut rig.app, &key);
-    pump_until(&mut rig.app, |_| checker.calls() == 1);
+    pump_until(&mut rig.app, "the key check to be called 1 time(s)", |_| {
+        checker.calls() == 1
+    });
     assert_eq!(
         rig.app.world().resource::<CredentialsState>().row,
         KeyRow::Checking
@@ -1496,10 +1516,12 @@ fn a_ping_verdict_never_quotes_the_key_in_a_log() {
     // Unreachable: the warn names the outcome, never the key.
     captures::take();
     commit_key_at(&mut rig.app, &unreachable);
-    pump_until(&mut rig.app, |_| checker.calls() == 1);
+    pump_until(&mut rig.app, "the key check to be called 1 time(s)", |_| {
+        checker.calls() == 1
+    });
     checker.release(KeyVerdict::Unreachable);
     let unreachable_fp = credentials::fingerprint(&unreachable);
-    pump_until(&mut rig.app, |app| {
+    pump_until(&mut rig.app, "the key row to read SetUnchecked", |app| {
         app.world().resource::<CredentialsState>().row
             == KeyRow::SetUnchecked {
                 fingerprint: unreachable_fp.clone(),
@@ -1523,10 +1545,12 @@ fn a_ping_verdict_never_quotes_the_key_in_a_log() {
     let rejected = format!("sk-nano-{}", "j".repeat(60));
     captures::take();
     commit_key_at(&mut rig.app, &rejected);
-    pump_until(&mut rig.app, |_| checker.calls() == 2);
+    pump_until(&mut rig.app, "the key check to be called 2 time(s)", |_| {
+        checker.calls() == 2
+    });
     checker.release(KeyVerdict::Rejected);
     let rejected_fp = credentials::fingerprint(&rejected);
-    pump_until(&mut rig.app, |app| {
+    pump_until(&mut rig.app, "the key row to read Rejected", |app| {
         app.world().resource::<CredentialsState>().row
             == KeyRow::Rejected {
                 fingerprint: rejected_fp.clone(),
@@ -1667,9 +1691,11 @@ fn a_key_check_verdict_of_openrouter_key_builds_no_resolver() {
     let checker = rig.checker.clone();
     let key = format!("sk-nano-{}", "z".repeat(60));
     commit_key_at(&mut rig.app, &key);
-    pump_until(&mut rig.app, |_| checker.calls() == 1);
+    pump_until(&mut rig.app, "the key check to be called 1 time(s)", |_| {
+        checker.calls() == 1
+    });
     checker.release(KeyVerdict::OpenRouterKey);
-    pump_until(&mut rig.app, |app| {
+    pump_until(&mut rig.app, "the key row to read OpenRouterKey", |app| {
         app.world().resource::<CredentialsState>().row == KeyRow::OpenRouterKey
     });
     assert!(rig.keys.lock().unwrap().is_empty());

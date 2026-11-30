@@ -744,8 +744,17 @@ fn the_section_s_own_view_draws_in_the_right_column() {
                 .map(|_| entity.id())
         })
         .expect("the Settings body draws");
+    let settings_root = app
+        .world()
+        .iter_entities()
+        .find_map(|entity| {
+            entity
+                .get::<crate::presentation::settings_view::SettingsTree>()
+                .map(|_| entity.id())
+        })
+        .expect("the Settings tree draws");
     assert_eq!(
-        parent_of(&app, settings_body),
+        parent_of(&app, settings_root),
         body(&app),
         "Settings renders where the ledger was"
     );

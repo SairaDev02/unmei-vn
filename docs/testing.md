@@ -108,9 +108,13 @@ Run focused local checks for changed behavior before pushing to avoid needless
 CI reruns, then obtain the applicable workspace-gate results locally or through
 the standard CI run. GitHub Actions remains the independent repository gate: automatic
 Clippy and full workspace tests in `check.yml` are explicitly allowed at their
-existing per-push/PR cadence. A workflow/documentation-only PR does not require
-a redundant local full-suite pass; the completed standard GitHub `check` run can
-supply its Clippy and workspace-test evidence. The standard CI gate remains:
+existing per-push/PR cadence. The `changes` job skips the `check` job when a push
+or PR changes no Rust input: no `.rs` file, Cargo file, `rust-toolchain.toml`,
+`.cargo/` path, path under `app/`, `engine/`, `cli/` or `examples/`, invariant
+checker script or `check.yml`. A skipped `check` run counts as passing but
+supplies no Clippy or workspace-test evidence. A PR that changes only other
+workflows or documentation therefore has no Rust evidence to claim, and needs
+none. The standard CI gate remains:
 
 ```sh
 cargo fmt --check
@@ -122,15 +126,17 @@ cargo test --locked --workspace
 stale lockfile fails the gate instead of being resolved and rewritten under it.
 `cargo fmt --check` stays flag-free because it resolves no dependencies.
 
-The `check` job also runs the repository-invariant checker first
-(`python3 scripts/check-invariants.py` and its `--self-test` sensitivity proof;
-[`CONTRIBUTING.md` § Local repository invariant checks](../CONTRIBUTING.md#local-repository-invariant-checks)):
-the engine's Bevy-free dependency graph (resolved with `--locked`, so a stale
-lockfile fails the check instead of being rewritten) and the license-sync rule
-between `deny.toml` and `packaging/about.toml` on every branch and PR, and the
-two tracked-path rules on pushes to `main` and PRs into it.
+The repository-invariant checker, `python3 scripts/check-invariants.py`
+([`CONTRIBUTING.md` § Local repository invariant checks](../CONTRIBUTING.md#local-repository-invariant-checks)),
+runs in two jobs. The `actionlint` job, which compiles nothing, runs its
+`--self-test` sensitivity proof and, on every branch and PR, the line-ending
+rule and the license-sync rule between `deny.toml` and `packaging/about.toml`.
+It runs the two tracked-path rules on pushes to `main` and PRs into it. The
+`check` job runs only `--rules engine` before fmt: the engine's Bevy-free
+dependency graph, resolved with `--locked`, so a stale lockfile fails the check
+instead of being rewritten.
 
-The same job runs the comment budget gate, `python3 scripts/no-new-comments.py`, and its logic
+The `actionlint` job also runs the comment budget gate, `python3 scripts/no-new-comments.py`, and its logic
 suite, `python3 scripts/test-comments.py`
 ([`docs/agents/comments.md` § Budget gate](agents/comments.md#budget-gate)).
 
@@ -145,6 +151,14 @@ CI without a separate decision. Observe memory,
 CPU, and disk limits and stop resource-intensive work on instability. This does not
 change the standard `check` CI gate or its cadence, nor does it waive selected
 behavioral regressions, coverage work, or shipped-path observations.
+
+**A slow machine.** The real-fallback test, [`app/tests/real_fallback.rs`](../app/tests/real_fallback.rs),
+bounds each of its waits at 30 seconds. If those waits time out on your machine, set
+`UNMEI_TEST_PATIENCE` to a whole number above 0, which multiplies each bound. For example,
+`UNMEI_TEST_PATIENCE=3 cargo test --locked -p unmei-app --test real_fallback` gives each wait 90
+seconds. The app's unit tests bound each async wait (`pump_until`, `play_to_end`) at 10 seconds
+and scale it the same way. When the variable is unset, 0 or not a whole number, each wait keeps
+its base bound. No other test reads it.
 
 Use feature-enabled and ignored live tests only when relevant and their prerequisites are available.
 

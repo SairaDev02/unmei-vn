@@ -15,8 +15,16 @@ from pathlib import Path
 
 # Directives are comments a tool reads. They never enter a sweep.
 DIRECTIVES = (
-    "shellcheck", "yaml-language-server", "noqa", "type:", "fmt:", "pylint:", "ruff:",
-    "mypy:", "pragma:", "coding:", "-*-", "prettier-ignore", "eslint",
+    "shellcheck", "yaml-language-server", "fmt:", "pylint:", "ruff:",
+    "mypy:", "pragma:", "coding:", "prettier-ignore",
+)
+DIRECTIVE_FORMS = (
+    re.compile(r"noqa(?::\s*[A-Za-z]+\d+(?:[,\s]+[A-Za-z]+\d+)*)?\s*(?:#.*)?$"),
+    re.compile(r"type:\s*ignore(?:\[[\w\-]+(?:,\s*[\w\-]+)*\])?\s*(?:#.*)?$"),
+    re.compile(r"-\*-\s*\w[\w\-]*\s*:.*-\*-\s*$"),
+    re.compile(r"eslint-(?:disable|enable)(?:-next-line|-line)?(?:\s.*)?(?:\*/)?$"),
+    re.compile(r"eslint-env\s.*$"),
+    re.compile(r"eslint\s+[\w@/\-]+\s*:.*$"),
 )
 
 VERSION_PIN = re.compile(r"#\s*v\d+(?:\.\d+)*")
@@ -41,7 +49,11 @@ class Comment:
         if self.kind.endswith(":"):
             return True
         body = self.text.lstrip("#/*!<> \t")
-        return body.startswith("!") or body.startswith(DIRECTIVES)
+        return (
+            body.startswith("!")
+            or body.startswith(DIRECTIVES)
+            or any(form.match(body) for form in DIRECTIVE_FORMS)
+        )
 
     @property
     def version_pin(self) -> bool:
@@ -85,7 +97,7 @@ def scan_rust(path: str, src: str) -> list[Comment]:
             body = src[i:j]
             if body.startswith("//!"):
                 kind = "rustdoc-inner:"
-            elif body.startswith("///"):
+            elif body.startswith("///") and not body.startswith("////"):
                 kind = "rustdoc:"
             elif line_before(i).strip():
                 kind = "trailing"
@@ -183,7 +195,17 @@ def scan_python(path: str, src: str) -> list[Comment]:
     return _rows(path, src, spans)
 
 
-def _hash_quote_scan(path: str, src: str, triples: tuple[str, ...], doubled: str | None) -> list[Comment]:
+def _opens_scalar(raw: str, i: int) -> bool:
+    """A YAML quote opens a scalar only where a value starts, never inside plain text."""
+    before = raw[:i].rstrip()
+    if not before:
+        return True
+    return before[-1] in ":-[{,?" and (raw[i - 1] in " 	" or before[-1] in "[{,")
+
+
+def _hash_quote_scan(
+    path: str, src: str, triples: tuple[str, ...], doubled: str | None, plain_scalars: bool = False
+) -> list[Comment]:
     """Find `#` comments, resetting quote state at every newline.
 
     A quote only shields a `#` on its own line: in YAML, TOML and shell a
@@ -209,12 +231,15 @@ def _hash_quote_scan(path: str, src: str, triples: tuple[str, ...], doubled: str
             if doubled and in_single and raw.startswith(doubled, i):
                 i += len(doubled)
                 continue
+            opens = in_single or in_double or not plain_scalars or _opens_scalar(raw, i)
             if ch == "'" and not in_double:
-                in_single = not in_single
+                if opens:
+                    in_single = not in_single
                 i += 1
                 continue
             if ch == '"' and not in_single:
-                in_double = not in_double
+                if opens:
+                    in_double = not in_double
                 i += 1
                 continue
             if ch == "#" and not in_single and not in_double and (i == 0 or raw[i - 1] in " \t"):
@@ -236,7 +261,7 @@ def scan_toml(path: str, src: str) -> list[Comment]:
 
 
 def scan_yaml(path: str, src: str) -> list[Comment]:
-    return _hash_quote_scan(path, src, (), "''")
+    return _hash_quote_scan(path, src, (), "''", plain_scalars=True)
 
 
 def scan_sh(path: str, src: str) -> list[Comment]:

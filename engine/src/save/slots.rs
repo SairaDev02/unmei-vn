@@ -89,7 +89,7 @@ pub fn read_slot(pack: &Pack, slot: Slot) -> Result<SaveFile, SaveError> {
     Ok(save)
 }
 
-/// Write one slot atomically, through the path-taking [`write_save`].
+/// Write one slot atomically and durably, through the path-taking [`write_save`].
 pub fn write_slot(pack: &Pack, slot: Slot, save: &SaveFile) -> Result<(), SaveError> {
     write_save(&save_path_for(pack, slot), save)
 }

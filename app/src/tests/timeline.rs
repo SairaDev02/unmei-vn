@@ -299,11 +299,13 @@ fn the_walk_past_the_last_card_reaches_the_page_s_foot() {
     assert_eq!(
         ids,
         vec![
+            "overlay.save-tab".to_string(),
+            "overlay.load-tab".to_string(),
             "timeline.card.1".to_string(),
             "overlay.resume".to_string(),
             "overlay.exit-to-title".to_string(),
         ],
-        "Keiko reads the foot as the cards' own controls"
+        "Keiko reads the top bar, the one card and the foot in walk order"
     );
 
     press_and_update(&mut app, KeyCode::ArrowUp);
@@ -686,7 +688,11 @@ fn a_jump_cancels_a_pending_request_and_discards_a_held_answer() {
         drive_runner_to_decision(&mut runtime);
     }
     app.update();
-    pump_until(&mut app, |_| fake.calls() == 1);
+    pump_until(
+        &mut app,
+        "the decision resolver to be called 1 time(s)",
+        |_| fake.calls() == 1,
+    );
     assert!(app.world().resource::<PendingDecision>().0.is_some());
 
     open_timeline(&mut app);
@@ -706,10 +712,14 @@ fn a_jump_cancels_a_pending_request_and_discards_a_held_answer() {
         drive_runner_to_decision(&mut runtime);
     }
     app.update();
-    pump_until(&mut app, |_| fake.calls() == 1);
+    pump_until(
+        &mut app,
+        "the decision resolver to be called 1 time(s)",
+        |_| fake.calls() == 1,
+    );
     esc(&mut app);
     fake.release();
-    pump_until(&mut app, held);
+    pump_until(&mut app, "the decision answer to be held", held);
     assert!(held(&app));
 
     click(&mut app, MenuAction::OpenTimeline);
@@ -871,6 +881,11 @@ fn a_restore_refusal_stays_on_the_timeline_and_preserves_the_session() {
     press_and_update(&mut app, KeyCode::Enter); // accept the refused jump
 
     assert_eq!(menu(&app).view, MenuView::Timeline, "Timeline stays open");
+    assert_eq!(
+        menu(&app).focus,
+        MenuFocus::TimelineCard(0),
+        "a refused jump returns focus to the jumped-to card"
+    );
     assert_eq!(
         parked_position(&app),
         before,
@@ -1370,10 +1385,14 @@ fn a_jump_begins_only_the_targets_fresh_decision_request() {
     press_and_update(&mut app, KeyCode::Enter);
     press_and_update(&mut app, KeyCode::Enter); // accept
 
-    pump_until(&mut app, |_| fake.calls() == 1);
+    pump_until(
+        &mut app,
+        "the decision resolver to be called 1 time(s)",
+        |_| fake.calls() == 1,
+    );
     assert!(matches!(wait(&app), Some(Wait::Decision { .. })));
     fake.release();
-    pump_until(&mut app, parked_on_say);
+    pump_until(&mut app, "the runner to park on a say line", parked_on_say);
     let Some(Wait::Say { text, .. }) = wait(&app) else {
         panic!(
             "expected the target's say after its decision, got {:?}",

@@ -3,7 +3,7 @@
 use crate::prelude::*;
 
 pub(crate) fn settings_scroll_body(world: &mut World) -> Option<Entity> {
-    settings_scroll_body_of(world, MenuAction::BackToSlots)
+    settings_scroll_body_of(world, MenuAction::ClearKey)
 }
 
 /// The scroll body around the control that opens `action`: the nearest ancestor
@@ -120,8 +120,9 @@ pub(crate) fn check_settings_rows_ring_their_panels(world: &mut World, harness: 
 }
 
 /// The wheel reached the Settings panel's lower content: the viewport is
-/// bounded with content taller than it, and the door-aware back control that the
-/// 1280×720 clipping hid is inside the viewport at the bottom.
+/// bounded with content taller than it, and the door's back control sits below
+/// that viewport rather than inside it, so it stays on screen at any scroll
+/// position (`docs/title-and-menu.md` § Title layout §5).
 pub(crate) fn check_settings_wheel_reaches_back(world: &mut World, harness: &mut Harness) {
     let Some(body) = settings_scroll_body(world) else {
         harness.report.fail("the Settings panel is a scroll body");
@@ -145,28 +146,23 @@ pub(crate) fn check_settings_wheel_reaches_back(world: &mut World, harness: &mut
         format!("the wheel scrolled the panel ({scroll})"),
         scroll > 0.0,
     );
-    let body_top = world
+    let body_bottom = world
         .get::<UiGlobalTransform>(body)
         .expect("the body is laid out")
         .translation
         .y
-        - size.y / 2.0;
+        + size.y / 2.0;
     let (position, control) =
         control_rect(world, MenuAction::BackToSlots).expect("the back control is rendered");
-    // The control's offset inside the scrolled content, from the body's own
-    // top edge: its laid-out screen place plus the scroll the body applied.
-    let top = position.y - body_top + scroll;
+    let top = position.y;
     let bottom = top + control.y;
     harness.report.check(
-        format!("the back control started below the fold ({bottom} / {size:?})"),
-        bottom > size.y,
+        format!("the back control is pinned below the viewport ({top} / {body_bottom})"),
+        top >= body_bottom - 1.0,
     );
     harness.report.check(
-        format!(
-            "the back control is inside the viewport after wheeling ({top}..{bottom} in {scroll}..{})",
-            scroll + size.y
-        ),
-        top >= scroll - 1.0 && bottom <= scroll + size.y + 1.0,
+        format!("the back control stays on screen after wheeling ({top}..{bottom})"),
+        top >= 0.0 && bottom <= 720.0,
     );
 }
 

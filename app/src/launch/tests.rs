@@ -181,6 +181,23 @@ fn errors_beat_help_even_when_help_comes_first() {
 }
 
 #[test]
+fn an_invalid_flag_combination_beats_help_and_version() {
+    for args in [
+        vec!["--help", "--dev", "--check"],
+        vec!["--check", "--dev", "-h"],
+        vec!["-V", "--dev", "--check"],
+        vec!["--version", "--check", "--preview", "out"],
+        vec!["--help", "--take", "--check"],
+        vec!["--help", "--format", "json"],
+    ] {
+        assert!(
+            parse_strs(&args).is_err(),
+            "{args:?} should be a usage error"
+        );
+    }
+}
+
+#[test]
 fn unknown_options_are_rejected() {
     for arg in ["--bogus", "--dev=false", "--pack", "--no-dev", "-", "-dev"] {
         let error = parse_strs(&[arg]).unwrap_err();
@@ -252,6 +269,15 @@ fn every_keiko_mode_parses_with_its_modifiers() {
             KeikoMode::Explore {
                 budget: DEFAULT_BUDGET,
                 from: None,
+                menus: false,
+            },
+        ),
+        (
+            vec!["--explore", "--menus"],
+            KeikoMode::Explore {
+                budget: DEFAULT_BUDGET,
+                from: None,
+                menus: true,
             },
         ),
         (
@@ -259,6 +285,7 @@ fn every_keiko_mode_parses_with_its_modifiers() {
             KeikoMode::Explore {
                 budget: 25,
                 from: Some("one".into()),
+                menus: false,
             },
         ),
     ] {
@@ -274,6 +301,8 @@ fn keiko_usage_errors_exit_before_any_startup_work() {
         vec!["--observe", "one", "--live"],
         vec!["--take", "--budget", "5"],
         vec!["--take", "--from", "one"],
+        vec!["--take", "--menus"],
+        vec!["--menus"],
         vec!["--dev", "--take"],
         vec!["--take", "--dev"],
         vec!["--dev", "--explore"],

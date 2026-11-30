@@ -71,9 +71,10 @@ def layout_problems(kind, root, version, exe_suffix):
         return problems + [f"{root.name}/{exe} is missing"]
     if exe_suffix == "" and not os.access(root / exe, os.X_OK):
         problems.append(f"{root.name}/{exe} is not executable")
-    readme = (root / "README").read_text(encoding="utf-8")
-    if version not in readme:
-        problems.append(f"{root.name}/README does not name {version}")
+    if (root / "README").is_file():
+        readme = (root / "README").read_text(encoding="utf-8")
+        if version not in readme:
+            problems.append(f"{root.name}/README does not name {version}")
     if kind == "player":
         for font in FONT_LICENSES:
             if not (root / font).is_file():
@@ -299,7 +300,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         return args.func(args)
-    except Refusal as refusal:
+    except (Refusal, zipfile.BadZipFile, tarfile.ReadError, FileNotFoundError) as refusal:
         print(f"refused: {refusal}", file=sys.stderr)
         return 2
 

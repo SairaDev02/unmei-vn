@@ -41,9 +41,10 @@ fn clear_keys() {
     clear_env("NANOGPT_API_KEY");
 }
 
-/// RED: pack file config is honored with no flags.
+/// The pack file's `model` is honored with no flags, and its `base_url` is
+/// ignored and reported (N17): only `--base-url` moves the endpoint.
 #[test]
-fn pack_file_config_is_used() {
+fn pack_file_model_is_used_and_its_base_url_ignored() {
     let _env = ENV_LOCK.lock().unwrap();
     set_env("UNMEI_API_KEY", "test-key-999");
     let dir = tmp_dir();
@@ -53,7 +54,11 @@ fn pack_file_config_is_used() {
     )
     .unwrap();
     let cfg = resolve_provider(input(dir.path(), None, None)).unwrap();
-    assert_eq!(cfg.base_url, "http://localhost:1234");
+    assert_eq!(cfg.base_url, DEFAULT_BASE_URL);
+    assert_eq!(
+        cfg.ignored_base_url.as_deref(),
+        Some("http://localhost:1234")
+    );
     assert_eq!(cfg.model, "author/m1");
 }
 
@@ -71,6 +76,10 @@ fn flags_beat_pack_file() {
     let cfg =
         resolve_provider(input(dir.path(), Some("flag/m2"), Some("http://flag:9999"))).unwrap();
     assert_eq!(cfg.base_url, "http://flag:9999");
+    assert_eq!(
+        cfg.ignored_base_url.as_deref(),
+        Some("http://localhost:1234")
+    );
     assert_eq!(cfg.model, "flag/m2");
 }
 
@@ -177,9 +186,10 @@ fn openrouter_format_key_is_refused_naming_its_variable() {
     clear_keys();
 }
 
-/// N17: a pack file naming another `base_url` keeps working, silently.
+/// N17: a pack file's `base_url` never moves the endpoint, and one naming the
+/// endpoint in use is not reported.
 #[test]
-fn another_base_url_in_the_pack_file_resolves_unchanged() {
+fn a_pack_file_base_url_never_moves_the_endpoint() {
     let _env = ENV_LOCK.lock().unwrap();
     clear_keys();
     set_env("UNMEI_API_KEY", "test-key-999");
@@ -190,7 +200,20 @@ fn another_base_url_in_the_pack_file_resolves_unchanged() {
     )
     .unwrap();
     let cfg = resolve_provider(input(dir.path(), None, None)).unwrap();
-    assert_eq!(cfg.base_url, "https://other.example/api");
+    assert_eq!(cfg.base_url, DEFAULT_BASE_URL);
+    assert_eq!(
+        cfg.ignored_base_url.as_deref(),
+        Some("https://other.example/api")
+    );
+
+    std::fs::write(
+        dir.path().join("unmei.author.ron"),
+        format!(r#"( base_url: "{DEFAULT_BASE_URL}", model: "author/m1" )"#),
+    )
+    .unwrap();
+    let cfg = resolve_provider(input(dir.path(), None, None)).unwrap();
+    assert_eq!(cfg.base_url, DEFAULT_BASE_URL);
+    assert_eq!(cfg.ignored_base_url, None);
 }
 
 fn pin_input<'a>(dir: &'a Path, flag: Option<&'a str>, create: bool) -> ConfigInput<'a> {
@@ -603,6 +626,7 @@ fn credential_bearing_debug_is_opaque() {
         model: "author/m1".into(),
         api_key: "dummy-key-abc123".into(),
         decision_pin: None,
+        ignored_base_url: None,
     };
     let chat = OpenAiChat::new("http://127.0.0.1:9", "dummy-key-abc123");
     for rendered in [format!("{cfg:?}"), format!("{chat:?}")] {
@@ -814,4 +838,35 @@ fn bom_author_config_resolves_like_a_plain_one() {
 
     assert_eq!(with_bom.base_url, plain.base_url);
     assert_eq!(with_bom.model, plain.model);
+}
+
+/// An author file that cannot be read as text is an error naming the path,
+/// not a silent fall back to the defaults.
+#[test]
+fn unreadable_author_file_is_an_error_naming_the_path() {
+    let _env = ENV_LOCK.lock().unwrap();
+    set_env("UNMEI_API_KEY", "test-key-999");
+    let utf16: Vec<u8> = "( model: \"author/m1\" )"
+        .encode_utf16()
+        .flat_map(u16::to_le_bytes)
+        .collect();
+    let utf16_with_bom: Vec<u8> = [0xff, 0xfe].into_iter().chain(utf16.clone()).collect();
+    for bytes in [utf16, utf16_with_bom, vec![0xff, 0xfe, 0xfd, b'(', b')']] {
+        let dir = tmp_dir();
+        let path = dir.path().join("unmei.author.ron");
+        std::fs::write(&path, bytes).unwrap();
+        let err = resolve_provider(input(dir.path(), Some("author/m1"), None))
+            .expect_err("an unreadable author file must not fall back to the defaults");
+        assert!(err.contains(&path.display().to_string()), "{err}");
+    }
+}
+
+/// A missing author file is the one read failure that means "use the defaults".
+#[test]
+fn missing_author_file_falls_back_to_the_defaults() {
+    let _env = ENV_LOCK.lock().unwrap();
+    set_env("UNMEI_API_KEY", "test-key-999");
+    let dir = tmp_dir();
+    let cfg = resolve_provider(input(dir.path(), Some("author/m1"), None)).unwrap();
+    assert_eq!(cfg.base_url, DEFAULT_BASE_URL);
 }

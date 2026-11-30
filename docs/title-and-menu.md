@@ -42,6 +42,7 @@ This section covers the **Decisions group** in the Settings view and the **crede
 - **Plain text, the key only.** A read is the whole file, trimmed of surrounding ASCII whitespace; a trailing newline is fine; an empty or whitespace-only file is **Not set**. There is no schema, no parse step, no unknown-key tolerance question, and no error path that can quote the value. Chosen over RON deliberately: `ron`'s parse errors display the offending input, which could echo the key into `<pack-dir>.log`, and "the key is never logged" is a standing rule.
 - **Path derivation is one shared helper**: a pure `credentials_path_in(config_dir: &Path) -> PathBuf` plus `default_config_dir() -> PathBuf` (Windows `%APPDATA%`; Unix `$XDG_CONFIG_HOME`, else `$HOME/.config`). Tests call the pure function with a `tempfile::TempDir`; **no test ever reads or writes the real `%APPDATA%`/`~/.config`**, and nothing mutates process-global environment (`std::env::set_var` is racy across the harness's parallel tests). The `credentials` file name is the helper's, not a caller's.
 - **Atomic write**: a temp sibling then a rename, exactly as `app/src/settings.rs` and `write_save` do — `credentials.tmp` beside the target. On Unix the temp file is created **`0600`** (`OpenOptionsExt::mode`) with `create_new(true)`, so the key is private from its first byte and there is no chmod-after window; a stale `credentials.tmp` left by a crashed write is removed best-effort first, so a leftover can never block a later write (or smuggle a pre-created file's mode); a failed rename removes the temp best-effort. The `unmei/` directory is created **`0700`** (Unix) on the first write that needs it.
+- **Durable** *(amended 2026-11-29)*: the temp is synced (`File::sync_all`) before the rename, and on Unix the parent directory is synced after it, so a power loss after a successful write cannot bring back the old key. The settings file and the read log are atomic but not durable; the credential file and the save slots are the only durable writes.
 - **Windows**: no extra call. `%APPDATA%` is already ACL'd to the account, and the temp-sibling + rename supplies the atomicity. No `windows-sys` ACL is attempted.
 - **Lifecycle**: no file until the first **successful** write. A load never writes; opening the Settings view never writes; Clear deletes the file and leaves the directory. Not set means no file, or an empty one, treated identically.
 - **Read moments**: at launch (to build the resolver), on **every Settings-view open** (to pick up a hand-edit), and after every in-app write. A hand-edit is therefore picked up the next time the view is opened — no watcher, no timer, no live reload while the view is open. Reading never rewrites the file.
@@ -85,7 +86,7 @@ This section covers the **Decisions group** in the Settings view and the **crede
 | From environment (OpenRouter key) | `From environment — Invalid, an OpenRouter key` + the env note | not editable; `Clear key` disabled |
 | Not set, unreadable file | `Not set` (the reason is in the log) | empty, editable |
 
-- The **fingerprint** is the fixed `sk-nano-` prefix when the key has it, otherwise the first ≤6 characters of the key, then `…`, then its last 4 — never more of the key than that. *(Amended 2026-11-16: the fingerprint was always the first ≤6 characters.)*
+- The **fingerprint** of a key with the fixed `sk-nano-` prefix is that prefix, then `…`, then its last 4. Any other key shows its first ≤2 characters, then `…`, then its last 2 — never more of the key than that. *(Amended 2026-11-16: the fingerprint was always the first ≤6 characters. Amended 2026-11-28: another key showed its first ≤6 and last 4.)*
 - The **env note** reads `NANOGPT_API_KEY overrides the stored key. Unset it and relaunch to use the stored key.`
 - The **path line** reads `Stored in <path>` and is followed by a `Copy path` control, which writes that path to the clipboard through the existing `bevy_clipboard` resource (`bevy/system_clipboard` is enabled, so it is the real OS clipboard). Activation changes the control's label to `Copied` for 1.5 s; there is no new surface and no Notice — `Copied` is a label, not a message.
 - While the env key is present the stored key is never used and never rewritten; the row is read-only and `Clear key` is disabled.
@@ -341,7 +342,7 @@ This section covers only the title's **look**: its layout, its backdrop, its wor
 ### 5. Settings from the title
 
 - The title's door opens the **same Settings view** as the overlay's ([Title](#title) §4, [Menu overlay](runtime-hardening.md#menu-overlay) §5): Audio, Play and the Decisions group, the same walk.
-- **Placement**: the same centred panel at the column's width, top-anchored inside the frame and internally scrollable when the groups exceed it; the back control — `← Back to title`, [Title](#title) §4's door-aware label — sits at the bottom of the panel.
+- **Placement**: the same centred panel at the column's width, top-anchored inside the frame and internally scrollable when the groups exceed it; the back control — `← Back to title`, [Title](#title) §4's door-aware label — is pinned at the panel's foot, outside the scrolling body, so it stays on screen at any scroll position *(amended 2026-11-28)*. The overlay's door pins its `← Back to slots` the same way, at the foot of its main column.
 - **No rail, no Resume, no `Exit to title`** on this door ([Title](#title) §4). The wordmark and the five rows are gone while Settings is open; returning restores them with focus re-started per [Title](#title) §2.
 
 ### 6. Gallery's row
@@ -385,7 +386,7 @@ The mock's numbers, as the build's starting point; exact pixels may be tuned wit
 - The reason line renders [Title](#title) §2's three strings, muted when Continue is enabled and warm-warn when it explains a disabled Continue.
 - The legend renders exactly [Title](#title) §6's string, once, right-aligned in the foot row.
 - **`Gallery` opens the gallery** *(amended 2026-10-05)*: the row renders enabled with no caption, stays in the walk, and both keyboard and pointer activate it.
-- Settings from the title renders the shared groups with `← Back to title` at the bottom, and no Resume or `Exit to title` control; `Esc` returns to the title.
+- Settings from the title renders the shared groups with `← Back to title` pinned at the panel's foot, outside the scroll, and no Resume or `Exit to title` control; `Esc` returns to the title.
 - Keyboard and pointer produce the same focus and the same activation on every row, with the ring always visible.
 
 ### Amendments
@@ -397,6 +398,7 @@ Amendments to this section are dated and made **in place**, with a note here say
 - **2026-10-05**: the `Gallery` row is enabled and its caption retired — the intro, §1's mock, §6, §7's caption row and §8 are amended in place. The gallery itself is [Gallery](#gallery).
 - **2026-10-14**: the settled banner above now reads **Built** — the look shipped. No look rule changed.
 - **2026-11-14**: the default look's redesign supersedes §1, §2's art bullet (the no-veil rule), §4, §5, §7 and §8's layout tests; the pointer above the intro names them. The owner is [Default look](#default-look) §3.
+- **2026-11-28**: Settings' back control is pinned at the foot of the panel, outside the scrolling body, on both doors; §5's placement bullet and §8's Settings line are amended in place (issue #220). The scroll, the groups and the walk are unchanged.
 
 ### Out of scope for this section
 

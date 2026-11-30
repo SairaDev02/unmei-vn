@@ -17,7 +17,6 @@ use unmei_engine::runner::Wait;
 
 use super::controls::{focus_for_id, is_enabled, surface_ids};
 use super::finding::{rules, Finding, Location};
-use super::walk::walk_keys;
 use crate::credentials::ClipboardPort;
 use crate::menu::{MenuFocus, MenuState, MenuView};
 use crate::Runtime;
@@ -91,6 +90,9 @@ pub fn apply(
                         .map(|(index, _)| index + 1)
                         .collect();
                     match matches.as_slice() {
+                        [index] if *index > 9 => {
+                            return Err(fail(rules::STEP_NO_TARGET, format!("no option {index}")))
+                        }
                         [index] => *index,
                         [] => {
                             return Err(fail(
@@ -186,7 +188,7 @@ pub fn apply(
             };
             render
                 .capture(app, run, name.as_deref())
-                .map_err(|message| fail(rules::RENDER_UNAVAILABLE, message))?;
+                .map_err(|error| fail(error.rule(), error.into_message()))?;
             Ok(Applied::Input)
         }
         Step::Click(click) => {
@@ -198,7 +200,12 @@ pub fn apply(
                 .map_err(|error| fail(error.rule, error.message))?;
             Ok(Applied::Input)
         }
-        Step::Expect(expect) => Ok(Applied::Assert(expect.clone())),
+        Step::Expect(expect) => {
+            if let (Expect::ControlRect { id, .. }, Some(_)) = (expect, render) {
+                super::render::reveal_control(app, run, id);
+            }
+            Ok(Applied::Assert(expect.clone()))
+        }
     }
 }
 
@@ -291,9 +298,9 @@ impl ActivationError {
     }
 }
 
-/// Walk focus to a control with the walk keys — the arrows, as a player would —
-/// then press Enter. Fails with the rule id that names why the control is out of
-/// reach (`docs/keiko-spec.md` §3.1).
+/// Walk focus to a control along its planned route (spec §3.1), then press
+/// Enter, exactly as a player would. Fails with the rule id that names why the
+/// control is out of reach.
 pub fn activate_control(app: &mut App, run: FrameRun, id: &str) -> Result<(), ActivationError> {
     let Some(target) = focus_for_id(id) else {
         return Err(ActivationError::no_target(format!(
@@ -311,32 +318,45 @@ pub fn activate_control(app: &mut App, run: FrameRun, id: &str) -> Result<(), Ac
     if !is_enabled(&menu, id, app.world()) {
         return Err(ActivationError::disabled(format!("`{id}` is disabled")));
     }
-    for _ in 0..64 {
-        if app.world().resource::<MenuState>().focus == target {
-            break;
-        }
-        let before = app.world().resource::<MenuState>().focus;
-        // The menus walk the arrow keys; a view that only walks one axis ignores
-        // the other key, so trying both is how one case drives every surface.
-        for key in walk_keys(app.world().resource::<MenuState>().focus, target) {
-            tap(app, run, key);
-            if app.world().resource::<MenuState>().focus != before {
-                break;
-            }
-        }
-        if app.world().resource::<MenuState>().focus == before {
+    let from = menu.focus;
+    let route = crate::keiko::route::plan(&menu, walk_counts(app), from, target).map_err(|unreachable| {
+        ActivationError::no_target(format!(
+            "`{id}` is not reachable from `{}`: searched {} stops with ArrowDown, ArrowRight, ArrowUp, ArrowLeft and Tab",
+            focus_name(unreachable.from),
+            unreachable.searched
+        ))
+    })?;
+    for hop in route {
+        tap(app, run, hop.key);
+        let reached = app.world().resource::<MenuState>().focus;
+        if reached != hop.to {
             return Err(ActivationError::no_target(format!(
-                "focus cannot reach `{id}` from the current control"
+                "the walk left its route to `{id}` at {:?}: planned `{}`, reached `{}`",
+                hop.key,
+                focus_name(hop.to),
+                focus_name(reached)
             )));
         }
     }
-    if app.world().resource::<MenuState>().focus != target {
-        return Err(ActivationError::no_target(format!(
-            "focus cannot reach `{id}`"
-        )));
-    }
     tap(app, run, KeyCode::Enter);
     Ok(())
+}
+
+/// The entry counts the menu's walk reads from the take's pack.
+pub(super) fn walk_counts(app: &App) -> crate::menu::WalkCounts {
+    app.world()
+        .get_resource::<Runtime>()
+        .map(|runtime| crate::menu::WalkCounts {
+            gallery: runtime.runner.pack().gallery_entries().len(),
+            timeline: runtime.runner.pack().timeline_entries().len(),
+        })
+        .unwrap_or_default()
+}
+
+/// A focus as a case names it: its control id, or its variant when the table
+/// gives it none.
+pub(super) fn focus_name(focus: crate::menu::MenuFocus) -> String {
+    crate::keiko::controls::id_for_focus(focus).unwrap_or_else(|| format!("{focus:?}"))
 }
 
 /// The finding a `frame` or `click` step files when the take has no rendered
@@ -400,9 +420,9 @@ fn save_or_load(
     } else {
         "overlay.load-tab"
     };
-    // Tab is the sections' key and the arrows walk the ledger's rows, so the
-    // step presses Tab until the section is in reach. No step writes menu state
-    // (spec §3, K9).
+    // The top bar is outside the card grid's arrow walk: Tab is the only way
+    // from the slots to the tabs, so the step presses it until the tab is in
+    // reach. No step writes menu state (spec §3, K9).
     for _ in 0..4 {
         if app.world().resource::<MenuState>().focus
             == focus_for_id(tab).unwrap_or(MenuFocus::SaveTab)

@@ -91,6 +91,65 @@ impl Plugin for TickNotice {
     }
 }
 
+/// Delays a key check's verdict by wall time once one is in flight, so the
+/// released verdict cannot land within the frames settling runs. This is a
+/// starved machine made deterministic.
+struct SlowKeyCheck;
+
+impl Plugin for SlowKeyCheck {
+    fn build(&self, app: &mut App) {
+        app.add_systems(
+            Update,
+            |mut pending: ResMut<crate::core::PendingKeyCheck>, mut wrapped: Local<bool>| {
+                if *wrapped {
+                    return;
+                }
+                let Some(original) = pending.task.take() else {
+                    return;
+                };
+                *wrapped = true;
+                pending.task = Some(bevy::tasks::AsyncComputeTaskPool::get().spawn(async move {
+                    std::thread::sleep(std::time::Duration::from_millis(300));
+                    original.await
+                }));
+            },
+        );
+    }
+}
+
+#[test]
+fn a_released_key_check_lands_before_the_take_settles() {
+    let (_dir, root, pack) = demo_pack();
+    let case = parse_case(
+        "tests/key.keiko",
+        "keiko 1
+fault key-check hold
+setting play.text_speed 0
+
+activate title.settings
+         activate settings.key
+type \"sk-nano-abcdefghijklmnop\"
+press Enter
+release-key-check
+",
+    )
+    .expect("the case parses");
+    let result = run_with(request(&case, &pack, &root), vec![SlowKeyCheck]);
+
+    result.outcome.expect("the take passes");
+    let row = result
+        .observation
+        .controls
+        .iter()
+        .find(|control| control.id == "settings.key")
+        .expect("the key row");
+    assert!(
+        !row.label.starts_with("Checking"),
+        "the settled observation shows the verdict, got `{}`",
+        row.label
+    );
+}
+
 #[test]
 fn a_panicking_system_ends_the_take_with_keiko_panic_and_the_next_take_passes() {
     let (_dir, root, pack) = demo_pack();
@@ -119,6 +178,31 @@ fn a_panicking_system_ends_the_take_with_keiko_panic_and_the_next_take_passes() 
         second.observation.text.as_deref(),
         Some("Morning light. A folded letter on the ground, half under a shoe.")
     );
+}
+
+/// A plugin that panics while the app is still being set up.
+struct PanicAtSetup;
+
+impl Plugin for PanicAtSetup {
+    fn build(&self, _app: &mut App) {
+        panic!("the setup panicked on purpose");
+    }
+}
+
+#[test]
+fn a_panic_while_setting_up_the_app_is_a_keiko_panic_and_removes_the_sandbox() {
+    let (_dir, root, pack) = demo_pack();
+    let case = parse_case("tests/boom.keiko", "keiko 1\n").expect("the case parses");
+    let mut asked = request(&case, &pack, &root);
+    asked.keep = true;
+    let result = run_with(asked, vec![PanicAtSetup]);
+
+    let finding = result.outcome.expect_err("a setup panic ends the take");
+    assert_eq!(finding.rule, rules::PANIC);
+    assert!(finding.message.contains("the setup panicked on purpose"));
+    let kept = result.kept.expect("--keep reports the folder");
+    assert!(kept.exists(), "a kept sandbox is not removed");
+    std::fs::remove_dir_all(kept.parent().unwrap()).unwrap();
 }
 
 #[test]
@@ -150,6 +234,22 @@ fn a_world_that_changes_every_frame_ends_unsettled_at_the_600_frame_guard() {
         600,
         "the guard spends its whole budget before giving up"
     );
+}
+
+#[test]
+fn a_start_case_whose_pack_copy_fails_to_load_names_the_pack_failure() {
+    let (_dir, root, pack) = demo_pack();
+    std::fs::write(root.join("pack.ron"), "(not a pack").unwrap();
+    let case =
+        parse_case("tests/start.keiko", "keiko 1\nstart first_meeting\n").expect("the case parses");
+    let finding = run(request(&case, &pack, &root))
+        .outcome
+        .expect_err("a pack that does not load cannot start a scene");
+    assert!(
+        finding.message.contains("unmei could not load the pack"),
+        "{finding:?}"
+    );
+    assert!(finding.message.contains("pack.ron"), "{finding:?}");
 }
 
 #[test]
@@ -200,8 +300,11 @@ new-game
 
 /// Another app in the same process that keeps reporting one funnel row until it
 /// is told to stop, the way a concurrently running app test does.
-fn spawn_polluter(stop: Arc<std::sync::atomic::AtomicBool>) -> std::thread::JoinHandle<u32> {
-    std::thread::spawn(move || {
+fn spawn_polluter(
+    stop: Arc<std::sync::atomic::AtomicBool>,
+) -> (std::sync::mpsc::Receiver<()>, std::thread::JoinHandle<u32>) {
+    let (ready, started) = std::sync::mpsc::channel();
+    let handle = std::thread::spawn(move || {
         let mut app = App::new();
         app.init_resource::<crate::failure::Notice>()
             .init_resource::<crate::failure::DefensiveHold>()
@@ -215,10 +318,14 @@ fn spawn_polluter(stop: Arc<std::sync::atomic::AtomicBool>) -> std::thread::Join
         while !stop.load(Ordering::Relaxed) {
             app.update();
             updates += 1;
+            if updates == 1 {
+                let _ = ready.send(());
+            }
             std::thread::sleep(std::time::Duration::from_millis(1));
         }
         updates
-    })
+    });
+    (started, handle)
 }
 
 #[test]
@@ -227,7 +334,10 @@ fn a_take_records_only_its_own_apps_failure_lines() {
     let case = parse_case("tests/own-lines.keiko", "keiko 1\n\nnew-game\n").expect("parses");
 
     let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let polluter = spawn_polluter(stop.clone());
+    let (started, polluter) = spawn_polluter(stop.clone());
+    started
+        .recv_timeout(std::time::Duration::from_secs(60))
+        .expect("the polluting app reported its first line");
     let result = run(request(&case, &pack, &root));
     stop.store(true, Ordering::Relaxed);
     let updates = polluter.join().expect("the polluting app ran");
@@ -323,5 +433,46 @@ fn a_kept_takes_session_log_holds_only_its_version_header() {
     assert_eq!(
         other_log, "other take\n",
         "the logging take's own lines do not reach its session log either"
+    );
+}
+
+/// A pack whose first scene parks on a choice of ten options, each landing on
+/// its own say-line so a settled line names the option taken.
+fn ten_option_pack() -> (tempfile::TempDir, PathBuf, Pack) {
+    let dir = tempfile::tempdir().expect("a temp dir");
+    let root = dir.path().join("ten");
+    std::fs::create_dir_all(root.join("scenes")).unwrap();
+    std::fs::create_dir_all(root.join("npcs")).unwrap();
+    std::fs::write(root.join("pack.ron"), "(name: \"ten\", entry: \"a\")").unwrap();
+    std::fs::write(root.join("state.ron"), "(met: false,)").unwrap();
+    let mut scene = String::from("Narrator: entry.\nchoice\n");
+    for n in 1..=10 {
+        scene.push_str(&format!("  \"Option {n}\" -> o{n}\n"));
+    }
+    scene.push_str("end\n");
+    for n in 1..=10 {
+        scene.push_str(&format!("label o{n}\nNarrator: took {n}.\njump done\n"));
+    }
+    scene.push_str("label done\nNarrator: done.\n");
+    std::fs::write(root.join("scenes/a.unmei"), scene).unwrap();
+    let loaded = load_pack(&root).expect("the pack loads");
+    (dir, root, loaded.pack)
+}
+
+#[test]
+fn a_pick_by_text_past_option_nine_is_no_target_and_presses_no_key() {
+    let (_dir, root, pack) = ten_option_pack();
+    let case = parse_case(
+        "tests/ten.keiko",
+        "keiko 1\nsetting play.text_speed 0\n\nnew-game\nadvance\npick \"Option 10\"\n",
+    )
+    .expect("the case parses");
+    let result = run(request(&case, &pack, &root));
+    let finding = result.outcome.expect_err("option 10 has no key");
+    assert_eq!(finding.rule, rules::STEP_NO_TARGET, "{finding:?}");
+    assert_eq!(
+        result.observation.choices.len(),
+        10,
+        "no key was pressed, so the choice is still pending"
     );
 }

@@ -49,7 +49,7 @@ Four sibling files beside the pack directory, in `Slot::ALL` order:
 | `Autosave` | `<pack-dir>.autosave.save.ron` | the game |
 
 - RON, one `SaveFile` per file; siblings of the pack, so the pack directory stays pristine and portable — the `docs/slice-save-audio.md` §1 posture, kept.
-- Each write is atomic (temp sibling + rename), exactly as `write_save` does today, and the temp name derives from the slot path so two slots never share one.
+- Each write is atomic (temp sibling + rename), and the temp name derives from the slot path so two slots never share one. *(Amended 2026-11-29: each write is also durable. `write_save` syncs the temp file before the rename and, on Unix, syncs the parent directory after it, through `sidecar::write_durable`. The credential file is the only other durable write. The settings file and the read log stay atomic but not durable.)*
 - 1-indexed, and the extension stays `.save.ron`, so a slot file is recognisable beside the pack.
 
 ### 2. Engine API (all in `engine/src/save.rs`, Bevy-free)
@@ -578,7 +578,7 @@ Every failure class a player can hit, with its surface, recovery path and verdic
 | 10 | Decision config absent: no API key, or an NPC with no pinned model | Continue-with-fallback | log `warn!` — offline is a supported mode, not a fault | every decision point falls back by design | Continue |
 | 11 | A `decide` point with no matching NPC/question — **defensive** | Defensive | `error!` + Notice | Esc → menu; the hold is visible, not silent | Continue |
 | 12 | A decision answer whose label does not exist — **defensive** | Defensive | `error!` + Notice | as row 11 | Continue |
-| 13 | `advance_say` / `choose` / `resolve_decision` returns a `RunnerError` (not parked, bad index), or `run` returns one because the script entered a jump cycle that never parks on this state ([`content-format.md` § 5](content-format.md#5-transitions)) *(amended 2026-11-17)* — **defensive** | Defensive | `error!` + Notice | as row 11 | Continue |
+| 13 | `advance_say` / `choose` / `resolve_decision` returns a `RunnerError` (not parked, bad index), or `run` returns one because the script entered a jump cycle that never parks on this state, or `resolve_decision` returns one because a decision lands again on the same label with the same state and no say-line or `choice` between ([`content-format.md` § 5](content-format.md#5-transitions)) *(amended 2026-11-17 and 2026-11-29)* — **defensive** | Defensive | `error!` + Notice | as row 11 | Continue |
 | 14 | Manual save write fails (encode error, IO error, read-only pack directory) | Continue-with-message | Notice; the slot file and the card are left as they were | retry from the overlay; fix permissions or space | Continue |
 | 15 | Autosave write fails (scene crossing, choice resolve, model-answered decision) | Continue-with-message | Notice — [Save slots](#save-slots) §4 carries this | the next crossing or resolve retries; manual save still works | Continue |
 | 16 | Slot unreadable at open: decode failure, newer version, IO error, `scene_id` absent from the pack, or a failed semantic check ([Save slots](#save-slots) §3) | Continue-with-message | the card's reason ([save slots](#save-slots), [menu overlay](#menu-overlay)) and load disabled | overwrite it, or fix the file | Continue |

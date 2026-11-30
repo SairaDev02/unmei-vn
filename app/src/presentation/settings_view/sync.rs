@@ -7,8 +7,8 @@ use bevy::ui_widgets::ScrollIntoView;
 use bevy::window::PrimaryWindow;
 
 use super::controls::{settings_label_text, SettingsBar, SettingsLabel};
-use super::groups::SettingsTree;
 use super::SettingsBody;
+use super::SettingsTree;
 use crate::input::InputOwnership;
 use crate::menu::{action_for_focus, MenuAction, MenuOrigin, MenuState, MenuView};
 use crate::settings::{self, SettingsState};

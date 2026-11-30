@@ -14,14 +14,12 @@
 //! names, so a click and a key reach one dispatch.
 
 use bevy::prelude::*;
-use bevy::ui::ScrollPosition;
-use bevy::ui_widgets::ScrollArea;
 use unmei_engine::copy;
 
 use super::super::assets::AssetWatch;
 use super::super::gallery::gallery_surface;
 use super::super::render::{Bind, ControlState, Surface, UiLook, Words};
-use super::super::settings_view::{settings_body, SettingsBody};
+use super::super::settings_view::{settings_body, settings_scroll};
 use super::super::style::TextFaces;
 use super::super::timeline::timeline_surface;
 use super::super::MenuRoot;
@@ -431,32 +429,18 @@ fn section_body(
             );
         }
         MenuView::Settings => {
-            parent
-                .spawn((
-                    SettingsBody,
-                    ScrollArea,
-                    ScrollPosition::default(),
-                    Node {
-                        width: Val::Percent(100.0),
-                        flex_grow: 1.0,
-                        min_height: Val::Px(0.0),
-                        flex_direction: FlexDirection::Column,
-                        row_gap: Val::Px(16.0),
-                        overflow: Overflow::scroll_y(),
-                        ..default()
-                    },
-                ))
-                .with_children(|body| {
-                    settings_body(
-                        body,
-                        look,
-                        faces,
-                        menu,
-                        settings,
-                        credentials,
-                        copy::text("settings.back.slots"),
-                    );
-                });
+            let Some(rendered) = settings_body(
+                parent,
+                look,
+                faces,
+                menu,
+                settings,
+                credentials,
+                copy::text("settings.back.slots"),
+            ) else {
+                return;
+            };
+            settings_scroll(&mut parent.commands(), &rendered);
         }
         MenuView::Slots | MenuView::Title => {}
     }

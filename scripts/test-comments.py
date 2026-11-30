@@ -18,7 +18,7 @@ HERE = Path(__file__).resolve().parent
 GATE = HERE / "no-new-comments.py"
 sys.path.insert(0, str(HERE))
 
-from comment_scan import in_scope, scan_rust, scan_yaml  # noqa: E402
+from comment_scan import in_scope, scan_python, scan_rust, scan_yaml  # noqa: E402
 
 RUST = "fn main() {\n    // keep: the order matters\n    let x = 1;\n}\n"
 PYTHON = "x = 1\n# keep: why x is one\n"
@@ -280,6 +280,72 @@ class RustBlockTest(unittest.TestCase):
 
     def test_block_doc_comments_are_exempt(self) -> None:
         self.assertEqual(self.scoped("/** item doc */\n/*! module doc */\nfn f() {}\n"), [])
+
+    def test_a_four_slash_banner_is_a_comment_not_rustdoc(self) -> None:
+        for src in ("//// banner\nfn f() {}\n", "////////\nfn f() {}\n"):
+            with self.subTest(src=src):
+                [comment] = scan_rust("x.rs", src)
+                self.assertEqual(comment.kind, "line")
+                self.assertEqual(self.scoped(src), [src.splitlines()[0]])
+
+    def test_a_trailing_four_slash_banner_is_a_comment(self) -> None:
+        self.assertEqual(self.scoped("fn f() {} //// banner\n"), ["//// banner"])
+
+    def test_three_slashes_stay_rustdoc(self) -> None:
+        self.assertEqual(self.scoped("/// doc\nfn f() {}\n"), [])
+
+
+class DirectiveSyntaxTest(unittest.TestCase):
+    def scoped(self, comment: str) -> list[str]:
+        return [c.text for c in scan_python("x.py", f"x = 1  {comment}\n") if in_scope(c)]
+
+    def test_real_tool_forms_are_exempt(self) -> None:
+        for comment in ("# noqa", "# noqa: E402", "# noqa:E402,W501", "# noqa: PLR0913, E501",
+                        "# type: ignore", "# type: ignore[attr-defined]",
+                        "# type: ignore[a, b]", "# -*- coding: utf-8 -*-",
+                        "# eslint-disable", "# eslint-disable-next-line no-undef",
+                        "# eslint-enable no-undef", "# eslint-env node",
+                        "# eslint eqeqeq: off"):
+            with self.subTest(comment=comment):
+                self.assertEqual(self.scoped(comment), [])
+
+    def test_block_comment_eslint_forms_are_exempt(self) -> None:
+        for src in ("/* eslint-disable */\n", "/* eslint eqeqeq: \"off\" */\n",
+                    "// eslint-disable-next-line\n"):
+            with self.subTest(src=src):
+                self.assertEqual([c for c in scan_rust("x.rs", src) if in_scope(c)], [])
+
+    def test_narration_that_starts_like_a_directive_is_counted(self) -> None:
+        for comment in ("# noqa is why this import stays", "# noqa: because of the cycle",
+                        "# type: this is narration", "# type: ignored on purpose",
+                        "# -*- narration", "# -*-", "# eslint is the linter we use",
+                        "# eslint-disabled for now", "# eslintrc lives here"):
+            with self.subTest(comment=comment):
+                self.assertEqual(self.scoped(comment), [comment])
+
+    def test_a_rust_line_comment_with_a_narrating_prefix_is_counted(self) -> None:
+        for src in ("// type: this is narration\n", "// noqa means nothing here\n",
+                    "// eslint is not used\n"):
+            with self.subTest(src=src):
+                self.assertEqual([c.text for c in scan_rust("x.rs", src) if in_scope(c)],
+                                 [src.strip()])
+
+
+class YamlApostropheTest(unittest.TestCase):
+    def scoped(self, src: str) -> list[str]:
+        return [c.text for c in scan_yaml("x.yml", src) if in_scope(c)]
+
+    def test_an_apostrophe_in_a_plain_scalar_does_not_hide_the_comment(self) -> None:
+        self.assertEqual(self.scoped("name: Dependabot's bump  # note\n"), ["# note"])
+
+    def test_an_apostrophe_in_a_plain_scalar_inside_a_list(self) -> None:
+        self.assertEqual(self.scoped("- it's here # note\n"), ["# note"])
+
+    def test_a_hash_inside_a_quoted_scalar_is_not_a_comment(self) -> None:
+        self.assertEqual(self.scoped("name: 'a # b'\nother: 'it''s # not'\n"), [])
+
+    def test_a_quoted_scalar_followed_by_a_comment(self) -> None:
+        self.assertEqual(self.scoped("name: 'it''s'  # note\n"), ["# note"])
 
 
 if __name__ == "__main__":

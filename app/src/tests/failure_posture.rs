@@ -93,6 +93,66 @@ fn the_resolved_pack_origin_reaches_the_error_screen_hint() {
 }
 
 #[test]
+fn f9_on_a_slot_that_cannot_be_statted_reports_row_16_not_a_missing_slot() {
+    captures::install();
+    let dir = tempfile::tempdir().unwrap();
+    let long_name = "p".repeat(245);
+    let pack_root = dir.path().join(&long_name);
+    copy_dir(&demo_pack_root(), &pack_root);
+    let loaded = load_pack(&pack_root).expect("pack loads");
+    let slot_path = save::save_path_for(&loaded.pack, Slot::Manual(1));
+    assert!(
+        slot_path.try_exists().is_err(),
+        "the over-long sidecar name makes the stat itself fail"
+    );
+    let mut app = app_for_pack(pack_root);
+    force_single_threaded(&mut app);
+
+    captures::take();
+    assert!(app.world().get_resource::<Runtime>().is_some(), "booted");
+    press_and_update(&mut app, KeyCode::F9);
+
+    let all = captures::take();
+    let records: Vec<_> = all
+        .iter()
+        .filter(|r| r.1 == crate::failure::LOG_TARGET)
+        .collect();
+    assert_eq!(records.len(), 1, "row 16 logs once: {all:?}");
+    assert_eq!(records[0].0, log::Level::Error);
+    assert!(records[0].2.contains("slot1"), "{:?}", records[0].2);
+}
+
+#[test]
+fn the_failure_records_whether_the_session_log_was_opened() {
+    let logged = |opened: bool| {
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .init_resource::<ButtonInput<KeyCode>>()
+            .init_resource::<ButtonInput<MouseButton>>()
+            .insert_resource(
+                RuntimeConfig::new(PathBuf::from("definitely/not/a/pack"), None)
+                    .with_dev_mode(true),
+            );
+        if opened {
+            let log =
+                crate::failure::SessionLog::open(dir.path().join("pack.log"), "header").unwrap();
+            app.insert_resource(log);
+        }
+        app.add_plugins(RuntimeCorePlugin);
+        app.update();
+        let Some(StartupFailure::Pack { log_opened, .. }) =
+            app.world().get_resource::<StartupFailure>()
+        else {
+            panic!("a missing pack is a pack failure");
+        };
+        *log_opened
+    };
+    assert!(logged(true), "an opened log may be pointed at");
+    assert!(!logged(false), "no log, no pointer");
+}
+
+#[test]
 fn the_error_screen_quits_nonzero_on_a_key_or_a_click() {
     // Each fresh app gets one quit; `should_exit` drains the message.
     for quit in [KeyCode::Escape, KeyCode::Enter, KeyCode::Space] {
@@ -129,7 +189,7 @@ fn a_defensive_failure_holds_the_runner_and_shows_the_notice() {
     captures::take();
     app.world_mut().resource_mut::<Notice>().text = None;
     fake.release();
-    pump_until(&mut app, on_hold);
+    pump_until(&mut app, "the runner to go on hold", on_hold);
 
     let records = failure_lines();
     assert_eq!(records.len(), 1, "row 12 logs once: {records:?}");
@@ -627,6 +687,50 @@ fn a_wait_free_cycle_after_a_say_lands_on_row_13_with_the_hold() {
             && records[0].2.contains("`jump top` in scene `a`"),
         "row 13's string with the runner's detail: {:?}",
         records[0].2
+    );
+    assert!(app.world().resource::<DefensiveHold>().is_held());
+    assert_eq!(
+        app.world().resource::<Notice>().text.as_deref(),
+        Some("the story can't continue — Esc for the menu")
+    );
+}
+
+/// An offline decide loop that passes no say-line while `met_ace` is false.
+/// Its `if` keeps pack load from seeing the cycle.
+const SPINNING_DECIDE_LOOP: &str = "label top\nif met_ace\nA: met.\nendif\ndecide ace.greet -> reply\nlabel reply.warm\njump top\nlabel reply.cold\njump top\nlabel reply.none\njump top\n";
+
+#[test]
+fn an_offline_decide_loop_with_no_say_line_lands_on_row_13_with_one_log_line() {
+    captures::install();
+    let pack = temp_custom_pack(&[("a", SPINNING_DECIDE_LOOP)], None, "a");
+    let mut app = boot_app_unstarted(pack.path().join("pack"), None);
+    app.init_resource::<crate::failure::TapLog>();
+    app.update();
+    force_single_threaded(&mut app);
+    captures::take();
+
+    enter_play(&mut app);
+    for _ in 0..10 {
+        app.update();
+    }
+
+    let (recorded, _) = app.world().resource::<crate::failure::TapLog>().since(0);
+    let rows: Vec<u32> = recorded
+        .iter()
+        .filter(|line| line.row == 12 || line.row == 13)
+        .map(|line| line.row)
+        .collect();
+    assert_eq!(rows, vec![13], "{recorded:?}");
+    let stopped: Vec<_> = failure_lines()
+        .into_iter()
+        .filter(|(_, _, line)| line.starts_with("the story can't continue"))
+        .collect();
+    assert_eq!(stopped.len(), 1, "{stopped:?}");
+    assert_eq!(stopped[0].0, log::Level::Error);
+    assert!(
+        stopped[0].2.contains("`reply.cold` in scene `a`"),
+        "row 13's string with the runner's detail: {:?}",
+        stopped[0].2
     );
     assert!(app.world().resource::<DefensiveHold>().is_held());
     assert_eq!(

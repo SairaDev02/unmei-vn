@@ -123,7 +123,11 @@ fn a_decision_wait_marks_nothing_and_a_model_landing_marks_its_line() {
     let before_decision = read_state(&app).log.clone();
     press_and_update(&mut app, KeyCode::Space); // reunion say -> decision
     assert!(matches!(wait(&app), Some(Wait::Decision { .. })));
-    pump_until(&mut app, |_| fake.calls() == 1);
+    pump_until(
+        &mut app,
+        "the decision resolver to be called 1 time(s)",
+        |_| fake.calls() == 1,
+    );
     assert_eq!(read_state(&app).arrival_read(), None);
     assert_eq!(
         read_state(&app).log,
@@ -133,7 +137,7 @@ fn a_decision_wait_marks_nothing_and_a_model_landing_marks_its_line() {
 
     // The model answer lands `warm` on reunion line 14 and flushes the mark.
     fake.release();
-    pump_until(&mut app, parked_on_say);
+    pump_until(&mut app, "the runner to park on a say line", parked_on_say);
     let state = read_state(&app);
     assert!(state.is_read("reunion", 14));
     assert!(state.is_visited("reunion"));
@@ -725,7 +729,11 @@ fn a_held_fallback_answer_flushes_the_read_log_on_resume() {
     press_and_update(&mut app, KeyCode::Digit1);
     press_and_update(&mut app, KeyCode::Space); // crossing into reunion
     press_and_update(&mut app, KeyCode::Space); // reunion say -> decision
-    pump_until(&mut app, |_| fake.calls() == 1);
+    pump_until(
+        &mut app,
+        "the decision resolver to be called 1 time(s)",
+        |_| fake.calls() == 1,
+    );
     let autosave = std::fs::read(autosave_path(&app)).unwrap();
     let read_before = read_log_on_disk(&app).unwrap();
 
@@ -733,7 +741,7 @@ fn a_held_fallback_answer_flushes_the_read_log_on_resume() {
     // applied, so neither log changes yet.
     press_and_update(&mut app, KeyCode::Escape);
     fake.release();
-    pump_until(&mut app, |app| {
+    pump_until(&mut app, "the decision answer to be held", |app| {
         app.world().resource::<HeldDecision>().0.is_some()
     });
     assert_eq!(read_log_on_disk(&app).unwrap(), read_before);
@@ -742,7 +750,7 @@ fn a_held_fallback_answer_flushes_the_read_log_on_resume() {
     // Resume: the held fallback applies, marks its landing line and flushes the
     // read log — while still leaving the autosave alone.
     press_and_update(&mut app, KeyCode::Escape);
-    pump_until(&mut app, parked_on_say);
+    pump_until(&mut app, "the runner to park on a say line", parked_on_say);
     assert!(
         read_log_on_disk(&app).unwrap().is_read("reunion", 19),
         "the held fallback flushed its knowledge"
@@ -1328,7 +1336,11 @@ fn skip_ends_at_a_decision_wait_without_resolving() {
     tick_update(&mut app);
     assert!(matches!(wait(&app), Some(Wait::Decision { .. })));
 
-    pump_until(&mut app, |_| fake.calls() == 1);
+    pump_until(
+        &mut app,
+        "the decision resolver to be called 1 time(s)",
+        |_| fake.calls() == 1,
+    );
     assert!(
         app.world().resource::<PendingDecision>().0.is_some(),
         "skip neither resolved nor cancelled the request"
@@ -1735,7 +1747,11 @@ fn force_holds_at_a_decision_and_never_resolves_for_the_player() {
 
     // The request still answers; force resumes on the say the answer lands on.
     fake.release();
-    pump_until(&mut app, |_| fake.calls() == 1);
+    pump_until(
+        &mut app,
+        "the decision resolver to be called 1 time(s)",
+        |_| fake.calls() == 1,
+    );
     advance_time(&mut app, 0.05);
     step_input(&mut app);
     assert!(skip_force(&app), "force resumes after the answer");

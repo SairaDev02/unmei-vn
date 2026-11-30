@@ -10,6 +10,7 @@
 //!
 //! - [`sibling_path`] — where a sidecar lives.
 //! - [`write_atomic`] — how its bytes land, whole or not at all.
+//! - [`write_durable`] — the same, plus a sync to disk; only the save slots use it.
 //!
 //! What is *inside* a sidecar is its owner's business, and so is what a failed
 //! write means to the caller. The credential file is deliberately not a sidecar
@@ -53,21 +54,69 @@ pub fn sibling_path(pack_root: &Path, suffix: &str) -> PathBuf {
 /// The error is the raw IO error; the caller adds the path it asked for, because
 /// only the caller knows which sidecar it was writing.
 pub fn write_atomic(path: &Path, contents: &str) -> io::Result<()> {
+    write_with(path, contents, Durability::Atomic)
+}
+
+/// Write `contents` to the sidecar at `path`, atomically and durably.
+///
+/// Everything [`write_atomic`] guarantees, plus: the temp is synced to disk
+/// before the rename, and on Unix the parent directory is synced after it, so
+/// a power loss right after `Ok` cannot bring back the previous bytes or lose
+/// the file. Only the save slots use this; the settings file and the read log
+/// stay on [`write_atomic`] because losing their last write costs nothing the
+/// player cannot redo.
+pub fn write_durable(path: &Path, contents: &str) -> io::Result<()> {
+    write_with(path, contents, Durability::Durable)
+}
+
+/// Sync the directory that holds `path`, so a rename into it survives a power
+/// loss. A no-op off Unix, where a directory cannot be opened for syncing.
+pub fn sync_parent_dir(path: &Path) -> io::Result<()> {
+    #[cfg(unix)]
+    {
+        let parent = match path.parent() {
+            Some(parent) if !parent.as_os_str().is_empty() => parent,
+            _ => Path::new("."),
+        };
+        std::fs::File::open(parent)?.sync_all()?;
+    }
+    #[cfg(not(unix))]
+    let _ = path;
+    Ok(())
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Durability {
+    Atomic,
+    Durable,
+}
+
+fn write_with(path: &Path, contents: &str, durability: Durability) -> io::Result<()> {
     let temp = path.with_extension("ron.tmp");
-    if let Err(error) = write_temp(&temp, contents) {
+    if let Err(error) = write_temp(&temp, contents, durability) {
         discard(&temp);
         return Err(error);
     }
-    rename_temp(&temp, path)
+    rename_temp(&temp, path)?;
+    if durability == Durability::Durable {
+        sync_parent_dir(path)?;
+    }
+    Ok(())
 }
 
 /// The write phase: the whole new bytes land in `temp`.
-fn write_temp(temp: &Path, contents: &str) -> io::Result<()> {
+fn write_temp(temp: &Path, contents: &str, durability: Durability) -> io::Result<()> {
     #[cfg(test)]
     if let Some(landed) = faults::take_partial_write() {
         return faults::partial_temp_write(temp, contents, landed);
     }
-    std::fs::write(temp, contents)
+    if durability == Durability::Atomic {
+        return std::fs::write(temp, contents);
+    }
+    use std::io::Write as _;
+    let mut file = std::fs::File::create(temp)?;
+    file.write_all(contents.as_bytes())?;
+    file.sync_all()
 }
 
 /// The rename phase: `temp` replaces `path` as one file.
@@ -205,6 +254,47 @@ mod tests {
             1,
             "only the sidecar is left"
         );
+    }
+
+    #[test]
+    fn a_durable_write_replaces_the_whole_file_and_leaves_no_temp() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("demo-pack.slot1.save.ron");
+
+        write_durable(&path, "first").unwrap();
+        write_durable(&path, "second, which is longer").unwrap();
+
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap(),
+            "second, which is longer"
+        );
+        assert_eq!(
+            std::fs::read_dir(dir.path()).unwrap().count(),
+            1,
+            "only the sidecar is left"
+        );
+    }
+
+    #[test]
+    fn a_durable_write_failing_after_a_partial_temp_discards_it_and_keeps_the_target() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("demo-pack.slot1.save.ron");
+        std::fs::write(&path, "previous save").unwrap();
+
+        {
+            let _armed = faults::arm(faults::WriteFault::PartialWrite(4));
+            assert!(write_durable(&path, "a whole new save").is_err());
+        }
+
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "previous save");
+        assert!(!path.with_extension("ron.tmp").exists());
+    }
+
+    #[test]
+    fn syncing_a_parent_directory_succeeds_for_a_file_in_an_existing_directory() {
+        let dir = tempfile::tempdir().unwrap();
+        sync_parent_dir(&dir.path().join("anything")).unwrap();
+        sync_parent_dir(Path::new("relative-name")).unwrap();
     }
 
     #[test]

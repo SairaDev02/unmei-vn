@@ -101,6 +101,20 @@ fn an_unknown_verb_or_a_malformed_step_is_a_syntax_finding() {
 }
 
 #[test]
+fn a_click_position_must_be_finite() {
+    for text in [
+        "keiko 1\nclick nan nan\n",
+        "keiko 1\nclick inf 0\n",
+        "keiko 1\nclick 0 -inf\n",
+        "keiko 1\nclick 1 NaN\n",
+    ] {
+        let finding = parse(text).expect_err("must fail");
+        assert_eq!(finding.rule, rules::CASE_SYNTAX, "{text:?}");
+    }
+    assert!(parse("keiko 1\nclick 640 360.5\n").is_ok());
+}
+
+#[test]
 fn a_duration_takes_seconds_or_milliseconds_and_rounds_later() {
     assert_eq!(
         parse_ok("keiko 1\nwait 2s\n").steps[0].step,
@@ -113,6 +127,48 @@ fn a_duration_takes_seconds_or_milliseconds_and_rounds_later() {
     assert_eq!(
         parse_ok("keiko 1\nwait 0.98s\n").steps[0].step,
         Step::Wait(Duration::from_millis(980))
+    );
+}
+
+#[test]
+fn a_duration_past_the_range_of_duration_is_a_syntax_finding_and_does_not_panic() {
+    for text in [
+        "keiko 1\nwait 1e20s\n",
+        "keiko 1\nwait 1e30ms\n",
+        "keiko 1\nfault decision-slow ace.greet 1e20s\n",
+    ] {
+        let finding = parse(text).expect_err("must fail");
+        assert_eq!(finding.rule, rules::CASE_SYNTAX, "{text:?}");
+        assert_eq!(finding.path, Location::Line(2), "{text:?}");
+    }
+}
+
+#[test]
+fn a_wait_or_a_decision_slow_over_sixty_seconds_is_a_syntax_finding() {
+    for text in [
+        "keiko 1\nwait 61s\n",
+        "keiko 1\nwait 60001ms\n",
+        "keiko 1\nfault decision-slow ace.greet 61s\n",
+    ] {
+        let finding = parse(text).expect_err("must fail");
+        assert_eq!(finding.rule, rules::CASE_SYNTAX, "{text:?}");
+        assert_eq!(finding.path, Location::Line(2), "{text:?}");
+    }
+    assert_eq!(
+        parse_ok("keiko 1\nwait 60s\n").steps[0].step,
+        Step::Wait(Duration::from_secs(60))
+    );
+    parse_ok("keiko 1\nfault decision-slow ace.greet 60s\n");
+}
+
+#[test]
+fn an_advance_count_over_a_thousand_is_a_syntax_finding() {
+    let finding = parse("keiko 1\nadvance 1001\n").expect_err("must fail");
+    assert_eq!(finding.rule, rules::CASE_SYNTAX);
+    assert_eq!(finding.path, Location::Line(2));
+    assert_eq!(
+        parse_ok("keiko 1\nadvance 1000\n").steps[0].step,
+        Step::Advance(1000)
     );
 }
 
@@ -299,6 +355,49 @@ fn every_unknown_reference_is_a_reference_finding() {
 }
 
 #[test]
+fn a_fault_point_or_sprite_expect_naming_no_known_npc_is_a_reference_finding() {
+    let cases = [
+        ("fault decision-hold nobody.greet", 2, "unknown NPC"),
+        (
+            "fault decision-error nobody.greet transport",
+            2,
+            "unknown NPC",
+        ),
+        ("fault decision-hold greet", 2, "not `<npc>.<question>`"),
+        ("expect sprite nobody happy", 5, "unknown NPC"),
+        ("expect sprite nobody none", 5, "unknown NPC"),
+    ];
+    for (line, number, expected) in cases {
+        let (header, step) = if line.starts_with("fault") {
+            (line, "")
+        } else {
+            ("", line)
+        };
+        let findings = validate_text(&format!(
+            "keiko 1\n{header}\nstart first\nnew-game\n{step}\n"
+        ));
+        let reference: Vec<_> = findings
+            .iter()
+            .filter(|finding| finding.rule == rules::CASE_REFERENCE)
+            .collect();
+        assert_eq!(reference.len(), 1, "{line}: {findings:?}");
+        assert!(
+            reference[0].message.contains(expected),
+            "{line}: {findings:?}"
+        );
+        assert_eq!(
+            reference[0].path,
+            Location::Line(number),
+            "{line}: {findings:?}"
+        );
+    }
+    let known = validate_text(
+        "keiko 1\nstart first\nnew-game\nexpect sprite ace anything\nexpect sprite ace none\n",
+    );
+    assert_eq!(known, Vec::new());
+}
+
+#[test]
 fn a_state_header_without_a_start_is_a_reference_finding() {
     let findings = validate_text("keiko 1\nstate mood = \"high\"\nnew-game\n");
     assert!(
@@ -356,4 +455,86 @@ fn the_control_table_is_the_validator_s_authority() {
     let findings =
         validate_text("keiko 1\nactivate overlay.resume\nexpect control confirm.no focused\n");
     assert_eq!(findings, Vec::new());
+}
+
+#[test]
+fn a_rect_assertion_parses_its_four_numbers_and_an_optional_tolerance() {
+    let case = parse_ok(
+        "keiko 1\nexpect control title.new-game rect 10 20.5 300 40\nexpect control title.quit rect 0 0 1280 720 \u{b1}2\n",
+    );
+    assert_eq!(
+        case.steps[0].step,
+        Step::Expect(Expect::ControlRect {
+            id: "title.new-game".to_string(),
+            rect: [10.0, 20.5, 300.0, 40.0],
+            tolerance: 0.5,
+        })
+    );
+    assert_eq!(
+        case.steps[1].step,
+        Step::Expect(Expect::ControlRect {
+            id: "title.quit".to_string(),
+            rect: [0.0, 0.0, 1280.0, 720.0],
+            tolerance: 2.0,
+        })
+    );
+}
+
+#[test]
+fn a_malformed_rect_assertion_is_a_syntax_error() {
+    for step in [
+        "expect control title.quit rect 0 0 10",
+        "expect control title.quit rect -1 0 10 10",
+        "expect control title.quit rect 0 0 10 10 \u{b1}",
+        "expect control title.quit rect 0 0 10 10 \u{b1}-1",
+        "expect control title.quit rect 0 0 10 wide",
+        "expect control title.quit rect 0 0 10 10 2",
+    ] {
+        let finding = parse(&format!("keiko 1\n{step}\n")).expect_err(step);
+        assert_eq!(finding.rule, rules::CASE_SYNTAX, "{step}");
+    }
+}
+
+#[test]
+fn a_fixture_or_pack_file_path_must_stay_inside_its_folder() {
+    let pack_dir = tempfile::tempdir().unwrap();
+    let tests_dir = pack_dir.path().join("tests");
+    std::fs::create_dir_all(&tests_dir).unwrap();
+    std::fs::write(tests_dir.join("ok.ron"), "()").unwrap();
+    std::fs::write(pack_dir.path().join("outside.txt"), "host file").unwrap();
+    let absolute = pack_dir.path().join("outside.txt");
+    let absolute = absolute.to_str().unwrap();
+
+    let pack = facts_pack();
+    let facts = Facts {
+        pack: &pack,
+        settings_keys: SETTINGS,
+        key_names: KEYS,
+        tests_dir: Some(&tests_dir),
+    };
+    let cases = [
+        "fixture env-key ../outside.txt".to_string(),
+        format!("fixture env-key {absolute}"),
+        "fault pack-file pack.ron ../outside.txt".to_string(),
+        "fault pack-file ../outside.ron ok.ron".to_string(),
+        "fault pack-file-missing ../outside.txt".to_string(),
+    ];
+    for header in &cases {
+        let case = parse_ok(&format!("keiko 1\n{header}\nstart first\nnew-game\n"));
+        let findings = validate(&case, "tests/a.keiko", &facts);
+        let reference: Vec<_> = findings
+            .iter()
+            .filter(|finding| finding.rule == rules::CASE_REFERENCE)
+            .collect();
+        assert_eq!(reference.len(), 1, "{header}: {findings:?}");
+        assert!(
+            reference[0].message.contains("relative path inside"),
+            "{header}: {findings:?}"
+        );
+    }
+
+    let case = parse_ok(
+        "keiko 1\nfixture env-key ok.ron\nfault pack-file pack.ron ok.ron\nstart first\nnew-game\n",
+    );
+    assert_eq!(validate(&case, "tests/a.keiko", &facts), Vec::new());
 }

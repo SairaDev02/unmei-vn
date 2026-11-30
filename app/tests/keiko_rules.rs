@@ -127,13 +127,18 @@ use std::sync::atomic::{AtomicU64, Ordering};
 static COUNTER: AtomicU64 = AtomicU64::new(0);
 
 fn temp_dir() -> PathBuf {
-    let dir = std::env::temp_dir().join(format!(
-        "keiko-rules-{}-{}",
-        std::process::id(),
-        COUNTER.fetch_add(1, Ordering::Relaxed)
-    ));
-    std::fs::create_dir_all(&dir).unwrap();
-    dir
+    loop {
+        let dir = std::env::temp_dir().join(format!(
+            "keiko-rules-{}-{}",
+            std::process::id(),
+            COUNTER.fetch_add(1, Ordering::Relaxed)
+        ));
+        match std::fs::create_dir(&dir) {
+            Ok(()) => return dir,
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(error) => panic!("create {}: {error}", dir.display()),
+        }
+    }
 }
 
 const OPENING: &str = "keiko 1\nsetting play.text_speed 30\n\nnew-game\n\
@@ -435,6 +440,26 @@ fn a_header_as_a_step_is_refused_once_the_case_has_steps() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
+#[test]
+fn step_keeps_a_case_it_cannot_read() {
+    let dir = temp_dir();
+    let pack = pack(&dir, &[]);
+    let case = pack.join("tests/latin.keiko");
+    let bytes = b"keiko 1\nnew-game\n\xE9\n".to_vec();
+    std::fs::create_dir_all(case.parent().unwrap()).unwrap();
+    std::fs::write(&case, &bytes).unwrap();
+
+    let output = run(&pack, &["--step", "latin", "new-game"]);
+    assert_eq!(output.status.code(), Some(1), "{}", stdout(&output));
+    assert!(
+        stdout(&output).contains("tests/latin.keiko"),
+        "the finding names the file:\n{}",
+        stdout(&output)
+    );
+    assert_eq!(std::fs::read(&case).unwrap(), bytes, "no write on failure");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
 // Rule 33: start at a scene with chosen state
 
 #[test]
@@ -551,7 +576,22 @@ jump quiet
     let before = std::fs::read_dir(pack.join("tests/findings"))
         .unwrap()
         .count();
-    let _ = run(&pack, &["--explore", "--budget", "500", "--format", "json"]);
+    let rerun = run(&pack, &["--explore", "--budget", "500", "--format", "json"]);
+    assert_eq!(
+        rerun.status.code(),
+        output.status.code(),
+        "the rerun exits as the first run did: {}",
+        stdout(&rerun)
+    );
+    let rerun_json: serde_json::Value =
+        serde_json::from_str(stdout(&rerun).trim()).unwrap_or_else(|error| {
+            panic!("the rerun's JSON must parse ({error}): {}", stdout(&rerun))
+        });
+    assert_eq!(
+        rerun_json["findings"].as_array().map(Vec::len),
+        Some(findings.len()),
+        "the rerun reports the same findings"
+    );
     let after = std::fs::read_dir(pack.join("tests/findings"))
         .unwrap()
         .count();
@@ -1007,10 +1047,10 @@ fn a_save_fixture_lands_at_its_sidecar_path() {
 #[test]
 #[ignore = "needs NANOGPT_API_KEY and the network"]
 fn a_live_answer_lands_inside_the_real_time_wait() {
-    if std::env::var_os("NANOGPT_API_KEY").is_none_or(|value| value.is_empty()) {
-        eprintln!("NANOGPT_API_KEY is not set; the live take is skipped");
-        return;
-    }
+    assert!(
+        std::env::var_os("NANOGPT_API_KEY").is_some_and(|value| !value.is_empty()),
+        "set NANOGPT_API_KEY (env only) to run the live take"
+    );
     let dir = temp_dir();
     let pack = pack(
         &dir,
@@ -1071,6 +1111,34 @@ fn a_saved_stuck_finding_parses_and_fails_until_the_pack_moves_on() {
         "{}",
         stdout(&output)
     );
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_hub_whose_options_return_to_reached_parks_is_stuck_and_says_so() {
+    let dir = temp_dir();
+    let pack = dir.join("hub");
+    std::fs::create_dir_all(pack.join("scenes")).unwrap();
+    std::fs::create_dir_all(pack.join("npcs")).unwrap();
+    std::fs::create_dir_all(pack.join("tests")).unwrap();
+    std::fs::write(pack.join("pack.ron"), "(name: \"hub\", entry: \"start\")").unwrap();
+    std::fs::write(pack.join("state.ron"), "(met: false,)").unwrap();
+    std::fs::write(
+        pack.join("scenes/start.unmei"),
+        "label top\nNarrator: top\nlabel hub\nchoice\n  \"Back\" -> top\n  \"Again\" -> hub\nend\n",
+    )
+    .unwrap();
+    let output = run(&pack, &["--explore", "--budget", "200", "--format", "json"]);
+    let json: serde_json::Value = serde_json::from_str(stdout(&output).trim()).unwrap();
+    let stuck = json["findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|finding| finding["rule"] == "keiko.stuck")
+        .unwrap_or_else(|| panic!("a stuck finding: {json}"));
+    let message = stuck["message"].as_str().unwrap();
+    assert!(message.contains("a park already reached"), "{message}");
+    assert!(!message.contains("leaves it in place"), "{message}");
     let _ = std::fs::remove_dir_all(dir);
 }
 
@@ -1878,6 +1946,46 @@ expect surface title
     let _ = std::fs::remove_dir_all(dir);
 }
 
+/// A press on the overlay's chrome while a confirm is open reaches neither
+/// the control under the dimmer nor the view behind it: the confirm stays up
+/// and the surface keeps its view.
+#[test]
+fn a_press_on_overlay_chrome_under_an_open_confirm_does_nothing() {
+    let dir = temp_dir();
+    let pack = pack(
+        &dir,
+        &[(
+            "chrome",
+            "keiko 1
+setting play.text_speed 0
+
+click title.new-game
+expect surface play
+menu
+press Tab
+press Tab
+press Tab
+press Tab
+press Tab
+press Enter
+expect surface settings
+activate overlay.exit-to-title
+expect surface confirm
+click overlay.load-tab
+expect surface confirm
+expect control confirm.yes focused
+click overlay.save-tab
+expect control confirm.yes focused
+click confirm.no
+expect surface settings
+",
+        )],
+    );
+    let output = run(&pack, &["--take", "chrome"]);
+    assert_eq!(output.status.code(), Some(0), "{}", stdout(&output));
+    let _ = std::fs::remove_dir_all(dir);
+}
+
 /// Rule 37: with no fallback adapter, `frame` (and `click`) fails with
 /// `keiko.render.unavailable`, and the steps before it still apply.
 #[test]
@@ -1978,6 +2086,103 @@ fn a_frame_writes_in_observe_and_step_modes_and_never_edits_the_case() {
         after.starts_with(&before) && appended == b"frame\n",
         "the passed step is appended, and the file is otherwise unchanged: {:?}",
         String::from_utf8_lossy(appended)
+    );
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// The observed rect a failing rect assertion reports, as four numbers.
+fn observed_rect(text: &str) -> [f32; 4] {
+    let start = text
+        .find("observed rect ")
+        .unwrap_or_else(|| panic!("no observed rect in:\n{text}"))
+        + "observed rect ".len();
+    let numbers: Vec<f32> = text[start..]
+        .split(|c: char| c == ')' || c.is_whitespace())
+        .filter(|word| !word.is_empty())
+        .take(4)
+        .map(|word| word.parse().expect("a number"))
+        .collect();
+    [numbers[0], numbers[1], numbers[2], numbers[3]]
+}
+
+/// Rule 49: a rect assertion compares the laid-out node within its tolerance,
+/// reports the rect it observed, and reports `absent` for a control with no
+/// visible node.
+#[test]
+fn a_rect_assertion_compares_the_laid_out_node_within_its_tolerance() {
+    let dir = temp_dir();
+    let probe = pack(
+        &dir,
+        &[(
+            "probe",
+            "keiko 1\n\nexpect control title.new-game rect 0 0 0 0\n",
+        )],
+    );
+    let output = run(&probe, &["--take", "probe"]);
+    assert_eq!(output.status.code(), Some(1), "{}", stdout(&output));
+    let text = stdout(&output);
+    assert!(text.contains("keiko.expect"), "{text}");
+    let [x, y, w, h] = observed_rect(&text);
+    assert!(
+        w > 0.0 && h > 0.0 && x >= 0.0 && y >= 0.0 && x + w <= 1280.0 && y + h <= 720.0,
+        "the New Game row lies inside the 1280×720 reference frame: {x} {y} {w} {h}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+
+    let dir = temp_dir();
+    let cases = [
+        (
+            "exact",
+            format!("expect control title.new-game rect {x} {y} {w} {h}"),
+            0,
+        ),
+        (
+            "within",
+            format!(
+                "expect control title.new-game rect {} {y} {w} {h} ±3",
+                x + 2.0
+            ),
+            0,
+        ),
+        (
+            "beyond",
+            format!("expect control title.new-game rect {} {y} {w} {h}", x + 2.0),
+            1,
+        ),
+        (
+            "absent",
+            "expect control overlay.resume rect 0 0 10 10".to_string(),
+            1,
+        ),
+    ];
+    let texts: Vec<(&str, String)> = cases
+        .iter()
+        .map(|(id, step, _)| (*id, format!("keiko 1\n\n{step}\n")))
+        .collect();
+    let borrowed: Vec<(&str, &str)> = texts
+        .iter()
+        .map(|(id, text)| (*id, text.as_str()))
+        .collect();
+    let checked = pack(&dir, &borrowed);
+    for (id, _, code) in &cases {
+        let output = run(&checked, &["--take", id]);
+        assert_eq!(
+            output.status.code(),
+            Some(*code),
+            "{id}: {}",
+            stdout(&output)
+        );
+    }
+    let beyond = stdout(&run(&checked, &["--take", "beyond"]));
+    assert_eq!(observed_rect(&beyond), [x, y, w, h], "{beyond}");
+    let absent = stdout(&run(&checked, &["--take", "absent"]));
+    assert!(absent.contains("(observed absent)"), "{absent}");
+    let unavailable = run_env(&checked, &["--take", "exact"], &[("WGPU_BACKEND", "metal")]);
+    assert_eq!(unavailable.status.code(), Some(1));
+    assert!(
+        stdout(&unavailable).contains("keiko.render.unavailable"),
+        "{}",
+        stdout(&unavailable)
     );
     let _ = std::fs::remove_dir_all(dir);
 }

@@ -9,13 +9,17 @@
 //! view is open, the stepped row's track, the editable key field, the
 //! placeholder's visibility and the Copy path label's flip.
 //!
-//! The back control is the door's own: the contents page moves its way out to the
-//! page's left column (Default look §4), so the tree's box around it collapses
-//! when [`Bind::shows`] says nothing is there, and the title's door still draws
-//! its own. Both doors share the walk, the keys and the file flush, which stay
+//! The back control is the tree's, and the tree puts it beside the scrolling
+//! part rather than inside it, so the door's way out stays pinned below the
+//! viewport at any scroll position (`docs/title-and-menu.md` § Title layout §5).
+//! The contents page moves its way out to the page's left column (Default look
+//! §4), so the tree's box around it collapses when [`Bind::shows`] says nothing
+//! is there. Both doors share the walk, the keys and the file flush, which stay
 //! the menu's.
 
 use bevy::prelude::*;
+use bevy::ui::ScrollPosition;
+use bevy::ui_widgets::ScrollArea;
 
 use super::super::render::tree::{Bind, ControlState, Rendered, Surface, Words};
 use super::super::render::UiLook;
@@ -24,6 +28,7 @@ use super::controls::{
     audio_control_key, mount_audio_row, mount_switch, mount_text_speed, SettingsLabelKind,
 };
 use super::decisions::mount_decisions;
+use super::SettingsBody;
 use crate::credentials::{self, CredentialsState, KeyRow};
 use crate::menu::{MenuAction, MenuOrigin, MenuState};
 use crate::settings::{AudioControl, SettingsState};
@@ -52,9 +57,9 @@ pub(crate) struct SettingsTree {
     pub(super) bound: Rendered,
 }
 
-/// The one Settings body both doors mount inside their scroll container. The
-/// caller owns the container's chrome (the title's bordered panel, the overlay's
-/// main column) and its group gap, exactly as it did over hand-built nodes.
+/// The one Settings body both doors mount in their container. The caller owns the
+/// container's chrome (the title's bordered panel, the overlay's main column) and
+/// mounts the viewport with [`settings_scroll`] once the tree is up.
 pub(in crate::presentation) fn settings_body(
     parent: &mut ChildSpawnerCommands,
     look: Option<&UiLook>,
@@ -63,10 +68,8 @@ pub(in crate::presentation) fn settings_body(
     settings: Option<&SettingsState>,
     credentials: Option<&CredentialsState>,
     back_label: &str,
-) {
-    let Some(look) = look else {
-        return;
-    };
+) -> Option<Rendered> {
+    let look = look?;
     let bind = Settings {
         menu,
         settings,
@@ -78,9 +81,7 @@ pub(in crate::presentation) fn settings_body(
         faces,
         bind: &bind,
     };
-    let Some(rendered) = surface.spawn(SURFACE, parent) else {
-        return;
-    };
+    let rendered = surface.spawn(SURFACE, parent)?;
     if let Some(root) = rendered.root {
         parent
             .commands()
@@ -88,12 +89,13 @@ pub(in crate::presentation) fn settings_body(
             .entry::<Node>()
             .and_modify(|mut node| {
                 node.padding = UiRect::ZERO;
+                node.flex_grow = 1.0;
+                node.min_height = Val::Px(0.0);
             });
+        parent.commands().entity(root).insert(SettingsTree {
+            bound: rendered.clone(),
+        });
     }
-    let body = parent.target_entity();
-    parent.commands().entity(body).insert(SettingsTree {
-        bound: rendered.clone(),
-    });
     mount_audio_rows(parent, &surface, &rendered, settings);
     mount_switch(
         parent,
@@ -121,6 +123,28 @@ pub(in crate::presentation) fn settings_body(
     );
     mount_text_speed(parent, &rendered, settings, faces);
     mount_decisions(parent, &rendered, faces, credentials);
+    Some(rendered)
+}
+
+/// Mount the viewport on the tree's inner body box — the one that holds the
+/// heading and the groups — so the back control beside it keeps its place at
+/// any scroll position (`docs/title-and-menu.md` § Title layout §5). The tree
+/// cannot place anything outside a viewport the player hosts, so the split is the
+/// tree's to author and the player's to bind.
+pub(in crate::presentation) fn settings_scroll(commands: &mut Commands, rendered: &Rendered) {
+    let Some(holder) = super::super::render::tree::slot_holder(rendered, "settings.heading") else {
+        return;
+    };
+    commands
+        .entity(holder.entity)
+        .insert((SettingsBody, ScrollArea, ScrollPosition::default()))
+        .entry::<Node>()
+        .and_modify(|mut node| {
+            node.width = Val::Percent(100.0);
+            node.flex_grow = 1.0;
+            node.min_height = Val::Px(0.0);
+            node.overflow = Overflow::scroll_y();
+        });
 }
 
 fn muted(settings: Option<&SettingsState>) -> bool {
