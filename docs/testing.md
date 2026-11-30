@@ -62,8 +62,11 @@ windowless player does not do: rendering on a real GPU, that audio is heard, tha
 arrives, or that a live model answered, which `--take --live` marks nondeterministic. The gate is
 [`app/tests/keiko_gate.rs`](../app/tests/keiko_gate.rs) and the fixture-pack test
 [`app/tests/keiko_fixtures.rs`](../app/tests/keiko_fixtures.rs), which runs every case in every pack
-under `app/tests/keiko/`; both run inside the existing workspace test step, so `check.yml` gains no
-job ([Keiko spec §14](keiko-spec.md#14-the-gate-and-the-docs-done-when)).
+under `app/tests/keiko/`; both run inside the existing workspace test step. The gate's menu walks run
+without drawing there. The walk that draws on the Settings, Gallery and Timeline surfaces, so the focus
+check can see a focused control scrolled out of view, is its own `check.yml` job, `drawn-menu-walk`. It
+walks the demo pack, and building a renderer for each drawn take makes it take tens of minutes, so it has a
+90-minute limit of its own ([Keiko spec §14](keiko-spec.md#14-the-gate-and-the-docs-done-when)).
 
 The check gate is [`app/tests/check_gate.rs`](../app/tests/check_gate.rs). It runs the built
 `unmei-play` with `--check --format json` over the demo pack and over every fixture pack under

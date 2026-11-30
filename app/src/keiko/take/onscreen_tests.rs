@@ -244,11 +244,16 @@ fn the_menu_walk_draws_on_settings_and_saves_a_case_that_draws() {
     let dir = crate::tests::temp_pack();
     let root = dir.path().join("pack");
     let pack: Pack = load_pack(&root).expect("the demo pack loads").pack;
+    std::fs::write(
+        root.join("tests/at-settings.keiko"),
+        "keiko 1\n\nactivate title.settings\n",
+    )
+    .expect("the start case is written");
     let report = with_test_hook(
         |app| {
             app.add_systems(Update, scroll_settings_to_the_bottom);
         },
-        || crate::keiko::explore::menus::run(&root, &pack, 400, None, false),
+        || crate::keiko::explore::menus::run(&root, &pack, 20, Some("at-settings"), false, true),
     );
     let viewport: Vec<&serde_json::Value> = report
         .findings

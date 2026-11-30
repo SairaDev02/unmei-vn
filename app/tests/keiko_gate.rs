@@ -286,7 +286,9 @@ fn sandboxes(temp: &Path) -> Vec<PathBuf> {
 
 /// The gate's menu walk (spec §14, §15 rule 47): `--explore --menus` over the
 /// demo pack and every fixture pack saves no finding. Each walk runs over a
-/// copy, so a finding could never land in the repository's packs.
+/// copy, so a finding could never land in the repository's packs. `WGPU_BACKEND`
+/// names no backend, so the walks find no fallback adapter and do not draw: the
+/// drawn walk is the `drawn-menu-walk` CI job's, which has its own time budget.
 #[test]
 fn the_menu_walk_finds_nothing_in_the_demo_or_any_fixture_pack() {
     let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/keiko");
@@ -316,7 +318,12 @@ fn the_menu_walk_finds_nothing_in_the_demo_or_any_fixture_pack() {
                         "--budget",
                         "10000",
                     ];
-                    (*name, run(&args))
+                    let output = Command::new(binary())
+                        .args(args)
+                        .env("WGPU_BACKEND", "none")
+                        .output()
+                        .expect("the binary runs");
+                    (*name, output)
                 })
             })
             .collect();
