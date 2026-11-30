@@ -8,7 +8,7 @@
 //! shipping player gains no hook (K19); a take retargets the camera it finds.
 
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
 use crate::menu::{MenuAction, MenuState};
 use bevy::camera::{ImageRenderTarget, RenderTarget};
@@ -60,7 +60,23 @@ pub fn frames_beside(original_pack: &Path, case_file: &str) -> PathBuf {
 /// asks this before it builds a rendered app at all.
 pub fn available() -> bool {
     static AVAILABLE: OnceLock<bool> = OnceLock::new();
-    *AVAILABLE.get_or_init(|| adapter().is_some())
+    *AVAILABLE.get_or_init(|| {
+        let _build = build_lock();
+        adapter().is_some()
+    })
+}
+
+/// Held while a renderer is created: the adapter probe, and a rendered take's
+/// app build through [`Rendered::new`]. The Vulkan loader unloads every driver
+/// that reports no device while it enumerates adapters, and a second thread
+/// creating a device at that moment reads freed memory and faults (#261). Only
+/// the creation is serialised; the take that follows runs in parallel. A panic
+/// while the lock is held does not poison the next take.
+pub fn build_lock() -> MutexGuard<'static, ()> {
+    static BUILD: Mutex<()> = Mutex::new(());
+    BUILD
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 /// The fallback (software) adapter the probe found, if any.
