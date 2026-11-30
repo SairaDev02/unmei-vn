@@ -64,7 +64,7 @@ arrives, or that a live model answered, which `--take --live` marks nondetermini
 [`app/tests/keiko_fixtures.rs`](../app/tests/keiko_fixtures.rs), which runs every case in every pack
 under `app/tests/keiko/`; both run inside the existing workspace test step. The gate's menu walks run
 without drawing there. The walk that draws on the Settings, Gallery and Timeline surfaces, so the focus
-check can see a focused control scrolled out of view, is its own `check.yml` job, `drawn-menu-walk`. It
+check can see a focused control scrolled out of view, is its own workflow, `.github/workflows/drawn-menu-walk.yml`. It
 walks the demo pack, and building a renderer for each drawn take makes it take tens of minutes, so it has a
 90-minute limit of its own ([Keiko spec §14](keiko-spec.md#14-the-gate-and-the-docs-done-when)).
 

@@ -258,6 +258,8 @@ fn run_with(request: TakeRequest, #[cfg(test)] plugins: Vec<impl Plugin>) -> Tak
         // The observation is rebuilt once more so a failing step reports the
         // last frame it actually saw.
         state.observation = observe(&mut app, Vec::new(), state.live.load(Ordering::Relaxed));
+        let _teardown = rendered.then(super::render::build_lock);
+        drop(app);
         outcome
     };
 
