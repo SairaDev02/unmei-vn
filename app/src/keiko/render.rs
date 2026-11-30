@@ -22,7 +22,9 @@ use bevy::window::{PrimaryWindow, Window, WindowRef};
 
 use super::steps::{ActivationError, FrameRun};
 
+mod onscreen;
 mod readback;
+pub use onscreen::offscreen_focus;
 pub use readback::CaptureError;
 use readback::{landed, write_png, READBACK_LIMIT};
 use unmei_engine::keiko::{Case, Click, Expect, Step};
@@ -66,12 +68,14 @@ pub fn available() -> bool {
     })
 }
 
-/// Held while a renderer is created: the adapter probe, and a rendered take's
-/// app build through [`Rendered::new`]. The Vulkan loader unloads every driver
-/// that reports no device while it enumerates adapters, and a second thread
-/// creating a device at that moment reads freed memory and faults (#261). Only
-/// the creation is serialised; the take that follows runs in parallel. A panic
-/// while the lock is held does not poison the next take.
+/// Held while a renderer is created or destroyed: the adapter probe, a rendered
+/// take's app build through [`Rendered::new`], and the drop of that app. The
+/// Vulkan loader unloads every driver that reports no device while it
+/// enumerates adapters, and a second thread creating a device at that moment
+/// reads freed memory and faults (#261); tearing an instance down unloads
+/// drivers too (#263). Only creation and teardown are serialised; the take in
+/// between runs in parallel. A panic while the lock is held does not poison the
+/// next take.
 pub fn build_lock() -> MutexGuard<'static, ()> {
     static BUILD: Mutex<()> = Mutex::new(());
     BUILD

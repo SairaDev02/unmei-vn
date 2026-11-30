@@ -127,17 +127,12 @@ pub fn surface_ids(
 
 /// The focus check (spec §4.3): a message naming the focus and the surface
 /// when the surface lists controls and the focus names none of them.
+///
+/// The play frame's list is the quick row, which is clicked rather than walked,
+/// and its focus is the menu's last one, so a closed menu is never hidden.
 pub fn hidden_focus(world: &World) -> Option<String> {
     let menu = world.get_resource::<MenuState>()?;
-    let (gallery_entries, timeline_entries) = world
-        .get_resource::<crate::Runtime>()
-        .map(|runtime| {
-            (
-                runtime.runner.pack().gallery_entries().len(),
-                runtime.runner.pack().timeline_entries().len(),
-            )
-        })
-        .unwrap_or((0, 0));
+    let (gallery_entries, timeline_entries) = entry_counts(world);
     if !menu.open {
         return None;
     }
@@ -163,6 +158,27 @@ pub fn hidden_focus(world: &World) -> Option<String> {
         super::steps::surface_name(menu),
         ids.join(", ")
     ))
+}
+
+/// The current surface's control list, read from the world.
+pub fn current_ids(world: &World) -> Vec<String> {
+    let Some(menu) = world.get_resource::<MenuState>() else {
+        return Vec::new();
+    };
+    let (gallery_entries, timeline_entries) = entry_counts(world);
+    surface_ids(menu, gallery_entries, timeline_entries)
+}
+
+fn entry_counts(world: &World) -> (usize, usize) {
+    world
+        .get_resource::<crate::Runtime>()
+        .map(|runtime| {
+            (
+                runtime.runner.pack().gallery_entries().len(),
+                runtime.runner.pack().timeline_entries().len(),
+            )
+        })
+        .unwrap_or((0, 0))
 }
 
 /// A surface's own list, before the sub-views' narrowed top bar is added. The
