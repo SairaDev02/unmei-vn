@@ -247,7 +247,7 @@ A tree places the rows as one list, and the five row controls in its item templa
 
 ### `title-settings`
 
-Settings opened from the title: the pack backdrop under a panel that draws the shared Settings body and the door's own back control.
+Settings opened from the title: the pack backdrop under a panel that draws the shared Settings body and the door's own back control. The body's viewport and where `settings.back` has to sit are in [`settings`](#settings), which owns the body both doors draw.
 
 | Kind | Name | In list | Placeholders | Shows |
 | --- | --- | --- | --- | --- |
@@ -411,6 +411,8 @@ Two of the copy keys keep the names of the pieces §4 replaced: `contents.rail.s
 ### `settings`
 
 Settings opened from the contents page: the shared Settings body.
+
+The box that holds `settings.heading` is the view's scroll viewport. The player mounts it as one, setting `width`, `flex_grow`, `min_height` and `overflow` on it in place of the authored values, so a tree must not depend on those four properties. `settings.back` stays pinned only when it sits outside that box — a sibling of the body, not a child of it — because anything inside scrolls with the rest; a tree that puts the heading directly in its root makes the root the viewport, and the back control scrolls away with it.
 
 | Kind | Name | In list | Placeholders | Shows |
 | --- | --- | --- | --- | --- |

@@ -253,9 +253,11 @@ const SETTINGS_ROW: Vec2 = Vec2::new(440.0, 40.0);
 
 const SETTINGS_ROW_STEP: f32 = 60.0;
 
-/// Lay the built Settings body and its controls out with the synthetic frame.
-/// The contents page hides the tree's way out and collapses its row, so the
-/// overlay's frame has one row fewer than the title's.
+/// Lay the built Settings body, its controls and the row each one sits in out
+/// with the synthetic frame: the focus reveal measures the row, so the frame has
+/// to place it on the control's own rect. The contents page hides the tree's way
+/// out and collapses its row, so the overlay's frame has one row fewer than the
+/// title's.
 fn rig_settings_frame(
     mut commands: Commands,
     mut bodies: Query<
@@ -265,6 +267,14 @@ fn rig_settings_frame(
     mut controls: Query<
         (Entity, &MenuAction, &Node, &mut ComputedNode),
         Without<crate::presentation::settings_view::SettingsBody>,
+    >,
+    parents: Query<&ChildOf>,
+    mut row_boxes: Query<
+        &mut ComputedNode,
+        (
+            Without<crate::presentation::settings_view::SettingsBody>,
+            Without<MenuAction>,
+        ),
     >,
 ) {
     let order: Vec<MenuAction> = crate::menu::SETTINGS_ORDER
@@ -287,12 +297,18 @@ fn rig_settings_frame(
         };
         computed.size = SETTINGS_ROW;
         let y = index as f32 * SETTINGS_ROW_STEP;
+        let translation = Vec2::new(SETTINGS_ROW.x / 2.0, y + SETTINGS_ROW.y / 2.0);
         commands
             .entity(entity)
-            .insert(UiGlobalTransform::from_translation(Vec2::new(
-                SETTINGS_ROW.x / 2.0,
-                y + SETTINGS_ROW.y / 2.0,
-            )));
+            .insert(UiGlobalTransform::from_translation(translation));
+        if let Ok(parent) = parents.get(entity) {
+            if let Ok(mut row) = row_boxes.get_mut(parent.parent()) {
+                row.size = SETTINGS_ROW;
+                commands
+                    .entity(parent.parent())
+                    .insert(UiGlobalTransform::from_translation(translation));
+            }
+        }
     }
     for (entity, mut node) in &mut bodies {
         node.size = SETTINGS_VIEWPORT;

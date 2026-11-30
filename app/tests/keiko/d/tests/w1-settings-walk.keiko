@@ -1,0 +1,92 @@
+keiko 1
+# W1 (the Settings walk, both doors): the focused row is scrolled wholly into
+# the viewport. Down to Clear key and the eleven steps back up to Master are the
+# walk the merge left scrolled down; the wrap at both ends is the second symptom.
+# Every leg draws a frame, so the focus check's visibility half fails the case if
+# any step leaves the focused row cut at viewport's edge (spec §15 rules 59-63).
+#
+# The two doors' walks differ at the foot: the title's door ends its cycle at
+# Clear key, while the overlay's carries the page's `Exit to title` past the
+# Decisions group, so its wrap from Master reaches that control.
+setting play.text_speed 0
+
+expect surface title
+activate title.settings
+expect surface settings
+expect control settings.master focused
+frame title-top
+press ArrowDown
+press ArrowDown
+press ArrowDown
+press ArrowDown
+press ArrowDown
+press ArrowDown
+press ArrowDown
+press ArrowDown
+press ArrowDown
+press ArrowDown
+press ArrowDown
+expect control settings.clear-key focused
+press ArrowUp
+press ArrowUp
+press ArrowUp
+press ArrowUp
+press ArrowUp
+press ArrowUp
+press ArrowUp
+press ArrowUp
+press ArrowUp
+press ArrowUp
+press ArrowUp
+expect control settings.master focused
+frame title-back
+press ArrowUp
+expect control settings.clear-key focused
+press ArrowDown
+expect control settings.master focused
+frame title-wrapped-back
+press Escape
+expect surface title
+
+new-game
+menu
+expect surface menu
+activate overlay.settings
+expect surface settings
+expect control settings.master focused
+frame overlay-top
+press ArrowDown
+press ArrowDown
+press ArrowDown
+press ArrowDown
+press ArrowDown
+press ArrowDown
+press ArrowDown
+press ArrowDown
+press ArrowDown
+press ArrowDown
+press ArrowDown
+expect control settings.clear-key focused
+press ArrowDown
+expect control overlay.exit-to-title focused
+press ArrowUp
+press ArrowUp
+press ArrowUp
+press ArrowUp
+press ArrowUp
+press ArrowUp
+press ArrowUp
+press ArrowUp
+press ArrowUp
+press ArrowUp
+press ArrowUp
+press ArrowUp
+expect control settings.master focused
+frame overlay-back
+press ArrowUp
+expect control overlay.exit-to-title focused
+press ArrowDown
+expect control settings.master focused
+frame overlay-wrapped-back
+press Escape
+expect surface menu

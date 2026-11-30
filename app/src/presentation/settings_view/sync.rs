@@ -3,7 +3,6 @@
 use bevy::input::mouse::{MouseScrollUnit, MouseWheel};
 use bevy::prelude::*;
 use bevy::ui::{ComputedUiRenderTargetInfo, ScrollPosition, UiGlobalTransform};
-use bevy::ui_widgets::ScrollIntoView;
 use bevy::window::PrimaryWindow;
 
 use super::controls::{settings_label_text, SettingsBar, SettingsLabel};
@@ -87,34 +86,94 @@ pub(crate) fn sync_window_mode(
     }
 }
 
-/// Scroll the focused Settings control fully into view when the walk moves. The
-/// control's own entity is the freshness signal — a real focus move and a
-/// structural rebuild both land on a different entity — so the rebuilt body
-/// (which starts at the top) re-reveals the unchanged focus, while an idle frame
-/// or a wheel scroll never yanks the view (`docs/title-and-menu.md` § Title
-/// layout §5).
+/// Scroll the focused Settings row fully into view when the walk moves.
+///
+/// The row, not the control: a control laid over its row is inset by that row's
+/// border and padding, so revealing the control alone leaves the row it draws cut
+/// at the viewport's edge. The drawn node is the control, not the first entity
+/// carrying its action, because a list item's template copy carries the same
+/// action and lays out at zero size.
+///
+/// The freshness signal is the drawn control's entity together with the body's
+/// content height: a real focus move and a structural rebuild both land on a
+/// different entity, and a reflow that changes the body's height moves the rows,
+/// so the reveal is redone once the layout has settled. An idle frame or a wheel
+/// scroll changes neither and never yanks the view
+/// (`docs/title-and-menu.md` § Title layout §5).
 pub(crate) fn scroll_settings_focus(
     menu: Res<MenuState>,
-    controls: Query<(Entity, &MenuAction)>,
-    mut last: Local<Option<Entity>>,
-    mut commands: Commands,
+    controls: Query<(Entity, &MenuAction, &ComputedNode, Option<&Node>)>,
+    parents: Query<&ChildOf>,
+    nodes: Query<(&ComputedNode, &UiGlobalTransform)>,
+    mut bodies: Query<(&ComputedNode, &UiGlobalTransform, &mut ScrollPosition), With<SettingsBody>>,
+    mut last: Local<Option<(Entity, [u32; 2])>>,
 ) {
     let focused = if menu.open && menu.view == MenuView::Settings {
         let action = action_for_focus(menu.focus);
         controls
             .iter()
-            .find(|(_, candidate)| **candidate == action)
-            .map(|(entity, _)| entity)
+            .find(|(_, candidate, node, layout)| **candidate == action && draws(node, *layout))
+            .map(|(entity, _, _, _)| entity)
     } else {
         None
     };
-    if focused == *last {
+    let Ok((body, body_transform, mut scroll)) = bodies.single_mut() else {
+        return;
+    };
+    let freshness =
+        focused.map(|entity| (entity, body.content_size().to_array().map(f32::to_bits)));
+    if freshness == *last {
         return;
     }
-    *last = focused;
-    if let Some(entity) = focused {
-        commands.trigger(ScrollIntoView { entity });
+    *last = freshness;
+    let Some(entity) = focused else {
+        return;
+    };
+    let target = parents.get(entity).map(ChildOf::parent).unwrap_or(entity);
+    let Ok((row, row_transform)) = nodes.get(target) else {
+        return;
+    };
+    reveal_row(body, body_transform, &mut scroll, row, row_transform);
+}
+
+/// Move `scroll` by the least amount that puts the row wholly inside the body's
+/// visible box, clamped to the body's own range. Both rects are read from the
+/// layout the frame just produced, so the position and the scroll it is measured
+/// against always belong to the same frame.
+///
+/// The offset measured against is the one the layout applied, not the stored one:
+/// a stored position can stand past the range when the content shrank under it,
+/// and the rows are laid out at the clamped offset, so the unclamped value is off
+/// by the overshoot.
+fn reveal_row(
+    body: &ComputedNode,
+    body_transform: &UiGlobalTransform,
+    scroll: &mut ScrollPosition,
+    row: &ComputedNode,
+    row_transform: &UiGlobalTransform,
+) {
+    let scale = body.inverse_scale_factor();
+    let body_size = body.size() * scale;
+    let body_top = body_transform.transform_point2(Vec2::ZERO).y * scale - body_size.y / 2.0;
+    let row_scale = row.inverse_scale_factor();
+    let row_size = row.size() * row_scale;
+    let row_top = row_transform.transform_point2(Vec2::ZERO).y * row_scale - row_size.y / 2.0;
+    let max = (body.content_size() * scale - body_size).max(Vec2::ZERO);
+    let scrolled = scroll.y.clamp(0.0, max.y);
+    scroll.y = scrolled;
+    let row_top = row_top - body_top + scrolled;
+    let row_bottom = row_top + row_size.y;
+    if row_top < scrolled {
+        scroll.y = row_top.clamp(0.0, max.y);
+    } else if row_bottom > scrolled + body_size.y {
+        scroll.y = (row_bottom - body_size.y).clamp(0.0, max.y);
     }
+}
+
+/// Whether a node draws: a hidden node lays out at zero size, so a list item's
+/// template copy is skipped and the drawn control is the one revealed.
+fn draws(node: &ComputedNode, layout: Option<&Node>) -> bool {
+    layout.is_none_or(|layout| layout.display != Display::None) && node.size().min_element() > 0.0
 }
 
 /// Scroll the Settings viewport with the mouse wheel, hit-tested to the body

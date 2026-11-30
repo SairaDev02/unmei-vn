@@ -91,6 +91,7 @@ fn the_clean_demo_fixture_packs_cases_pass() {
             "m2-dev-input-ownership",
             "a1-held-decision",
             "a1-slow-decision",
+            "w1-settings-walk",
         ],
     );
 }
