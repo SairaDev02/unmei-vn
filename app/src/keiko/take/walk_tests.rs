@@ -107,6 +107,7 @@ fn request<'a>(case: &'a Case, pack: &'a Pack, root: &'a Path) -> TakeRequest<'a
         keep: false,
         live: None,
         frames: None,
+        draw: false,
     }
 }
 
@@ -318,7 +319,7 @@ fn the_menu_walk_saves_hidden_focus_findings_that_fail_until_the_defect_is_gone(
         |app| {
             app.add_plugins(DownToResume);
         },
-        || crate::keiko::explore::menus::run(&root, &pack, 1000, None, false),
+        || crate::keiko::explore::menus::run(&root, &pack, 1000, None, false, false),
     );
     let hidden = findings_by_rule(&report, crate::keiko::finding::rules::FOCUS_HIDDEN);
     assert_eq!(
@@ -369,7 +370,7 @@ fn the_menu_walk_reports_an_inert_esc_as_unsaved_unwind_findings() {
         |app| {
             app.add_plugins(InertEscOnSettings);
         },
-        || crate::keiko::explore::menus::run(&root, &pack, 600, None, false),
+        || crate::keiko::explore::menus::run(&root, &pack, 600, None, false, false),
     );
     let unwind = findings_by_rule(&report, crate::keiko::finding::rules::UNWIND);
     assert_eq!(
@@ -394,7 +395,7 @@ fn the_menu_walk_reports_an_inert_esc_as_unsaved_unwind_findings() {
 #[test]
 fn the_menu_walk_over_the_demo_pack_finds_nothing_and_repeats_itself() {
     let (_dir, root, pack) = demo_pack();
-    let first = crate::keiko::explore::menus::run(&root, &pack, 300, None, false);
+    let first = crate::keiko::explore::menus::run(&root, &pack, 300, None, false, false);
     assert!(first.findings.is_empty(), "{:#?}", first.findings);
     assert!(first.used > 0, "the walk took no steps");
     let focused: u64 = first.coverage["surfaces"]
@@ -408,9 +409,9 @@ fn the_menu_walk_over_the_demo_pack_finds_nothing_and_repeats_itself() {
         "the walk focused no control: {}",
         first.coverage
     );
-    let second = crate::keiko::explore::menus::run(&root, &pack, 300, None, false);
+    let second = crate::keiko::explore::menus::run(&root, &pack, 300, None, false, false);
     assert_eq!(first.to_json(), second.to_json());
-    let short = crate::keiko::explore::menus::run(&root, &pack, 40, None, false);
+    let short = crate::keiko::explore::menus::run(&root, &pack, 40, None, false, false);
     assert!(short.budget_spent);
     assert!(short.used <= 40, "used {} of 40", short.used);
 }
@@ -614,7 +615,15 @@ fn measure_settings_through(door: &str) -> Vec<(String, Rect, Rect)> {
         },
         || super::run(request(&case, &pack, &root)),
     );
-    assert!(result.outcome.is_ok(), "{:?}", result.outcome);
+    let scrolled_away = result.outcome.as_ref().err().is_some_and(|finding| {
+        finding.rule == crate::keiko::finding::rules::FOCUS_HIDDEN
+            && finding.message.contains("scroll viewport")
+    });
+    assert!(
+        result.outcome.is_ok() || scrolled_away,
+        "the measuring hook scrolls past the focus and may fail the focus check, nothing else: {:?}",
+        result.outcome
+    );
     let measured = SETTINGS_RECTS.lock().unwrap().clone();
     assert!(measured.len() >= 13, "the Settings view lists its controls");
     measured
@@ -694,7 +703,8 @@ fn a_rect_assertion_below_the_fold_measures_the_revealed_node() {
 fn push_back_off_screen(mut backs: Query<(&crate::menu::MenuAction, &mut Node)>) {
     for (action, mut node) in &mut backs {
         if *action == crate::menu::MenuAction::BackToSlots {
-            node.margin.top = Val::Px(2000.0);
+            node.position_type = PositionType::Absolute;
+            node.top = Val::Px(2000.0);
         }
     }
 }

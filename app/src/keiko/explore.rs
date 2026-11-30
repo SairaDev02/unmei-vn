@@ -80,6 +80,9 @@ impl Report {
 pub(super) struct Branch {
     headers: Vec<HeaderLine>,
     steps: Vec<StepLine>,
+    /// Whether the branch's take draws, so the focus check's visibility half
+    /// runs (the menu walk, spec §9.5). A new branch does not draw.
+    draws: bool,
 }
 
 impl Branch {
@@ -97,6 +100,9 @@ impl Branch {
                 text.push_str(&rendered);
                 text.push('\n');
             }
+        }
+        if self.draws {
+            text.push_str("frame\n");
         }
         for line in closing {
             text.push_str(line);
@@ -143,6 +149,7 @@ impl Branch {
         Branch {
             headers,
             steps: self.steps.clone(),
+            draws: false,
         }
     }
 
@@ -155,6 +162,7 @@ impl Branch {
         Branch {
             headers: self.headers.clone(),
             steps,
+            draws: false,
         }
     }
 }
@@ -184,6 +192,7 @@ pub fn run(pack_root: &Path, pack: &Pack, budget: u32, from: Option<&str>, keep:
                 line: 1,
                 step: Step::NewGame,
             }],
+            draws: false,
         },
     };
     // Instant text unless the case chose a speed, so a walk does not spend its
@@ -302,6 +311,7 @@ fn execute(pack_root: &Path, pack: &Pack, branch: &Branch, keep: bool) -> TakeRe
         keep,
         live: None,
         frames: None,
+        draw: branch.draws,
     })
 }
 
@@ -415,6 +425,7 @@ fn load_branch(pack_root: &Path, id: &str) -> Result<Branch, Finding> {
     Ok(Branch {
         headers: case.headers,
         steps: case.steps,
+        draws: false,
     })
 }
 

@@ -244,6 +244,7 @@ fn run_one(
         keep,
         live,
         frames: None,
+        draw: false,
     });
     output::CaseRun {
         case: id.to_string(),
@@ -413,6 +414,7 @@ fn append_step(
         keep,
         live: None,
         frames: None,
+        draw: false,
     });
     let run = output::CaseRun {
         case: id.to_string(),
@@ -480,7 +482,7 @@ fn explore(
     format: Format,
 ) -> u8 {
     let report = if menus {
-        explore::menus::run(pack_root, pack, budget, from, keep)
+        explore::menus::run(pack_root, pack, budget, from, keep, true)
     } else {
         explore::run(pack_root, pack, budget, from, keep)
     };

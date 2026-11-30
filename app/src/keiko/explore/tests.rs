@@ -121,6 +121,7 @@ fn branch_deciding(action: &str) -> Branch {
             line: 1,
             step: Step::NewGame,
         }],
+        draws: false,
     }
 }
 
