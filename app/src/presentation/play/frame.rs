@@ -302,13 +302,14 @@ pub(crate) fn sync_play_options(
     commands.entity(list).with_children(|parent| {
         for (index, text) in options.iter().enumerate() {
             let rendered = surface.spawn_item(
-                &item,
+                &item.node,
                 parent,
                 &Choice {
                     number: numbering.label(index + 1),
                     text,
                 },
                 None,
+                item.opacity,
             );
             if let Some(root) = rendered.root {
                 parent

@@ -128,7 +128,7 @@ pub(super) fn legacy_picker(
     parent.commands().entity(list).with_children(|list| {
         for target in rows {
             let row = Row::new(target);
-            surface.spawn_item(&item, list, &row, Some(row.control));
+            surface.spawn_item(&item.node, list, &row, Some(row.control), item.opacity);
         }
     });
 }

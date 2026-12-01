@@ -125,8 +125,9 @@ pub(in crate::presentation) fn gallery_surface(
                     index,
                     control: &control,
                 };
-                let template = numbered_item(&item, &control);
-                let drawn = surface.spawn_item(&template, grid, &card, Some(&control));
+                let template = numbered_item(&item.node, &control);
+                let drawn =
+                    surface.spawn_item(&template, grid, &card, Some(&control), item.opacity);
                 mount_card(grid, &drawn, entry, asset_server, watch.as_deref_mut());
             }
         });

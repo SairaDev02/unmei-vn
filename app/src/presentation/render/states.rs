@@ -46,6 +46,10 @@ pub(crate) struct UiStates {
     pub current: bool,
     /// The paint the node draws with when no state is in force.
     pub paint: Paint,
+    /// The opacity of every ancestor, which this node's own multiplies
+    /// (ui-plugin spec §9). Held here so a repaint draws the same product the
+    /// spawn did, whichever state is in force.
+    inherited: f32,
     /// The overrides the tree authored, and each one's face and tone resolved.
     pub states: ControlStates,
     /// The face, line, spacing and tone the tree's own style draws, so leaving a
@@ -70,6 +74,7 @@ impl UiStates {
         style: &Style,
         look: &UiLook,
         faces: &TextFaces,
+        inherited: f32,
     ) -> Self {
         let mut resolved = Self {
             action,
@@ -77,6 +82,7 @@ impl UiStates {
             lit: state.lit,
             current: state.current,
             paint: style.paint.clone(),
+            inherited,
             states: states.clone(),
             base_font: style
                 .text
@@ -93,7 +99,7 @@ impl UiStates {
                 .typography
                 .as_ref()
                 .map(|typography| typography.tracking_px),
-            base_color: text::tone_color(style),
+            base_color: text::tone_color(style, inherited),
             fonts: std::array::from_fn(|_| None),
             lines: std::array::from_fn(|_| None),
             spacings: std::array::from_fn(|_| None),
@@ -144,7 +150,7 @@ pub(crate) fn sync_paint_states(
             continue;
         }
         let overrides = active(&menu, states).and_then(|index| overrides_at(&states.states, index));
-        let drawn = effective(&states.paint, overrides);
+        let drawn = effective(&states.paint, overrides, states.inherited);
         let (fill_background, fill_gradient) = match &drawn.fill {
             Some(fill) => {
                 let (value, value_gradient) = paint::background(fill, drawn.opacity);
@@ -222,7 +228,7 @@ pub(crate) fn sync_text_states(
         }
         let wanted_color = index
             .and_then(|index| states.colors[index])
-            .map(|value| paint::color(value, states.paint.opacity))
+            .map(|value| paint::color(value, states.paint.opacity * states.inherited))
             .or(states.base_color);
         if let (Some(mut component), Some(value)) = (color, wanted_color) {
             component.set_if_neq(TextColor::from(value));
@@ -264,9 +270,13 @@ fn overrides_at(states: &ControlStates, index: usize) -> Option<&StateOverrides>
 
 /// The paint a node draws with when `overrides` are in force: each property the
 /// override sets replaces the base's.
-fn effective(base: &Paint, overrides: Option<&StateOverrides>) -> Paint {
+fn effective(base: &Paint, overrides: Option<&StateOverrides>, inherited: f32) -> Paint {
+    let opacity = |own: f32| own * inherited;
     let Some(overrides) = overrides else {
-        return base.clone();
+        return Paint {
+            opacity: opacity(base.opacity),
+            ..base.clone()
+        };
     };
     Paint {
         fill: overrides.fill.clone().or_else(|| base.fill.clone()),
@@ -276,7 +286,7 @@ fn effective(base: &Paint, overrides: Option<&StateOverrides>) -> Paint {
             .shadows
             .clone()
             .unwrap_or_else(|| base.shadows.clone()),
-        opacity: overrides.opacity.unwrap_or(base.opacity),
+        opacity: opacity(overrides.opacity.unwrap_or(base.opacity)),
         transform: overrides.transform.unwrap_or(base.transform),
     }
 }
@@ -290,4 +300,37 @@ pub(crate) fn register(app: &mut App) {
             .in_set(PresentationSet)
             .in_set(Repaint),
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn base() -> Paint {
+        Paint {
+            opacity: 0.5,
+            ..default()
+        }
+    }
+
+    /// A repaint draws the same product the spawn did: the state's own opacity,
+    /// or the tree's, times every ancestor's (ui-plugin spec §9).
+    #[test]
+    fn a_repaint_keeps_the_ancestors_opacity() {
+        assert_eq!(effective(&base(), None, 1.0).opacity, 0.5);
+        assert_eq!(effective(&base(), None, 0.5).opacity, 0.25);
+        assert_eq!(effective(&base(), None, 0.0).opacity, 0.0);
+    }
+
+    /// A state's own opacity is no exception: a focused override of 1.0 inside a
+    /// half-opaque box still draws at half.
+    #[test]
+    fn a_states_opacity_is_multiplied_too() {
+        let overrides = StateOverrides {
+            opacity: Some(1.0),
+            ..default()
+        };
+        assert_eq!(effective(&base(), Some(&overrides), 0.5).opacity, 0.5);
+        assert_eq!(effective(&base(), Some(&overrides), 0.0).opacity, 0.0);
+    }
 }

@@ -114,7 +114,7 @@ pub(crate) struct Rendered {
     pub art: BTreeMap<String, Entity>,
     pub controls: BTreeMap<String, Entity>,
     pub lists: BTreeMap<String, Entity>,
-    pub items: BTreeMap<String, PluginNode>,
+    pub items: BTreeMap<String, ItemTemplate>,
     pub tree: Option<PluginNode>,
     pub nodes: Vec<Entity>,
 }
@@ -132,6 +132,16 @@ pub(crate) struct UiImageFit {
     pub size: Vec2,
 }
 
+/// A list's item template and the effective opacity an item of that list hangs
+/// under: the list node's own times its ancestors', so a template spawned
+/// separately draws at the same product the tree walk gives the list
+/// (ui-plugin spec §9).
+#[derive(Clone, Debug)]
+pub(crate) struct ItemTemplate {
+    pub node: PluginNode,
+    pub opacity: f32,
+}
+
 /// One surface's render context.
 pub(crate) struct Surface<'a> {
     pub look: &'a UiLook,
@@ -145,7 +155,15 @@ impl Surface<'_> {
     pub(crate) fn spawn(&self, id: &str, parent: &mut ChildSpawnerCommands) -> Option<Rendered> {
         let tree = self.look.surface(id)?.clone();
         let mut out = Rendered::default();
-        spawn_node(self, self.bind, &tree, parent, &mut out, Scope::default());
+        spawn_node(
+            self,
+            self.bind,
+            &tree,
+            parent,
+            &mut out,
+            Scope::default(),
+            1.0,
+        );
         out.tree = Some(tree);
         Some(out)
     }
@@ -163,13 +181,14 @@ impl Surface<'_> {
         parent: &mut ChildSpawnerCommands,
         bind: &dyn Bind,
         own: Option<&str>,
+        inherited: f32,
     ) -> Rendered {
         let mut out = Rendered::default();
         let scope = Scope {
             own,
             focus: own.and_then(|name| bind.action(name)),
         };
-        spawn_node(self, bind, item, parent, &mut out, scope);
+        spawn_node(self, bind, item, parent, &mut out, scope, inherited);
         out.tree = Some(item.clone());
         out
     }
@@ -200,8 +219,10 @@ fn spawn_node(
     parent: &mut ChildSpawnerCommands,
     out: &mut Rendered,
     scope: Scope<'_>,
+    inherited: f32,
 ) {
-    let paint = paint::paint(&node.style.paint);
+    let paint = paint::paint(&node.style.paint, inherited);
+    let inside = inherited * node.style.paint.opacity;
     let mut container = layout(node);
     if let Some(width) = paint.border_width {
         container.border = width;
@@ -260,6 +281,7 @@ fn spawn_node(
             &node.style,
             surface.look,
             surface.faces,
+            inherited,
         )
     });
     if let Some(states) = &states {
@@ -268,7 +290,7 @@ fn spawn_node(
     if let Some(motion) = &node.style.motion {
         entity.insert(motion::UiLoop::new(
             motion,
-            text::tone_color(&node.style),
+            text::tone_color(&node.style, inherited),
             paint.background.filter(|_| fills).map(|fill| fill.0),
             paint.border_color.map(|edge| edge.top),
             paint
@@ -283,7 +305,7 @@ fn spawn_node(
         NodeKind::Box(kind) => {
             entity.with_children(|children| {
                 for child in &kind.children {
-                    spawn_node(surface, bind, child, children, out, scope);
+                    spawn_node(surface, bind, child, children, out, scope, inside);
                 }
             });
         }
@@ -311,7 +333,7 @@ fn spawn_node(
         }
         NodeKind::Glyph(kind) => {
             entity.insert(Text::new(kind.glyph.clone()));
-            text::style(&mut entity, surface, &node.style);
+            text::style(&mut entity, surface, &node.style, inherited);
             entity.insert(TextLayout {
                 linebreak: bevy::text::LineBreak::NoWrap,
                 ..default()
@@ -319,7 +341,7 @@ fn spawn_node(
         }
         NodeKind::Text(kind) => {
             entity.insert(Text::new(surface.look.copy(&kind.text).to_string()));
-            text::style(&mut entity, surface, &node.style);
+            text::style(&mut entity, surface, &node.style, inherited);
         }
         NodeKind::Slot(kind) => {
             if action.is_some() {
@@ -339,14 +361,14 @@ fn spawn_node(
             entity.with_children(|children| {
                 if let Some(words) = words {
                     let mut child = children.spawn(Text::new(words));
-                    text::style(&mut child, surface, &style);
+                    text::style(&mut child, surface, &style, inherited);
                     if let Some(states) = states.clone() {
                         child.insert(states);
                     }
                     drawn = Some(child.id());
                 }
                 for authored in &kind.children {
-                    spawn_node(surface, bind, authored, children, out, scope);
+                    spawn_node(surface, bind, authored, children, out, scope, inside);
                 }
             });
             if let Some(drawn) = drawn {
@@ -357,7 +379,13 @@ fn spawn_node(
         }
         NodeKind::List(kind) => {
             out.lists.insert(kind.list.clone(), entity.id());
-            out.items.insert(kind.list.clone(), (*kind.item).clone());
+            out.items.insert(
+                kind.list.clone(),
+                ItemTemplate {
+                    node: (*kind.item).clone(),
+                    opacity: inside,
+                },
+            );
         }
     }
 }

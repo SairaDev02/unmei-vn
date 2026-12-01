@@ -130,7 +130,7 @@ pub(super) fn build_title(
                         action: row_action(control),
                         enabled,
                     };
-                    surface.spawn_item(&item, rows, &bind, Some(control));
+                    surface.spawn_item(&item.node, rows, &bind, Some(control), item.opacity);
                 }
             });
             if let (Some(slot), Some(asset_server)) =

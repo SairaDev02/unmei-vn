@@ -182,8 +182,8 @@ fn mount_audio_rows(
                 slot,
                 percent: percent(control),
             };
-            let row = surface.spawn_item(&item, rows, &bind, Some(slot));
-            mount_audio_row(rows, &row, &item, control, percent(control));
+            let row = surface.spawn_item(&item.node, rows, &bind, Some(slot), item.opacity);
+            mount_audio_row(rows, &row, &item.node, control, percent(control));
         }
     });
 }

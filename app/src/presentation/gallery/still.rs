@@ -79,7 +79,7 @@ pub(super) fn gallery_still_view(
             node.min_height = Val::Px(0.0);
         });
     commands.entity(list).with_children(|list| {
-        let drawn = surface.spawn_item(&item, list, &bind, None);
+        let drawn = surface.spawn_item(&item.node, list, &bind, None, item.opacity);
         grow(list, drawn.root);
         if let Some(caption) = drawn.slots.get("still.label").copied() {
             list.commands().entity(caption).insert(GalleryStillCaption);
