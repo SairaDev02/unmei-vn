@@ -116,7 +116,7 @@
                         ),
                         (kind: "slot", slot: "title.continue-reason",
                             typography: "{typography.legend}",
-                            color: "{colors.faint}"),
+                            color: "{colors.dim}"),
                     ],
                 ),
             ],

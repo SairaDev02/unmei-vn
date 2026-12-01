@@ -311,7 +311,13 @@ pub(in crate::presentation) fn build_page(
                         return;
                     };
                     for (index, (control, _, _)) in SECTIONS.into_iter().enumerate() {
-                        surface.spawn_item(&item, list, &Item::section(index, menu), Some(control));
+                        surface.spawn_item(
+                            &item.node,
+                            list,
+                            &Item::section(index, menu),
+                            Some(control),
+                            item.opacity,
+                        );
                     }
                 });
             }
@@ -323,10 +329,22 @@ pub(in crate::presentation) fn build_page(
                 root.commands().entity(ledger_list).with_children(|list| {
                     for model in &models {
                         let control = ledger_control(model.slot);
-                        surface.spawn_item(&item, list, &Item::row(model, control), Some(control));
+                        surface.spawn_item(
+                            &item.node,
+                            list,
+                            &Item::row(model, control),
+                            Some(control),
+                            item.opacity,
+                        );
                     }
                     if legacy {
-                        surface.spawn_item(&item, list, &Item::legacy(), Some("overlay.legacy"));
+                        surface.spawn_item(
+                            &item.node,
+                            list,
+                            &Item::legacy(),
+                            Some("overlay.legacy"),
+                            item.opacity,
+                        );
                     }
                 });
             }

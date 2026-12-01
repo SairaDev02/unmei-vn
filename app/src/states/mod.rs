@@ -16,11 +16,11 @@ use unmei_engine::keiko::{
     Case, ControlCondition, DecisionState, Expect, Fault, Header, HeaderLine, LoadTarget, Step,
     StepLine,
 };
-use unmei_engine::Pack;
+use unmei_engine::{Pack, StateValue};
 
+pub(crate) use plan::{move_past, park_line, reference, state_text, Refused, MAX_PARKS};
+mod plan;
 use trail::{add_moves, trail, Park, Trail};
-
-use super::PreviewRequest;
 
 mod trail;
 
@@ -54,8 +54,17 @@ pub enum Outcome {
     Unreachable(String),
 }
 
+/// What a slate plans with: the state overrides its cases carry and the picks
+/// the script walk takes at each choice. The preview fills it from its CLI; the
+/// check plans with none, so both build the same cases from the same code.
+#[derive(Clone, Debug, Default)]
+pub struct Plan {
+    pub state: Vec<(String, StateValue)>,
+    pub picks: Vec<usize>,
+}
+
 /// §12's table, in its order, for one pack and request.
-pub fn slate(pack: &Pack, request: &PreviewRequest) -> Vec<Fixture> {
+pub fn slate(pack: &Pack, request: &Plan) -> Vec<Fixture> {
     let slate = Slate {
         pack,
         request,
@@ -216,7 +225,7 @@ pub fn slate(pack: &Pack, request: &PreviewRequest) -> Vec<Fixture> {
 /// state's planner.
 struct Slate<'a> {
     pack: &'a Pack,
-    request: &'a PreviewRequest,
+    request: &'a Plan,
     trail: Trail,
 }
 
@@ -448,7 +457,7 @@ impl Slate<'_> {
             for (key, value) in &self.request.state {
                 builder.header(Header::State {
                     key: key.clone(),
-                    value: super::state_text(value),
+                    value: state_text(value),
                 });
             }
         }

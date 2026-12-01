@@ -165,7 +165,8 @@ pub(super) fn timeline_surface(
                     scene_id,
                     visited: read_log.is_some_and(|log| log.is_visited(scene_id)),
                 };
-                let rendered = surface.spawn_item(&item, grid, &card, Some(CARD_CONTROL));
+                let rendered =
+                    surface.spawn_item(&item.node, grid, &card, Some(CARD_CONTROL), item.opacity);
                 if let Some(label) = rendered.slots.get(CARD_LABEL) {
                     labels.push(*label);
                 }

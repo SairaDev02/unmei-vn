@@ -3,7 +3,9 @@
 //! (spec §4).
 //!
 //! One conversion per property, so a state override repaints through the same
-//! functions its base paint was built with.
+//! functions its base paint was built with. Every colour is drawn at the node's
+//! effective opacity — its own times its ancestors' (ui-plugin spec §9) — so the
+//! value the rules read is the value the player sees.
 
 use bevy::prelude::*;
 use bevy::ui::{
@@ -112,16 +114,18 @@ pub(super) fn transform(transform: Transform) -> UiTransform {
 }
 
 /// Every paint component of a style, in one place so a state override and the
-/// base paint cannot drift.
-pub(super) fn paint(paint: &Paint) -> PaintBundle {
+/// base paint cannot drift. `inherited` is the opacity of every ancestor, which
+/// the node's own multiplies.
+pub(super) fn paint(paint: &Paint, inherited: f32) -> PaintBundle {
     let mut bundle = PaintBundle::default();
+    let opacity = paint.opacity * inherited;
     if let Some(fill) = &paint.fill {
-        let (background, gradient) = background(fill, paint.opacity);
+        let (background, gradient) = background(fill, opacity);
         bundle.background = Some(background);
         bundle.gradient = gradient;
     }
     if let Some(edge) = paint.border {
-        let (border_color, width) = border(edge, paint.opacity);
+        let (border_color, width) = border(edge, opacity);
         bundle.border_color = Some(border_color);
         bundle.border_width = Some(width);
     }
@@ -129,7 +133,7 @@ pub(super) fn paint(paint: &Paint) -> PaintBundle {
         bundle.radius = Some(radius(corners));
     }
     if !paint.shadows.is_empty() {
-        bundle.shadow = Some(shadows(&paint.shadows, paint.opacity));
+        bundle.shadow = Some(shadows(&paint.shadows, opacity));
     }
     if paint.transform != Transform::default() {
         bundle.transform = Some(transform(paint.transform));
@@ -147,4 +151,77 @@ pub(super) struct PaintBundle {
     pub radius: Option<BorderRadius>,
     pub shadow: Option<BoxShadow>,
     pub transform: Option<UiTransform>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use unmei_engine::ui::Color;
+
+    /// A colour's alpha, as the drawn component carries it.
+    fn alpha(background: BackgroundColor) -> f32 {
+        background.0.alpha()
+    }
+
+    fn red() -> Paint {
+        Paint {
+            fill: Some(Fill::Color(Color {
+                r: 1.0,
+                g: 0.0,
+                b: 0.0,
+                a: 1.0,
+            })),
+            opacity: 0.5,
+            ..default()
+        }
+    }
+
+    /// §9's effective opacity: the node's own times its ancestors', so a control
+    /// under a half-opaque box draws at a quarter and one under `opacity: 0`
+    /// draws at nothing.
+    #[test]
+    fn a_nodes_colours_draw_at_its_own_opacity_times_its_ancestors() {
+        let alone = paint(&red(), 1.0);
+        assert!((alpha(alone.background.unwrap()) - 0.5).abs() < 1e-6);
+
+        let under_half = paint(&red(), 0.5);
+        assert!((alpha(under_half.background.unwrap()) - 0.25).abs() < 1e-6);
+
+        let under_nothing = paint(&red(), 0.0);
+        assert_eq!(alpha(under_nothing.background.unwrap()), 0.0);
+    }
+
+    /// The border and the shadows are dimmed by the same product, so one
+    /// ancestor hides the whole paint and not just the fill.
+    #[test]
+    fn the_border_and_the_shadows_draw_at_the_same_product() {
+        let style = Paint {
+            border: Some(unmei_engine::ui::Border {
+                color: Color {
+                    r: 0.0,
+                    g: 0.0,
+                    b: 1.0,
+                    a: 1.0,
+                },
+                width: 2.0,
+            }),
+            shadows: vec![unmei_engine::ui::Shadow {
+                color: Color {
+                    r: 0.0,
+                    g: 0.0,
+                    b: 0.0,
+                    a: 1.0,
+                },
+                x: 0.0,
+                y: 0.0,
+                spread: 0.0,
+                blur: 4.0,
+            }],
+            opacity: 0.5,
+            ..default()
+        };
+        let drawn = paint(&style, 0.5);
+        assert!((drawn.border_color.unwrap().top.alpha() - 0.25).abs() < 1e-6);
+        assert!((drawn.shadow.unwrap().0[0].color.alpha() - 0.25).abs() < 1e-6);
+    }
 }

@@ -245,6 +245,7 @@ fn run_one(
         keep,
         live,
         frames: None,
+        layout: false,
         draw: false,
     });
     output::CaseRun {
@@ -415,6 +416,7 @@ fn append_step(
         keep,
         live: None,
         frames: None,
+        layout: false,
         draw: false,
     });
     let run = output::CaseRun {

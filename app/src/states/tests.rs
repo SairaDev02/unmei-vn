@@ -64,7 +64,7 @@ fn demo_with_legacy() -> (Pack, tempfile::TempDir) {
 /// the legacy picker, which needs a legacy save beside the pack.
 #[test]
 fn the_demo_pack_reaches_every_fixture_state_it_has_a_park_for() {
-    let slate = slate(&demo(), &PreviewRequest::default());
+    let slate = slate(&demo(), &Plan::default());
     let names: Vec<&str> = slate.iter().map(|fixture| fixture.name).collect();
     assert_eq!(
         names,
@@ -137,7 +137,7 @@ fn the_demo_pack_reaches_every_fixture_state_it_has_a_park_for() {
 /// leaves play through the overlay's own rail so Continue is enabled.
 #[test]
 fn the_title_states_assert_continues_row() {
-    let slate = slate(&demo(), &PreviewRequest::default());
+    let slate = slate(&demo(), &Plan::default());
     assert_eq!(
         steps(&slate, "title-fresh"),
         [
@@ -164,7 +164,7 @@ fn the_title_states_assert_continues_row() {
 /// decide point, each from a fresh take.
 #[test]
 fn a_play_state_walks_the_packs_own_path() {
-    let slate = slate(&demo(), &PreviewRequest::default());
+    let slate = slate(&demo(), &Plan::default());
     assert_eq!(
         steps(&slate, "say"),
         [
@@ -236,7 +236,7 @@ fn a_play_state_walks_the_packs_own_path() {
 /// line is parked.
 #[test]
 fn a_scene_end_walks_past_the_last_park() {
-    let slate = slate(&demo(), &PreviewRequest::default());
+    let slate = slate(&demo(), &Plan::default());
     let steps = steps(&slate, "scene-end");
     assert_eq!(steps.first(), Some(&Step::NewGame));
     assert_eq!(
@@ -254,12 +254,12 @@ fn a_scene_end_walks_past_the_last_park() {
 #[test]
 fn a_state_override_seeds_the_take_through_the_start_header() {
     let pack = demo();
-    let request = PreviewRequest {
+    let request = Plan {
         state: vec![(
             "affinity_level".to_string(),
             StateValue::Str("high".to_string()),
         )],
-        ..PreviewRequest::default()
+        ..Plan::default()
     };
     let seeded = slate(&pack, &request);
     let Outcome::Case(case) = &find(&seeded, "say").outcome else {
@@ -283,12 +283,12 @@ fn a_state_override_seeds_the_take_through_the_start_header() {
             })
             .sum::<u32>()
     };
-    let default = slate(&pack, &PreviewRequest::default());
+    let default = slate(&pack, &Plan::default());
     let second = slate(
         &pack,
-        &PreviewRequest {
+        &Plan {
             picks: vec![2],
-            ..PreviewRequest::default()
+            ..Plan::default()
         },
     );
     assert_eq!(advances(&second), advances(&default) - 1);
@@ -299,7 +299,7 @@ fn a_state_override_seeds_the_take_through_the_start_header() {
 /// the demo pack declares none, so it is reported instead.
 #[test]
 fn a_declared_scene_order_gives_the_timeline_confirm_a_card() {
-    let planned = slate(&sparse(), &PreviewRequest::default());
+    let planned = slate(&sparse(), &Plan::default());
     assert_eq!(
         steps(&planned, "confirm-timeline-jump"),
         [
@@ -314,7 +314,7 @@ fn a_declared_scene_order_gives_the_timeline_confirm_a_card() {
             frame("confirm-timeline-jump"),
         ]
     );
-    let demo_states = slate(&demo(), &PreviewRequest::default());
+    let demo_states = slate(&demo(), &Plan::default());
     let Outcome::Unreachable(reason) = &find(&demo_states, "confirm-timeline-jump").outcome else {
         panic!("the demo pack declares no scene order")
     };
@@ -325,7 +325,7 @@ fn a_declared_scene_order_gives_the_timeline_confirm_a_card() {
 /// only that door draws is what tells the two Settings states apart.
 #[test]
 fn the_title_settings_state_opens_the_titles_door() {
-    let slate = slate(&demo(), &PreviewRequest::default());
+    let slate = slate(&demo(), &Plan::default());
     assert_eq!(
         steps(&slate, "title-settings"),
         [
@@ -341,7 +341,7 @@ fn the_title_settings_state_opens_the_titles_door() {
 #[test]
 fn a_legacy_save_reaches_the_import_picker() {
     let (pack, _dir) = demo_with_legacy();
-    let slate = slate(&pack, &PreviewRequest::default());
+    let slate = slate(&pack, &Plan::default());
     assert_eq!(
         steps(&slate, "legacy-picker"),
         [
@@ -362,7 +362,7 @@ fn a_legacy_save_reaches_the_import_picker() {
 /// tells them apart.
 #[test]
 fn each_contents_state_selects_its_section() {
-    let slate = slate(&demo(), &PreviewRequest::default());
+    let slate = slate(&demo(), &Plan::default());
     let sections = [
         (
             "contents-save",
@@ -399,7 +399,7 @@ fn each_contents_state_selects_its_section() {
 /// declared art cannot reach those four states, and says why.
 #[test]
 fn a_pack_without_a_park_reports_that_state_unreachable() {
-    let slate = slate(&sparse(), &PreviewRequest::default());
+    let slate = slate(&sparse(), &Plan::default());
     for name in ["say", "choice", "decision", "still"] {
         let Outcome::Unreachable(reason) = &find(&slate, name).outcome else {
             panic!("`{name}` should be unreachable")

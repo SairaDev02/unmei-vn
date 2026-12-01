@@ -153,6 +153,21 @@ fn main() -> AppExit {
         }),
     };
 
+    if let SessionLogResult::Opened(log) = &session_log {
+        for finding in unmei_app::layout::boot_findings(&pack_root) {
+            let line = format!(
+                "{}: {} [{}]",
+                finding.severity.as_str(),
+                finding,
+                finding.rule
+            );
+            log.write_line(&line);
+            if finding.severity == unmei_engine::finding::Severity::Error {
+                eprintln!("{line}");
+            }
+        }
+    }
+
     // Read the settings once, before the app exists. `play.fullscreen` decides
     // the window mode at creation (no windowed first frame), and the loaded
     // values plus any malformed-file warning ride into the plugin, which emits

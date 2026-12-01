@@ -6,7 +6,6 @@
 //! sandbox.
 
 use std::panic::{catch_unwind, AssertUnwindSafe};
-use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
@@ -15,7 +14,6 @@ use bevy::ecs::system::RunSystemOnce;
 use bevy::prelude::*;
 use bevy::time::TimeUpdateStrategy;
 use unmei_engine::keiko::{Case, Expect, Fault, Step};
-use unmei_engine::Pack;
 
 use super::assert::evaluate;
 use super::decide::KeikoResolver;
@@ -38,36 +36,8 @@ pub struct Live {
     pub endpoint: String,
 }
 
-/// Everything one take needs.
-pub struct TakeRequest<'a> {
-    pub case: &'a Case,
-    pub case_file: String,
-    pub original_pack: &'a Path,
-    pub pack: &'a Pack,
-    pub take_index: usize,
-    pub keep: bool,
-    pub live: Option<Live>,
-    /// The folder a caller chooses for the frames, with each file named by its
-    /// step alone (the preview, spec §9.1). `None` keeps §13's folder beside the
-    /// real pack and its ordinal names.
-    pub frames: Option<PathBuf>,
-    /// Draw even when the case has no step that asks for it, so the focus
-    /// check's visibility half runs (the menu walk, spec §9.5). A machine with
-    /// no fallback adapter still does not draw.
-    pub draw: bool,
-}
-
-/// What one take produced.
-pub struct TakeResult {
-    pub outcome: Result<(), Finding>,
-    pub observation: Observation,
-    /// One observation per settled step, in order.
-    pub records: Vec<Observation>,
-    /// Every funnel line the take wrote.
-    pub log: Vec<LogLine>,
-    pub kept: Option<PathBuf>,
-    pub live: bool,
-}
+pub(crate) use request::{TakeRequest, TakeResult};
+mod request;
 
 /// Run one take.
 pub fn run(request: TakeRequest) -> TakeResult {
@@ -98,6 +68,7 @@ fn run_with(request: TakeRequest, #[cfg(test)] plugins: Vec<impl Plugin>) -> Tak
                 log: Vec::new(),
                 kept: None,
                 live: false,
+                surfaces: Vec::new(),
             }
         }
     };
@@ -112,6 +83,7 @@ fn run_with(request: TakeRequest, #[cfg(test)] plugins: Vec<impl Plugin>) -> Tak
             log: Vec::new(),
             kept,
             live: false,
+            surfaces: Vec::new(),
         };
     }
 
@@ -164,8 +136,10 @@ fn run_with(request: TakeRequest, #[cfg(test)] plugins: Vec<impl Plugin>) -> Tak
     // still open. A take installs no audio backend at all (spec §4.1).
     // Only a case that draws pays for the renderer, and only a machine with a
     // fallback adapter can build one at all (spec §13).
-    let rendered =
-        (request.draw || super::render::draws(request.case)) && super::render::available();
+    let rendered = !request.layout
+        && (request.draw || super::render::draws(request.case))
+        && super::render::available();
+    let mut surfaces: Vec<crate::layout::snapshot::LaidOut> = Vec::new();
     let outcome = 'run: {
         let built = catch_unwind(AssertUnwindSafe(|| {
             let _build = rendered.then(super::render::build_lock);
@@ -190,7 +164,16 @@ fn run_with(request: TakeRequest, #[cfg(test)] plugins: Vec<impl Plugin>) -> Tak
             )
             .with_dev_mode(request.case.dev())
             .with_asset_root(sandbox.asset_root().to_path_buf());
-            let mut app = if rendered {
+            let mut app = if request.layout {
+                crate::composition::keiko_app_layout(
+                    config,
+                    session_log,
+                    crate::credentials::ClipboardPort::Memory(None),
+                    key_check,
+                    crate::DecisionFactory { builder: None },
+                    asset_faults,
+                )
+            } else if rendered {
                 crate::composition::keiko_app_rendered(
                     config,
                     session_log,
@@ -255,9 +238,21 @@ fn run_with(request: TakeRequest, #[cfg(test)] plugins: Vec<impl Plugin>) -> Tak
             Ok::<(), Finding>(())
         }))
         .unwrap_or_else(|payload| Err(panic_finding(payload, &request)));
-        // The observation is rebuilt once more so a failing step reports the
-        // last frame it actually saw.
         state.observation = observe(&mut app, Vec::new(), state.live.load(Ordering::Relaxed));
+        if request.layout {
+            let owned: std::collections::BTreeSet<String> = app
+                .world()
+                .get_resource::<crate::presentation::render::UiLook>()
+                .map(|look| {
+                    unmei_engine::ui::SURFACE_IDS
+                        .iter()
+                        .filter(|id| look.owned(id))
+                        .map(|id| (*id).to_string())
+                        .collect()
+                })
+                .unwrap_or_default();
+            surfaces = crate::layout::snapshot::take(app.world_mut(), |id| owned.contains(id));
+        }
         let _teardown = rendered.then(super::render::build_lock);
         drop(app);
         outcome
@@ -271,6 +266,7 @@ fn run_with(request: TakeRequest, #[cfg(test)] plugins: Vec<impl Plugin>) -> Tak
         log: state.all_log,
         kept,
         live: state.live.load(Ordering::Relaxed),
+        surfaces,
     }
 }
 

@@ -191,7 +191,7 @@
                     children: [
                         (kind: "slot", slot: "settings.key-state"),
                         (kind: "slot", slot: "settings.key-placeholder",
-                            color: "{colors.faint}"),
+                            color: "{colors.dim}"),
                         (kind: "slot", slot: "settings.key",
                             focused: (border: (width: 2.0, color: "{colors.focus}"))),
                     ],

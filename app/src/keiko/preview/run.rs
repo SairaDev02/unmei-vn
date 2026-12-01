@@ -12,11 +12,11 @@ use std::path::Path;
 use unmei_engine::keiko::{rules, Case};
 use unmei_engine::{Finding, Location, Pack, StateValue};
 
-use super::states::{Fixture, Outcome};
 use super::{plan, Plan, PreviewRequest};
 use crate::check::report;
 use crate::keiko::{output, render, take};
 use crate::launch::{Format, PreviewArgs};
+use crate::states::{Fixture, Outcome};
 
 /// Run the preview. Returns the process exit code: 0 frames written and no
 /// error finding, 1 a finding, 2 a usage error, which returns before this runs
@@ -134,6 +134,7 @@ fn take_request<'a>(
         live: None,
         frames: Some(args.dir.clone()),
         draw: false,
+        layout: false,
     }
 }
 

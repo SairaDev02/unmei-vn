@@ -16,26 +16,34 @@ use super::paint;
 use super::tree::Surface;
 
 /// Style a text-bearing node: a `text` or `glyph` node, or the words a slot or
-/// control draws.
-pub(super) fn style(entity: &mut EntityCommands<'_>, surface: &Surface<'_>, style: &Style) {
+/// control draws. `inherited` is the opacity of every ancestor, which the node's
+/// own multiplies (ui-plugin spec §9).
+pub(super) fn style(
+    entity: &mut EntityCommands<'_>,
+    surface: &Surface<'_>,
+    style: &Style,
+    inherited: f32,
+) {
     let Some(typography) = &style.text.typography else {
         return;
     };
     entity.insert(font(surface.look, surface.faces, typography));
+    entity.insert(super::tree::TextWeight(typography.weight));
     entity.insert(LineHeight::Px(typography.line_height_px));
     entity.insert(spacing(typography));
     entity.insert(TextLayout {
         linebreak: LineBreak::WordOrCharacter,
         ..default()
     });
-    if let Some(tone) = tone_color(style) {
+    if let Some(tone) = tone_color(style, inherited) {
         entity.insert(TextColor::from(tone));
     }
 }
 
-/// The colour a node's words draw in, opacity included: the tone a loop dims.
-pub(super) fn tone_color(style: &Style) -> Option<bevy::prelude::Color> {
-    let opacity = style.paint.opacity;
+/// The colour a node's words draw in, its effective opacity included: the tone a
+/// loop dims.
+pub(super) fn tone_color(style: &Style, inherited: f32) -> Option<bevy::prelude::Color> {
+    let opacity = style.paint.opacity * inherited;
     tone(style).map(|tone| paint::color(tone, opacity))
 }
 
@@ -74,5 +82,47 @@ pub(super) fn font(look: &UiLook, faces: &TextFaces, typography: &Typography) ->
         font: face.unwrap_or_else(|| faces.sans_regular.clone()).into(),
         font_size: FontSize::Px(typography.size_px),
         ..default()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use unmei_engine::ui::{Paint, TextStyle};
+
+    /// A half-opaque node whose words are white.
+    fn style() -> Style {
+        Style {
+            paint: Paint {
+                opacity: 0.5,
+                ..default()
+            },
+            width: default(),
+            height: default(),
+            position: default(),
+            offsets: default(),
+            z_index: 0,
+            motion: None,
+            text: TextStyle {
+                typography: None,
+                color: Some(Color {
+                    r: 1.0,
+                    g: 1.0,
+                    b: 1.0,
+                    a: 1.0,
+                }),
+            },
+        }
+    }
+
+    /// Words draw at the node's own opacity times its ancestors', like the paint
+    /// behind them (ui-plugin spec §9).
+    #[test]
+    fn words_draw_at_the_same_product_as_the_paint() {
+        let alone = tone_color(&style(), 1.0).unwrap();
+        assert!((alone.alpha() - 0.5).abs() < 1e-6);
+
+        let under_nothing = tone_color(&style(), 0.0).unwrap();
+        assert_eq!(under_nothing.alpha(), 0.0);
     }
 }

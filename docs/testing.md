@@ -71,8 +71,10 @@ walks the demo pack, and building a renderer for each drawn take makes it take t
 The check gate is [`app/tests/check_gate.rs`](../app/tests/check_gate.rs). It runs the built
 `unmei-play` with `--check --format json` over the demo pack and over every fixture pack under
 `app/tests/check/`, asserting each pack's exit code, error and warning counts, and findings in the
-fixed order. It runs inside the same existing workspace test step, so `check.yml` gains no job
-([check and preview spec §11](check-preview-spec.md#11-the-gate-and-the-docs)).
+fixed order. One of its cases lends the reference plugin's own `ui/` folder to a copy of the demo
+pack and asserts no layout rule fires, which is [UI plugins §9](ui-plugin-spec.md#9-layout-rules-r22)
+rule 22 over all ten surfaces. It runs inside the same existing workspace test step, so `check.yml`
+gains no job ([check and preview spec §11](check-preview-spec.md#11-the-gate-and-the-docs)).
 
 The preview gate is [`app/tests/preview_gate.rs`](../app/tests/preview_gate.rs). It runs the built
 `unmei-play` with `--preview` over the demo pack on the software rasterizer, asserting the usage

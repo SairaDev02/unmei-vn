@@ -56,7 +56,14 @@ pub const UI_FONT_LICENSE: &str = "ui.font.license";
 pub const UI_FONT_UNKNOWN: &str = "ui.font.unknown";
 pub const UI_MOTION_FORBIDDEN: &str = "ui.motion.forbidden";
 pub const UI_MOTION_FLASH: &str = "ui.motion.flash";
+pub const UI_LAYOUT_OUTSIDE: &str = "ui.layout.outside";
+pub const UI_LAYOUT_EMPTY: &str = "ui.layout.empty";
+pub const UI_LAYOUT_HIDDEN: &str = "ui.layout.hidden";
+pub const UI_LAYOUT_COVERED: &str = "ui.layout.covered";
+pub const UI_CONTRAST: &str = "ui.contrast";
+pub const UI_CONTRAST_UNKNOWN: &str = "ui.contrast.unknown";
 pub const UI_TEXT_UNSTYLED: &str = "ui.text.unstyled";
+pub const UI_TEXT_SIZE: &str = "ui.text.size";
 pub const UI_IMAGE_FORMAT: &str = "ui.image.format";
 
 /// The finding rule a failure row the pack causes is filed under.

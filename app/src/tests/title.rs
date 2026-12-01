@@ -1347,9 +1347,9 @@ fn a_declared_but_missing_backdrop_warns_once_and_draws_the_gradient() {
 
 /// Continue's reason line draws the tree's own tone in both states: Default look
 /// §3 places the line 26px under the rows and states no tone for it, so the
-/// reference plugin's `faint` stands, and a disabled Continue reads from its
-/// dimmed row instead. § Title layout §4's warm-warn line is one of the rules
-/// §3 supersedes.
+/// reference plugin's `dim` stands — `faint` failed rule 15's 4.5:1 bar over the
+/// page at 12 px (#119) — and a disabled Continue reads from its dimmed row
+/// instead. § Title layout §4's warm-warn line is one of the rules §3 supersedes.
 #[test]
 fn the_reason_line_draws_the_trees_tone_in_both_states() {
     let mut disabled = temp_title_app();
@@ -1358,7 +1358,7 @@ fn the_reason_line_draws_the_trees_tone_in_both_states() {
     assert!(!menu(&disabled).continue_enabled);
     assert_eq!(
         title_reason_color(&disabled),
-        FAINT,
+        DIM,
         "a disabled Continue's reason line keeps the tree's tone"
     );
 
@@ -1369,7 +1369,7 @@ fn the_reason_line_draws_the_trees_tone_in_both_states() {
     build_menu_ui(&mut enabled);
     assert_eq!(
         title_reason_color(&enabled),
-        FAINT,
+        DIM,
         "an enabled Continue's reason line is the same tone"
     );
 }

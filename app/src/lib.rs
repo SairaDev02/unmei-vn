@@ -38,6 +38,7 @@ pub mod failure;
 mod input;
 pub mod keiko;
 pub mod launch;
+pub mod layout;
 pub mod menu;
 pub mod monitor;
 mod monitor_reader;
@@ -50,6 +51,7 @@ mod session;
 mod session_lines;
 pub mod settings;
 mod slots;
+pub mod states;
 #[cfg(test)]
 mod tests;
 

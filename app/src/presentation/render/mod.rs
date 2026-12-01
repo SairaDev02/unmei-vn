@@ -18,6 +18,7 @@ pub(crate) mod look;
 mod motion;
 mod nodes;
 mod paint;
+mod registry;
 mod states;
 mod text;
 pub(crate) mod tree;

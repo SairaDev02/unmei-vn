@@ -79,6 +79,7 @@ fn settled_line(pack: &Pack, root: &std::path::Path, request: &PreviewRequest) -
         live: None,
         frames: None,
         draw: false,
+        layout: false,
     });
     assert_eq!(result.outcome, Ok(()), "{:?}", result.outcome);
     result.observation.line.expect("a parked line")
