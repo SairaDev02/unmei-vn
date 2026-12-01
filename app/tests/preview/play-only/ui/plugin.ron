@@ -1,0 +1,14 @@
+// A fixture plugin that restyles one surface: it ships `surfaces/play.ron` and
+// nothing else, so every other surface comes from the reference plugin and a
+// preview must show the pack's own play frame beside the reference's rest (spec
+// §11, rule 18).
+//
+// `tokens.ron` is the reference plugin's with `colors.ink` and `colors.ink-deep`
+// moved to violet, which is the one change the play frame has to show: the
+// dialogue box's gradient. The fixture is a copy on purpose — a diff of the two
+// files is what says the rest of the look is untouched.
+(
+    format_version: 1,
+    name: "Play-only fixture",
+    numbering: "arabic",
+)

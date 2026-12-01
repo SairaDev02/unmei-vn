@@ -72,6 +72,7 @@ impl Sandbox {
         fs::create_dir_all(&pack_root)?;
         fs::create_dir_all(&config_dir)?;
         copy_text_pack(original_pack, &pack_root)?;
+        copy_legacy_save(original_pack, &pack_root)?;
 
         Ok(Self {
             root: root.to_path_buf(),
@@ -192,6 +193,24 @@ impl Sandbox {
 /// recursively. Each file must pass
 /// [`check_pack_file`](unmei_engine::check_pack_file), so a symlink or an
 /// oversized file fails the copy rather than reaching outside the pack.
+/// Copy the pack's one-time legacy save beside the copied pack, when it is there.
+///
+/// It is the pack's own data, not take state: the player offers the import entry
+/// on its Save page while the file sits beside the pack, so a take that could not
+/// see it would show every pack a surface the pack really has (spec §12's
+/// `legacy-picker`). The take reads a copy, so an import inside a take renames the
+/// sandbox file and never the user's.
+fn copy_legacy_save(original_pack: &Path, copied_pack: &Path) -> io::Result<()> {
+    let source = unmei_engine::sidecar::sibling_path(original_pack, "save.ron");
+    if !source.is_file() {
+        return Ok(());
+    }
+    copy_pack_file(
+        &source,
+        &unmei_engine::sidecar::sibling_path(copied_pack, "save.ron"),
+    )
+}
+
 fn copy_text_pack(from: &Path, to: &Path) -> io::Result<()> {
     fs::create_dir_all(to)?;
     for entry in fs::read_dir(from)? {

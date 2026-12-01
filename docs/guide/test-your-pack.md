@@ -305,8 +305,9 @@ frames to a folder outside the pack.
    ./unmei-play my-pack --preview preview --at epilogue:10 --state high.ron
    ```
 
-4. Draw every surface. With no `--scene` and no `--at`, the preview renders today's fixture
-   states, each from a fresh take, as one PNG per state:
+4. Draw every surface. With no `--scene` and no `--at`, the preview renders the fixture states
+   in [UI plugins §12](../ui-plugin-spec.md#12-preview-r23), each from a fresh take, as one PNG per
+   state:
 
    ```powershell
    .\unmei-play my-pack --preview preview
@@ -316,14 +317,16 @@ frames to a folder outside the pack.
    ./unmei-play my-pack --preview preview
    ```
 
-   The files are `preview/title-fresh.png`, `preview/title-continue.png`, `preview/say.png`,
-   `preview/narration.png`, `preview/choice.png`, `preview/decision.png`, `preview/scene-end.png`,
-   `preview/menu-save.png`, `preview/menu-load.png`, `preview/menu-settings.png`,
-   `preview/menu-gallery.png`, `preview/menu-timeline.png`, `preview/still.png` and one
+   The files are `preview/title-fresh.png`, `preview/title-continue.png` and
+   `preview/title-settings.png` for the title and its Settings door; `preview/say.png`,
+   `preview/narration.png`, `preview/choice.png`, `preview/decision.png` and `preview/scene-end.png`
+   for the play frame; one `preview/contents-<section>.png` per section of the Esc page
+   (`save`, `load`, `timeline`, `gallery`, `settings`); `preview/still.png` for the still a gallery
+   card opens; `preview/legacy-picker.png` for the one-time import dialog; and one
    `preview/confirm-<kind>.png` for each confirmation dialog. A state this pack cannot reach writes no
-   file and is reported as a `preview.state.unreachable` warning naming the state. The Timeline's
-   one confirm needs a `scenes` order in `pack.ron`, so it is the state a pack that declares none
-   reports unreachable.
+   file and is reported as a `preview.state.unreachable` warning naming the state: the Timeline's
+   one confirm needs a `scenes` order in `pack.ron`, and the legacy picker needs a legacy save file
+   beside the pack, so a pack that has neither reports those two.
 
 5. Read the result. The folder is created when missing, and a folder inside the pack is a usage
    error. A rerun overwrites the files it names and leaves every other file in the folder alone. Exit

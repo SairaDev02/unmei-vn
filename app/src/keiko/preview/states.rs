@@ -1,4 +1,4 @@
-//! §9.2's fixture states: the steps that reach each of today's surfaces from a
+//! §12's fixture states: the steps that reach each of variant E's surfaces from a
 //! fresh take, and the states a pack cannot reach.
 //!
 //! The play states are derived from the pack: the script is walked with the
@@ -41,7 +41,7 @@ const SETTINGS_TABS: usize = 5;
 
 /// One fixture state and what the slate plans for it.
 pub struct Fixture {
-    /// The state's file stem: `say`, `menu-save`, `confirm-load`.
+    /// The state's file stem: `say`, `contents-save`, `confirm-load`.
     pub name: &'static str,
     pub outcome: Outcome,
 }
@@ -54,7 +54,7 @@ pub enum Outcome {
     Unreachable(String),
 }
 
-/// §9.2's table, in its order, for one pack and request.
+/// §12's table, in its order, for one pack and request.
 pub fn slate(pack: &Pack, request: &PreviewRequest) -> Vec<Fixture> {
     let slate = Slate {
         pack,
@@ -95,43 +95,49 @@ pub fn slate(pack: &Pack, request: &PreviewRequest) -> Vec<Fixture> {
                 "title-continue",
             ),
         ),
+        fixture("title-settings", slate.title_settings()),
         fixture("say", slate.say()),
         fixture("narration", slate.narration()),
         fixture("choice", slate.choice()),
         fixture("decision", slate.decision()),
         fixture("scene-end", slate.scene_end()),
         fixture(
-            "menu-save",
-            slate.reached(&[Step::Menu], &[surface("menu")], "menu-save"),
+            "contents-save",
+            slate.reached(&[Step::Menu], &[surface("menu")], "contents-save"),
         ),
         fixture(
-            "menu-load",
+            "contents-load",
             slate.reached(
                 &rail(LOAD_TABS),
                 &[
                     surface("menu"),
                     enabled("overlay.load-tab", ControlCondition::Focused),
                 ],
-                "menu-load",
+                "contents-load",
             ),
         ),
         fixture(
-            "menu-settings",
-            slate.reached(&settings, &[surface("settings")], "menu-settings"),
-        ),
-        fixture(
-            "menu-gallery",
-            slate.reached(&rail(GALLERY_TABS), &[surface("gallery")], "menu-gallery"),
-        ),
-        fixture(
-            "menu-timeline",
+            "contents-timeline",
             slate.reached(
                 &rail(TIMELINE_TABS),
                 &[surface("timeline")],
-                "menu-timeline",
+                "contents-timeline",
             ),
         ),
+        fixture(
+            "contents-gallery",
+            slate.reached(
+                &rail(GALLERY_TABS),
+                &[surface("gallery")],
+                "contents-gallery",
+            ),
+        ),
+        fixture(
+            "contents-settings",
+            slate.reached(&settings, &[surface("settings")], "contents-settings"),
+        ),
         fixture("still", still),
+        fixture("legacy-picker", slate.legacy_picker()),
         fixture(
             "confirm-overwrite",
             slate.reached(
@@ -212,6 +218,42 @@ impl Slate<'_> {
         )));
         builder.step(frame("title-fresh"));
         Outcome::Case(builder.finish())
+    }
+
+    /// `title-settings`: the title's own Settings door.
+    ///
+    /// The door's back control is the one control only that door draws, so its
+    /// presence is what tells the two Settings doors apart in the frame.
+    fn title_settings(&self) -> Outcome {
+        let mut builder = CaseBuilder::default();
+        builder.header(text_speed());
+        builder.step(activate("title.settings"));
+        builder.step(Step::Expect(surface("settings")));
+        builder.step(Step::Expect(enabled(
+            "settings.back",
+            ControlCondition::Enabled,
+        )));
+        builder.step(frame("title-settings"));
+        Outcome::Case(builder.finish())
+    }
+
+    /// `legacy-picker`: the one-time import dialog, which only a pack that
+    /// carries a legacy save beside it offers, and only on the Save section.
+    fn legacy_picker(&self) -> Outcome {
+        if unmei_engine::save::legacy_save(self.pack).is_none() {
+            return Outcome::Unreachable(
+                "the pack carries no one-time legacy save beside it, so its Save page offers no import"
+                    .to_string(),
+            );
+        }
+        self.reached(
+            &with(&[Step::Menu], &["overlay.legacy"]),
+            &[
+                surface("menu"),
+                enabled("legacy.target.1", ControlCondition::Focused),
+            ],
+            "legacy-picker",
+        )
     }
 
     /// `say`: the first say-line a character other than `Narrator` speaks.
