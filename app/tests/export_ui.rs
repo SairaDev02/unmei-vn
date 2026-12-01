@@ -163,11 +163,15 @@ fn an_export_writes_the_reference_plugin_and_the_pack_then_passes_the_check() {
     let document: Value =
         serde_json::from_str(&text).unwrap_or_else(|error| panic!("one JSON document: {error}"));
     assert_eq!(document["errors"].as_u64(), Some(0), "{text}");
-    assert_eq!(document["warnings"].as_u64(), Some(0), "{text}");
-    assert_eq!(
-        document["findings"].as_array().map(Vec::len),
-        Some(0),
-        "the exported plugin reports no finding: {text}"
+    let rules: Vec<&str> = document["findings"]
+        .as_array()
+        .unwrap_or_else(|| panic!("a findings list: {text}"))
+        .iter()
+        .map(|finding| finding["rule"].as_str().unwrap_or_default())
+        .collect();
+    assert!(
+        rules.iter().all(|rule| *rule == "ui.contrast.unknown"),
+        "the exported plugin reports no finding but unmeasurable contrast: {text}"
     );
 }
 

@@ -39,6 +39,7 @@ fn request<'a>(case: &'a Case, pack: &'a Pack, root: &'a Path) -> TakeRequest<'a
         live: None,
         frames: None,
         draw: false,
+        layout: false,
     }
 }
 

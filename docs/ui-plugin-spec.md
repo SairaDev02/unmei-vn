@@ -198,6 +198,7 @@ The placement rules (`ui.slot.missing`, `ui.slot.duplicate`) are static, so the 
 ## 10. Boot, failure and the Notice (R7, R14)
 
 - **Boot** runs the static rules and the layout rules for the surfaces it builds, through the same code as the check (R24). Any error fails the whole plugin.
+- **The layout target.** The rules judge a laid-out app, so the app that runs them lays out at 1280×720 without a renderer: one camera carries that viewport and no window, GPU or font atlas is involved (*decided 2026-12-02*). The check judges every state of §12; a launch judges the title states it builds, and only for a pack that brings its own `ui/`, because the reference look's own pass is proven by its test rather than once per pack.
 - **On failure** the player draws every surface from the reference plugin, never a mix. It writes the findings to `<pack-dir>.log`, and the pack plays.
 - **The Notice** shows `This pack's look failed to load. Showing the default look.` on every launch while the plugin fails (*decided 2026-11-20*), so what the player sees is always the current state. The log line starts with the same text and adds the findings.
 - **The failure inventory.** [Runtime failure posture](runtime-hardening.md#runtime-failure-posture) gains a row for a failed plugin, with the Notice as its surface.

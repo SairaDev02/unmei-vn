@@ -165,6 +165,7 @@ impl Surface<'_> {
             1.0,
         );
         out.tree = Some(tree);
+        record(parent, id, &out);
         Some(out)
     }
 
@@ -193,6 +194,23 @@ impl Surface<'_> {
         out
     }
 }
+
+/// Record a surface's root and names for the layout pass. Deferred, so the
+/// entities the caller is still spawning exist by the time it runs.
+fn record(parent: &mut ChildSpawnerCommands, id: &str, out: &Rendered) {
+    let tree = SurfaceTree {
+        root: out.root,
+        controls: out.controls.clone(),
+        slots: out.slots.clone(),
+        art: out.art.clone(),
+    };
+    let id = id.to_string();
+    parent.commands().queue(move |world: &mut World| {
+        world.resource_mut::<SurfaceTrees>().trees.insert(id, tree);
+    });
+}
+
+pub(crate) use super::registry::{EffectiveOpacity, SurfaceTree, SurfaceTrees, TextWeight};
 
 pub(super) use super::nodes::shows_now;
 /// The lookup and visibility pass live beside the renderer, and keep their paths
@@ -241,6 +259,7 @@ fn spawn_node(
         container.display = Display::None;
     }
     let mut entity = parent.spawn(container);
+    entity.insert(EffectiveOpacity(inside));
     if node.style.z_index != 0 {
         entity.insert(ZIndex(node.style.z_index));
     }
@@ -503,6 +522,7 @@ pub(crate) fn sync_image_fit(
 /// Register the renderer: nothing per frame but the image fits, which need the
 /// layout to have run.
 pub(crate) fn register(app: &mut App) {
+    app.init_resource::<SurfaceTrees>();
     app.add_systems(
         PostUpdate,
         sync_image_fit

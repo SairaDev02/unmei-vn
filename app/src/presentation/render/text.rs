@@ -28,6 +28,7 @@ pub(super) fn style(
         return;
     };
     entity.insert(font(surface.look, surface.faces, typography));
+    entity.insert(super::tree::TextWeight(typography.weight));
     entity.insert(LineHeight::Px(typography.line_height_px));
     entity.insert(spacing(typography));
     entity.insert(TextLayout {

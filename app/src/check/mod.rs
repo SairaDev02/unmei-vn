@@ -18,6 +18,7 @@
 
 mod cases;
 mod decode;
+mod layout;
 pub(crate) mod report;
 
 use std::path::Path;
@@ -28,10 +29,12 @@ use crate::launch::Format;
 /// with at least one. A usage error returns 2 before this function runs.
 pub fn run(pack_root: &Path, format: Format) -> u8 {
     let mut findings = Vec::new();
+    let mut plugin: Option<unmei_engine::ui::PluginOutcome> = None;
     let pack = match unmei_engine::load_pack(pack_root) {
         Ok(loaded) => {
             findings.extend_from_slice(loaded.plugin.findings());
             findings.extend(loaded.warnings);
+            plugin = Some(loaded.plugin);
             Some(loaded.pack)
         }
         Err(errors) => {
@@ -46,6 +49,7 @@ pub fn run(pack_root: &Path, format: Format) -> u8 {
         // reports the ones that are not there; the player decodes the rest.
         findings.extend(pack.missing_asset_findings());
         findings.extend(decode::findings(pack));
+        findings.extend(layout::findings(pack_root, pack, plugin.as_ref()));
     }
     findings.extend(cases::findings(pack_root, pack.as_ref()));
 

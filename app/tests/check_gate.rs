@@ -324,6 +324,39 @@ fn the_check_reports_each_packs_findings_in_order() {
 /// line and not on the manifest: the truncated PNG and the text `.ogg` are
 /// reported where the scene names them. The loader's wording is never asserted;
 /// it belongs to the decoder, not to this contract.
+/// ui-plugin spec §9 and rule 22: the reference plugin passes every layout rule
+/// in every fixture state of §12. Its own `ui/` folder is lent to a copy of the
+/// demo pack, so the check draws all ten of its surfaces and judges each one —
+/// placement, visibility, coverage, contrast and text size.
+#[test]
+fn the_reference_plugin_passes_every_layout_rule() {
+    let dir = tempfile::tempdir().unwrap();
+    let pack = dir.path().join("demo-pack");
+    copy_dir(&demo_pack(), &pack);
+    let reference = Path::new(env!("CARGO_MANIFEST_DIR")).join("reference-plugin");
+    copy_dir(&reference, &pack.join("ui"));
+
+    let output = check_json(&pack);
+    let text = stdout(&output);
+    let document: Value =
+        serde_json::from_str(&text).unwrap_or_else(|error| panic!("one JSON document: {error}"));
+    let layout: Vec<&Value> = document["findings"]
+        .as_array()
+        .unwrap_or_else(|| panic!("a findings list: {text}"))
+        .iter()
+        .filter(|finding| {
+            finding["rule"].as_str().is_some_and(|rule| {
+                rule.starts_with("ui.layout") || rule == "ui.contrast" || rule == "ui.text.size"
+            })
+        })
+        .collect();
+    assert!(
+        layout.is_empty(),
+        "the reference look breaks no layout rule: {text}"
+    );
+    assert_eq!(document["errors"], 0, "{text}");
+}
+
 #[test]
 fn a_decode_finding_lands_on_the_reference_line() {
     let output = check_json(&fixture_pack("decode"));

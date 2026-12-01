@@ -13,7 +13,7 @@
 //!
 //! [`load_pack`]: unmei_engine::load_pack
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use bevy::asset::RenderAssetUsages;
 use bevy::image::{CompressedImageFormats, ImageSampler, ImageType};
@@ -36,6 +36,10 @@ pub(crate) struct UiLook {
     reference: UiPlugin,
     fonts: BTreeMap<(String, u16), Handle<Font>>,
     images: BTreeMap<String, (Handle<Image>, Vec2)>,
+    /// The surfaces the pack's own plugin draws. Empty when the pack ships no
+    /// plugin, or a failed one, so the reference look standing in is never
+    /// counted as the pack's.
+    own: BTreeSet<String>,
 }
 
 impl UiLook {
@@ -46,6 +50,13 @@ impl UiLook {
             .surfaces
             .get(surface)
             .or_else(|| self.reference.surfaces.get(surface))
+    }
+
+    /// Whether the pack's own plugin draws `surface`, rather than the reference
+    /// look standing in for it (spec §11, rule 18). The layout rules judge what
+    /// a pack brings; the reference look is judged once, by its own test.
+    pub(crate) fn owned(&self, surface: &str) -> bool {
+        self.own.contains(surface)
     }
 
     /// How a choice's number displays: the plugin in force's own style (spec §5).
@@ -107,6 +118,12 @@ pub(crate) fn load_look(
         return;
     };
     let (plugin, source) = choose(&runtime.pack_root, &pack.0);
+    let own = match &pack.0 {
+        PluginOutcome::Loaded(plugin) if runtime.pack_root.join("ui").is_dir() => {
+            plugin.surfaces.keys().cloned().collect()
+        }
+        _ => BTreeSet::new(),
+    };
     let reference = match ui::load_from(&reference_plugin::source()) {
         PluginOutcome::Loaded(plugin) => plugin,
         _ => unreachable!("the embedded reference plugin passes every rule"),
@@ -124,6 +141,7 @@ pub(crate) fn load_look(
         reference,
         fonts: shipped,
         images: decoded,
+        own,
     });
 }
 
