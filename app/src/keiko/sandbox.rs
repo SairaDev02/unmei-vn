@@ -189,28 +189,32 @@ impl Sandbox {
     }
 }
 
-/// Copy every file of a pack except `assets/`, `tests/` and `.git/`,
-/// recursively. Each file must pass
-/// [`check_pack_file`](unmei_engine::check_pack_file), so a symlink or an
-/// oversized file fails the copy rather than reaching outside the pack.
-/// Copy the pack's one-time legacy save beside the copied pack, when it is there.
+/// The pack's one-time legacy save, copied beside the copied pack when it sits
+/// beside the original one.
 ///
 /// It is the pack's own data, not take state: the player offers the import entry
 /// on its Save page while the file sits beside the pack, so a take that could not
-/// see it would show every pack a surface the pack really has (spec §12's
+/// see it would hide a surface the pack really has (UI plugin spec §12's
 /// `legacy-picker`). The take reads a copy, so an import inside a take renames the
-/// sandbox file and never the user's.
+/// sandbox file and never the user's. A file that does not pass the pack file rule
+/// is left behind rather than failing the take: the player hides an unusable
+/// legacy save, so a take must not end because of one.
 fn copy_legacy_save(original_pack: &Path, copied_pack: &Path) -> io::Result<()> {
     let source = unmei_engine::sidecar::sibling_path(original_pack, "save.ron");
     if !source.is_file() {
         return Ok(());
     }
-    copy_pack_file(
+    let _ = copy_pack_file(
         &source,
         &unmei_engine::sidecar::sibling_path(copied_pack, "save.ron"),
-    )
+    );
+    Ok(())
 }
 
+/// Copy every file of a pack except `assets/`, `tests/` and `.git/`,
+/// recursively. Each file must pass
+/// [`check_pack_file`](unmei_engine::check_pack_file), so a symlink or an
+/// oversized file fails the copy rather than reaching outside the pack.
 fn copy_text_pack(from: &Path, to: &Path) -> io::Result<()> {
     fs::create_dir_all(to)?;
     for entry in fs::read_dir(from)? {
@@ -273,6 +277,43 @@ mod tests {
 
         sandbox.finish(false);
         assert!(!root.join("take-1").exists());
+    }
+
+    /// A legacy save beside the pack is the pack's own data, so the take sees it
+    /// beside the copied pack, and a pack without one gets none.
+    #[test]
+    fn a_legacy_save_beside_the_pack_is_copied_and_one_elsewhere_is_not() {
+        let source = tempfile::tempdir().unwrap();
+        let pack = source.path().join("demo-pack");
+        fs::create_dir_all(pack.join("scenes")).unwrap();
+        fs::write(pack.join("pack.ron"), "(name: \"x\")").unwrap();
+        fs::write(
+            pack.join("scenes/a.unmei"),
+            "Narrator: hi
+",
+        )
+        .unwrap();
+
+        let root = source.path().join("sandbox");
+        let without = Sandbox::create_in(&root, &pack, 1).unwrap();
+        assert!(
+            !root.join("take-1/demo-pack.save.ron").exists(),
+            "a pack with no legacy save gains none"
+        );
+        without.finish(false);
+
+        fs::write(source.path().join("demo-pack.save.ron"), "(version: 1)").unwrap();
+        let with = Sandbox::create_in(&root, &pack, 1).unwrap();
+        assert_eq!(
+            fs::read_to_string(root.join("take-1/demo-pack.save.ron")).unwrap(),
+            "(version: 1)",
+            "the copy lands where the engine reads it, beside the copied pack"
+        );
+        assert!(
+            source.path().join("demo-pack.save.ron").exists(),
+            "and the original is left where it was"
+        );
+        with.finish(false);
     }
 
     /// A leftover sandbox at the next root's own name — what a recycled process

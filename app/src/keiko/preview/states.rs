@@ -10,7 +10,7 @@
 //! take really reached.
 //!
 //! A park the pack does not have plans no case at all: the slate reports the
-//! state as `preview.state.unreachable` and writes no file (spec §9.2).
+//! state as `preview.state.unreachable` and writes no file (spec §12).
 
 use unmei_engine::keiko::{
     Case, ControlCondition, DecisionState, Expect, Fault, Header, HeaderLine, LoadTarget, Step,
@@ -103,7 +103,14 @@ pub fn slate(pack: &Pack, request: &PreviewRequest) -> Vec<Fixture> {
         fixture("scene-end", slate.scene_end()),
         fixture(
             "contents-save",
-            slate.reached(&[Step::Menu], &[surface("menu")], "contents-save"),
+            slate.reached(
+                &[Step::Menu],
+                &[
+                    surface("menu"),
+                    enabled("overlay.slot.1", ControlCondition::Focused),
+                ],
+                "contents-save",
+            ),
         ),
         fixture(
             "contents-load",
@@ -134,7 +141,14 @@ pub fn slate(pack: &Pack, request: &PreviewRequest) -> Vec<Fixture> {
         ),
         fixture(
             "contents-settings",
-            slate.reached(&settings, &[surface("settings")], "contents-settings"),
+            slate.reached(
+                &settings,
+                &[
+                    surface("settings"),
+                    enabled("settings.back", ControlCondition::Absent),
+                ],
+                "contents-settings",
+            ),
         ),
         fixture("still", still),
         fixture("legacy-picker", slate.legacy_picker()),
@@ -238,13 +252,23 @@ impl Slate<'_> {
     }
 
     /// `legacy-picker`: the one-time import dialog, which only a pack that
-    /// carries a legacy save beside it offers, and only on the Save section.
+    /// carries an importable legacy save beside it offers, and only on the Save
+    /// section. A file that is there but unreadable, from a newer version, or
+    /// naming a scene the pack lacks is hidden from the player, so the state is
+    /// as unreachable as when there is none, and says which of the two it is.
     fn legacy_picker(&self) -> Outcome {
         if unmei_engine::save::legacy_save(self.pack).is_none() {
-            return Outcome::Unreachable(
+            let path = unmei_engine::save::legacy_save_path_for(self.pack);
+            let reason = if path.is_file() {
+                format!(
+                    "the legacy save {} cannot be imported: it fails the version floor or names a scene this pack does not have",
+                    path.display()
+                )
+            } else {
                 "the pack carries no one-time legacy save beside it, so its Save page offers no import"
-                    .to_string(),
-            );
+                    .to_string()
+            };
+            return Outcome::Unreachable(reason);
         }
         self.reached(
             &with(&[Step::Menu], &["overlay.legacy"]),

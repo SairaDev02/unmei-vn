@@ -358,12 +358,17 @@ fn a_legacy_save_reaches_the_import_picker() {
 /// Each `contents-<section>` state opens the page at the first say-line and
 /// selects its own section with the page's own walk (spec §12). Save is the
 /// page's opening section, so every later one is opened by Enter on its rail
-/// control.
+/// control. Save and Load share the page's own surface, so their focus is what
+/// tells them apart.
 #[test]
 fn each_contents_state_selects_its_section() {
     let slate = slate(&demo(), &PreviewRequest::default());
     let sections = [
-        ("contents-save", 0, surface("menu")),
+        (
+            "contents-save",
+            0,
+            enabled("overlay.slot.1", ControlCondition::Focused),
+        ),
         ("contents-load", LOAD_TABS, surface("menu")),
         ("contents-timeline", TIMELINE_TABS, surface("timeline")),
         ("contents-gallery", GALLERY_TABS, surface("gallery")),

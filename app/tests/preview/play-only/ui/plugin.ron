@@ -3,10 +3,13 @@
 // preview must show the pack's own play frame beside the reference's rest (spec
 // §11, rule 18).
 //
-// `tokens.ron` is the reference plugin's with `colors.ink` and `colors.ink-deep`
-// moved to violet, which is the one change the play frame has to show: the
-// dialogue box's gradient. The fixture is a copy on purpose — a diff of the two
-// files is what says the rest of the look is untouched.
+// `tokens.ron` is the reference plugin's with two colours moved: `colors.ink` and
+// `colors.ink-deep` (only the play frame's dialogue box uses them, so the play
+// frames are this plugin's own) and `colors.page` (only the contents page uses
+// it, so a renderer that resolved a fallback surface's tokens from this plugin
+// instead of the reference's would show up in the contents frames). The fixture
+// is a copy on purpose — a diff of the two files is what says the rest of the
+// look is untouched.
 (
     format_version: 1,
     name: "Play-only fixture",

@@ -1,9 +1,11 @@
 //! The preview's entry: load the pack, plan the request, probe the rasterizer
 //! and run the takes that write its frames into the output folder (spec §9).
 //!
-//! A preview opens no window, needs no key and never touches the pack's
-//! sidecars or the user's credential file: the take engine works in its own
-//! sandbox, and the frames folder is the only file the preview writes.
+//! A preview opens no window, needs no key and writes nothing but its frames: the
+//! take engine works in its own sandbox, so no slot, read log, setting or
+//! credential file of the user's is written. The pack's own legacy save is read
+//! where it sits and copied into that sandbox, so an import inside a take renames
+//! the copy.
 
 use std::path::Path;
 
@@ -18,7 +20,7 @@ use crate::launch::{Format, PreviewArgs};
 
 /// Run the preview. Returns the process exit code: 0 frames written and no
 /// error finding, 1 a finding, 2 a usage error, which returns before this runs
-/// (spec §8, §9.2).
+/// (spec §8, §12).
 pub fn run(args: &PreviewArgs, pack_root: &Path, keep: bool, format: Format) -> u8 {
     // §9.3: a pack that fails to load reports its findings and writes no frame.
     let pack = match unmei_engine::load_pack(pack_root) {
@@ -75,7 +77,7 @@ fn one(
     }
 }
 
-/// §9.2's slate: one fresh take per fixture state, and one warning per state the
+/// §12's slate: one fresh take per fixture state, and one warning per state the
 /// pack cannot reach. A state whose take fails for any other reason keeps the
 /// failure an error, so a broken pack, a panic or a missing rasterizer is never
 /// reported as a missing state.
@@ -96,9 +98,6 @@ fn slate(
                 match take::run(take_request(pack, pack_root, args, keep, &case, index + 1)).outcome
                 {
                     Ok(()) => {}
-                    // A step that could not find or activate its control is the one
-                    // honest "this take did not reach the state" signal: a
-                    // precondition the pack cannot set up (spec §9.2).
                     Err(finding) if unreached(&finding) => {
                         findings.push(unreachable(name, &finding.message));
                     }
@@ -138,7 +137,7 @@ fn take_request<'a>(
     }
 }
 
-/// The warning §9.2 reports for a state the pack cannot reach.
+/// The warning §12 reports for a state the pack cannot reach.
 fn unreachable(name: &str, reason: &str) -> Finding {
     Finding::warning(
         "preview",
@@ -155,7 +154,7 @@ fn named(name: &str, mut finding: Finding) -> Finding {
 }
 
 /// Whether a take failed because a step could not reach its target, which for
-/// the slate is a state the pack cannot set up (spec §9.2).
+/// the slate is a state the pack cannot set up (spec §12).
 fn unreached(finding: &Finding) -> bool {
     finding.rule == rules::STEP_NO_TARGET || finding.rule == rules::STEP_DISABLED
 }
