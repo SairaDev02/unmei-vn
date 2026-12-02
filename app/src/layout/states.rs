@@ -46,22 +46,20 @@ pub(crate) fn findings(pack_root: &Path, pack: &Pack, fixtures: Vec<Fixture>) ->
     dedupe(out)
 }
 
-/// The same finding repeated by several states is one finding.
+/// The same finding repeated by several states is one finding: the state a name
+/// is drawn in can move it a few pixels (the title's Settings door and the
+/// contents page are two mountings of one body), and an author has one defect to
+/// fix, not one per state.
 fn dedupe(mut findings: Vec<Finding>) -> Vec<Finding> {
     findings.sort_by(|one, two| {
-        (&one.file, one.path.to_string(), &one.rule, &one.message).cmp(&(
+        (&one.file, one.path.to_string(), &one.rule).cmp(&(
             &two.file,
             two.path.to_string(),
             &two.rule,
-            &two.message,
         ))
     });
-    findings.dedup_by(|one, two| {
-        one.file == two.file
-            && one.path == two.path
-            && one.rule == two.rule
-            && one.message == two.message
-    });
+    findings
+        .dedup_by(|one, two| one.file == two.file && one.path == two.path && one.rule == two.rule);
     findings
 }
 

@@ -35,6 +35,7 @@ fn node(x: f32, y: f32, w: f32, h: f32, stack: u32) -> LaidNode {
         stops: Vec::new(),
         image: false,
         clip: None,
+        disabled: false,
         text: None,
     }
 }
@@ -118,6 +119,141 @@ fn a_control_under_an_opaque_box_drawn_after_it_is_covered() {
     };
     let surface = surface(node(40.0, 40.0, 200.0, 40.0, 1), vec![boxed]);
     assert_eq!(rules_of(&judge_one(&surface)), [rules::UI_LAYOUT_COVERED]);
+}
+
+/// WCAG leaves an inactive component's text out of the contrast bar, and a
+/// disabled control is how variant E says a row is off (spec §9, read with
+/// Default look §3).
+#[test]
+fn a_disabled_controls_words_are_not_measured_for_contrast() {
+    let faint = Color {
+        r: 0.8,
+        g: 0.8,
+        b: 0.85,
+        a: 0.35,
+    };
+    let words_at = 1usize;
+    let mut off = surface(node(40.0, 40.0, 200.0, 40.0, 1), vec![]);
+    off.nodes[0].fill = Some(srgb(0.16, 0.17, 0.22));
+    off.nodes[words_at].text = Some(words(faint, 22.0, 400));
+    off.nodes[words_at].disabled = true;
+    assert_eq!(
+        judge_one(&off),
+        [],
+        "a disabled row's label is meant to be dim"
+    );
+
+    let mut on = off.clone();
+    on.nodes[words_at].disabled = false;
+    assert_eq!(
+        rules_of(&judge_one(&on)),
+        [rules::UI_CONTRAST],
+        "the same tone on an enabled row fails"
+    );
+}
+
+/// A clip box and the axes its container scrolls, in the shape the snapshot
+/// hands the rules.
+fn clip(rect: Rect, scroll_x: bool, scroll_y: bool) -> Clip {
+    Clip {
+        rect,
+        scroll_x,
+        scroll_y,
+    }
+}
+
+fn boxed(min: Vec2, max: Vec2) -> Rect {
+    Rect { min, max }
+}
+
+/// A node the Settings body scrolls: its y may sit past the window, its x may
+/// not, and the window itself has to be on the frame.
+#[test]
+fn a_control_inside_a_scrolling_box_is_judged_on_the_axis_that_cannot_scroll() {
+    let viewport = clip(
+        boxed(Vec2::new(302.0, 74.0), Vec2::new(978.0, 646.0)),
+        false,
+        true,
+    );
+    let low = LaidNode {
+        clip: Some(viewport),
+        ..node(320.0, 900.0, 436.0, 32.0, 1)
+    };
+    assert_eq!(
+        judge_one(&surface(low, vec![])),
+        [],
+        "a row below the window is reached by scrolling"
+    );
+
+    let aside = LaidNode {
+        clip: Some(viewport),
+        ..node(1300.0, 300.0, 436.0, 32.0, 1)
+    };
+    assert_eq!(
+        rules_of(&judge_one(&surface(aside, vec![]))),
+        [rules::UI_LAYOUT_OUTSIDE],
+        "nothing scrolls x, so a control off the frame stays hidden"
+    );
+}
+
+/// A box that clips but does not scroll, the gallery's grid, holds its children
+/// on both axes.
+#[test]
+fn a_control_inside_a_clipping_box_that_does_not_scroll_is_judged_on_both_axes() {
+    let window = clip(
+        boxed(Vec2::new(40.0, 40.0), Vec2::new(640.0, 320.0)),
+        false,
+        false,
+    );
+    let beyond = LaidNode {
+        clip: Some(window),
+        ..node(40.0, 400.0, 200.0, 40.0, 1)
+    };
+    assert_eq!(
+        rules_of(&judge_one(&surface(beyond, vec![]))),
+        [rules::UI_LAYOUT_OUTSIDE]
+    );
+}
+
+/// A scrolling window that is itself off the frame can never show what it holds.
+#[test]
+fn a_scrolling_window_off_the_frame_fails() {
+    let off = clip(
+        boxed(Vec2::new(1300.0, 74.0), Vec2::new(1700.0, 646.0)),
+        false,
+        true,
+    );
+    let inside = LaidNode {
+        clip: Some(off),
+        ..node(1320.0, 100.0, 200.0, 40.0, 1)
+    };
+    assert_eq!(
+        rules_of(&judge_one(&surface(inside, vec![]))),
+        [rules::UI_LAYOUT_OUTSIDE]
+    );
+}
+
+/// A dialog hangs from a full-frame translucent veil, so the page it floats over
+/// is covered on purpose (spec §9's covered rule, read with §4.3's modal).
+#[test]
+fn a_control_under_a_veil_drawn_over_it_is_not_covered() {
+    let veil = LaidNode {
+        fill: Some(Color {
+            r: 0.0,
+            g: 0.0,
+            b: 0.0,
+            a: 0.45,
+        }),
+        ..node(0.0, 0.0, 1280.0, 720.0, 4)
+    };
+    let panel = LaidNode {
+        fill: Some(srgb(0.1, 0.1, 0.1)),
+        ..node(430.0, 250.0, 420.0, 200.0, 5)
+    };
+    let mut surface = surface(node(440.0, 300.0, 300.0, 40.0, 1), vec![veil, panel]);
+    let panel_at = surface.nodes.len() - 1;
+    surface.nodes[panel_at].parent = Some(panel_at - 1);
+    assert_eq!(judge_one(&surface), []);
 }
 
 /// Partial overlap is allowed: an ornament may cross a control's edge

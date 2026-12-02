@@ -198,19 +198,16 @@ impl Surface<'_> {
 /// Record a surface's root and names for the layout pass. Deferred, so the
 /// entities the caller is still spawning exist by the time it runs.
 fn record(parent: &mut ChildSpawnerCommands, id: &str, out: &Rendered) {
-    let tree = SurfaceTree {
-        root: out.root,
-        controls: out.controls.clone(),
-        slots: out.slots.clone(),
-        art: out.art.clone(),
-    };
+    let tree = SurfaceTree { root: out.root };
     let id = id.to_string();
     parent.commands().queue(move |world: &mut World| {
         world.resource_mut::<SurfaceTrees>().trees.insert(id, tree);
     });
 }
 
-pub(crate) use super::registry::{EffectiveOpacity, SurfaceTree, SurfaceTrees, TextWeight};
+pub(crate) use super::registry::{
+    DrawnName, EffectiveOpacity, SurfaceTree, SurfaceTrees, TextWeight,
+};
 
 pub(super) use super::nodes::shows_now;
 /// The lookup and visibility pass live beside the renderer, and keep their paths
@@ -363,6 +360,10 @@ fn spawn_node(
             text::style(&mut entity, surface, &node.style, inherited);
         }
         NodeKind::Slot(kind) => {
+            entity.insert(DrawnName {
+                name: kind.slot.clone(),
+                control: action.is_some(),
+            });
             if action.is_some() {
                 out.controls.insert(kind.slot.clone(), entity.id());
                 if let Some(word) = bind.words(&kind.slot) {

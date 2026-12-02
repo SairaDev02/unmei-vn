@@ -6,10 +6,13 @@
 //! it; contrast and text size judge every word a named node draws, because those
 //! are what a player reads.
 
+use std::collections::BTreeSet;
+
+use bevy::math::{Rect, Vec2};
 use unmei_engine::finding::{rules, Finding, Location, Severity};
 use unmei_engine::ui::Color;
 
-use super::snapshot::{LaidNode, LaidOut, Named, Words, FRAME};
+use super::snapshot::{Clip, LaidNode, LaidOut, Named, Words, FRAME};
 
 /// Every layout finding these surfaces give.
 pub(crate) fn findings(surfaces: &[LaidOut]) -> Vec<Finding> {
@@ -21,8 +24,14 @@ pub(crate) fn findings(surfaces: &[LaidOut]) -> Vec<Finding> {
 }
 
 /// One surface's findings: each of its named nodes, in tree order.
+///
+/// A name can be drawn many times — every row of a list comes from one item
+/// template, so all five title rows carry `title.continue`'s slot — and the rows
+/// sit at different places. Each rule is reported once per name, with the first
+/// offending row: an author fixes the tree, not the seventeenth copy of it.
 pub(crate) fn judge(surface: &LaidOut, out: &mut Vec<Finding>) {
     let file = format!("ui/surfaces/{}.ron", surface.surface);
+    let mut reported: BTreeSet<(String, &'static str)> = BTreeSet::new();
     for (id, index, kind) in &surface.named {
         let node = &surface.nodes[*index];
         if !node.shown {
@@ -33,13 +42,18 @@ pub(crate) fn judge(surface: &LaidOut, out: &mut Vec<Finding>) {
             continue;
         }
         let place = Location::Field(id.clone());
-        let push = |rule: &str, message: String, severity: Severity, out: &mut Vec<Finding>| {
-            let mut finding = Finding::new(file.clone(), place.clone(), rule, message);
-            finding.severity = severity;
-            out.push(finding);
-        };
-        placement(id, node, &push, out);
-        if covered(surface, node).is_some() {
+        let mut push =
+            |rule: &'static str, message: String, severity: Severity, out: &mut Vec<Finding>| {
+                if !reported.insert((id.clone(), rule)) {
+                    return;
+                }
+                let mut finding = Finding::new(file.clone(), place.clone(), rule, message);
+                finding.severity = severity;
+                out.push(finding);
+            };
+
+        placement(id, node, &mut push, out);
+        if covered(surface, *index).is_some() {
             push(
                 rules::UI_LAYOUT_COVERED,
                 covered_message(id),
@@ -47,9 +61,14 @@ pub(crate) fn judge(surface: &LaidOut, out: &mut Vec<Finding>) {
                 out,
             );
         }
+        if node.opacity <= 0.0 {
+            continue;
+        }
         for (at, text) in words(surface, *index) {
-            size(id, text, &push, out);
-            contrast(surface, at, id, text, &push, out);
+            size(id, text, &mut push, out);
+            if !surface.nodes[at].disabled {
+                contrast(surface, at, id, text, &mut push, out);
+            }
         }
     }
 }
@@ -59,7 +78,7 @@ pub(crate) fn judge(surface: &LaidOut, out: &mut Vec<Finding>) {
 fn placement(
     id: &str,
     node: &LaidNode,
-    push: &impl Fn(&str, String, Severity, &mut Vec<Finding>),
+    push: &mut impl FnMut(&'static str, String, Severity, &mut Vec<Finding>),
     out: &mut Vec<Finding>,
 ) {
     let rect = node.rect;
@@ -84,16 +103,15 @@ fn placement(
             out,
         );
     }
-    let inside = node.clip.is_some()
-        || (rect.min.x >= 0.0
-            && rect.min.y >= 0.0
-            && rect.max.x <= FRAME.x
-            && rect.max.y <= FRAME.y);
-    if !inside {
+    let where_ = match node.clip {
+        None => outside_frame(rect),
+        Some(clip) => outside_clip(rect, &clip),
+    };
+    if let Some(where_) = where_ {
         push(
             rules::UI_LAYOUT_OUTSIDE,
             format!(
-                "`{id}` lies outside the 1280×720 frame: {:.0} {:.0} {:.0} {:.0}",
+                "`{id}` at {:.0} {:.0} {:.0} {:.0} {where_}",
                 rect.min.x,
                 rect.min.y,
                 rect.width(),
@@ -105,22 +123,144 @@ fn placement(
     }
 }
 
+/// How a rect misses the frame, or `None` when it fits (spec §9).
+fn outside_frame(rect: Rect) -> Option<String> {
+    let fits =
+        rect.min.x >= 0.0 && rect.min.y >= 0.0 && rect.max.x <= FRAME.x && rect.max.y <= FRAME.y;
+    (!fits).then(|| "lies outside the 1280×720 frame".to_string())
+}
+
+/// How a rect misses the box its container clips it to, or `None` when it fits
+/// (spec §9).
+///
+/// An axis the container does not clip at all — Bevy leaves its bounds infinite
+/// — is judged by the frame, because nothing there hides anything. An axis the
+/// player scrolls asks nothing of the node: a row may sit far past the window
+/// until the player scrolls to it, which is exactly why the Settings body lays
+/// its decisions out below the screen. What must hold is that the window itself
+/// is on the frame, or no scroll can ever show what it holds. Every other
+/// clipped axis must hold the node whole.
+fn outside_clip(rect: Rect, clip: &Clip) -> Option<String> {
+    let judged = [
+        axis(
+            (rect.min.x, rect.max.x),
+            (clip.rect.min.x, clip.rect.max.x),
+            clip.scroll_x,
+            FRAME.x,
+        ),
+        axis(
+            (rect.min.y, rect.max.y),
+            (clip.rect.min.y, clip.rect.max.y),
+            clip.scroll_y,
+            FRAME.y,
+        ),
+    ];
+    let shown = |verdict: Verdict| judged.contains(&verdict);
+    let seen = Rect {
+        min: clip.rect.min.max(Vec2::ZERO),
+        max: clip.rect.max.min(FRAME),
+    };
+    if shown(Verdict::Window) {
+        return Some(format!(
+            "sits in a window the player cannot see all of, {:.0} {:.0} {:.0} {:.0}",
+            seen.min.x,
+            seen.min.y,
+            seen.width(),
+            seen.height()
+        ));
+    }
+    if shown(Verdict::Node) {
+        return Some(format!(
+            "lies outside the box its container holds it in, {:.0} {:.0} {:.0} {:.0}",
+            seen.min.x,
+            seen.min.y,
+            seen.width(),
+            seen.height()
+        ));
+    }
+    shown(Verdict::Frame).then(|| "lies outside the 1280×720 frame".to_string())
+}
+
+/// What one axis of [`outside_clip`] says.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Verdict {
+    /// The axis is satisfied.
+    Fits,
+    /// The node leaves the box on an axis it cannot be scrolled along.
+    Node,
+    /// The node sits in a window that is itself off the frame.
+    Window,
+    /// Nothing clips this axis, and the node leaves the frame on it.
+    Frame,
+}
+
+/// One axis of [`outside_clip`]: `node` and `box_` are `(min, max)` pairs and
+/// `frame` is the frame's extent on this axis.
+fn axis(node: (f32, f32), box_: (f32, f32), scroll: bool, frame: f32) -> Verdict {
+    if !box_.0.is_finite() || !box_.1.is_finite() {
+        let fits = node.0 >= 0.0 && node.1 <= frame;
+        return if fits { Verdict::Fits } else { Verdict::Frame };
+    }
+    if scroll {
+        let seen = box_.0 >= 0.0 && box_.1 <= frame;
+        return if seen { Verdict::Fits } else { Verdict::Window };
+    }
+    let (low, high) = (box_.0.max(0.0), box_.1.min(frame));
+    if node.0 >= low && node.1 <= high {
+        Verdict::Fits
+    } else {
+        Verdict::Node
+    }
+}
+
 /// Coverage: a whole rectangle inside a node drawn later that fills opaquely
 /// (spec §9). Partial overlap is allowed, so an ornament may cross a control's
 /// edge.
-fn covered(surface: &LaidOut, node: &LaidNode) -> Option<()> {
+///
+/// A node drawn under a veil covers nothing. A dialog is drawn over the page on
+/// purpose — a confirm for Reset audio floats above the Settings section it asks
+/// about — and the cover there is the point of the dialog, not a control the
+/// author lost. The veil is the full-frame layer whose fill is translucent, the
+/// thing every dialog in the reference look hangs from.
+fn covered(surface: &LaidOut, index: usize) -> Option<()> {
+    let node = &surface.nodes[index];
     let target = node.rect;
-    surface.nodes.iter().find_map(|other| {
-        let later = other.stack > node.stack;
-        let opaque = other.shown && other.opacity >= 1.0 && !other.image;
-        let fills = other.fill.is_some_and(|fill| fill.a >= 1.0)
-            || (!other.stops.is_empty() && other.stops.iter().all(|stop| stop.a >= 1.0));
-        let holds = other.rect.min.x <= target.min.x
-            && other.rect.min.y <= target.min.y
-            && other.rect.max.x >= target.max.x
-            && other.rect.max.y >= target.max.y;
-        (later && opaque && fills && holds).then_some(())
-    })
+    surface
+        .nodes
+        .iter()
+        .enumerate()
+        .find_map(|(other_index, other)| {
+            let later = other.stack > node.stack;
+            let opaque = other.shown && other.opacity >= 1.0 && !other.image;
+            let fills = other.fill.is_some_and(|fill| fill.a >= 1.0)
+                || (!other.stops.is_empty() && other.stops.iter().all(|stop| stop.a >= 1.0));
+            let holds = other.rect.min.x <= target.min.x
+                && other.rect.min.y <= target.min.y
+                && other.rect.max.x >= target.max.x
+                && other.rect.max.y >= target.max.y;
+            let veiled = under_veil(surface, other_index);
+            (later && opaque && fills && holds && !veiled).then_some(())
+        })
+}
+
+/// Whether a node hangs from a full-frame translucent layer: a dialog's veil.
+fn under_veil(surface: &LaidOut, index: usize) -> bool {
+    let mut at = Some(index);
+    while let Some(position) = at {
+        let node = &surface.nodes[position];
+        let full = node.rect.min.x <= 0.0
+            && node.rect.min.y <= 0.0
+            && node.rect.max.x >= FRAME.x
+            && node.rect.max.y >= FRAME.y;
+        let veil = node.opacity < 1.0
+            || node.fill.is_some_and(|fill| fill.a < 1.0)
+            || node.stops.iter().any(|stop| stop.a < 1.0);
+        if full && veil {
+            return true;
+        }
+        at = node.parent;
+    }
+    false
 }
 
 /// The words a named node draws, its own or a descendant's, with the node that
@@ -143,7 +283,7 @@ fn words(surface: &LaidOut, index: usize) -> Vec<(usize, &Words)> {
 fn size(
     id: &str,
     text: &Words,
-    push: &impl Fn(&str, String, Severity, &mut Vec<Finding>),
+    push: &mut impl FnMut(&'static str, String, Severity, &mut Vec<Finding>),
     out: &mut Vec<Finding>,
 ) {
     if text.size < 12.0 {
@@ -169,7 +309,7 @@ fn contrast(
     index: usize,
     id: &str,
     text: &Words,
-    push: &impl Fn(&str, String, Severity, &mut Vec<Finding>),
+    push: &mut impl FnMut(&'static str, String, Severity, &mut Vec<Finding>),
     out: &mut Vec<Finding>,
 ) {
     let Some(candidates) = background(surface, index) else {
