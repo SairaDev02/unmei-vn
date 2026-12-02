@@ -100,7 +100,9 @@ impl Expectation {
 /// covered by an opaque box drawn after it, and the Timeline's drawn card label
 /// is #777 on #888 at 1.26:1. The ornament drawn across half of
 /// `settings.fullscreen` and the 24 px explanation on the same #888 band pass
-/// silently, and words over the pack's art are §9's unknown warning.
+/// silently, and words over the pack's art are §9's unknown warning. `confirm`'s
+/// own panel paints over its Yes button and its label: a dialog's dimmer excuses
+/// the page behind it, not the controls it holds.
 const EXPECTATIONS: &[Expectation] = &[
     Expectation {
         pack: "demo",
@@ -249,9 +251,11 @@ const EXPECTATIONS: &[Expectation] = &[
     },
     Expectation {
         pack: "layout-rules",
-        errors: 7,
+        errors: 9,
         warnings: 7,
         findings: &[
+            ("ui/surfaces/confirm.ron", "ui.layout.covered"),
+            ("ui/surfaces/confirm.ron", "ui.layout.covered"),
             ("ui/surfaces/settings.ron", "ui.contrast.unknown"),
             ("ui/surfaces/settings.ron", "ui.contrast.unknown"),
             ("ui/surfaces/settings.ron", "ui.contrast.unknown"),
