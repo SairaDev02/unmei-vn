@@ -17,15 +17,23 @@ pub(crate) struct TextWeight(pub(crate) u16);
 #[derive(Component, Clone, Copy, Debug)]
 pub(crate) struct EffectiveOpacity(pub(crate) f32);
 
-/// One spawned surface's root and its names, recorded so a pass over the whole
-/// look — the layout rules — finds every control and slot the player draws
-/// without asking each surface's owner.
+/// The name a node draws under, and whether the player operates it.
+///
+/// It is a component rather than a map per surface because a list's item
+/// template is *not* the row the player sees: every row is spawned separately
+/// from the template, so a name recorded once for the template would point at a
+/// hidden node and the row itself would go unjudged (ui-plugin spec §9).
+#[derive(Component, Clone, Debug)]
+pub(crate) struct DrawnName {
+    pub(crate) name: String,
+    pub(crate) control: bool,
+}
+
+/// One spawned surface's root, recorded so a pass over the whole look — the
+/// layout rules — finds the tree without asking each surface's owner.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct SurfaceTree {
     pub(crate) root: Option<Entity>,
-    pub(crate) controls: BTreeMap<String, Entity>,
-    pub(crate) slots: BTreeMap<String, Entity>,
-    pub(crate) art: BTreeMap<String, Entity>,
 }
 
 /// Every surface tree this build spawned, by surface id. A rebuilt surface

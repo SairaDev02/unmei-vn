@@ -1,0 +1,7 @@
+(
+    name: "check ui: layout",
+    entry: "main",
+    tagline: "a fixture pack",
+    title_backdrop: "ground",
+    scenes: ["main"],
+)

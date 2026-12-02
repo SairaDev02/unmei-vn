@@ -91,6 +91,16 @@ impl Expectation {
 /// §2, §7, §15 rules 1–3); `ui-path-escape`'s two findings are a font's license
 /// text and a shipped image, each reported at `ui/plugin.ron`, and `ui-unloaded`
 /// still reports its plugin, which needs nothing from the failed load (§8).
+///
+/// `layout-rules` is §9 at the binary, one acceptance case per node:
+/// `title.new-game` sits 1300 px in (rule 14's own case, through the title's row
+/// list), `title.gallery` has no area, `title.tagline` is 11 px,
+/// `settings.reset-audio` sits 1300 px in inside the Settings body's scrolling
+/// viewport, `settings.mute` hangs under an opacity-0 box, `settings.auto` is
+/// covered by an opaque box drawn after it, and the Timeline's drawn card label
+/// is #777 on #888 at 1.26:1. The ornament drawn across half of
+/// `settings.fullscreen` and the 24 px explanation on the same #888 band pass
+/// silently, and words over the pack's art are §9's unknown warning.
 const EXPECTATIONS: &[Expectation] = &[
     Expectation {
         pack: "demo",
@@ -235,6 +245,27 @@ const EXPECTATIONS: &[Expectation] = &[
         findings: &[
             ("ui/plugin.ron", "ui.path.escape"),
             ("ui/plugin.ron", "ui.path.escape"),
+        ],
+    },
+    Expectation {
+        pack: "layout-rules",
+        errors: 7,
+        warnings: 7,
+        findings: &[
+            ("ui/surfaces/settings.ron", "ui.contrast.unknown"),
+            ("ui/surfaces/settings.ron", "ui.contrast.unknown"),
+            ("ui/surfaces/settings.ron", "ui.contrast.unknown"),
+            ("ui/surfaces/settings.ron", "ui.layout.covered"),
+            ("ui/surfaces/settings.ron", "ui.layout.hidden"),
+            ("ui/surfaces/settings.ron", "ui.layout.outside"),
+            ("ui/surfaces/timeline.ron", "ui.contrast"),
+            ("ui/surfaces/title.ron", "ui.contrast.unknown"),
+            ("ui/surfaces/title.ron", "ui.contrast.unknown"),
+            ("ui/surfaces/title.ron", "ui.contrast.unknown"),
+            ("ui/surfaces/title.ron", "ui.contrast.unknown"),
+            ("ui/surfaces/title.ron", "ui.layout.empty"),
+            ("ui/surfaces/title.ron", "ui.layout.outside"),
+            ("ui/surfaces/title.ron", "ui.text.size"),
         ],
     },
     Expectation {
