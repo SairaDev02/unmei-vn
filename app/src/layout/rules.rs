@@ -238,27 +238,58 @@ fn covered(surface: &LaidOut, index: usize) -> Option<()> {
                 && other.rect.min.y <= target.min.y
                 && other.rect.max.x >= target.max.x
                 && other.rect.max.y >= target.max.y;
-            let veiled = under_veil(surface, other_index);
-            (later && opaque && fills && holds && !veiled).then_some(())
+            let hides = later && opaque && fills && holds && hides(surface, other_index, index);
+            hides.then_some(())
         })
 }
 
-/// Whether a node hangs from a full-frame translucent layer: a dialog's veil.
-fn under_veil(surface: &LaidOut, index: usize) -> bool {
+/// Whether a box drawn later really hides `under` (spec §9).
+///
+/// A dialog's veil hides the page it floats over on purpose, so a cover that
+/// comes from inside a veil counts only against the nodes hanging from that same
+/// veil. The dialog's own prompt and buttons are still judged: a panel that
+/// paints over its own contents is the defect the rule exists for, and the veil
+/// is no excuse for it.
+fn hides(surface: &LaidOut, over: usize, under: usize) -> bool {
+    match veil_of(surface, over) {
+        None => true,
+        Some(veil) => hangs_from(surface, under, veil),
+    }
+}
+
+/// The nearest full-frame translucent layer `index` hangs from, itself included.
+fn veil_of(surface: &LaidOut, index: usize) -> Option<usize> {
     let mut at = Some(index);
     while let Some(position) = at {
-        let node = &surface.nodes[position];
-        let full = node.rect.min.x <= 0.0
-            && node.rect.min.y <= 0.0
-            && node.rect.max.x >= FRAME.x
-            && node.rect.max.y >= FRAME.y;
-        let veil = node.opacity < 1.0
-            || node.fill.is_some_and(|fill| fill.a < 1.0)
-            || node.stops.iter().any(|stop| stop.a < 1.0);
-        if full && veil {
+        if is_veil(&surface.nodes[position]) {
+            return Some(position);
+        }
+        at = surface.nodes[position].parent;
+    }
+    None
+}
+
+/// Whether a node is a dialog's veil: it covers the frame and its fill is not
+/// opaque, so the player sees through it.
+fn is_veil(node: &LaidNode) -> bool {
+    let full = node.rect.min.x <= 0.0
+        && node.rect.min.y <= 0.0
+        && node.rect.max.x >= FRAME.x
+        && node.rect.max.y >= FRAME.y;
+    let translucent = node.opacity < 1.0
+        || node.fill.is_some_and(|fill| fill.a < 1.0)
+        || node.stops.iter().any(|stop| stop.a < 1.0);
+    full && translucent
+}
+
+/// Whether `index` sits inside `ancestor`'s subtree.
+fn hangs_from(surface: &LaidOut, index: usize, ancestor: usize) -> bool {
+    let mut at = surface.nodes[index].parent;
+    while let Some(position) = at {
+        if position == ancestor {
             return true;
         }
-        at = node.parent;
+        at = surface.nodes[position].parent;
     }
     false
 }

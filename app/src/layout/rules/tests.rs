@@ -236,7 +236,7 @@ fn a_scrolling_window_off_the_frame_fails() {
 /// A dialog hangs from a full-frame translucent veil, so the page it floats over
 /// is covered on purpose (spec §9's covered rule, read with §4.3's modal).
 #[test]
-fn a_control_under_a_veil_drawn_over_it_is_not_covered() {
+fn a_control_outside_the_veil_is_not_covered_by_the_dialog_over_it() {
     let veil = LaidNode {
         fill: Some(Color {
             r: 0.0,
@@ -254,6 +254,35 @@ fn a_control_under_a_veil_drawn_over_it_is_not_covered() {
     let panel_at = surface.nodes.len() - 1;
     surface.nodes[panel_at].parent = Some(panel_at - 1);
     assert_eq!(judge_one(&surface), []);
+}
+
+/// The veil is no excuse inside itself: a dialog's own panel that paints over the
+/// dialog's own control is the defect the rule exists for.
+#[test]
+fn a_control_inside_the_veil_is_covered_by_the_dialog_s_panel() {
+    let veil = LaidNode {
+        fill: Some(Color {
+            r: 0.0,
+            g: 0.0,
+            b: 0.0,
+            a: 0.45,
+        }),
+        ..node(0.0, 0.0, 1280.0, 720.0, 4)
+    };
+    let panel = LaidNode {
+        fill: Some(srgb(0.1, 0.1, 0.1)),
+        ..node(430.0, 250.0, 420.0, 200.0, 5)
+    };
+    let mut surface = surface(node(440.0, 300.0, 300.0, 40.0, 2), vec![veil, panel]);
+    let veil_at = 2;
+    let panel_at = surface.nodes.len() - 1;
+    surface.nodes[1].parent = Some(veil_at);
+    surface.nodes[panel_at].parent = Some(veil_at);
+    assert_eq!(
+        rules_of(&judge_one(&surface)),
+        [rules::UI_LAYOUT_COVERED],
+        "the dialog's own control is hidden by its own panel"
+    );
 }
 
 /// Partial overlap is allowed: an ornament may cross a control's edge
