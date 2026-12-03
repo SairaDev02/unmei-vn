@@ -203,7 +203,7 @@ The placement rules (`ui.slot.missing`, `ui.slot.duplicate`) are static, so the 
 - **The Notice** shows `This pack's look failed to load. Showing the default look.` on every launch while the plugin fails (*decided 2026-11-20*), so what the player sees is always the current state. The log line starts with the same text and adds the findings.
 - **The failure inventory.** [Runtime failure posture](runtime-hardening.md#runtime-failure-posture) gains a row for a failed plugin, with the Notice as its surface — row 27, with the notice's own text as the row's short string so the log line starts with what the player reads.
 - **Built-in surfaces.** The error screen, the Notice and the Monitor keep their built-in look and are never drawn through the renderer.
-- **A take draws what the player would.** `--take` and `--explore` judge the pack's plugin once per run, through the same function as the boot, and draw the reference plugin for every take when it failed; a take run still passes on its cases (R17). *(Added 2026-12-02, with #120's fix pass.)*
+- **A take draws what the player would.** Every Keiko mode — `--take`, `--step`, `--observe`, `--explore` and its menu walk — judges the pack's plugin once per run, through the same function as the boot, draws the reference plugin for every take when it failed, and reports it once in the run's text and JSON output; the run still passes on its cases (R17). *(Added 2026-12-03, with #120's fix passes.)*
 
 ## 11. The renderer and the reference plugin (R16–R20, R24, G6)
 
