@@ -29,6 +29,7 @@ use serde_json::json;
 use unmei_engine::keiko::{parse_case, validate, Case, Facts, Finding, Location, StepLine};
 use unmei_engine::Pack;
 
+use crate::failure::PluginFailure;
 use crate::launch::{Format, KeikoMode};
 
 /// Run one Keiko mode. Returns the process exit code (spec §10.3).
@@ -37,7 +38,7 @@ pub fn run(mode: &KeikoMode, pack_root: &Path, keep: bool, format: Format) -> u8
         // The preview loads the pack itself: §9.3 wants the loader's own
         // findings in the check's shape, not Keiko's one summary of them.
         KeikoMode::Preview(args) => preview::run(args, pack_root, keep, format),
-        KeikoMode::Take { ids, live } => with_pack(pack_root, format, |pack| {
+        KeikoMode::Take { ids, live } => with_pack(pack_root, format, |pack, failure| {
             let live = match live_client(*live) {
                 Ok(live) => live,
                 Err(message) => {
@@ -45,21 +46,21 @@ pub fn run(mode: &KeikoMode, pack_root: &Path, keep: bool, format: Format) -> u8
                     return output::USAGE;
                 }
             };
-            take(pack_root, pack, ids, keep, format, None, live)
+            take(pack_root, pack, ids, keep, format, None, live, failure)
         }),
-        KeikoMode::Step { id, step } => with_pack(pack_root, format, |pack| {
-            append_step(pack_root, pack, id, step, keep, format)
+        KeikoMode::Step { id, step } => with_pack(pack_root, format, |pack, failure| {
+            append_step(pack_root, pack, id, step, keep, format, failure)
         }),
         // `--observe` reports one case with the same document as `--step`
         // (spec §10.1), not under "takes".
-        KeikoMode::Observe { id } => with_pack(pack_root, format, |pack| {
-            observe_one(pack_root, pack, id, keep, format)
+        KeikoMode::Observe { id } => with_pack(pack_root, format, |pack, failure| {
+            observe_one(pack_root, pack, id, keep, format, failure)
         }),
         KeikoMode::Explore {
             budget,
             from,
             menus,
-        } => with_pack(pack_root, format, |pack| {
+        } => with_pack(pack_root, format, |pack, failure| {
             explore(
                 pack_root,
                 pack,
@@ -68,6 +69,7 @@ pub fn run(mode: &KeikoMode, pack_root: &Path, keep: bool, format: Format) -> u8
                 *menus,
                 keep,
                 format,
+                failure.is_some(),
             )
         }),
     }
@@ -75,7 +77,16 @@ pub fn run(mode: &KeikoMode, pack_root: &Path, keep: bool, format: Format) -> u8
 
 /// Run one mode on the shared load, or report a pack that will not load as one
 /// finding and fail. Every mode but the preview runs here.
-fn with_pack(pack_root: &Path, format: Format, run: impl FnOnce(&Pack) -> u8) -> u8 {
+///
+/// The pack's look is judged once per run, through the boot's own function, and
+/// every take the mode runs draws the reference plugin when it failed (ui-plugin
+/// spec §10). A failed look never fails a take on its own: the pack plays, so its
+/// cases pass (rule 17).
+fn with_pack(
+    pack_root: &Path,
+    format: Format,
+    run: impl FnOnce(&Pack, Option<&PluginFailure>) -> u8,
+) -> u8 {
     let loaded = match unmei_engine::load_pack(pack_root) {
         Ok(loaded) => loaded,
         Err(errors) => {
@@ -101,17 +112,35 @@ fn with_pack(pack_root: &Path, format: Format, run: impl FnOnce(&Pack) -> u8) ->
             return output::FAIL;
         }
     };
-    run(&loaded.pack)
+    let failure = crate::layout::judge_pack(pack_root);
+    run(&loaded.pack, failure.as_ref())
 }
 
 /// The `--observe` run: one case, reported as one document.
-fn observe_one(pack_root: &Path, pack: &Pack, id: &str, keep: bool, format: Format) -> u8 {
+fn observe_one(
+    pack_root: &Path,
+    pack: &Pack,
+    id: &str,
+    keep: bool,
+    format: Format,
+    failure: Option<&PluginFailure>,
+) -> u8 {
     let path = pack_root.join("tests").join(format!("{id}.keiko"));
     if !path.is_file() {
         eprintln!("unmei-play: no case `{id}` at {}", path.display());
         return output::FAIL;
     }
-    let mut run = run_one(pack_root, pack, id, &path, keep, None, None, 1);
+    let mut run = run_one(
+        pack_root,
+        pack,
+        id,
+        &path,
+        keep,
+        None,
+        None,
+        1,
+        failure.is_some(),
+    );
     run.case = id.to_string();
     if output::is_json(format) {
         println!(
@@ -142,6 +171,7 @@ fn take(
     format: Format,
     extra: Option<StepLine>,
     live: Option<take::Live>,
+    failure: Option<&PluginFailure>,
 ) -> u8 {
     let files = match case_files(pack_root, ids) {
         Ok(files) => files,
@@ -159,6 +189,7 @@ fn take(
         return output::PASS;
     }
 
+    announce_look(failure, format);
     let mut runs = Vec::new();
     for (index, (id, path)) in files.into_iter().enumerate() {
         // Takes are numbered within the run, so each gets its own
@@ -172,6 +203,7 @@ fn take(
             extra.as_ref(),
             live.clone(),
             index + 1,
+            failure.is_some(),
         );
         run.case = id;
         if output::is_json(format) {
@@ -182,7 +214,8 @@ fn take(
         }
     }
     if output::is_json(format) {
-        println!("{}", output::takes_json(&runs));
+        let plugin = failure.map(|failure| failure.errors()).unwrap_or_default();
+        println!("{}", output::takes_json(&runs, &plugin));
     }
     if runs.iter().all(|run| run.result.is_ok()) {
         output::PASS
@@ -202,6 +235,7 @@ fn run_one(
     extra: Option<&StepLine>,
     live: Option<take::Live>,
     take_index: usize,
+    reference_look: bool,
 ) -> output::CaseRun {
     let case_file = format!("tests/{id}.keiko");
     let text = match std::fs::read_to_string(path) {
@@ -245,7 +279,7 @@ fn run_one(
         keep,
         live,
         frames: None,
-        reference_look: false,
+        reference_look,
         layout: false,
         draw: false,
     });
@@ -255,6 +289,23 @@ fn run_one(
         observation: result.observation,
         live: result.live,
         kept: result.kept,
+    }
+}
+
+/// Report a dropped look once per run, before the cases (ui-plugin spec §10):
+/// the findings that dropped it, then the consequence, because a PASS drawn from
+/// the reference plugin is not evidence of the pack's own look. The JSON document
+/// carries the same errors under `plugin`.
+fn announce_look(failure: Option<&PluginFailure>, format: Format) {
+    let Some(failure) = failure else {
+        return;
+    };
+    if output::is_json(format) {
+        return;
+    }
+    println!("plugin: the pack's look failed to load, so every take draws the reference plugin");
+    for finding in failure.errors() {
+        output::print_finding(&finding);
     }
 }
 
@@ -354,6 +405,7 @@ fn append_step(
     step: &str,
     keep: bool,
     format: Format,
+    failure: Option<&PluginFailure>,
 ) -> u8 {
     let case_file = format!("tests/{id}.keiko");
     let path = pack_root.join(&case_file);
@@ -417,7 +469,7 @@ fn append_step(
         keep,
         live: None,
         frames: None,
-        reference_look: false,
+        reference_look: failure.is_some(),
         layout: false,
         draw: false,
     });
@@ -477,6 +529,7 @@ fn is_header_line(step: &str) -> bool {
 }
 
 /// `--explore`: the bounded walk (spec §9).
+#[allow(clippy::too_many_arguments)]
 fn explore(
     pack_root: &Path,
     pack: &Pack,
@@ -485,11 +538,12 @@ fn explore(
     menus: bool,
     keep: bool,
     format: Format,
+    reference_look: bool,
 ) -> u8 {
     let report = if menus {
-        explore::menus::run(pack_root, pack, budget, from, keep, true)
+        explore::menus::run(pack_root, pack, budget, from, keep, true, reference_look)
     } else {
-        explore::run(pack_root, pack, budget, from, keep)
+        explore::run(pack_root, pack, budget, from, keep, reference_look)
     };
     if output::is_json(format) {
         println!("{}", report.to_json());

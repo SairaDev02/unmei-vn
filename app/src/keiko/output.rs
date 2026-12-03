@@ -47,10 +47,13 @@ pub fn finding_json(finding: &Finding) -> Value {
     })
 }
 
-/// The `--take` document.
-pub fn takes_json(runs: &[CaseRun]) -> Value {
+/// The `--take` document, with the plugin errors that dropped the pack's look
+/// when it failed (ui-plugin spec §10): the takes still pass, so the look's
+/// failure is reported beside them rather than among them.
+pub fn takes_json(runs: &[CaseRun], plugin: &[Finding]) -> Value {
     json!({
         "takes": runs.iter().map(CaseRun::to_json).collect::<Vec<_>>(),
+        "plugin": plugin.iter().map(finding_json).collect::<Vec<_>>(),
     })
 }
 

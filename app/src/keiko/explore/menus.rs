@@ -124,6 +124,7 @@ pub fn run(
     from: Option<&str>,
     keep: bool,
     draw: bool,
+    reference_look: bool,
 ) -> Report {
     let mut used = 0u32;
     let mut budget_spent = false;
@@ -161,7 +162,7 @@ pub fn run(
     let mut coverage = MenuCoverage::default();
     let mut queue: VecDeque<(Branch, TakeResult)> = VecDeque::new();
     used += start.steps.len() as u32;
-    let start_result = execute(pack_root, pack, &start, keep);
+    let start_result = execute(pack_root, pack, &start, keep, reference_look);
     queue.push_back((start, start_result));
 
     'walk: while let Some((branch, result)) = queue.pop_front() {
@@ -189,7 +190,7 @@ pub fn run(
                 break 'walk;
             }
             used += cost;
-            let unwound = execute(pack_root, pack, &unwind, keep);
+            let unwound = execute(pack_root, pack, &unwind, keep, reference_look);
             let reached = unwound
                 .records
                 .iter()
@@ -224,7 +225,7 @@ pub fn run(
                 break 'walk;
             }
             used += cost;
-            let child_result = execute(pack_root, pack, &child, keep);
+            let child_result = execute(pack_root, pack, &child, keep, reference_look);
             queue.push_back((child, child_result));
         }
     }
