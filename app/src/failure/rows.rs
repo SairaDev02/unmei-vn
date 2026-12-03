@@ -75,11 +75,14 @@ pub enum FailureRow {
     // 26 — the read log's IO: a present file that will not decode, carries
     // another version or cannot be read, or a flush that cannot be written.
     ReadLog,
+    /// 27 — the pack's UI plugin failed a rule, static or layout: every surface
+    /// draws from the reference plugin (ui-plugin spec §10).
+    PluginFailed,
 }
 
 impl FailureRow {
     /// Every row, in inventory order. The table-driven test walks this.
-    pub const ALL: [FailureRow; 26] = [
+    pub const ALL: [FailureRow; 27] = [
         FailureRow::PackLoad,
         FailureRow::PackWarning,
         FailureRow::BackgroundAsset,
@@ -106,6 +109,7 @@ impl FailureRow {
         FailureRow::CredentialRead,
         FailureRow::TitleBackdrop,
         FailureRow::ReadLog,
+        FailureRow::PluginFailed,
     ];
 
     /// The row's posture. Row 22 is not a failure, so it has none.
@@ -122,7 +126,7 @@ impl FailureRow {
             }
             DecidePointMissing | DecisionLabelMissing | RunnerCall => Some(Posture::Defensive),
             ManualSave | Autosave | UnreadableSlot | LoadRefused | LegacyImport | SettingsFlush
-            | CredentialsWrite => Some(Posture::ContinueWithMessage),
+            | CredentialsWrite | PluginFailed => Some(Posture::ContinueWithMessage),
             EndOfScript => None,
         }
     }
@@ -168,6 +172,7 @@ impl FailureRow {
                 | LegacyImport
                 | SettingsFlush
                 | CredentialsWrite
+                | PluginFailed
         )
     }
 
@@ -193,6 +198,7 @@ impl FailureRow {
             LoadRefused => Some("couldn't load that save"),
             LegacyImport => Some("couldn't import the legacy save"),
             SettingsFlush => Some("settings not saved"),
+            PluginFailed => Some("This pack's look failed to load. Showing the default look."),
             ReadLog => Some("couldn't use the read log"),
             CredentialsWrite => Some("Could not save the key"),
             _ => None,

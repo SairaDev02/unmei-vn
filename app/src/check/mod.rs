@@ -18,7 +18,6 @@
 
 mod cases;
 mod decode;
-mod layout;
 pub(crate) mod report;
 
 use std::path::Path;
@@ -32,7 +31,6 @@ pub fn run(pack_root: &Path, format: Format) -> u8 {
     let mut plugin: Option<unmei_engine::ui::PluginOutcome> = None;
     let pack = match unmei_engine::load_pack(pack_root) {
         Ok(loaded) => {
-            findings.extend_from_slice(loaded.plugin.findings());
             findings.extend(loaded.warnings);
             plugin = Some(loaded.plugin);
             Some(loaded.pack)
@@ -49,7 +47,14 @@ pub fn run(pack_root: &Path, format: Format) -> u8 {
         // reports the ones that are not there; the player decodes the rest.
         findings.extend(pack.missing_asset_findings());
         findings.extend(decode::findings(pack));
-        findings.extend(layout::findings(pack_root, pack, plugin.as_ref()));
+        if let Some(plugin) = plugin.as_ref() {
+            findings.extend(crate::layout::plugin_findings(
+                pack_root,
+                pack,
+                plugin,
+                crate::states::slate(pack, &crate::states::Plan::default()),
+            ));
+        }
     }
     findings.extend(cases::findings(pack_root, pack.as_ref()));
 

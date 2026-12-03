@@ -59,6 +59,7 @@ mod asset_root;
 mod comfort;
 mod contents_page;
 mod decisions;
+mod failed_look;
 mod failure_posture;
 mod gallery;
 mod gallery_tree;

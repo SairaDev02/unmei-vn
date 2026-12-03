@@ -454,6 +454,75 @@ fn a_plugin_that_restyles_only_play_keeps_the_reference_elsewhere() {
     assert_ne!(ui("tokens.ron"), reference("tokens.ron"));
 }
 
+/// §10, rule 24: a plugin that fails a rule is a failed plugin. The preview
+/// exits 1 naming the rule, writes its frames anyway, and draws the reference
+/// look the player would draw — never the pack's broken tree.
+#[test]
+fn a_pack_whose_plugin_fails_a_rule_previews_in_the_reference_look() {
+    let (failed_dir, failed_pack) = copied_demo();
+    copy_dir(&preview_fixture("failed-look/ui"), &failed_pack.join("ui"));
+    let (plain_dir, plain_pack) = copied_demo();
+
+    let preview = |dir: &tempfile::TempDir, pack: &Path| -> (PathBuf, String, i32) {
+        let out = dir.path().join("out");
+        let output = run(&[
+            pack.to_str().expect("a pack path"),
+            "--preview",
+            out.to_str().expect("a folder path"),
+        ]);
+        (
+            out,
+            format!(
+                "{}
+{}",
+                stdout(&output),
+                stderr(&output)
+            ),
+            output.status.code().expect("the preview exits"),
+        )
+    };
+    let (failed, report, code) = preview(&failed_dir, &failed_pack);
+    assert_eq!(
+        code, 1,
+        "a failed plugin fails the preview:
+{report}"
+    );
+    assert!(
+        report.contains("[ui.layout.outside]"),
+        "the report names the rule:
+{report}"
+    );
+    let (plain, plain_report, plain_code) = preview(&plain_dir, &plain_pack);
+    assert_eq!(
+        plain_code, 0,
+        "the same pack without a `ui/`:
+{plain_report}"
+    );
+
+    let states: Vec<&str> = SLATE_STATES
+        .iter()
+        .copied()
+        .filter(|name| !VOLATILE.contains(name) && !UNREACHABLE.contains(name))
+        .collect();
+    assert!(states.len() > 15, "the comparison covers the slate");
+    for name in &states {
+        assert!(
+            plain.join(name).exists(),
+            "`{name}` is a state the plain pack reaches"
+        );
+        assert_eq!(
+            std::fs::read(failed.join(name)).expect("the failed pack's frame"),
+            std::fs::read(plain.join(name)).expect("the plain pack's frame"),
+            "`{name}` draws the reference look"
+        );
+    }
+    assert_eq!(
+        written(&failed),
+        written(&plain),
+        "the same frames the plain pack writes"
+    );
+}
+
 /// A list of names in the order [`written`] returns them.
 fn expected(names: &[&str]) -> Vec<String> {
     let mut names: Vec<String> = names.iter().map(|name| name.to_string()).collect();

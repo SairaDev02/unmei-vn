@@ -137,9 +137,12 @@ fn main() -> AppExit {
     // one app-lifetime dev-mode value must be available before `LogPlugin`
     // installs the custom-layer hook (the later Monitor capture reads it there)
     // and before the runtime plugins read it for the F5/F9 gate.
+    let plugin_failure = unmei_app::layout::judge_pack(&pack_root);
+
     let runtime_config = RuntimeConfig::new(pack_root.clone(), credential_launch.resolver)
         .with_dev_mode(dev_mode)
-        .with_pack_origin(resolved.origin);
+        .with_pack_origin(resolved.origin)
+        .with_reference_look(plugin_failure.is_some());
 
     // Open/truncate the session log *before* the pack load, so the error
     // screen's log pointer is valid even for a broken pack.
@@ -152,21 +155,6 @@ fn main() -> AppExit {
             message: error.to_string(),
         }),
     };
-
-    if let SessionLogResult::Opened(log) = &session_log {
-        for finding in unmei_app::layout::boot_findings(&pack_root) {
-            let line = format!(
-                "{}: {} [{}]",
-                finding.severity.as_str(),
-                finding,
-                finding.rule
-            );
-            log.write_line(&line);
-            if finding.severity == unmei_engine::finding::Severity::Error {
-                eprintln!("{line}");
-            }
-        }
-    }
 
     // Read the settings once, before the app exists. `play.fullscreen` decides
     // the window mode at creation (no windowed first frame), and the loaded
@@ -199,6 +187,9 @@ fn main() -> AppExit {
             .insert_resource(clipboard)
             .insert_resource(key_check)
             .insert_resource(decision_factory);
+        if let Some(failure) = plugin_failure {
+            app.insert_resource(failure);
+        }
     });
 
     // The logger exists now, so a panic from here on also reaches

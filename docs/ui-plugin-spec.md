@@ -201,7 +201,7 @@ The placement rules (`ui.slot.missing`, `ui.slot.duplicate`) are static, so the 
 - **The layout target.** The rules judge a laid-out app, so the app that runs them lays out at 1280×720 without a renderer: one camera carries that viewport and no window, GPU or font atlas is involved (*decided 2026-12-02*). The check judges every state of §12; a launch judges the title states it builds, and only for a pack that brings its own `ui/`, because the reference look's own pass is proven by its test rather than once per pack.
 - **On failure** the player draws every surface from the reference plugin, never a mix. It writes the findings to `<pack-dir>.log`, and the pack plays.
 - **The Notice** shows `This pack's look failed to load. Showing the default look.` on every launch while the plugin fails (*decided 2026-11-20*), so what the player sees is always the current state. The log line starts with the same text and adds the findings.
-- **The failure inventory.** [Runtime failure posture](runtime-hardening.md#runtime-failure-posture) gains a row for a failed plugin, with the Notice as its surface.
+- **The failure inventory.** [Runtime failure posture](runtime-hardening.md#runtime-failure-posture) gains a row for a failed plugin, with the Notice as its surface — row 27, with the notice's own text as the row's short string so the log line starts with what the player reads.
 - **Built-in surfaces.** The error screen, the Notice and the Monitor keep their built-in look and are never drawn through the renderer.
 
 ## 11. The renderer and the reference plugin (R16–R20, R24, G6)
@@ -228,7 +228,7 @@ The placement rules (`ui.slot.missing`, `ui.slot.duplicate`) are static, so the 
 | `legacy-picker` | The legacy picker, in a pack with a legacy save. |
 | `confirm-<kind>` | Each confirm kind, as in §9.2 today. |
 
-An unreachable state stays a `preview.state.unreachable` warning. A pack whose plugin fails previews in the reference look and reports the plugin findings as errors with exit 1, and still writes its frames, so an agent sees what the player would show.
+An unreachable state stays a `preview.state.unreachable` warning. A pack whose plugin fails previews in the reference look and reports the plugin findings as errors with exit 1, and still writes its frames, so an agent sees what the player would show. The failure is judged over the states the preview draws, through the same function the check and the boot use, so its errors never disagree with `--check` and a passing plugin costs the pass no extra layout rule. *(Added 2026-12-02, with #120.)*
 
 ## 13. Fixtures, the gate and the docs
 

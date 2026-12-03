@@ -89,6 +89,12 @@ pub struct RuntimeConfig {
     /// root and the sound-effect existence probe all read this value, so no code
     /// re-derives the folder from [`RuntimeConfig::pack_root`].
     pub asset_root: PathBuf,
+    /// The boot's look decision (ui-plugin spec §10): the pack's `ui/` plugin
+    /// failed a rule, static or layout, so every surface draws from the
+    /// reference plugin and none from the pack. Fixed before the app exists,
+    /// like [`RuntimeConfig::dev_mode`]: the first frame a surface draws on must
+    /// already show the look in force.
+    pub reference_look: bool,
 }
 
 impl RuntimeConfig {
@@ -106,6 +112,7 @@ impl RuntimeConfig {
             decisions,
             dev_mode: cfg!(debug_assertions),
             asset_root,
+            reference_look: false,
         }
     }
 
@@ -122,6 +129,14 @@ impl RuntimeConfig {
     /// in any build. This is an embedding/test seam, not a `--no-dev` flag.
     pub fn with_dev_mode(mut self, dev_mode: bool) -> Self {
         self.dev_mode = dev_mode;
+        self
+    }
+
+    /// Draw every surface from the reference plugin, whatever the pack's `ui/`
+    /// holds (ui-plugin spec §10). `main` sets it from the launch judgement and
+    /// a preview take from the preview's own.
+    pub fn with_reference_look(mut self, reference_look: bool) -> Self {
+        self.reference_look = reference_look;
         self
     }
 

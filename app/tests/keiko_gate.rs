@@ -50,6 +50,37 @@ fn the_demo_packs_cases_pass() {
     );
 }
 
+/// UI plugin spec §15 rule 17, take half: a pack whose plugin failed still plays,
+/// so its cases pass. The plugin is dropped at launch, not here — a take draws
+/// the pack's own tree and its walk is keyed by control id, so a broken look
+/// never blocks the story.
+#[test]
+fn a_pack_whose_plugin_failed_still_passes_its_cases() {
+    let dir = tempfile::tempdir().unwrap();
+    let pack = dir.path().join("broken-look");
+    copy_dir(&demo_pack(), &pack);
+    copy_dir(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/preview/failed-look/ui"),
+        &pack.join("ui"),
+    );
+    let output = run(&[pack.to_str().unwrap(), "--take", "opening"]);
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "stdout:
+{}
+stderr:
+{}",
+        stdout(&output),
+        stderr(&output)
+    );
+    assert!(
+        stdout(&output).contains("PASS opening"),
+        "{}",
+        stdout(&output)
+    );
+}
+
 // Spec §15 rule 1: the launch grammar
 
 #[test]

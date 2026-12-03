@@ -33,6 +33,7 @@ pub(crate) fn findings(pack_root: &Path, pack: &Pack, fixtures: Vec<Fixture>) ->
                     live: None,
                     frames: None,
                     draw: false,
+                    reference_look: false,
                     layout: true,
                 });
                 match result.outcome {

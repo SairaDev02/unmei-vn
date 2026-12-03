@@ -311,6 +311,7 @@ fn execute(pack_root: &Path, pack: &Pack, branch: &Branch, keep: bool) -> TakeRe
         keep,
         live: None,
         frames: None,
+        reference_look: false,
         layout: false,
         draw: branch.draws,
     })

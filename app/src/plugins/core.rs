@@ -156,6 +156,7 @@ fn register_startup(app: &mut App) {
             core::setup_pack.run_if(not(resource_exists::<failure::StartupFailure>)),
             settings::setup_settings,
             credentials::setup_credentials,
+            failure::report_plugin_failure,
             failure::report_log_open_error,
             failure::report_audio_setup_failure,
         )

@@ -6,7 +6,12 @@
 //! [`snapshot`] reads one settled app into plain data — rects, draw order, the
 //! effective opacity, the fills behind each text — and [`rules`] judges that
 //! data with no Bevy in reach. The split keeps the arithmetic testable and lets
-//! the check and the boot judge with one function.
+//! the check, the preview and the boot judge with one function.
+//!
+//! [`plugin_findings`] is that function: §8's static findings and §9's layout
+//! findings over the states the caller reaches, which is why the check's report
+//! and a launch cannot disagree about what a pack's look is worth (spec §10,
+//! rule 25).
 
 pub(crate) mod rules;
 pub(crate) mod snapshot;
@@ -14,22 +19,54 @@ pub(crate) mod states;
 #[cfg(test)]
 mod tests;
 
-use unmei_engine::Finding;
+use std::path::Path;
+
+use unmei_engine::ui::PluginOutcome;
+use unmei_engine::{Finding, Pack};
 
 pub(crate) use rules::findings;
 
-/// The states a launch reaches before the player touches anything: the title as
-/// it first draws, and with a save beside the pack, its Continue face. §10 has
-/// the boot judge the surfaces it builds through the same code as the check.
-pub fn boot_findings(pack_root: &std::path::Path) -> Vec<Finding> {
-    if !pack_root.join("ui").is_dir() {
-        return Vec::new();
+use crate::states::Fixture;
+
+/// The pack's plugin as the check, the preview and the boot all read it: the
+/// static rules' findings plus the layout rules' findings over `fixtures`.
+///
+/// A plugin that failed a static rule has no tree to lay out, so its findings
+/// are the whole answer. A pack that brings no `ui/` of its own is not laid out:
+/// the reference look's own pass is proven once, by its test, rather than on
+/// every pack that borrows it.
+pub fn plugin_findings(
+    pack_root: &Path,
+    pack: &Pack,
+    plugin: &PluginOutcome,
+    fixtures: Vec<Fixture>,
+) -> Vec<Finding> {
+    let mut out = plugin.findings().to_vec();
+    if matches!(plugin, PluginOutcome::Loaded(_)) && pack_root.join("ui").is_dir() {
+        out.extend(states::findings(pack_root, pack, fixtures));
     }
+    out
+}
+
+/// The plugin as a launch reads it: the static rules plus the layout rules over
+/// the title states the player meets before touching anything (spec §10).
+///
+/// The check judges every state of §12, so its findings are a superset of these
+/// and a pack that passes the check never shows the Notice (rule 25). A pack
+/// that does not load draws no surface at all: the error screen owns it.
+pub fn boot_findings(pack_root: &Path) -> Vec<Finding> {
     let Ok(loaded) = unmei_engine::load_pack(pack_root) else {
         return Vec::new();
     };
-    let slate = crate::states::slate(&loaded.pack, &crate::states::Plan::default())
+    let fixtures = crate::states::slate(&loaded.pack, &crate::states::Plan::default())
         .into_iter()
-        .filter(|fixture| fixture.name.starts_with("title-"));
-    states::findings(pack_root, &loaded.pack, slate.collect())
+        .filter(|fixture| fixture.name.starts_with("title-"))
+        .collect();
+    plugin_findings(pack_root, &loaded.pack, &loaded.plugin, fixtures)
+}
+
+/// Load the pack and judge its plugin the way a launch does: what `main` hands
+/// to [`PluginFailure`](crate::failure::PluginFailure) before the app exists.
+pub fn judge_pack(pack_root: &Path) -> Option<crate::failure::PluginFailure> {
+    crate::failure::PluginFailure::of(boot_findings(pack_root))
 }
