@@ -14,6 +14,7 @@ use unmei_engine::{Finding, Location, Pack, StateValue};
 
 use super::{plan, Plan, PreviewRequest};
 use crate::check::report;
+use crate::failure::PluginFailure;
 use crate::keiko::{output, render, take};
 use crate::launch::{Format, PreviewArgs};
 use crate::states::{Fixture, Outcome};
@@ -21,12 +22,18 @@ use crate::states::{Fixture, Outcome};
 /// Run the preview. Returns the process exit code: 0 frames written and no
 /// error finding, 1 a finding, 2 a usage error, which returns before this runs
 /// (spec §8, §12).
+///
+/// A plugin that fails a rule is dropped whole before the first take (spec §10,
+/// rule 24), so the frames show the reference look the player would draw for it.
+/// The judgement covers the states this request draws, through the same function
+/// the check and the boot use, so the report never disagrees with `--check`.
 pub fn run(args: &PreviewArgs, pack_root: &Path, keep: bool, format: Format) -> u8 {
     // §9.3: a pack that fails to load reports its findings and writes no frame.
-    let pack = match unmei_engine::load_pack(pack_root) {
-        Ok(loaded) => loaded.pack,
+    let loaded = match unmei_engine::load_pack(pack_root) {
+        Ok(loaded) => loaded,
         Err(errors) => return report_findings(errors, format),
     };
+    let pack = loaded.pack;
     let request = match request(args) {
         Ok(request) => request,
         Err(finding) => return report_findings(vec![finding], format),
@@ -56,25 +63,71 @@ pub fn run(args: &PreviewArgs, pack_root: &Path, keep: bool, format: Format) -> 
         );
         return output::FAIL;
     }
+    let judged: Vec<Fixture> = match &plan {
+        Plan::Slate(fixtures) => fixtures.clone(),
+        Plan::One(case) => vec![Fixture {
+            name: "case",
+            outcome: Outcome::Case(case.clone()),
+        }],
+    };
+    let failure = PluginFailure::of(crate::layout::plugin_findings(
+        pack_root,
+        &pack,
+        &loaded.plugin,
+        judged,
+    ));
     match plan {
-        Plan::Slate(fixtures) => slate(&pack, pack_root, args, keep, fixtures, format),
-        Plan::One(case) => one(&pack, pack_root, args, keep, &case, format),
+        Plan::Slate(fixtures) => slate(
+            &pack,
+            pack_root,
+            args,
+            keep,
+            fixtures,
+            failure.as_ref(),
+            format,
+        ),
+        Plan::One(case) => one(
+            &pack,
+            pack_root,
+            args,
+            keep,
+            &case,
+            failure.as_ref(),
+            format,
+        ),
     }
 }
 
-/// One take for a request that names a line or a scene (spec §9.1).
+/// One take for a request that names a line or a scene (spec §9.1). A dropped
+/// plugin's findings are errors even when the take itself succeeds: the frames
+/// show the reference look, and the point of the report is the plugin.
 fn one(
     pack: &Pack,
     pack_root: &Path,
     args: &PreviewArgs,
     keep: bool,
     case: &Case,
+    failure: Option<&PluginFailure>,
     format: Format,
 ) -> u8 {
-    match take::run(take_request(pack, pack_root, args, keep, case, 1)).outcome {
-        Ok(()) => output::PASS,
-        Err(finding) => report_findings(vec![finding], format),
+    let mut findings: Vec<Finding> = failure.map(|f| f.errors()).unwrap_or_default();
+    if let Err(finding) = take::run(take_request(
+        pack,
+        pack_root,
+        args,
+        keep,
+        case,
+        1,
+        failure.is_some(),
+    ))
+    .outcome
+    {
+        findings.push(finding);
     }
+    if findings.is_empty() {
+        return output::PASS;
+    }
+    report_findings(findings, format)
 }
 
 /// §12's slate: one fresh take per fixture state, and one warning per state the
@@ -87,16 +140,25 @@ fn slate(
     args: &PreviewArgs,
     keep: bool,
     fixtures: Vec<Fixture>,
+    failure: Option<&PluginFailure>,
     format: Format,
 ) -> u8 {
-    let mut findings = Vec::new();
+    let mut findings: Vec<Finding> = failure.map(|f| f.errors()).unwrap_or_default();
     for (index, fixture) in fixtures.into_iter().enumerate() {
         let name = fixture.name;
         match fixture.outcome {
             Outcome::Unreachable(reason) => findings.push(unreachable(name, &reason)),
             Outcome::Case(case) => {
-                match take::run(take_request(pack, pack_root, args, keep, &case, index + 1)).outcome
-                {
+                let request = take_request(
+                    pack,
+                    pack_root,
+                    args,
+                    keep,
+                    &case,
+                    index + 1,
+                    failure.is_some(),
+                );
+                match take::run(request).outcome {
                     Ok(()) => {}
                     Err(finding) if unreached(&finding) => {
                         findings.push(unreachable(name, &finding.message));
@@ -123,6 +185,7 @@ fn take_request<'a>(
     keep: bool,
     case: &'a Case,
     take_index: usize,
+    reference_look: bool,
 ) -> take::TakeRequest<'a> {
     take::TakeRequest {
         case,
@@ -134,6 +197,7 @@ fn take_request<'a>(
         live: None,
         frames: Some(args.dir.clone()),
         draw: false,
+        reference_look,
         layout: false,
     }
 }

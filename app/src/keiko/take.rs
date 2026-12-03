@@ -163,7 +163,8 @@ fn run_with(request: TakeRequest, #[cfg(test)] plugins: Vec<impl Plugin>) -> Tak
                 Some(state.resolver.clone() as Arc<dyn unmei_engine::DecisionResolver>),
             )
             .with_dev_mode(request.case.dev())
-            .with_asset_root(sandbox.asset_root().to_path_buf());
+            .with_asset_root(sandbox.asset_root().to_path_buf())
+            .with_reference_look(request.reference_look);
             let mut app = if request.layout {
                 crate::composition::keiko_app_layout(
                     config,

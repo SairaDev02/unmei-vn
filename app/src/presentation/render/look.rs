@@ -22,7 +22,7 @@ use unmei_engine::ui::{self, DirSource, Node, PluginOutcome, Source, UiPlugin};
 
 use crate::core::PackPlugin;
 use crate::reference_plugin;
-use crate::Runtime;
+use crate::{Runtime, RuntimeConfig};
 
 use super::tree::Words;
 
@@ -107,9 +107,14 @@ impl UiLook {
 /// never draws a surface, and the plugin outcome arrives with the load — and
 /// runs until the resource is in place, so the frame a surface first draws on
 /// already has its look.
+///
+/// A failed plugin is dropped whole (spec §10): never one surface from each
+/// look. The boot's judgement reaches this through [`RuntimeConfig`], and a
+/// preview take says so the same way through the config it was built with.
 pub(crate) fn load_look(
     mut commands: Commands,
     runtime: Option<Res<Runtime>>,
+    config: Option<Res<RuntimeConfig>>,
     pack: Option<Res<PackPlugin>>,
     fonts: Option<ResMut<Assets<Font>>>,
     images: Option<ResMut<Assets<Image>>>,
@@ -117,9 +122,14 @@ pub(crate) fn load_look(
     let (Some(runtime), Some(pack)) = (runtime, pack) else {
         return;
     };
-    let (plugin, source) = choose(&runtime.pack_root, &pack.0);
+    let dropped = config.is_some_and(|config| config.reference_look);
+    let (plugin, source) = if dropped {
+        reference()
+    } else {
+        choose(&runtime.pack_root, &pack.0)
+    };
     let own = match &pack.0 {
-        PluginOutcome::Loaded(plugin) if runtime.pack_root.join("ui").is_dir() => {
+        PluginOutcome::Loaded(plugin) if !dropped && runtime.pack_root.join("ui").is_dir() => {
             plugin.surfaces.keys().cloned().collect()
         }
         _ => BTreeSet::new(),
@@ -153,6 +163,11 @@ fn choose(pack_root: &std::path::Path, pack: &PluginOutcome) -> (UiPlugin, Box<d
             return (plugin.clone(), Box::new(source));
         }
     }
+    reference()
+}
+
+/// The embedded reference plugin and the source its files come from.
+fn reference() -> (UiPlugin, Box<dyn Source>) {
     match ui::load_from(&reference_plugin::source()) {
         PluginOutcome::Loaded(plugin) => (plugin, Box::new(reference_plugin::source())),
         _ => unreachable!("the embedded reference plugin passes every rule"),

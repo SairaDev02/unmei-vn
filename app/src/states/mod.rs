@@ -40,6 +40,7 @@ const GALLERY_TABS: usize = 4;
 const SETTINGS_TABS: usize = 5;
 
 /// One fixture state and what the slate plans for it.
+#[derive(Clone, Debug)]
 pub struct Fixture {
     /// The state's file stem: `say`, `contents-save`, `confirm-load`.
     pub name: &'static str,
@@ -47,6 +48,7 @@ pub struct Fixture {
 }
 
 /// A state's plan.
+#[derive(Clone, Debug)]
 pub enum Outcome {
     /// The case that reaches the state and frames it as `DIR/<name>.png`.
     Case(Case),

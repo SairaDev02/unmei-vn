@@ -27,6 +27,11 @@ pub struct TakeRequest<'a> {
     /// check's visibility half runs (the menu walk, spec §9.5). A machine with
     /// no fallback adapter still does not draw.
     pub draw: bool,
+    /// Draw every surface from the reference plugin, whatever the pack's `ui/`
+    /// holds: the preview's look decision for a pack whose plugin failed a rule
+    /// (ui-plugin spec §10). The take reports no Notice for it — the preview's
+    /// findings are the report, and a frame must not carry a clock.
+    pub reference_look: bool,
     /// Lay the app out at 1280×720 with no renderer and read the layout back
     /// when the case ends, so the layout rules judge the state it reached
     /// (ui-plugin spec §9, §10). Exclusive with `draw`: a layout take never

@@ -245,6 +245,7 @@ fn run_one(
         keep,
         live,
         frames: None,
+        reference_look: false,
         layout: false,
         draw: false,
     });
@@ -416,6 +417,7 @@ fn append_step(
         keep,
         live: None,
         frames: None,
+        reference_look: false,
         layout: false,
         draw: false,
     });

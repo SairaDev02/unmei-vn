@@ -592,6 +592,7 @@ Every failure class a player can hit, with its surface, recovery path and verdic
 | 24 | Credential read fails: the file is unreadable, its content fails the shape check, or the config directory cannot be derived | Continue-silently | log `warn!`; the bytes untouched ([Decisions settings](title-and-menu.md#decisions-settings) §5) | the next launch tries again (a Settings open joins once the editing ticket adds the read-on-open) | Continue |
 | 25 | Title backdrop PNG missing **or undecodable** (`backgrounds/<id>.png`, the manifest's `title_backdrop`) | Continue-silently | nothing drawn, the neutral gradient stands; log `warn!` (Bevy also logs the failed load) | the title still shows; the author fixes the pack | Continue |
 | 26 | Read log unusable or unwritable (`<pack-dir>.read.ron`) *(added 2026-10-08)* | Continue-silently | log `warn!`; nothing shown ([Read log](#read-log) §7) | the next flush retries; an unreadable file means everything unread | Continue |
+| 27 | The pack's UI plugin fails a rule, static or layout *(added 2026-12-02)* | Continue-with-message | Notice: `This pack's look failed to load. Showing the default look.`; the reference look draws every surface ([UI plugin spec](ui-plugin-spec.md#10-boot-failure-and-the-notice-r7-r14) §10) | the author fixes the plugin; the pack plays in the reference look meanwhile | Continue |
 
 ### 3. The Notice
 
@@ -627,6 +628,7 @@ Settled while this failure posture was designed: the engine is already typed and
 | --- | --- |
 | 3–7, 25 (silent degradation) | `couldn't load a background` · `couldn't load a sprite` · `couldn't load the music` · `couldn't load the choice sound` · `couldn't start audio` · `couldn't load the title backdrop` — log-only, never shown |
 | 26 (read log) | `couldn't use the read log` — log-only, never shown |
+| 27 (failed plugin) | `This pack's look failed to load. Showing the default look.` — the Notice, and the prefix of the one log line, which adds every finding with its rule |
 | 11–13 (defensive hold) | `the story can't continue — Esc for the menu` |
 | 14 (manual save) | `couldn't save — the slot is unchanged` |
 | 15 (autosave) | `couldn't autosave` |
@@ -642,7 +644,7 @@ Settled while this failure posture was designed: the engine is already typed and
 ### 6. Logging and `<pack-dir>.log`
 
 - **Target**: every failure logs exactly once, under `unmei::failure`. Row 7 keeps `bevy_kira_audio`'s own warning on the stream as well (the app mirrors it rather than replacing it), so the session log holds both lines while `unmei::failure` holds exactly one. The existing non-failure `info!` lines (which decision answered, via which model, at what cost; saves and loads; and the three progress lines the amendment below adds) keep their current targets.
-- **Level**: every row has exactly one level, so the table-driven test can assert it. `error!` for row 1, the defensive rows 11–13, and every refusal in rows 14–18, 20 and 23 (a persistence action the player asked for did not happen, or the file it needed is unreadable); `warn!` for the silent degradations in rows 2–10, 19, 24, 25 and 26, and for row 21 (whose warning goes to `stderr` as well, since the file it wanted to write is the one that failed); row 22 logs nothing.
+- **Level**: every row has exactly one level, so the table-driven test can assert it. `error!` for row 1, the defensive rows 11–13, row 27 (the launch is drawing a different look than the pack asked for) and every refusal in rows 14–18, 20 and 23 (a persistence action the player asked for did not happen, or the file it needed is unreadable); `warn!` for the silent degradations in rows 2–10, 19, 24, 25 and 26, and for row 21 (whose warning goes to `stderr` as well, since the file it wanted to write is the one that failed); row 22 logs nothing.
 - **File**: `<pack-dir>.log` — a sibling of the pack, named after it, exactly like the slot and settings files; `*.log` is already in `.gitignore`'s Logs block, so nothing joins it.
 - **Truncated at startup**, so the file is one session's record. It carries **the same stream as the console (stderr) under the same filter** — including the info lines a bug report needs for context — written by the same subscriber so the two sinks cannot disagree, and **flushed per line** so a crash or a hard kill still leaves the tail on disk. The exact subscriber wiring is the build's choice; the requirement is both sinks, one writer, no duplicated line.
 - **Opened before the pack load** (§4).
@@ -671,6 +673,8 @@ Settled while this failure posture was designed: the engine is already typed and
 - Autosave failure notices at each failed write and stays silent on a write that succeeds.
 - Manual save failure leaves the target slot file byte-identical and the overlay's card unchanged.
 - A settings flush failure notices, keeps the in-session values, and a later flush retries.
+- Row 27: a pack whose plugin fails a rule, static or layout, boots in the reference look on every surface, shows the one Notice, and its `<pack-dir>.log` line starts with that text and names the rule; a plugin the check accepts never shows it.
+- Rows 2–10, 19, 21, 24, 25 and 26 (the silent degradations) write **no** Notice — asserted, so the rule cannot drift. *(Row 27 is not one of them: its Notice is its surface.)*
 
 ### Amendments
 
@@ -687,6 +691,8 @@ This section supersedes text that was settled before it, and that text has been 
 **2026-10-11 (console sink correction).** §6 and §7 now say **console/stderr**, not stdout: installed `bevy_log 0.19.1`'s default formatted console writer is `std::io::stderr` (`src/lib.rs:353`), and `app/src/failure.rs::file_layer` shares its upstream filter. This is a factual wording/test-contract correction, not a sink, filtering, truncation or flush change. Terminal help's stdout contract is unrelated and unchanged. [Monitor → Log stream](#log-stream) adds only an in-memory viewer; its mandatory source-safety prerequisite is the explicit narrow exception to preserving existing diagnostic payloads, not their targets, levels or failure routing.
 
 **2026-10-14 (status).** The settled banner above now reads **Built** — the section shipped on 2026-10-14. No posture, class or routing changed.
+
+**2026-12-02 (UI plugin).** [UI plugin spec](ui-plugin-spec.md#10-boot-failure-and-the-notice-r7-r14) §10 adds **row 27** to §2 in place: the pack's `ui/` plugin failing a rule — a static one, or one of §9's layout rules over the title states a launch builds — is a Continue-with-message row whose surface is the Notice, `This pack's look failed to load. Showing the default look.`, repeated on every launch while it fails. The whole plugin is dropped, so every surface draws from the reference plugin and never a mix; `<pack-dir>.log` carries one `error!` line that starts with the Notice's text and adds every finding with its rule. `FailureRow::ALL` grows to 27 and the table-driven test walks it. A preview take draws the reference look without the Notice: the preview reports the same errors itself, and a frame must not carry a clock.
 
 **2026-11-07 (progress lines).** §6's non-failure lines gain three player-visible progress lines that let an automated walk follow a session, each at `info!` under the ordinary target of the module that writes it, so the console (stderr) and `<pack-dir>.log` sinks carry them like every other line: `unmei: title ready` when the title becomes the surface for the first time in a launch, written at startup before the first frame draws it — a later `Exit to title` says nothing, and the boot park behind the title is not a play entry; `unmei: entered scene <id>` on each scene entry, meaning a New Game's entry scene, a restored save's scene, a Timeline scene restart, and every `jump` that crosses into another scene file; and `unmei: saved to <path>` for the Esc overlay's Save as well as the F5 developer shortcut, written by the one manual-save path both use, while the autosave stays silent. No new flag, input path, level or target is added, and nothing above changes.
 
