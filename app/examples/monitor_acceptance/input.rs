@@ -2,6 +2,42 @@
 
 use crate::prelude::*;
 
+/// Presses and wheel turns that reached the window from the desktop rather
+/// than from the walk, oldest first, until the walk reports them.
+///
+/// Every message the walk writes names `Entity::PLACEHOLDER` as its window,
+/// while winit names the real one. A key or click from the desktop can move the
+/// title's focus or activate a control, so a walk that received one is not a
+/// valid run (#265).
+#[derive(Resource, Default)]
+pub(crate) struct ForeignInput(pub(crate) Vec<String>);
+
+/// Record every press or wheel turn the walk did not write. Releases are
+/// skipped because a release cannot activate anything, and winit releases the
+/// keys it saw pressed whenever the window loses focus.
+pub(crate) fn note_foreign_input(
+    mut keys: MessageReader<KeyboardInput>,
+    mut buttons: MessageReader<MouseButtonInput>,
+    mut wheels: MessageReader<MouseWheel>,
+    mut foreign: ResMut<ForeignInput>,
+) {
+    for key in keys.read() {
+        if key.window != Entity::PLACEHOLDER && key.state == ButtonState::Pressed {
+            foreign.0.push(format!("key {:?}", key.key_code));
+        }
+    }
+    for button in buttons.read() {
+        if button.window != Entity::PLACEHOLDER && button.state == ButtonState::Pressed {
+            foreign.0.push(format!("mouse button {:?}", button.button));
+        }
+    }
+    for wheel in wheels.read() {
+        if wheel.window != Entity::PLACEHOLDER {
+            foreign.0.push(format!("wheel {}/{}", wheel.x, wheel.y));
+        }
+    }
+}
+
 pub(crate) fn tap_key(world: &mut World, harness: &mut Harness, code: KeyCode) {
     crate::harness::press(world, code);
     harness.queued.push(Queued::Key(code));
