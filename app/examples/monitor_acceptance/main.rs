@@ -15,6 +15,11 @@
 //! cargo run -p unmei-app --example monitor_acceptance -- --mode gate   # the dev gate
 //! ```
 //!
+//! The window takes the foreground when it opens. Keep the keyboard, mouse
+//! buttons and wheel off it until the walk ends: it fails on any press or
+//! wheel turn it did not send, naming the step, because one stray arrow key
+//! moves the title's focus and derails every later step (#265).
+//!
 //! `--dev` resolves the effective value through the shipping launch parser (so
 //! a release run exercises the binary's own force-on mapping); `--no-dev`
 //! applies the explicit construction-time off override.
@@ -57,7 +62,7 @@ use unmei_app::failure::{app_log_layer, session_log_path_for, SessionLog};
 use unmei_app::{RuntimeConfig, UnmeiPlugin};
 use unmei_engine::DecisionResolver;
 
-use input::release_button;
+use input::{note_foreign_input, release_button, ForeignInput};
 use mode::{parsed_dev_mode, GatedResolver, Mode};
 use walk::{Harness, Queued};
 
@@ -128,6 +133,8 @@ fn main() -> AppExit {
     .add_plugins(bevy_kira_audio::AudioPlugin)
     .add_plugins(UnmeiPlugin)
     .insert_resource(Harness::new(mode, gate, dev_mode))
+    .init_resource::<ForeignInput>()
+    .add_systems(PreUpdate, note_foreign_input)
     .add_systems(Update, walk.after(unmei_app::RuntimeCoreSet));
     app.run()
 }
@@ -169,6 +176,12 @@ fn step_once(world: &mut World, harness: &mut Harness) {
 
     if harness.frame == 0 {
         println!("\n[{:02}] {}", harness.step, step.name);
+    }
+    for input in std::mem::take(&mut world.resource_mut::<ForeignInput>().0) {
+        harness.report.fail(format!(
+            "only the walk's own input reached the window (the desktop sent {input} during step {})",
+            harness.step
+        ));
     }
     for (frame, act) in step.acts.clone() {
         if harness.frame == frame {

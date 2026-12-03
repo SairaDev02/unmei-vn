@@ -1,5 +1,7 @@
 //! The walk's pointer, reader, fullscreen and play-surface steps.
 
+use unmei_app::monitor::MonitorHistory;
+
 use crate::prelude::*;
 
 pub(crate) fn input_steps() -> Vec<Step> {
@@ -239,10 +241,24 @@ pub(crate) fn input_steps() -> Vec<Step> {
                 check_panel(world, harness, "reference window");
             }),
         Step::new("play: leave the title for the fixture's first say-line")
-            .at(0, close_drawer)
-            .at(5, |world, harness| tap_key(world, harness, KeyCode::Enter))
+            .at(0, |world, harness| {
+                harness.history_mark = newest_history_line(world);
+                harness.new_game_focus = None;
+                close_drawer(world, harness);
+            })
+            .tick(press_new_game_when_ready)
+            .until(new_game_settled)
             .settle(14)
             .check(|world, harness| {
+                let focus = harness.new_game_focus;
+                harness.report.check(
+                    format!("Enter reached the title on New Game with Monitor closed ({focus:?})"),
+                    focus == Some(MenuFocus::TitleNewGame),
+                );
+                harness.report.check(
+                    "New Game entered the fixture's entry scene",
+                    scene_entered_since(world, harness.history_mark),
+                );
                 let wait = wait_of(world);
                 harness.report.check(
                     format!("the runner is parked on a say-line ({wait:?})"),
@@ -333,4 +349,62 @@ pub(crate) fn input_steps() -> Vec<Step> {
                 );
             }),
     ]
+}
+
+/// The newest line in the Monitor history, if it holds any.
+fn newest_history_line(world: &mut World) -> Option<u64> {
+    world
+        .get_resource::<MonitorHistory>()
+        .and_then(MonitorHistory::newest_sequence)
+}
+
+/// Whether the session logged `entered scene entry` after `mark`, the line a
+/// New Game writes when it reparks the runner on the entry scene.
+fn scene_entered_since(world: &mut World, mark: Option<u64>) -> bool {
+    world
+        .get_resource::<MonitorHistory>()
+        .is_some_and(|history| {
+            history.lines().iter().any(|line| {
+                mark.is_none_or(|mark| line.sequence > mark)
+                    && line.body().contains("entered scene entry")
+            })
+        })
+}
+
+/// Press `Enter` for New Game once Monitor has closed and no key or button is
+/// held, so the app's held-input quarantine has drained and the title reads the
+/// press. The title's focus at that moment is kept for the step's check.
+fn press_new_game_when_ready(world: &mut World, harness: &mut Harness) {
+    if harness.new_game_focus.is_some() || crate::harness::snap(world).drawer_open() {
+        return;
+    }
+    let keys_held = world
+        .resource::<ButtonInput<KeyCode>>()
+        .get_pressed()
+        .next()
+        .is_some();
+    let buttons_held = world
+        .resource::<ButtonInput<MouseButton>>()
+        .get_pressed()
+        .next()
+        .is_some();
+    if keys_held || buttons_held {
+        return;
+    }
+    let menu = world.resource::<MenuState>();
+    if !(menu.open && menu.view == MenuView::Title) {
+        return;
+    }
+    harness.new_game_focus = Some(menu.focus);
+    tap_key(world, harness, KeyCode::Enter);
+}
+
+/// The step may finish once the press went out and either New Game logged its
+/// scene entry or the press went to another title row, which never will.
+fn new_game_settled(world: &mut World, harness: &mut Harness) -> bool {
+    match harness.new_game_focus {
+        None => false,
+        Some(MenuFocus::TitleNewGame) => scene_entered_since(world, harness.history_mark),
+        Some(_) => true,
+    }
 }
