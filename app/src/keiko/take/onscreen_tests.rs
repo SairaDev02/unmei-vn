@@ -262,7 +262,17 @@ fn the_menu_walk_draws_on_settings_and_saves_a_case_that_draws() {
         |app| {
             app.add_systems(Update, scroll_settings_to_the_bottom);
         },
-        || crate::keiko::explore::menus::run(&root, &pack, 20, Some("at-settings"), false, true),
+        || {
+            crate::keiko::explore::menus::run(
+                &root,
+                &pack,
+                20,
+                Some("at-settings"),
+                false,
+                true,
+                false,
+            )
+        },
     );
     let viewport: Vec<&serde_json::Value> = report
         .findings
