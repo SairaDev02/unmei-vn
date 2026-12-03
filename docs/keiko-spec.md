@@ -379,13 +379,13 @@ A `keiko.focus.hidden` finding is saved with no closing assertion. The focus che
 
 Text is the default. With `--format json`, every mode prints one JSON document to stdout:
 
-- `--take`: `{ "takes": [{ "case", "result": "pass" | "fail", "live", "failure": <finding> | null, "observation" }], "plugin": [<finding>] }`. `plugin` lists the errors that dropped the pack's look, empty when it stands; the takes still pass. *(Amended 2026-12-02, with #120.)*
-- `--step` and `--observe`: `{ "result", "failure", "observation" }`.
-- `--explore`: `{ "findings": [<finding> + "case": path], "coverage", "budget": { "limit", "used" } }`. An unsaved finding (§9.4) carries `"saved": false` in place of `case`, and the text form marks it `unsaved`. *(Amended 2026-11-17.)* With `--menus`, `coverage` is `{ "surfaces": [{ "surface", "focused", "listed", "never_focused": [id] }] }`. *(Amended 2026-11-27.)*
+- `--take`: `{ "takes": [{ "case", "result": "pass" | "fail", "live", "failure": <finding> | null, "observation" }], "plugin": [<finding>] }`. `plugin` lists the errors that dropped the pack's look, empty when it stands; the takes still pass. *(Amended 2026-12-03, with #120.)*
+- `--step` and `--observe`: `{ "result", "failure", "observation", "plugin": [<finding>] }`. *(Amended 2026-12-03, with #120.)*
+- `--explore`: `{ "findings": [<finding> + "case": path], "coverage", "budget": { "limit", "used" }, "plugin": [<finding>] }`. An unsaved finding (§9.4) carries `"saved": false` in place of `case`, and the text form marks it `unsaved`. *(Amended 2026-11-17.)* With `--menus`, `coverage` is `{ "surfaces": [{ "surface", "focused", "listed", "never_focused": [id] }] }`. *(Amended 2026-11-27. Amended 2026-12-03: `plugin`, with #120.)*
 
 A finding has the shape of the check's findings ([plugin family C3](plugin-family.md#5-pack-wide-check-and-preview)): `{ "file", "path", "rule", "message" }`. For a case, `file` is the case path and `path` is `line <n>`.
 
-A run over a pack whose UI plugin failed a rule judges it once, before its first take, and every take draws the reference plugin ([UI plugin spec](ui-plugin-spec.md#10-boot-failure-and-the-notice-r7-r14) §10): the look the player shows for that pack. The text form prints one `plugin:` line saying so, then the failing findings. That line never changes the exit code — the pack plays, so the cases are the evidence (rule 17). *(Added 2026-12-02, with #120.)*
+A run whose pack's UI plugin failed a rule judges it once, before its first take, and every take draws the reference plugin ([UI plugin spec](ui-plugin-spec.md#10-boot-failure-and-the-notice-r7-r14) §10): the look the player shows for that pack. Every mode — `--take`, `--step`, `--observe`, `--explore` with or without `--menus` — prints one `plugin:` line saying so, then the failing findings, and carries the same findings in its document's `plugin` array. Neither changes the exit code — the pack plays, so the cases and the walk are the evidence (rule 17). *(Added 2026-12-03, with #120.)*
 
 ### 10.2 Rule ids
 

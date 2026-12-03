@@ -25,7 +25,7 @@ pub mod take;
 
 use std::path::{Path, PathBuf};
 
-use serde_json::json;
+use serde_json::{json, Value};
 use unmei_engine::keiko::{parse_case, validate, Case, Facts, Finding, Location, StepLine};
 use unmei_engine::Pack;
 
@@ -69,7 +69,7 @@ pub fn run(mode: &KeikoMode, pack_root: &Path, keep: bool, format: Format) -> u8
                 *menus,
                 keep,
                 format,
-                failure.is_some(),
+                failure,
             )
         }),
     }
@@ -130,6 +130,7 @@ fn observe_one(
         eprintln!("unmei-play: no case `{id}` at {}", path.display());
         return output::FAIL;
     }
+    announce_look(failure, format);
     let mut run = run_one(
         pack_root,
         pack,
@@ -149,6 +150,7 @@ fn observe_one(
                 "result": if run.result.is_ok() { "pass" } else { "fail" },
                 "failure": run.result.as_ref().err().map(output::finding_json),
                 "observation": run.observation.to_json(),
+                "plugin": plugin_json(failure),
             })
         );
     } else {
@@ -290,6 +292,13 @@ fn run_one(
         live: result.live,
         kept: result.kept,
     }
+}
+
+/// A dropped look's errors as the `plugin` array each JSON document carries
+/// (ui-plugin spec §10): the same findings the text form prints.
+fn plugin_json(failure: Option<&PluginFailure>) -> Value {
+    let findings = failure.map(|failure| failure.errors()).unwrap_or_default();
+    Value::Array(findings.iter().map(output::finding_json).collect())
 }
 
 /// Report a dropped look once per run, before the cases (ui-plugin spec §10):
@@ -460,6 +469,7 @@ fn append_step(
         return output::FAIL;
     }
 
+    announce_look(failure, format);
     let result = take::run(take::TakeRequest {
         case: &case,
         case_file: case_file.clone(),
@@ -487,6 +497,7 @@ fn append_step(
                 "result": if run.result.is_ok() { "pass" } else { "fail" },
                 "failure": run.result.as_ref().err().map(output::finding_json),
                 "observation": run.observation.to_json(),
+                "plugin": plugin_json(failure),
             })
         );
     } else {
@@ -538,15 +549,19 @@ fn explore(
     menus: bool,
     keep: bool,
     format: Format,
-    reference_look: bool,
+    failure: Option<&PluginFailure>,
 ) -> u8 {
+    let reference_look = failure.is_some();
     let report = if menus {
         explore::menus::run(pack_root, pack, budget, from, keep, true, reference_look)
     } else {
         explore::run(pack_root, pack, budget, from, keep, reference_look)
     };
+    announce_look(failure, format);
     if output::is_json(format) {
-        println!("{}", report.to_json());
+        let mut document = report.to_json();
+        document["plugin"] = plugin_json(failure);
+        println!("{document}");
     } else {
         report.print();
     }
