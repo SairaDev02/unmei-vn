@@ -5,7 +5,9 @@
 // no kind.
 //
 // The panel and the dimmer are the current dialog's: 420px wide, 20px padding,
-// 12px gaps, a black 45% dimmer, and the destructive accept in `danger`.
+// 12px gaps and a black 45% dimmer. The accept is the ordinary primary tone; the
+// one destructive accept, the Timeline's jump, is the engine's `lit` control and
+// takes the `danger` fill (Timeline layout's confirm row).
 (
     kind: "box",
     component: "dimmer",
@@ -28,16 +30,17 @@
                     justify_content: "end",
                     children: [
                         (kind: "box",
-                            component: "danger",
+                            component: "button",
                             children: [
-                                (kind: "slot", slot: "confirm.accept-label"),
                                 (kind: "slot", slot: "confirm.yes",
                                     position: "absolute",
                                     left: 0.0,
                                     top: 0.0,
                                     width: "fill",
                                     height: "fill",
-                                    focused: (border: (width: 2.0, color: "{colors.focus}"))),
+                                    focused: (border: (width: 2.0, color: "{colors.focus}")),
+                                    lit: (fill: "{colors.danger}")),
+                                (kind: "slot", slot: "confirm.accept-label"),
                             ],
                         ),
                         (kind: "box",

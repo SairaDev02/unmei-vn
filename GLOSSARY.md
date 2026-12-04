@@ -113,7 +113,7 @@ _Avoid_: hard skip, brute skip, FF
 ### Pause & menu
 
 **Menu overlay**:
-The single Esc-toggled pause surface — the card grid of save slots (plus the one-time Legacy save card), the Settings view holding audio and player-comfort settings, the gallery of the pack's declared images, and the Timeline of its declared scenes.
+The single Esc-toggled pause surface: the contents page whose left column opens the Save and Load ledger, the Settings view holding audio and player-comfort settings, the gallery of the pack's declared images, and the Timeline of its declared scenes.
 _Avoid_: pause menu, options screen, main menu
 
 **Presentation pause**:
@@ -129,7 +129,7 @@ The gated boot surface shown after a successful pack load and reachable again fr
 _Avoid_: main menu, start menu, home screen
 
 **Gallery**:
-A fourth view on the pause surface: it shows the pack's declared images as a grid of cards, one of which can be shown full-window, and is opened from the title screen's `Gallery` row and the Esc overlay's top bar; opening it changes nothing about the session.
+A fourth view on the pause surface: it shows the pack's declared images as a grid of cards, one of which can be shown full-window, and is opened from the title screen's `Gallery` row and the contents page's `Gallery` entry; opening it changes nothing about the session.
 _Avoid_: asset browser, image viewer, art book
 
 **Timeline**:
@@ -163,6 +163,24 @@ _Avoid_: subtitle, blurb, strapline
 **Live session**:
 The in-memory play state since the player entered play this launch — resumed by the title's Continue, frozen while the title or the menu overlay is up, cleared by app exit; not a save slot and never persisted.
 _Avoid_: run, playthrough, game session
+
+### UI plugins
+
+**UI plugin**:
+A pack's optional `ui/` folder: a manifest, tokens and one tree per restyled surface, which replaces the reference plugin's look for those surfaces and leaves the rest to it. Absent is not a failure; one that breaks a format or layout rule is dropped whole and the reference look draws instead.
+_Avoid_: theme, skin, stylesheet
+
+**Reference plugin**:
+The plugin embedded in the player that draws variant E, the default look, for a pack with no `ui/` and for one whose plugin failed. A pack cannot edit it, only replace its surfaces one file at a time.
+_Avoid_: default theme, built-in skin
+
+**Plugin renderer**:
+The player's one path that turns a surface tree into scene nodes: it spawns the authored look, binds slots, lists and controls to the surface owner's state, and repaints a control's states. Every surface is drawn through it, so the player keeps no hand-written copy of a surface.
+_Avoid_: UI engine, tree builder
+
+**Copy key**:
+A dotted name for one interface string — `title.continue.empty`, `confirm.overwrite.prompt` — owned by the engine's copy table, whose default text is the player's own wording. A plugin may override the text and must keep the key's placeholders; pack content never goes through one.
+_Avoid_: label id, translation key
 
 ### Failures
 

@@ -24,9 +24,10 @@
         (kind: "box",
             component: "rail",
             children: [
+                // §4's CONTENTS label is faint: the rail's tone, not the text
+                // node's own fill (spec §4, "Engine text").
                 (kind: "text", text: "contents.label",
-                    typography: "{typography.legend}",
-                    fill: "{colors.faint}"),
+                    typography: "{typography.legend}"),
                 (kind: "list",
                     list: "contents.sections",
                     width: "fill",

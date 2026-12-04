@@ -9,7 +9,7 @@ use super::controls::{settings_label_text, SettingsBar, SettingsLabel};
 use super::SettingsBody;
 use super::SettingsTree;
 use crate::input::InputOwnership;
-use crate::menu::{action_for_focus, MenuAction, MenuOrigin, MenuState, MenuView};
+use crate::menu::{action_for_focus, MenuAction, MenuFocus, MenuOrigin, MenuState, MenuView};
 use crate::settings::{self, SettingsState};
 
 /// Repaint every live Settings label and slider fill from the stored values.
@@ -98,8 +98,12 @@ pub(crate) fn sync_window_mode(
 /// content height: a real focus move and a structural rebuild both land on a
 /// different entity, and a reflow that changes the body's height moves the rows,
 /// so the reveal is redone once the layout has settled. An idle frame or a wheel
-/// scroll changes neither and never yanks the view
-/// (`docs/title-and-menu.md` § Title layout §5).
+/// scroll changes neither and never yanks the view.
+///
+/// The body's first control returns the view to the top instead: revealing that
+/// row alone scrolled the panel's own heading and its group's heading out of
+/// sight, so the walk back up to it shows them again (`docs/title-and-menu.md`
+/// § Title layout §5).
 pub(crate) fn scroll_settings_focus(
     menu: Res<MenuState>,
     controls: Query<(Entity, &MenuAction, &ComputedNode, Option<&Node>)>,
@@ -129,6 +133,10 @@ pub(crate) fn scroll_settings_focus(
     let Some(entity) = focused else {
         return;
     };
+    if menu.focus == MenuFocus::AudioMaster {
+        scroll.y = 0.0;
+        return;
+    }
     let target = parents.get(entity).map(ChildOf::parent).unwrap_or(entity);
     let Ok((row, row_transform)) = nodes.get(target) else {
         return;

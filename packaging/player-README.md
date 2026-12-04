@@ -84,10 +84,13 @@ The keys in this table are fixed by
 [`docs/runtime-hardening.md` § Text skip](https://github.com/SairaDev02/unmei-vn/blob/v@@VERSION@@/docs/runtime-hardening.md#text-skip) and
 [`docs/runtime-hardening.md` § Menu overlay](https://github.com/SairaDev02/unmei-vn/blob/v@@VERSION@@/docs/runtime-hardening.md#menu-overlay).
 
-The menu overlay works with the mouse or the keyboard. These keys work in the overlay:
+The menu overlay works with the mouse or the keyboard. It opens on the contents page: its left column
+lists Save, Load, Timeline, Gallery and Settings, with Resume reading and Exit to title at the foot.
+These keys work in the overlay:
 
-- `↑`, `↓`, `←` and `→` move focus across the 2×2 grid.
-- `Tab` cycles the top-bar controls.
+- `↑` and `↓` move focus; `←` and `→` adjust a slider, and in the Gallery and the Timeline they step
+  the cards.
+- `Tab` cycles the sections.
 - `Enter` or `Space` activates the focused control.
 - `Esc` backs out.
 - `1`, `2` and `3` focus a manual slot.
@@ -147,15 +150,16 @@ slot:
 
 1. On the title screen, choose **Continue**, or **New Game** when Continue is disabled.
 2. Press **Esc**.
-3. Choose **Load**, then choose the slot. The menu overlay asks once to confirm
+3. Choose **Load** in the contents page's left column, then choose the slot's row in the ledger. The
+   menu overlay asks once to confirm
    ([`docs/runtime-hardening.md` § Menu overlay](https://github.com/SairaDev02/unmei-vn/blob/v@@VERSION@@/docs/runtime-hardening.md#menu-overlay)).
 
 Quitting discards play since the last save. Your slots and the last autosave stay. To quit, do one
 of these:
 
 - On the title screen, choose **Quit**.
-- From play, press **Esc**, choose **Settings**, then choose **Exit to title**. That takes you to the
-  title screen, where you choose **Quit**.
+- From play, press **Esc**, then choose **Exit to title** at the contents page's foot. That takes you
+  to the title screen, where you choose **Quit**.
 
 Closing the window also quits.
 

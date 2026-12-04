@@ -913,9 +913,10 @@ fn the_title_doors_grid_is_the_same_auto_fill_layout() {
     );
 }
 
-/// The gallery reuses the overlay's card vocabulary — the slot card's fill and
-/// its 2px border — with the entry's label as a footer line under the art, and
-/// the cards stand in the pack's entry order, so the walk follows it
+/// The gallery reuses the overlay's card vocabulary — the slot card's fill, its
+/// hairline border and its corner radius — with the entry's label as a footer
+/// line under the art, and the cards stand in the pack's entry order, so the walk
+/// follows it
 /// (`docs/title-and-menu.md` § Gallery `### Layout` §2, § Entries §3,
 /// § Menu overlay §1).
 #[test]
@@ -940,8 +941,13 @@ fn gallery_cards_draw_the_card_panel_in_entry_order() {
         );
         assert_eq!(
             app.world().get::<Node>(card).unwrap().border,
-            UiRect::all(Val::Px(2.0)),
-            "card {index} reserves its 2px focus ring"
+            UiRect::all(Val::Px(1.0)),
+            "card {index} draws its hairline border"
+        );
+        assert_eq!(
+            app.world().get::<Node>(card).unwrap().border_radius,
+            BorderRadius::all(Val::Px(10.0)),
+            "card {index} rounds its corners"
         );
         let children = children_of(&app, card);
         let art = children

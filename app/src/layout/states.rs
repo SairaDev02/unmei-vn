@@ -16,7 +16,19 @@ use crate::states::{Fixture, Outcome};
 /// The layout findings of every fixture given, deduplicated: the same surface
 /// judges the same in several states, so a repeated finding is one problem.
 pub(crate) fn findings(pack_root: &Path, pack: &Pack, fixtures: Vec<Fixture>) -> Vec<Finding> {
+    judge_states(pack_root, pack, fixtures).0
+}
+
+/// The rule findings of every state, with the surfaces those states laid out:
+/// the reference look's test reads the second half to prove every one of its
+/// trees was judged, not only the nine a demo playthrough reaches.
+pub(crate) fn judge_states(
+    pack_root: &Path,
+    pack: &Pack,
+    fixtures: Vec<Fixture>,
+) -> (Vec<Finding>, Vec<crate::layout::snapshot::LaidOut>) {
     let mut out = Vec::new();
+    let mut laid = Vec::new();
     for (index, fixture) in fixtures.into_iter().enumerate() {
         let name = fixture.name;
         match fixture.outcome {
@@ -37,14 +49,17 @@ pub(crate) fn findings(pack_root: &Path, pack: &Pack, fixtures: Vec<Fixture>) ->
                     layout: true,
                 });
                 match result.outcome {
-                    Ok(()) => out.extend(crate::layout::findings(&result.surfaces)),
+                    Ok(()) => {
+                        out.extend(crate::layout::findings(&result.surfaces));
+                        laid.extend(result.surfaces);
+                    }
                     Err(finding) if unreached(&finding) => {}
                     Err(finding) => out.push(named(name, finding)),
                 }
             }
         }
     }
-    dedupe(out)
+    (dedupe(out), laid)
 }
 
 /// The same finding repeated by several states is one finding: the state a name

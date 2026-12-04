@@ -69,6 +69,8 @@
         "choice": 10.0,
         "badge": 4.0,
         "tab": 5.0,
+        // § Gallery layout §2's card: the overlay's slot card, corner radius 10.
+        "card": 10.0,
     },
     spacing: {
         // The play frame and its dialogue box (§1).
@@ -87,8 +89,8 @@
         // Half of §2's 14px gap: the item's own top and bottom padding, because
         // a list has no gap of its own.
         "choice-half-gap": 7.0,
-        "choice-pad-x": 16.0,
-        "choice-pad-y": 22.0,
+        "choice-pad-x": 22.0,
+        "choice-pad-y": 16.0,
         // The title's left column and legend (§3).
         "title-left": 104.0,
         "title-top": 150.0,
@@ -110,6 +112,8 @@
         "legend-bottom": 26.0,
         // The contents page and the sub-views' interiors (§4).
         "rail-width": 420.0,
+        // The rail plus the 1px divider: where §4's right column starts.
+        "column-left": 421.0,
         "page-padding": 32.0,
         "section-gap": 16.0,
         "entry-gap": 4.0,
@@ -191,11 +195,6 @@
             border: (width: 2.0, color: "{colors.clear}"),
             fill: "{colors.button}",
         ),
-        "danger": (
-            component: "button",
-            fill: "{colors.danger}",
-            padding: (top: 6.0, right: 16.0, bottom: 6.0, left: 16.0),
-        ),
         // A Settings row: the label column, the track and the value.
         "row": (
             typography: "{typography.label}",
@@ -233,25 +232,27 @@
             border: (width: 2.0, color: "{colors.faint}"),
             fill: "{colors.panel}",
         ),
-        // §4's page: a 420px left column, a hairline, and the right column.
+        // §4's page: a 420px left column, a hairline, and the right column. The
+        // column's own tone is the faint one its CONTENTS label draws in.
         "rail": (
             typography: "{typography.subheading}",
-            color: "{colors.dim}",
+            color: "{colors.faint}",
             width: "{spacing.rail-width}",
             height: "fill",
             direction: "column",
             padding: "{spacing.page-padding}",
             gap: "{spacing.section-gap}",
         ),
-        // §4's right column: it begins at the rail's 420px plus the hairline's
-        // 1px and takes the rest of the frame, so a window wider than the
-        // 1280x720 reference widens the ledger instead of leaving page fill
-        // beside it.
+        // §4's right column: it begins where the rail and the hairline end and
+        // takes the rest of the frame, so a window wider than the 1280x720
+        // reference widens the ledger instead of leaving page fill beside it.
+        // The format has no arithmetic, so the sum is one token: the rail's
+        // 420px plus the divider's 1px.
         "column": (
             typography: "{typography.label}",
             color: "{colors.dim}",
             position: "absolute",
-            left: 421.0,
+            left: "{spacing.column-left}",
             top: 0.0,
             right: 0.0,
             bottom: 0.0,
@@ -282,14 +283,18 @@
             radius: "{rounded.badge}",
             padding: (top: 2.0, right: 6.0, bottom: 2.0, left: 6.0),
         ),
-        // A Gallery card and a Timeline card: the card fill, a reserved 2px ring.
+        // A Gallery card: § Gallery layout §2's slot card — the card fill, a
+        // hairline border and the 10px radius — with the art and the footer label
+        // inside. Its control's 2px ring is the item's absolute slot, so this
+        // border reserves nothing.
         "card": (
             typography: "{typography.legend}",
             color: "{colors.dim}",
             direction: "column",
             gap: 10.0,
             padding: 10.0,
-            border: (width: 2.0, color: "{colors.clear}"),
+            border: (width: 1.0, color: "{colors.hairline}"),
+            radius: "{rounded.card}",
             fill: "{colors.card}",
         ),
         "timeline-card": (
