@@ -1,8 +1,10 @@
 keiko 1
 # L3 (the Timeline walk over a declared order): the arrows walk the three
 # declared cards by one across and two down, clamp at both ends without
-# wrapping, and keep the locked cards in the walk. The visited first card
-# asks to jump; the locked ones are disabled.
+# wrapping, and keep the locked cards in the walk. `Down` past the last card
+# reaches the contents page's foot and `Up` walks back (Default look §4,
+# amended 2026-11-26). The visited first card asks to jump; the locked ones are
+# disabled.
 setting play.text_speed 0
 
 new-game
@@ -27,6 +29,12 @@ expect control timeline.card.2 focused
 press ArrowDown
 expect control timeline.card.3 focused
 press ArrowDown
+expect control overlay.resume focused
+press ArrowDown
+expect control overlay.exit-to-title focused
+press ArrowUp
+expect control overlay.resume focused
+press ArrowUp
 expect control timeline.card.3 focused
 press ArrowRight
 expect control timeline.card.3 focused

@@ -1,0 +1,183 @@
+// Default look §4: the contents page. One opaque full-frame page, a 420px left
+// column holding the CONTENTS label, the five section entries and the foot's
+// Resume and Exit to title, a hairline, and the right column's heading over the
+// Save and Load ledger.
+//
+// The section entries and the ledger rows are list items: the engine shows the
+// row's own control and every node inside the item follows it, so an entry's
+// label turns white and its `·` appears when its section is the open one, and a
+// ledger row's five controls are one absolute ring over the whole row.
+//
+// The ledger list is the right column's body, so it fills the height the heading
+// leaves: in Save and Load it holds the rows, and in the other three sections it
+// holds that section's own view, which is why the player draws the view there.
+//
+// Fira Mono carries `►` and `·` and IBM Plex Sans carries `·` but not `►`, so
+// §4's Resume mark is drawn in the glyphs' face. The section of a plugin's own
+// nodes is not opened here: the engine's text is the slots'.
+(
+    kind: "box",
+    component: "page",
+    fill: "{colors.page}",
+    direction: "row",
+    children: [
+        (kind: "box",
+            component: "rail",
+            children: [
+                // §4's CONTENTS label is faint: the rail's tone, not the text
+                // node's own fill (spec §4, "Engine text").
+                (kind: "text", text: "contents.label",
+                    typography: "{typography.legend}"),
+                (kind: "list",
+                    list: "contents.sections",
+                    width: "fill",
+                    item: (kind: "box",
+                        direction: "row",
+                        align_items: "center",
+                        width: "fill",
+                        gap: 8.0,
+                        padding: (top: 6.0, right: 0.0, bottom: 6.0, left: 0.0),
+                        color: "{colors.clear}",
+                        children: [
+                            (kind: "slot", slot: "contents.section.label",
+                                typography: "{typography.subheading}",
+                                color: "{colors.faint}",
+                                current: (color: "{colors.text}")),
+                            (kind: "glyph", glyph: "\u{00b7}",
+                                typography: "{typography.subheading}",
+                                fill: "{colors.clear}",
+                                current: (color: "{colors.focus}")),
+                            (kind: "slot", slot: "overlay.save-tab",
+                                position: "absolute", left: 0.0, top: 0.0, right: 0.0, bottom: 0.0,
+                                focused: (border: (width: 2.0, color: "{colors.focus}"))),
+                            (kind: "slot", slot: "overlay.load-tab",
+                                position: "absolute", left: 0.0, top: 0.0, right: 0.0, bottom: 0.0,
+                                focused: (border: (width: 2.0, color: "{colors.focus}"))),
+                            (kind: "slot", slot: "overlay.timeline",
+                                position: "absolute", left: 0.0, top: 0.0, right: 0.0, bottom: 0.0,
+                                focused: (border: (width: 2.0, color: "{colors.focus}"))),
+                            (kind: "slot", slot: "overlay.gallery",
+                                position: "absolute", left: 0.0, top: 0.0, right: 0.0, bottom: 0.0,
+                                focused: (border: (width: 2.0, color: "{colors.focus}"))),
+                            (kind: "slot", slot: "overlay.settings",
+                                position: "absolute", left: 0.0, top: 0.0, right: 0.0, bottom: 0.0,
+                                focused: (border: (width: 2.0, color: "{colors.focus}"))),
+                        ],
+                    ),
+                ),
+                (kind: "box", component: "spacer"),
+                (kind: "box",
+                    direction: "row",
+                    align_items: "center",
+                    gap: 8.0,
+                    color: "{colors.focus}",
+                    children: [
+                        (kind: "glyph", glyph: "\u{25ba}",
+                            typography: "{typography.marker}",
+                            fill: "{colors.focus}"),
+                        (kind: "slot", slot: "overlay.resume",
+                            typography: "{typography.label}",
+                            color: "{colors.focus}",
+                            focused: (border: (width: 2.0, color: "{colors.focus}"))),
+                    ],
+                ),
+                (kind: "slot", slot: "overlay.exit-to-title",
+                    typography: "{typography.label}",
+                    color: "{colors.dim}",
+                    focused: (border: (width: 2.0, color: "{colors.focus}"))),
+            ],
+        ),
+        (kind: "box", component: "divider"),
+        (kind: "box",
+            component: "column",
+            children: [
+                // §4: the pack name and the current scene move into the right
+                // column's heading, the scene inside Save's or Load's line.
+                (kind: "box",
+                    direction: "column",
+                    gap: 6.0,
+                    width: "fill",
+                    children: [
+                        (kind: "slot", slot: "pack.name",
+                            typography: "{typography.heading}",
+                            color: "{colors.text}"),
+                        (kind: "slot", slot: "contents.scene",
+                            typography: "{typography.detail}",
+                            color: "{colors.dim}"),
+                    ],
+                ),
+                // One ledger row: the slot's label and kind, its status, the
+                // scene or the reason over the saved-at line, and the action at
+                // the row's right (§2's fields). Every column states its width
+                // and the action is pinned to the row's right edge, because a
+                // `fill` sibling claims the row's whole width and would squeeze
+                // these columns until their words wrapped.
+                (kind: "list",
+                    list: "contents.ledger",
+                    width: "fill",
+                    height: "fill",
+                    item: (kind: "box",
+                        direction: "row",
+                        align_items: "center",
+                        width: "fill",
+                        gap: 12.0,
+                        padding: (top: "{spacing.button-pad-y}", right: 8.0, bottom: "{spacing.button-pad-y}", left: 8.0),
+                        children: [
+                            (kind: "slot", slot: "contents.ledger.label",
+                                width: "{spacing.ledger-label}",
+                                typography: "{typography.legend}",
+                                color: "{colors.dim}"),
+                            (kind: "slot", slot: "contents.ledger.kind",
+                                width: "{spacing.ledger-kind}",
+                                typography: "{typography.legend}",
+                                color: "{colors.faint}"),
+                            (kind: "slot", slot: "contents.ledger.status",
+                                width: "{spacing.ledger-status}",
+                                typography: "{typography.legend}",
+                                color: "{colors.dim}"),
+                            (kind: "box",
+                                direction: "column",
+                                width: "{spacing.ledger-detail}",
+                                gap: 2.0,
+                                children: [
+                                    (kind: "slot", slot: "contents.ledger.detail",
+                                        typography: "{typography.detail}",
+                                        color: "{colors.text}"),
+                                    (kind: "slot", slot: "contents.ledger.saved-at",
+                                        typography: "{typography.legend}",
+                                        color: "{colors.faint}"),
+                                ],
+                            ),
+                            (kind: "box",
+                                position: "absolute", right: 8.0, top: 0.0, bottom: 0.0,
+                                direction: "row",
+                                align_items: "center",
+                                children: [
+                                    (kind: "slot", slot: "contents.ledger.action",
+                                        typography: "{typography.label}",
+                                        color: "{colors.focus}",
+                                        disabled: (color: "{colors.faint}")),
+                                ],
+                            ),
+                            (kind: "slot", slot: "overlay.slot.1",
+                                position: "absolute", left: 0.0, top: 0.0, right: 0.0, bottom: 0.0,
+                                focused: (border: (width: 2.0, color: "{colors.focus}"))),
+                            (kind: "slot", slot: "overlay.slot.2",
+                                position: "absolute", left: 0.0, top: 0.0, right: 0.0, bottom: 0.0,
+                                focused: (border: (width: 2.0, color: "{colors.focus}"))),
+                            (kind: "slot", slot: "overlay.slot.3",
+                                position: "absolute", left: 0.0, top: 0.0, right: 0.0, bottom: 0.0,
+                                focused: (border: (width: 2.0, color: "{colors.focus}"))),
+                            (kind: "slot", slot: "overlay.slot.autosave",
+                                position: "absolute", left: 0.0, top: 0.0, right: 0.0, bottom: 0.0,
+                                focused: (border: (width: 2.0, color: "{colors.focus}"))),
+                            (kind: "slot", slot: "overlay.legacy",
+                                position: "absolute", left: 0.0, top: 0.0, right: 0.0, bottom: 0.0,
+                                focused: (border: (width: 2.0, color: "{colors.focus}"))),
+                        ],
+                    ),
+                ),
+            ],
+        ),
+    ],
+)

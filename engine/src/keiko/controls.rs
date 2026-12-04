@@ -3,6 +3,11 @@
 //! The player's `MenuFocus` enum maps one-to-one onto this table, and the UI
 //! plugin's control names reuse the same strings. The ids live here so the
 //! Bevy-free case validator can check them without depending on the runtime.
+//!
+//! One group is the exception: the play frame's quick row has its ids here, and
+//! its five controls are clicked rather than walked, so the player has a focus
+//! target for each without a place in any walk. `play.log` stays reserved for the
+//! Backlog, which is not built, so it has no id here.
 
 /// The fixed control ids, in the player's walk order where one exists.
 pub const CONTROL_IDS: &[&str] = &[
@@ -11,6 +16,11 @@ pub const CONTROL_IDS: &[&str] = &[
     "title.settings",
     "title.gallery",
     "title.quit",
+    "play.save",
+    "play.load",
+    "play.auto",
+    "play.skip",
+    "play.menu",
     "overlay.save-tab",
     "overlay.load-tab",
     "overlay.slot.1",
@@ -91,6 +101,27 @@ mod tests {
         assert!(!is_control_id("gallery.card.x"));
         assert!(!is_control_id("gallery.card"));
         assert!(!is_control_id("title.nope"));
+    }
+
+    /// The play frame's five quick-row ids are in the table, and `play.log` is
+    /// reserved for the Backlog: no table names it, so a plugin that places it
+    /// is placing a control the format does not have.
+    #[test]
+    fn the_quick_row_has_five_ids_and_a_reserved_log() {
+        for id in [
+            "play.save",
+            "play.load",
+            "play.auto",
+            "play.skip",
+            "play.menu",
+        ] {
+            assert!(is_control_id(id), "`{id}` is a control id");
+            assert!(CONTROL_IDS.contains(&id), "`{id}` is in the fixed table");
+        }
+        assert!(
+            !is_control_id("play.log"),
+            "`play.log` is reserved for the Backlog"
+        );
     }
 
     #[test]

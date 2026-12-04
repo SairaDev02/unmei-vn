@@ -1,0 +1,45 @@
+// The Timeline interior, cut down to what the layout rules need: one mid-grey
+// band holding the explanation at 24 px in white, which clears the 3:1 bar for
+// large text, and one card per declared scene whose label is #777 on that same
+// #888 band, 1.26:1 and under the 4.5:1 bar for body text. The label also proves
+// the list's drawn row is judged, not the item template the surface spawns.
+(
+    kind: "box",
+    direction: "column",
+    width: "fill",
+    height: "fill",
+    padding: "{spacing.page-padding}",
+    gap: "{spacing.section-gap}",
+    children: [
+        (kind: "box",
+            direction: "column",
+            width: "fill",
+            padding: 20.0,
+            gap: 8.0,
+            fill: "{colors.probe-mid}",
+            children: [
+                (kind: "slot", slot: "timeline.explanation",
+                    typography: "{typography.probe-large}",
+                    color: "{colors.probe-white}"),
+                (kind: "list",
+                    list: "timeline.cards",
+                    width: "fill",
+                    item: (kind: "box",
+                        direction: "column",
+                        width: "fill",
+                        height: 136.0,
+                        children: [
+                            (kind: "slot", slot: "timeline.card.label",
+                                typography: "{typography.label}",
+                                color: "{colors.probe-ink}"),
+                            (kind: "slot", slot: "timeline.card.1",
+                                position: "absolute",
+                                left: 0.0,
+                                top: 0.0,
+                                width: "fill",
+                                height: "fill"),
+                        ],
+                    )),
+            ]),
+    ],
+)

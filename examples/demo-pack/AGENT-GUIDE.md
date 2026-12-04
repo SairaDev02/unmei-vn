@@ -115,9 +115,10 @@ the pack.
   ```
 
 - **Draw every surface.** With no `--scene` and no `--at`, the preview renders today's fixture
-  states, each from a fresh take, as one PNG per state: `title-fresh`, `title-continue`, `say`,
-  `narration`, `choice`, `decision`, `scene-end`, `menu-<section>` for each overlay section, `still`,
-  and `confirm-<kind>` for each confirmation dialog:
+  states, each from a fresh take, as one PNG per state: `title-fresh`, `title-continue`,
+  `title-settings`, `say`, `narration`, `choice`, `decision`, `scene-end`, `contents-<section>` for
+  each contents-page section, `still`, `legacy-picker`, and `confirm-<kind>` for each confirmation
+  dialog:
 
   ```sh
   unmei-play <pack-dir> --preview preview
@@ -134,6 +135,47 @@ the pack.
   a finding or a pack that does not load, and `2` a usage error. A machine with no software
   rasterizer, WARP on Windows and Mesa's llvmpipe on Linux, fails with `keiko.render.unavailable`
   before any frame.
+
+## Restyle the pack's look
+
+A pack may ship its own look as a UI plugin: a `ui/` folder of RON trees and tokens that replaces
+the default look, surface by surface. A pack without `ui/` draws the reference plugin, so adding the
+folder is the only step a restyle needs. The format, its rules and the table of what each surface
+may place are in
+[the UI plugin format](https://github.com/SairaDev02/unmei-vn/blob/v@@VERSION@@/docs/ui-plugin-format.md)
+and [its spec](https://github.com/SairaDev02/unmei-vn/blob/v@@VERSION@@/docs/ui-plugin-spec.md).
+
+- **Start from the reference.** `unmei-play <pack-dir> --export-ui` writes the embedded reference
+  plugin into `<pack-dir>/ui/` and exits `0`. It writes nothing when `ui/` already holds files and
+  says so with exit `2`; rename or delete the folder to start over. The player never opens a window
+  for this.
+
+  ```sh
+  unmei-play demo-pack --export-ui
+  ```
+
+- **Edit the tokens first, the trees second.** `ui/tokens.ron` holds the colour, typography, spacing,
+  component and rounded tokens every tree names by `{group.key}`; `ui/surfaces/<surface>.ron` is one
+  tree per surface, and a surface with no file keeps the reference plugin's tree. `ui/plugin.ron`
+  declares the plugin's name, its shipped fonts and images, and any copy overrides. Deleting a
+  surface file is the cheapest way to fall back on one surface.
+
+- **Check it.** `--check` parses the plugin, runs every static rule, lays every surface out at
+  1280×720 and judges the placement, contrast and text-size rules. A finding names the file, the
+  node's path in the tree and the rule id, so a plugin error reads like any other:
+  `ui/surfaces/title.ron: title.new-game ui.layout.outside: ...`. `<pack-dir>`'s Keiko cases are
+  checked in the same run.
+
+- **See it.** `--preview` draws every surface a playthrough reaches through the pack's plugin, and a
+  plugin error fails the preview with exit `1` while still writing the frames, so you can see where
+  the tree went wrong. `--take` takes the same route: a run over a pack whose plugin failed judges it
+  once, prints one `plugin:` line with the findings and draws the reference look for every take,
+  because that is what a player would see.
+
+- **What a player sees when it fails.** The whole plugin is dropped: every surface draws the
+  reference look, never a mix, and the launch carries the Notice `This pack's look failed to load.
+  Showing the default look.` with the findings in `<pack-dir>.log`. The story still plays: a broken
+  look never blocks a pack.
 
 ## Rules of thumb
 

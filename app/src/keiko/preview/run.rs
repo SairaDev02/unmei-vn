@@ -1,30 +1,39 @@
 //! The preview's entry: load the pack, plan the request, probe the rasterizer
 //! and run the takes that write its frames into the output folder (spec §9).
 //!
-//! A preview opens no window, needs no key and never touches the pack's
-//! sidecars or the user's credential file: the take engine works in its own
-//! sandbox, and the frames folder is the only file the preview writes.
+//! A preview opens no window, needs no key and writes nothing but its frames: the
+//! take engine works in its own sandbox, so no slot, read log, setting or
+//! credential file of the user's is written. The pack's own legacy save is read
+//! where it sits and copied into that sandbox, so an import inside a take renames
+//! the copy.
 
 use std::path::Path;
 
 use unmei_engine::keiko::{rules, Case};
 use unmei_engine::{Finding, Location, Pack, StateValue};
 
-use super::states::{Fixture, Outcome};
 use super::{plan, Plan, PreviewRequest};
 use crate::check::report;
+use crate::failure::PluginFailure;
 use crate::keiko::{output, render, take};
 use crate::launch::{Format, PreviewArgs};
+use crate::states::{Fixture, Outcome};
 
 /// Run the preview. Returns the process exit code: 0 frames written and no
 /// error finding, 1 a finding, 2 a usage error, which returns before this runs
-/// (spec §8, §9.2).
+/// (spec §8, §12).
+///
+/// A plugin that fails a rule is dropped whole before the first take (spec §10,
+/// rule 24), so the frames show the reference look the player would draw for it.
+/// The judgement covers the states this request draws, through the same function
+/// the check and the boot use, so the report never disagrees with `--check`.
 pub fn run(args: &PreviewArgs, pack_root: &Path, keep: bool, format: Format) -> u8 {
     // §9.3: a pack that fails to load reports its findings and writes no frame.
-    let pack = match unmei_engine::load_pack(pack_root) {
-        Ok(loaded) => loaded.pack,
+    let loaded = match unmei_engine::load_pack(pack_root) {
+        Ok(loaded) => loaded,
         Err(errors) => return report_findings(errors, format),
     };
+    let pack = loaded.pack;
     let request = match request(args) {
         Ok(request) => request,
         Err(finding) => return report_findings(vec![finding], format),
@@ -54,28 +63,74 @@ pub fn run(args: &PreviewArgs, pack_root: &Path, keep: bool, format: Format) -> 
         );
         return output::FAIL;
     }
+    let judged: Vec<Fixture> = match &plan {
+        Plan::Slate(fixtures) => fixtures.clone(),
+        Plan::One(case) => vec![Fixture {
+            name: "case",
+            outcome: Outcome::Case(case.clone()),
+        }],
+    };
+    let failure = PluginFailure::of(crate::layout::plugin_findings(
+        pack_root,
+        &pack,
+        &loaded.plugin,
+        judged,
+    ));
     match plan {
-        Plan::Slate(fixtures) => slate(&pack, pack_root, args, keep, fixtures, format),
-        Plan::One(case) => one(&pack, pack_root, args, keep, &case, format),
+        Plan::Slate(fixtures) => slate(
+            &pack,
+            pack_root,
+            args,
+            keep,
+            fixtures,
+            failure.as_ref(),
+            format,
+        ),
+        Plan::One(case) => one(
+            &pack,
+            pack_root,
+            args,
+            keep,
+            &case,
+            failure.as_ref(),
+            format,
+        ),
     }
 }
 
-/// One take for a request that names a line or a scene (spec §9.1).
+/// One take for a request that names a line or a scene (spec §9.1). A dropped
+/// plugin's findings are errors even when the take itself succeeds: the frames
+/// show the reference look, and the point of the report is the plugin.
 fn one(
     pack: &Pack,
     pack_root: &Path,
     args: &PreviewArgs,
     keep: bool,
     case: &Case,
+    failure: Option<&PluginFailure>,
     format: Format,
 ) -> u8 {
-    match take::run(take_request(pack, pack_root, args, keep, case, 1)).outcome {
-        Ok(()) => output::PASS,
-        Err(finding) => report_findings(vec![finding], format),
+    let mut findings: Vec<Finding> = failure.map(|f| f.errors()).unwrap_or_default();
+    if let Err(finding) = take::run(take_request(
+        pack,
+        pack_root,
+        args,
+        keep,
+        case,
+        1,
+        failure.is_some(),
+    ))
+    .outcome
+    {
+        findings.push(finding);
     }
+    if findings.is_empty() {
+        return output::PASS;
+    }
+    report_findings(findings, format)
 }
 
-/// §9.2's slate: one fresh take per fixture state, and one warning per state the
+/// §12's slate: one fresh take per fixture state, and one warning per state the
 /// pack cannot reach. A state whose take fails for any other reason keeps the
 /// failure an error, so a broken pack, a panic or a missing rasterizer is never
 /// reported as a missing state.
@@ -85,20 +140,26 @@ fn slate(
     args: &PreviewArgs,
     keep: bool,
     fixtures: Vec<Fixture>,
+    failure: Option<&PluginFailure>,
     format: Format,
 ) -> u8 {
-    let mut findings = Vec::new();
+    let mut findings: Vec<Finding> = failure.map(|f| f.errors()).unwrap_or_default();
     for (index, fixture) in fixtures.into_iter().enumerate() {
         let name = fixture.name;
         match fixture.outcome {
             Outcome::Unreachable(reason) => findings.push(unreachable(name, &reason)),
             Outcome::Case(case) => {
-                match take::run(take_request(pack, pack_root, args, keep, &case, index + 1)).outcome
-                {
+                let request = take_request(
+                    pack,
+                    pack_root,
+                    args,
+                    keep,
+                    &case,
+                    index + 1,
+                    failure.is_some(),
+                );
+                match take::run(request).outcome {
                     Ok(()) => {}
-                    // A step that could not find or activate its control is the one
-                    // honest "this take did not reach the state" signal: a
-                    // precondition the pack cannot set up (spec §9.2).
                     Err(finding) if unreached(&finding) => {
                         findings.push(unreachable(name, &finding.message));
                     }
@@ -124,6 +185,7 @@ fn take_request<'a>(
     keep: bool,
     case: &'a Case,
     take_index: usize,
+    reference_look: bool,
 ) -> take::TakeRequest<'a> {
     take::TakeRequest {
         case,
@@ -135,10 +197,12 @@ fn take_request<'a>(
         live: None,
         frames: Some(args.dir.clone()),
         draw: false,
+        reference_look,
+        layout: false,
     }
 }
 
-/// The warning §9.2 reports for a state the pack cannot reach.
+/// The warning §12 reports for a state the pack cannot reach.
 fn unreachable(name: &str, reason: &str) -> Finding {
     Finding::warning(
         "preview",
@@ -155,7 +219,7 @@ fn named(name: &str, mut finding: Finding) -> Finding {
 }
 
 /// Whether a take failed because a step could not reach its target, which for
-/// the slate is a state the pack cannot set up (spec §9.2).
+/// the slate is a state the pack cannot set up (spec §12).
 fn unreached(finding: &Finding) -> bool {
     finding.rule == rules::STEP_NO_TARGET || finding.rule == rules::STEP_DISABLED
 }

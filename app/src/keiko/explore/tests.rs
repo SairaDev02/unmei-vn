@@ -57,7 +57,7 @@ fn a_story_branch_that_hides_the_focus_is_a_saved_exploration_finding() {
         |app| {
             app.add_plugins(HiddenFocusInPlay);
         },
-        || super::run(&root, &pack, 40, None, false),
+        || super::run(&root, &pack, 40, None, false, false),
     );
     let hidden: Vec<&Value> = report
         .findings

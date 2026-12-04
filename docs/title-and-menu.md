@@ -21,7 +21,7 @@ Sections so far:
 - **Type system** — settled 2026-10-04.
 - **Timeline** — settled 2026-10-08 (behaviour), prototype-validated: roomier layout A.
 - **Gallery** — settled 2026-10-05, prototype-validated; layout B, the framed-card grid.
-- **Default look** — settled 2026-11-14, prototype-validated: variant E, the play frame, title and Esc menu for the default install. Not built.
+- **Default look** — settled 2026-11-14, prototype-validated: variant E, the play frame, title and Esc menu for the default install. **Partly built** (§1, §2, §4 and §5 through the plugin renderer; §3 is built for the title and not yet for its Settings door).
 - **Backlog** — settled 2026-11-14: the session scrollback the quick row's `Log` opens. Not built.
 
 The Settings view these sections extend — its shape, its pause doctrine and its focus conventions — is [Menu overlay](runtime-hardening.md#menu-overlay)'s and is inherited, not re-decided here.
@@ -305,7 +305,7 @@ This section covers only the title's **look**: its layout, its backdrop, its wor
 - **One centred column, and nothing else.** No left rail, no top bar, no slot grid, no frozen play frame. The column is about 520px wide at 1280×720 (`min(520px, 92%)`) and vertically centred.
 - **The button panel reuses the overlay's vocabulary** — the same panel fill, hairline border, corner radius and per-row hover/focus treatment as [Menu overlay](runtime-hardening.md#menu-overlay) §1's cards — so the title reads as the same game without repeating the rail.
 - **Five rows in [Title](#title) §2's order**: `Continue`, `New Game`, `Settings`, `Gallery`, `Quit`. A hairline rule separates `Quit` from the other four.
-- **Focus is the overlay's ring** — the same `FOCUS` orange 2px border the card grid uses, never a fill change alone. Focus starts where [Title](#title) §2 says (Continue, or New Game when Continue is disabled), and disabled rows stay in the walk.
+- **Focus is the overlay's ring** — the same `FOCUS` orange 2px border the overlay's controls wear, never a fill change alone. Focus starts where [Title](#title) §2 says (Continue, or New Game when Continue is disabled), and disabled rows stay in the walk.
 - **The foot row** spans the column: Continue's reason line left-aligned with the panel, the legend right-aligned opposite it.
 
 | Part | Where | Content |
@@ -335,7 +335,7 @@ This section covers only the title's **look**: its layout, its backdrop, its wor
 ### 4. The reason line and the legend
 
 - **Continue's reason line sits directly under the button panel**, left-aligned with it, in mono. Its strings and its three states are [Title](#title) §2's; this section only places them.
-- **Tone follows which state it explains**: muted while Continue is enabled, the warm warn tone when the line explains a disabled Continue. The string is always the same single line — only the colour changes.
+- **The tone is [Default look](#default-look) §3's**, which owns the title's look: one dim tone for all three states, so the line reads the same whether it names a scene or says why Continue is off. The string is always the same single line. *(Amended 2026-12-03, with the slice-2 build (#121): the warm-warn tone was never built, and the reference plugin draws the dim one.)*
 - **The legend is [Title](#title) §6's fixed string**, right-aligned in the same row, in the faint tone. It is a legend, not a Notice and not a per-row caption: it appears once, at the bottom of the column.
 - **Flagged, not fixed here.** With the chip dropped, §2's live-session form ("the runner's current scene id alone", no `saved_at`) is the *entire* visible difference between resuming a live session and loading the autosave. That is §2's rule and stands; if it proves too quiet in play, the fix is a date-and-note amendment to [Title](#title) §2 — a new element on the title is not the fix, and this section does not add one.
 
@@ -343,6 +343,7 @@ This section covers only the title's **look**: its layout, its backdrop, its wor
 
 - The title's door opens the **same Settings view** as the overlay's ([Title](#title) §4, [Menu overlay](runtime-hardening.md#menu-overlay) §5): Audio, Play and the Decisions group, the same walk.
 - **Placement**: the same centred panel at the column's width, top-anchored inside the frame and internally scrollable when the groups exceed it; the back control — `← Back to title`, [Title](#title) §4's door-aware label — is pinned at the panel's foot, outside the scrolling body, so it stays on screen at any scroll position *(amended 2026-11-28)*. The overlay's door pins its `← Back to slots` the same way, at the foot of its main column.
+- **The headings stay in sight at the first control.** Revealing the focused row alone moves the body by the least amount, which put the panel's `Settings` heading and its group's heading above the viewport when the walk came back to the first control. Reaching that control returns the body to the top instead, on both doors; every other row is still revealed with the least movement. *(Added 2026-12-03, with the slice-2 build (#121).)*
 - **No rail, no Resume, no `Exit to title`** on this door ([Title](#title) §4). The wordmark and the five rows are gone while Settings is open; returning restores them with focus re-started per [Title](#title) §2.
 
 ### 6. Gallery's row
@@ -360,7 +361,7 @@ The mock's numbers, as the build's starting point; exact pixels may be tuned wit
 | Tagline | ~11px mono, uppercase, ~0.34em tracking, accent tone |
 | Column | `min(520px, 92%)`, centred; panel padding ~10px |
 | Button rows | ~16px, ~12px×14px padding, ~2px row gap |
-| Reason line / legend | ~12px mono; reason muted or warm-warn, legend faint |
+| Reason line / legend | ~12px mono, dim (one tone for all three states — [Default look](#default-look) §3); legend faint |
 | Focus | 2px `FOCUS` orange border (the overlay's ring) |
 | Backdrop | radial `#1b2230` → `#0b0d12`, centred ~50%/28% |
 | Settings panel | `min(720px, 100%)`, top-anchored ~52px, internal scroll |
@@ -383,10 +384,11 @@ The mock's numbers, as the build's starting point; exact pixels may be tuned wit
 - The demo pack declares `tagline` and `title_backdrop` and loads with no errors or warnings. *(Build.)*
 - The title's state is rendered nowhere but Continue's line: no chip, badge or second status line.
 - Focus is the `FOCUS` orange ring, on Continue at boot, on New Game when Continue is disabled, and on every re-entry; disabled rows stay focusable and activating them is a no-op.
-- The reason line renders [Title](#title) §2's three strings, muted when Continue is enabled and warm-warn when it explains a disabled Continue.
+- The reason line renders [Title](#title) §2's three strings in one dim tone, whether it names a scene or explains a disabled Continue.
 - The legend renders exactly [Title](#title) §6's string, once, right-aligned in the foot row.
 - **`Gallery` opens the gallery** *(amended 2026-10-05)*: the row renders enabled with no caption, stays in the walk, and both keyboard and pointer activate it.
 - Settings from the title renders the shared groups with `← Back to title` pinned at the panel's foot, outside the scroll, and no Resume or `Exit to title` control; `Esc` returns to the title.
+- Walking back up to the first control returns the body to the top, so the panel's heading and its group's heading are on screen on both doors. *(Added 2026-12-03, with #121.)*
 - Keyboard and pointer produce the same focus and the same activation on every row, with the ring always visible.
 
 ### Amendments
@@ -417,7 +419,7 @@ This section covers the faces every surface renders with and the split between t
 - **IBM Plex Sans** is the app's prose and control face, in three weights: **Regular**, **SemiBold** and **Bold**. Source: [IBM/plex](https://github.com/IBM/plex), `packages/plex-sans/fonts/complete/ttf/`, pinned at commit `763c36e`; SIL OFL 1.1, and the license text ships with the faces.
 - **Fira Mono** is the annotation and machine-value face: **Medium** for every string the split sends to mono — today's embedded face is Fira Mono Medium, so the weight is unchanged — with **Regular** shipped as the available lighter face. Source: [Google Fonts `ofl/firamono`](https://github.com/google/fonts/tree/main/ofl/firamono); SIL OFL 1.1, and the license text ships with the faces.
 - **Both families are embedded in the binary**, not loaded as loose files: the asset root is the pack's `assets/` directory (set in `app/src/main.rs`), so the app's own faces cannot live in that source. `app/assets/fonts/` holds the five TTFs, both license files and a provenance note (family, source, pinned revision).
-- **Bevy's `system_font_discovery` feature is enabled** as the fallback: a codepoint the bundled faces lack resolves to an OS font. This is best-effort and platform-dependent — the demo's copy is fully covered by the bundle, while non-Latin scripts and the overlay's `▶` (U+25B6, the Resume row) depend on the machine's fonts. No test asserts a fallback glyph.
+- **Bevy's `system_font_discovery` feature is enabled** as the fallback: a codepoint the bundled faces lack resolves to an OS font. This is best-effort and platform-dependent — the demo's copy is fully covered by the bundle, while non-Latin scripts depend on the machine's fonts. No test asserts a fallback glyph. *(Amended 2026-11-25: the contents page's Resume mark is the `►` (U+25BA) glyph node in Fira Mono, which the bundle carries, so no interface string depends on a fallback any more; [Default look](#default-look) §4's `▶` is drawn as `►` for that reason.)*
 - **Bevy's embedded default font is not the app's look.** Every app string names a bundled face; the `default_font` feature stays on only as Bevy's own safety net.
 
 ### 2. The split
@@ -429,7 +431,7 @@ One rule: **prose and control labels take the sans; annotations and machine valu
 | Title | the wordmark (Bold); the five row labels | the tagline; Continue's reason line; the legend |
 | Gallery | the heading; the empty-state line | the card labels; the still caption; the grid and still legends |
 | Dialogue band | the say-line prose; the choice option text | the speaker prefix (an inline span on the same line); the help line; the `AUTO` cue |
-| Esc overlay | the pack name; the rail and row labels; the slot card's label and action label; confirm titles and bodies | the scene line; the slot card's kind, status, detail and saved-at |
+| Esc overlay | the pack name; the rail and row labels; the slot card's label and action label; the card's scene id or the reason it cannot be read, beside its status; confirm titles and bodies | the scene line; the slot card's kind, status and saved-at |
 | Settings | the panel title (SemiBold); the row labels | the group headers; every control value (steps, percentages, switch states); the key row's state line, the key field and the path line |
 | Startup error screen | the intro line | the pack path; the error lines; the quit footer |
 | Notices | the Notice text | — |
@@ -449,14 +451,14 @@ The error screen's mono half is an **inferred** application of the rule (the int
 Two surfaces hold prose and machine text in one node; each renders as `TextSpan` children of the one text node, every span carrying its own `TextFont` and `TextColor` explicitly rather than inheriting:
 
 - *(Superseded 2026-11-14 by [Default look](#default-look) §6: the name tab and the prose are separate nodes.)* **the dialogue say-line** — the root text is the mono speaker prefix (`Ace: `) and one span is the sans prose; the reveal updates the prose span;
-- **the slot card** — sans spans for the label and the action label, mono spans for kind, status, detail and saved-at.
+- **the slot card** — sans spans for the label and the action label, mono spans for kind, status and saved-at. The card's scene id, and the engine's reason when the slot cannot be read, are sans: the reason line sits beside the mono status. *(Amended 2026-12-03, with the slice-2 build (#121): the reason a slot cannot be read draws in the detail's sans face, beside the mono status, as the contents page's ledger draws it.)*
 
 ### 5. Validation rules (the build's test list)
 
 - Every text entity the app builds names a bundled face; none falls back to Bevy's default font handle.
 - The wordmark is Plex Sans Bold; the tagline, reason line and legend are Fira Mono Medium.
 - The say-line's speaker prefix and prose are two spans in one text node with different faces, and the reveal updates the prose span.
-- The slot card's label and action label are sans while kind, status, detail and saved-at are mono.
+- The slot card's label and action label are sans while kind, status and saved-at are mono; its scene id and its unreadable reason are sans, beside the mono status.
 - The gallery's heading is sans SemiBold like the Settings panel title; its card labels, still caption and both legends are mono; its empty-state line is sans prose.
 - The Settings panel title is SemiBold; its group headers and control values are mono; its row labels are sans.
 - The error screen's intro is sans while its pack path, error lines and quit footer are mono.
@@ -502,12 +504,12 @@ This subsection covers the gallery as a surface: how it is opened and left, what
 
 #### 3. Back to origin
 
-- The door is recorded when the gallery opens (`origin: Slots | Title`, the value [Title](#title) §4 already uses for Settings) and every way out returns to it: the back control is door-aware — `← Back to slots` from the overlay's door, `← Back to title` from the title's door — and it is a click/`Esc` affordance, not an arrow stop, exactly as Settings' is.
+- The door is recorded when the gallery opens (`origin: Slots | Title`, the value [Title](#title) §4 already uses for Settings) and every way out returns to it. *(Amended 2026-11-26: the overlay's door draws no back control, because [Default look](#default-look) §4 moved the way out to the contents page's left column; `Esc` is the way back and the title's door keeps its own `← Back to title`. The back control is a click/`Esc` affordance, never an arrow stop, exactly as Settings' is.)*
 - `Esc` backs out one level per press: a still closes to the grid; the grid closes to the origin; from the overlay's grid the next press closes the overlay (Resume), and with the title as origin the chain ends there ([Title](#title) §1).
 
 #### 4. The grid and its walk
 
-- Cards are walked with `↑`/`↓`/`←`/`→` in the entry order the `### Entries` rules fix, and the walk does not wrap. Which arrow reaches which card in a multi-column grid — the row-versus-neighbour mapping for `↑`/`↓` — is `### Layout`'s to fix; this subsection fixes only the order, the no-wrap rule and the activation keys. Focus is always visible: when the grid scrolls, the focused card is scrolled into view. `Enter`, `Space` and a click activate the focused card; digit keys do nothing here (`1`–`3` stay the slot grid's shortcut).
+- Cards are walked with `↑`/`↓`/`←`/`→` in the entry order the `### Entries` rules fix, and the grid does not wrap. *(Amended 2026-11-26, with #117: `↓` from the last card leaves the grid for the contents page's foot — `Resume reading`, then `Exit to title` — and `↑` returns to that card, so the walk clamps inside the grid and continues past it. An empty gallery reaches that foot on any arrow. `←`/`→` stay in the grid, and the title's door, which draws no foot, keeps the clamp at its last card.)* Which arrow reaches which card in a multi-column grid — the row-versus-neighbour mapping for `↑`/`↓` — is `### Layout`'s to fix; this subsection fixes only the order, the no-wrap rule and the activation keys. Focus is always visible: when the grid scrolls, the focused card is scrolled into view. `Enter`, `Space` and a click activate the focused card; digit keys do nothing here (`1`–`3` stay the slot grid's shortcut).
 - Focus starts on the first card at every open, and opening a still leaves the walk on that card. Focus is one value: the grid's focused card and the still's current entry are the same thing, so they cannot drift apart, and closing a stepped still returns to the entry it was showing (§5).
 
 #### 5. The still view
@@ -533,7 +535,7 @@ The strings this subsection fixes. Placement, sizes and the card art are `### La
 | Title row | `Gallery` — no caption |
 | Overlay control | `Gallery` |
 | Heading | `Gallery` |
-| Back control | `← Back to slots` (overlay door) · `← Back to title` (title door) |
+| Back control | the title's door only: `← Back to title` (the overlay's way out is the contents page's column) |
 | Grid legend | `↑/↓/←/→ move · Enter view · click to open` |
 | Still caption | the entry's label, verbatim |
 | Still legend | `←/→ browse · ↑/↓ or Esc or click to close` |
@@ -548,7 +550,7 @@ The strings this subsection fixes. Placement, sizes and the card art are `### La
 - Opening, walking and closing the gallery writes nothing and reads no slot: no slot file, no autosave, no settings flush, no `list_slots` call.
 - `Esc` unwinds exactly one level per press: still → grid → origin; from the overlay's grid the next press closes the overlay; with the title as origin the chain ends at the title, where `Esc` is inert.
 - Settings offers no gallery control and the gallery offers no Settings control, from either door.
-- Focus starts on the first card at every open; the walk follows the entry order and does not wrap; a focus moved past the visible rows scrolls the focused card into view; `Enter`, `Space` and a click activate the focused card; a digit does nothing.
+- Focus starts on the first card at every open; the walk follows the entry order and does not wrap inside the grid, leaving `↓` from the last card to the page's foot (*2026-11-26*); a focus moved past the visible rows scrolls the focused card into view; `Enter`, `Space` and a click activate the focused card; a digit does nothing.
 - Activating a card opens the still for that entry, with the entry's label as its caption.
 - The still's `←`/`→` step through the entry order and wrap at both ends; the caption follows the step; `↑`, `↓`, `Esc` and a click each close to the grid, focused on the entry the still was showing; no other input does anything.
 - The still calls no runner method and writes no slot, autosave or settings file.
@@ -617,14 +619,14 @@ This subsection fixes the gallery's **look** only: its shape, the card and its a
 
 #### 1. Shape
 
-- **One surface, both doors.** A header row over the grid — or over the empty-state line. From the title's door the surface spans the window; from the overlay's door it is the overlay's main column, so the rail and the top bar stand unchanged ([Menu overlay](runtime-hardening.md#menu-overlay) §1). The header carries the door-aware back control leftmost, the `Gallery` heading beside it, and the grid legend right-aligned in the same row.
+- **One surface, both doors.** A header row over the grid — or over the empty-state line. From the title's door the surface spans the window; from the overlay's door it is [Default look](#default-look) §4's right column, so the contents page's left column stands beside it. *(Amended 2026-11-26, with #117: the rail and the top bar described here are gone, and the overlay's door draws no back control — the page's column is the way out, as it is for Settings and the Timeline. The title's door keeps its own `← Back to title` leftmost in the header, with the `Gallery` heading beside it and the grid legend right-aligned in the same row.)*
 - **Only the grid scrolls.** The header stays put; the body scrolls when the cards exceed it and the focused card is scrolled into view (`### Behavior` §4).
 - **The empty state is the same header over one line**: the grid legend is not drawn and `No images in this pack` is centred where the grid would be (`### Behavior` §6).
 - The still replaces the grid and the header inside the same surface (§6).
 
 #### 2. The card
 
-- **The gallery reuses the overlay's card/panel treatment, scaled for art** — the same panel fill, hairline border and corner radius as [Menu overlay](runtime-hardening.md#menu-overlay) §1's slot cards — and adds no second card vocabulary. The card is a framed panel: an art box on top, a footer line under it.
+- **The gallery reuses the overlay's card/panel treatment, scaled for art** — the same panel fill, hairline border and corner radius as [Menu overlay](runtime-hardening.md#menu-overlay) §1's slot cards — and adds no second card vocabulary. The card is a framed panel: an art box on top, a footer line under it. *(Amended 2026-12-03, with the slice-2 build (#121): the built card is the card fill, a 1px hairline and the 10px radius, and the focused card's 2px ring follows the same radius.)*
 - **The label is the entry's, verbatim** (`### Entries` §2): left-aligned in the footer under the art, in the mono label tone — the card's only text. No kind, no status, no invented display name.
 - **A missing or undecodable image draws the placeholder frame**: the same 4:3 art box with a faint 1px solid outline *(amended 2026-10-07)*: Bevy 0.19's UI has no dashed-border primitive, so the card's box and the still's art box each draw the same faint outline, the closest the engine offers, and the label still renders in the footer. No marker, no glyph and no Notice — silent degradation ([ADR 0008](adr/0008-player-first-failure-posture.md)); activating it opens the still on the same frame and label (`### Behavior` §6).
 
@@ -637,14 +639,14 @@ This subsection fixes the gallery's **look** only: its shape, the card and its a
 
 #### 4. Grid geometry at 1280×720
 
-- **Auto-fill, three across on both doors.** The grid is `repeat(auto-fill, minmax(300px, 1fr))` with 20px row and column gaps. At 1280×720 that is three cards across whether the surface is the full window or the overlay's main column, so the line-up does not change with the door; the last row is left-aligned and may be short.
+- **Auto-fill, three across on both doors.** The grid is `repeat(auto-fill, minmax(240px, 1fr))` with 20px row and column gaps. At 1280×720 the overlay's right column is 795px wide and three 240px cards plus their gaps fill it, so the overlay's door is three across; the title's door sits in a 1216px seat and fits four. The last row is left-aligned and may be short. *(Amended 2026-11-26, with #117: the minimum drops from 300px because Default look §4's right column is 795px and three 300px cards no longer fit.)*
 - **It scrolls rather than shrinks.** A pack with more cards than fit scrolls the body vertically; the focused card is scrolled into view and the header never moves.
 
 | Part | Size / treatment |
 | --- | --- |
-| Grid | `minmax(300px, 1fr)` auto-fill · 20px gap · 3 across at 1280×720 |
+| Grid | `minmax(240px, 1fr)` auto-fill · 20px gap · 3 across in 795px, 4 in the title's seat |
 | Card | the overlay's framed panel, ~10px padding, 2px border |
-| Art box | 4:3 · ~360×270 from the title's door · ~291×218 from the overlay's |
+| Art box | 4:3 · ~228×171 from the overlay's door (a ~252px card) · smaller cards on the title's denser seat |
 | Label | mono, under the art, left-aligned in the footer |
 | Focus | 2px `FOCUS` border, no other change |
 | Scrim | radial `rgba(5, 7, 10, 0.34)` → `rgba(5, 7, 10, 0.74)`, title door only |
@@ -652,7 +654,7 @@ This subsection fixes the gallery's **look** only: its shape, the card and its a
 #### 5. Focus and the walk
 
 - **Focus is the overlay's `FOCUS` ring and nothing else**: the focused card's 2px border turns orange and the card is otherwise unchanged — no fill change, no brightness change, no second selection treatment ([Title layout](#title-layout) §7's ring, reused on cards).
-- **`←`/`→` step one card**, `↑`/`↓` step one row in the same column — by the grid's current column count (three at 1280×720) — and when the destination row has no card in that column, a short last row, the move clamps to the grid's last entry. The walk does not wrap, and `Enter`, `Space` and a click activate the focused card (`### Behavior` §4).
+- **`←`/`→` step one card**, `↑`/`↓` step one row in the same column — by the grid's current column count, three in the page's column at 1280×720 and four from the title's door — and when the destination row has no card in that column, a short last row, the move clamps to the grid's last entry. The grid does not wrap, and `Enter`, `Space` and a click activate the focused card (`### Behavior` §4). *(Amended 2026-11-26, with #117: `↓` from the last card leaves for the page's foot, `Resume reading` then `Exit to title`, and `↑` returns to that card.)*
 
 #### 6. The still
 
@@ -668,12 +670,12 @@ This subsection fixes the gallery's **look** only: its shape, the card and its a
 
 #### 8. Validation rules (the build's test list)
 
-- At 1280×720 the grid lays out exactly three cards across from both doors, with a 20px gap; the header and legend render without scrolling.
+- At 1280×720 the grid lays out exactly three cards across from the overlay's door — four from the title's door, whose seat is wider (*2026-11-26*) — with a 20px gap; the header and legend render without scrolling.
 - With a 19-entry pack the grid scrolls, and after every arrow move the focused card's rect is inside the body's visible rect.
 - Contain, not cover: a 1280×720 background in the 4:3 art box draws box-width wide, `box_w × 720 / 1280` tall and centred, with equal letterbox above and below; a 256×512 sprite draws box-height tall, `box_h × 256 / 512` wide and centred, with equal pillarbox. In both, `drawn_w / drawn_h == natural_w / natural_h`, `drawn_w <= box_w` and `drawn_h <= box_h`.
 - A transparent sprite's unmarked pixels are not filled or tinted: in the grid the card fill shows through, in the still the backdrop and scrim; no checkerboard is drawn anywhere.
 - The focused card differs from an unfocused one only by its 2px `FOCUS` border — no fill, brightness or size delta — and the ring is drawn on the first card at every open.
-- The walk: `←`/`→` move ±1; `↑`/`↓` move by the grid's current column count when that entry exists, else clamp to the grid's last entry; the first card's `↑`/`←` and the last card's `↓`/`→` are no-ops (no wrap).
+- The walk: `←`/`→` move ±1; `↑`/`↓` move by the grid's current column count when that entry exists, else clamp to the grid's last entry; the first card's `↑`/`←` and the last card's `→` are no-ops, and the last card's `↓` steps to the page's foot (*2026-11-26*).
 - A missing-art card draws the 4:3 placeholder frame — a faint 1px solid outline *(amended 2026-10-07)* — with its label in the footer and no marker; activating it opens a still with the same frame and label.
 - The still draws its image contain-fit above a foot strip holding the entry's label, verbatim, and the still legend; `←`/`→` change only the image and the caption.
 - From the title's door the scrim is drawn between the backdrop and the surface; from the overlay's door it is absent; the scrim never covers a card's art or the still's image.
@@ -713,7 +715,7 @@ Settled 2026-10-08, four interview rounds including the shared-understanding con
 - **Visited card:** its raw scene id as label, selectable. **Unvisited card:** `???`, locked, no scene id, title or thumbnail exposed. No ordinal, timestamp, completion percentage or Current badge is added. These are text cards; their geometry is [Layout](#layout-1)'s.
 - Locked cards stay in the arrow walk, with visible focus, but `Enter`, `Space` and click are inert: no confirm, jump or Notice. The current scene, if declared and visited, is selectable too: it restarts from the top behind the same confirm.
 - **Initial focus on every open is the first selectable card in declared order, otherwise the first declared card.** No remembered focus. A current unlisted scene and an entirely locked declared list are valid: the first card is focused and all activations are inert. An empty list has no card focus.
-- `↑`/`↓`/`←`/`→` walk the declared card order, **without wrapping**; the focused card is scrolled into view. [Layout](#layout-1) fixes the two-column mapping: horizontal ±1, vertical ±2, clamped to first/last (including deliberate diagonal end clamping). `Enter`, `Space` and click activate; digits do nothing. Confirm cancellation leaves focus and scroll on the target card.
+- `↑`/`↓`/`←`/`→` walk the declared card order, **without wrapping** inside the grid; `↓` from the last card steps to the contents page's foot — `Resume reading`, then `Exit to title` — and `↑` returns to that card, while a pack with no scene order reaches that foot on any arrow (*2026-11-26*); the focused card is scrolled into view. [Layout](#layout-1) fixes the two-column mapping: horizontal ±1, vertical ±2, clamped to first/last (including deliberate diagonal end clamping). `Enter`, `Space` and click activate; digits do nothing. Confirm cancellation leaves focus and scroll on the target card.
 
 ### 3. One confirm and fixed copy
 
@@ -787,13 +789,13 @@ Settled 2026-10-08 by the layout prototype, folded by the Timeline build. **Room
 | Confirm | Existing overlay confirm vocabulary, 420px panel, 20px padding, 12px gaps; 22px SemiBold title, 15px regular sans detail; black 45% dimmer; destructive Jump `#7a2929`; exact §3 copy |
 | Motion | Instant changes; no animation or new surface |
 
-Locked focus deliberately communicates **progression and relative position**, never completion: visited means entered, not completed. The card exposes only `???`; no ordinal, timestamp, Current badge, art or completion percentage. Empty order retains §1's enabled door, explanation and Back/Resume, without cards/card focus; use §3's empty copy.
+Locked focus deliberately communicates **progression and relative position**, never completion: visited means entered, not completed. The card exposes only `???`; no ordinal, timestamp, Current badge, art or completion percentage. Empty order retains §1's enabled door and the explanation, without cards/card focus and without the walk legend; `Resume reading` and `Esc` are the ways out (*2026-11-26*: the rail's Back control is gone); use §3's empty copy.
 
 #### Walk and scrolling
 
-- Horizontal arrows move index ±1; vertical arrows move ±2. Clamp the result to `[0, last]`, never wrap, include locked cards and scroll the entire focused card into view. End clamping may move diagonally; this is intentionally not a strict-column no-op rule.
+- Horizontal arrows move index ±1; vertical arrows move ±2. Clamp the result to `[0, last]`, never wrap, include locked cards and scroll the entire focused card into view. End clamping may move diagonally; this is intentionally not a strict-column no-op rule. *(Amended 2026-11-26, with #117: the clamp is the grid's; `↓` from the last card leaves for the page's foot, `Resume reading` then `Exit to title`, and `↑` walks back to that card.)*
 - Opening still focuses the first selectable card, otherwise the first declared. Cancel retains target focus and scroll; returning/reopening follows §1/§2, not a layout-local remembered focus.
-- Header, explanation, rail and legend remain outside the card body's scroll. Long lists scroll internally rather than increasing window height. Long ids wrap within card width; build checks must verify representative long ids remain legible within the fixed height.
+- Header, explanation and legend remain outside the card body's scroll, and the walk legend is hidden when the pack declares no scenes, with the empty line centred where the cards would be (*2026-11-26*, with #117). Long lists scroll internally rather than increasing window height. Long ids wrap within card width; build checks must verify representative long ids remain legible within the fixed height.
 - In-play cue geometry belongs only to [Text skip §7](runtime-hardening.md#7-cue-and-labels): Timeline introduces no SKIP cue or alternate placement. The prototype's shaded dialogue sample is staging, not a required production skin.
 
 #### Validation rules (the build's test list)
@@ -801,9 +803,9 @@ Locked focus deliberately communicates **progression and relative position**, ne
 - At 1280×720, render two equal-width columns with 136px cards, 16px gaps and 18px padding; header/explanation/legend and rail controls fit outside the scroll body. Card width follows available body space rather than a fixed browser measurement.
 - Mixed, all-locked and first-locked/later-visited fixtures retain §2's opening focus; locked focus is the same reserved 2px orange ring as visited focus, without size/fill change or identity exposure.
 - A 30-entry fixture and representative long raw ids wrap without truncation; every focused card including the last is fully visible after scrolling.
-- Arrow moves use ±1/±2 and clamp to first/last without wrap, including deliberate diagonal clamps at incomplete/end rows; locked entries stay in the walk and activating them is inert.
+- Arrow moves use ±1/±2 and clamp to first/last inside the grid without wrapping, including deliberate diagonal clamps at incomplete/end rows, and `↓` past the last card reaches the page's foot (*2026-11-26*); locked entries stay in the walk and activating them is inert.
 - Cancel/Esc from the one confirm restores identical target focus and scroll, old position/staging and file bytes; verify §3's exact copy and the inherited panel proportions/tones in Bevy.
-- Absent/empty order renders the enabled door and exact empty copy without cards/card focus; Back/Resume remain usable.
+- Absent/empty order renders the enabled door and exact empty copy without cards/card focus, and without the walk legend; `Resume reading` and `Esc` remain usable (*2026-11-26*: the Back control went with the rail).
 - Labels, heading, explanation and legend use the specified sans/mono roles, sizes and tones; no extra badge, completion value, new art or motion appears. Confirm and jump behaviour remain production-path tests, not prototype mock assertions.
 
 ### Amendments and scope
@@ -818,7 +820,7 @@ Locked focus deliberately communicates **progression and relative position**, ne
 
 ## Default look
 
-Settled 2026-11-14. **Not built.** Prototype-validated: the clickable stub lives on the throwaway branch `prototype/8-vn-ui-redesign` at `app/prototype/vn-ui.html` (out of `main`), with four layouts and one mix over one VN model. The **mix, variant E**, won: variant A's play frame, choices and title with variant B's contents page as the Esc menu. A–D remain on that branch as the comparison record.
+Settled 2026-11-14. **Built** — §1, §2, §3's title and its Settings door, §4's page, §4's Settings, Gallery, still and Timeline interiors and §5 are drawn through the plugin renderer (issues #113, #115, #116, #117 and #121), and the Legacy picker draws its own surface's tree too. *(Amended 2026-12-03, with the slice-2 build (#121): every surface of variant E is the reference plugin's tree, and nothing is hand-built any more.)* What the format has no property for — the measured grids, the scroll viewports, the slider fills, the live values, the key field and the card art — is mounted by the player into the tree's own nodes. Prototype-validated: the clickable stub lives on the throwaway branch `prototype/8-vn-ui-redesign` at `app/prototype/vn-ui.html` (out of `main`), with four layouts and one mix over one VN model. The **mix, variant E**, won: variant A's play frame, choices and title with variant B's contents page as the Esc menu. A–D remain on that branch as the comparison record.
 
 This section is the one owner of the default look of the play frame, the title and the Esc menu, for the improved demo pack and every default install. Where an earlier layout rule disagrees, this section wins, and that rule carries a dated pointer here. Behaviour — the title's states and confirms, the pause doctrine, the skip and auto rules, the slot actions, the Timeline and Gallery contracts — is unchanged unless a numbered point below says otherwise. Faces follow [Type system](#type-system) as amended by §6.
 
@@ -861,11 +863,11 @@ This section is the one owner of the default look of the play frame, the title a
 
 ### 3. Title
 
-- **The layout is a left column, not a centred one.** The column starts 104px from the left edge and 150px from the top and is 420px wide. From the top: the wordmark (64px Plex Sans Bold, tight tracking), the tagline (12px mono, uppercase, 0.34em tracking, accent tone, 14px above and 46px below), the five rows in [Title](#title) §2's order, then Continue's reason line 26px below the rows.
-- **Rows are text-only**, 22px, with no panel behind them. The focused row is white with a 12px×2px `FOCUS` bar to its left; unfocused rows are in the muted tone, and a disabled row is dimmed but stays in the walk. `Quit` sits 14px below the other four, in place of the hairline rule.
+- **The layout is a left column, not a centred one.** The column starts 104px from the left edge and 150px from the top and is 420px wide. From the top: the wordmark (64px Plex Sans Bold, tight tracking), the tagline (12px mono, uppercase, 0.34em tracking, accent tone, 14px above and 46px below), the five rows in [Title](#title) §2's order, then Continue's reason line 26px below the rows, in mono and the dim tone — one tone for all three of its states, so the line reads the same whether it names a scene or explains a disabled Continue.
+- **Rows are text-only**, 22px, with no panel behind them. The focused row is white with a 12px×2px `FOCUS` bar to its left; unfocused rows are in the muted tone, and a disabled row is dimmed but stays in the walk. **`Quit` keeps the other rows' spacing**: no gap and no rule separate it, because the reference look draws the five evenly (the maintainer's decision of 2026-11-24 stands, and the earlier 14px separation is withdrawn). *(Amended 2026-12-03, with the slice-2 build (#121).)*
 - **The legend** keeps [Title](#title) §6's string and sits at the frame's bottom right (40px in, 26px up), in mono.
 - **A veil is drawn over the backdrop.** Over the pack's `title_backdrop` and over the default gradient alike, the title draws a left-to-right gradient from `rgba(8,9,13,.86)` at the left edge through `rgba(8,9,13,.55)` at 38% to transparent at 62%. The wordmark, rows and reason line stay readable over any art, so their contrast is no longer the pack's responsibility alone. The art is otherwise drawn as authored.
-- **Settings from the title** opens the contents page of §4 on its Settings section, over the same backdrop and veil instead of the page fill, with only the `Settings` entry and `← Back to title` in the left column. The Gallery's title door keeps its current layout.
+- **Settings from the title** keeps the shared Settings panel where § Title layout §5 puts it: a 720px panel pinned near the top of the frame, its body scrolling inside it and `← Back to title` at its foot, drawn over the same backdrop and veil (accepted at #115). There is no contents page on this door: the page's left column and its foot belong to the overlay's door only. The Gallery's title door keeps its current layout. *(Amended 2026-12-03, with the slice-2 build (#121): the contents page's Settings section is the overlay's door's; the title's door keeps the panel.)*
 
 ### 4. Esc menu: the contents page
 
@@ -888,7 +890,7 @@ This section is the one owner of the default look of the play frame, the title a
 - **The left column** holds a small mono `CONTENTS` label, then the sections as large SemiBold entries in order (`Save`, `Load`, `Timeline`, `Gallery`, `Settings`; *2026-11-14: [Backlog](#backlog) §4 adds `Backlog` after `Load` when built*), with the current one white and marked with an orange `·` and the others in the faint tone. At the column's foot sit `▶ Resume reading` in the `FOCUS` tone and `Exit to title`. The page replaces the rail, so the pack name and the current scene move into the right column's heading.
 - **Save and Load** show the slots as a ledger in the right column: a heading line (`Save your place — you are in <scene>` or `Return to a page — you are in <scene>`), then one row per slot in `Slot::ALL` order. A row holds the slot label (mono), the scene id or status over the saved-at line, and the action at the row's right, in the `FOCUS` tone or the muted tone when disabled. The ledger shows exactly the fields of [Menu overlay](runtime-hardening.md#menu-overlay) §2 and the actions of §3; the legacy entry becomes a final ledger row, in save mode only, under §4's rules.
 - **Timeline, Gallery and Settings** render their current views in the right column. Their own rails, back controls and Resume give way to the left column. This section does not redesign their interiors.
-- **The walk.** `Tab` cycles the sections exactly as the top bar did (Save → Load → Timeline → Gallery → Settings, and Save → Load inside the sub-views; *2026-11-14: [Backlog](#backlog) §5 inserts Backlog after Load when built*). In Save and Load, `↑`/`↓` walk the ledger rows, the legacy row included, and `1`–`3` focus a manual slot; `←`/`→` do nothing there. `Enter`/`Space` activate, focus wears the `FOCUS` ring, and pointer and keyboard are equal. `Esc` keeps its four moments, so it also resumes from the slots. Settings, Gallery and Timeline keep their own walks.
+- **The walk.** `Tab` cycles the sections exactly as the top bar did (Save → Load → Timeline → Gallery → Settings, and Save → Load inside the sub-views; *2026-11-14: [Backlog](#backlog) §5 inserts Backlog after Load when built*). In Save and Load, `↑`/`↓` walk the ledger rows, the legacy row included, and `1`–`3` focus a manual slot; `←`/`→` do nothing there. `Enter`/`Space` activate, focus wears the `FOCUS` ring, and pointer and keyboard are equal. `Esc` keeps its four moments, so it also resumes from the slots. Settings, Gallery and Timeline keep their own walks above the page's foot. *(Amended 2026-11-26, with #117: the Gallery's and the Timeline's walks now end on the same foot the ledger and Settings have — `↓` past the last card reaches `Resume reading`, then `Exit to title`, `↑` walks back to that card, and a view with no cards reaches the foot on any arrow, so pointer and keyboard are equal in every section. Their own rules above that point stand. The tail belongs to this page: the title's door draws no foot, so a gallery opened from the title keeps the grid's own clamp at its last card.)*
 - **Exit to title moves** from the Settings view's rail to the contents page's foot, so every section reaches it, with [Title](#title) §5's confirm.
 
 ### 5. Monitor clearance
@@ -909,7 +911,7 @@ The say-line is no longer a mixed string: the tab and the prose are separate nod
 
 ### 7. Validation rules (the build's test list)
 
-- At 1280×720 the box, tab, prose, `▼` marker and quick row render at §1's geometry; long prose wraps inside the box; narration shows no tab.
+- At 1280×720 the box, tab, prose, `▼` marker and quick row render at §1's geometry; long prose wraps inside the box; narration shows no tab, and its prose draws in the dim tone like every other say-line's.
 - Every quick-row control does exactly what its key does, and a click on the row never advances the line; with the Backlog unbuilt, the row has no `Log` control.
 - `Auto A` and `Skip Tab` light and unlight in the same frame as the auto preference and effective skip, held `Ctrl` included, and `Auto A` is unlit while skip runs.
 - At a choice-wait the previous say-line stays in the box, fully revealed and without `▼`; after a load onto a choice-wait the box is empty.
@@ -920,6 +922,7 @@ The say-line is no longer a mixed string: the tab and the prose are separate nod
 
 ### Amendments
 
+- **2026-12-03**: with the slice-2 build (#121): §1's prose draws in the dim tone (the reference plugin's prose box), §2's choices take the 16px×22px padding, §3's `Quit` keeps the rows' spacing (the 14px separation withdrawn), §3 records the title door's 720px Settings panel over the backdrop and veil, and §4's `CONTENTS` label draws in the column's faint tone.
 - **2026-11-14**: the section is new. It supersedes, each with a dated pointer in place: [Title layout](#title-layout) §1, §2's art bullet, §4, §5, §7 and §8's layout tests; [Type system](#type-system) §2's Title, Dialogue band and Esc overlay rows and §4's dialogue bullet; the Timeline's [Layout](#layout-1) rail; [Menu overlay](runtime-hardening.md#menu-overlay) §1 and §6's grid walk; [Player comfort](runtime-hardening.md#player-comfort) §4's `AUTO` cue and §6's help line; [The Notice](runtime-hardening.md#3-the-notice)'s placement reason; [Text skip](runtime-hardening.md#text-skip) §7's cue, help-line and dialogue-reservation bullets; and [The panel](runtime-hardening.md#the-panel-q1q2-verdict-a)'s drawer numbers.
 
 ### Out of scope for this section

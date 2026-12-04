@@ -211,50 +211,7 @@ impl fmt::Display for Finding {
 
 /// The fixed rule ids: Keiko's case and step rules, and the pack rules the
 /// check-and-preview spec's §4 table fixes. Adding a rule is an additive change.
-pub mod rules {
-    pub const CASE_VERSION: &str = "keiko.case.version";
-    pub const CASE_SYNTAX: &str = "keiko.case.syntax";
-    pub const CASE_HEADER_ORDER: &str = "keiko.case.header-order";
-    pub const CASE_REFERENCE: &str = "keiko.case.reference";
-    pub const STEP_NO_TARGET: &str = "keiko.step.no-target";
-    pub const STEP_DISABLED: &str = "keiko.step.disabled";
-    pub const EXPECT: &str = "keiko.expect";
-    pub const PANIC: &str = "keiko.panic";
-    pub const NOTICE: &str = "keiko.notice";
-    pub const DEFENSIVE: &str = "keiko.defensive";
-    pub const STUCK: &str = "keiko.stuck";
-    pub const UNSETTLED: &str = "keiko.unsettled";
-    pub const FOCUS_HIDDEN: &str = "keiko.focus.hidden";
-    pub const UNWIND: &str = "keiko.unwind";
-    pub const RENDER_UNAVAILABLE: &str = "keiko.render.unavailable";
-    pub const RENDER_WRITE: &str = "keiko.render.write";
-
-    pub const PACK_FILE_READ: &str = "pack.file.read";
-    pub const PACK_FILE_RON: &str = "pack.file.ron";
-    pub const PACK_MANIFEST: &str = "pack.manifest";
-    pub const PACK_MANIFEST_UNLISTED: &str = "pack.manifest.unlisted";
-    pub const PACK_MANIFEST_TAGLINE_LENGTH: &str = "pack.manifest.tagline-length";
-    pub const PACK_SCENE_SYNTAX: &str = "pack.scene.syntax";
-    pub const PACK_SCENE_TARGET: &str = "pack.scene.target";
-    pub const PACK_SCENE_CYCLE: &str = "pack.scene.cycle";
-    pub const PACK_STATE: &str = "pack.state";
-    pub const PACK_NPC: &str = "pack.npc";
-    pub const PACK_DECISION: &str = "pack.decision";
-    pub const PACK_DECISION_NO_NONE: &str = "pack.decision.no-none";
-    pub const PACK_ASSET_MISSING: &str = "pack.asset.missing";
-    pub const PACK_ASSET_DECODE: &str = "pack.asset.decode";
-
-    pub const FLOW_UNREACHABLE_SCENE: &str = "flow.unreachable-scene";
-    pub const FLOW_UNREACHABLE_LABEL: &str = "flow.unreachable-label";
-    pub const FLOW_NO_EXIT: &str = "flow.no-exit";
-
-    pub const PREVIEW_STATE_UNREACHABLE: &str = "preview.state.unreachable";
-
-    /// The finding rule a failure row the pack causes is filed under.
-    pub fn log_row(row: u32) -> String {
-        format!("keiko.log.row-{row}")
-    }
-}
+pub mod rules;
 
 #[cfg(test)]
 mod tests {
@@ -468,5 +425,30 @@ mod tests {
             rules::PREVIEW_STATE_UNREACHABLE,
             "preview.state.unreachable"
         );
+    }
+
+    /// The slice-1 plugin ids, spelled as the UI plugin spec §8 table spells
+    /// them.
+    #[test]
+    fn the_ui_rule_ids_match_the_spec_table() {
+        assert_eq!(rules::UI_FILE_READ, "ui.file.read");
+        assert_eq!(rules::UI_PARSE, "ui.parse");
+        assert_eq!(rules::UI_VERSION, "ui.version");
+        assert_eq!(rules::UI_PATH_ESCAPE, "ui.path.escape");
+        assert_eq!(rules::UI_CAP, "ui.cap");
+        assert_eq!(rules::UI_TOKEN_UNKNOWN, "ui.token.unknown");
+        assert_eq!(rules::UI_TOKEN_CYCLE, "ui.token.cycle");
+        assert_eq!(rules::UI_SURFACE_UNKNOWN, "ui.surface.unknown");
+        assert_eq!(rules::UI_SLOT_UNKNOWN, "ui.slot.unknown");
+        assert_eq!(rules::UI_SLOT_MISSING, "ui.slot.missing");
+        assert_eq!(rules::UI_SLOT_DUPLICATE, "ui.slot.duplicate");
+        assert_eq!(rules::UI_COPY_UNKNOWN, "ui.copy.unknown");
+        assert_eq!(rules::UI_COPY_PLACEHOLDER, "ui.copy.placeholder");
+        assert_eq!(rules::UI_FONT_LICENSE, "ui.font.license");
+        assert_eq!(rules::UI_FONT_UNKNOWN, "ui.font.unknown");
+        assert_eq!(rules::UI_MOTION_FORBIDDEN, "ui.motion.forbidden");
+        assert_eq!(rules::UI_MOTION_FLASH, "ui.motion.flash");
+        assert_eq!(rules::UI_TEXT_UNSTYLED, "ui.text.unstyled");
+        assert_eq!(rules::UI_IMAGE_FORMAT, "ui.image.format");
     }
 }

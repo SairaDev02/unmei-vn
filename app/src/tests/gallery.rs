@@ -67,18 +67,6 @@ fn sync_still(app: &mut App) {
         .expect("sync_gallery_still runs");
 }
 
-/// The parent of the built control carrying `action`.
-fn action_parent(app: &App, action: MenuAction) -> Entity {
-    app.world()
-        .iter_entities()
-        .find_map(|entity| {
-            (entity.get::<MenuAction>() == Some(&action))
-                .then(|| entity.get::<ChildOf>().map(ChildOf::parent))
-                .flatten()
-        })
-        .unwrap_or_else(|| panic!("no built control {action:?}"))
-}
-
 /// Open the overlay, then its `Gallery` control: the overlay's door into the
 /// gallery. Assumes the overlay is closed.
 fn open_overlay_gallery(app: &mut App) {
@@ -118,11 +106,12 @@ fn the_title_gallery_row_is_enabled_and_caption_free() {
     );
 }
 
-/// `Tab` cycles Save → Load → Timeline → Gallery → Settings in the slot grid,
-/// and narrows to Save → Load in the gallery, Timeline and Settings views
-/// (`docs/title-and-menu.md` § Gallery `### Behavior` §1, § Timeline §1).
+/// `Tab` cycles Save → Load → Timeline → Gallery → Settings on the ledger, and
+/// narrows to Save → Load in the gallery, Timeline and Settings views, where the
+/// section entries stand but only those two are Tab stops
+/// (`docs/title-and-menu.md` § Default look §4, § Gallery `### Behavior` §1).
 #[test]
-fn tab_cycles_through_gallery_only_while_the_slot_grid_is_up() {
+fn tab_cycles_the_sections_and_narrows_inside_the_sub_views() {
     let pack = temp_pack();
     let mut app = app_for_pack(pack.path().join("pack"));
     esc(&mut app);
@@ -190,87 +179,95 @@ fn tab_is_inert_on_the_titles_gallery_and_settings() {
     assert_eq!(menu(&settings).mode, MenuMode::Save);
 }
 
-/// The overlay's top bar renders `Gallery` immediately left of `Settings` only
-/// while the slot grid is up (`docs/title-and-menu.md` § Gallery `### Behavior`
-/// §1).
+/// The section column stands in every section, so the Gallery's entry is drawn
+/// on the ledger and inside the gallery itself, and a sub-view's interior carries
+/// no door of its own (`docs/title-and-menu.md` § Default look §4).
 #[test]
-fn the_overlay_top_bar_renders_gallery_left_of_settings_only_in_the_grid() {
+fn the_section_entries_stand_in_every_section() {
     let pack = temp_pack();
     let mut app = app_for_pack(pack.path().join("pack"));
     esc(&mut app);
     build_pause_tree(&mut app);
+    assert!(has_action(&app, MenuAction::OpenGallery));
+    assert!(has_action(&app, MenuAction::OpenSettings));
 
-    let gallery_parent = action_parent(&app, MenuAction::OpenGallery);
-    let settings_parent = action_parent(&app, MenuAction::OpenSettings);
-    assert_eq!(
-        gallery_parent, settings_parent,
-        "both controls share the top bar"
-    );
-    let children = app
-        .world()
-        .entity(gallery_parent)
-        .get::<Children>()
-        .expect("the top bar has children");
-    let index = |action: MenuAction| {
-        children
-            .iter()
-            .position(|child| app.world().get::<MenuAction>(child) == Some(&action))
-            .unwrap_or_else(|| panic!("no {action:?} in the top bar"))
-    };
-    assert_eq!(
-        index(MenuAction::OpenGallery) + 1,
-        index(MenuAction::OpenSettings),
-        "Gallery sits immediately left of Settings"
-    );
-
-    click(&mut app, MenuAction::OpenSettings);
-    build_pause_tree(&mut app);
-    assert!(!has_action(&app, MenuAction::OpenGallery));
-    assert!(!has_action(&app, MenuAction::OpenSettings));
-
-    click(&mut app, MenuAction::BackToSlots);
     click(&mut app, MenuAction::OpenGallery);
     build_pause_tree(&mut app);
-    assert!(!has_action(&app, MenuAction::OpenGallery));
-    assert!(!has_action(&app, MenuAction::OpenSettings));
+    assert_eq!(menu(&app).view, MenuView::Gallery);
+    assert!(
+        has_action(&app, MenuAction::OpenGallery),
+        "the page's own entry stays drawn inside the gallery"
+    );
+    assert!(has_action(&app, MenuAction::OpenSettings));
+
+    let entries = app
+        .world()
+        .iter_entities()
+        .filter(|entity| {
+            [
+                MenuAction::SetMode(MenuMode::Save),
+                MenuAction::SetMode(MenuMode::Load),
+                MenuAction::OpenTimeline,
+                MenuAction::OpenGallery,
+                MenuAction::OpenSettings,
+            ]
+            .contains(
+                &entity
+                    .get::<MenuAction>()
+                    .copied()
+                    .unwrap_or(MenuAction::Resume),
+            ) && entity.get::<Button>().is_some()
+                && entity
+                    .get::<Node>()
+                    .is_some_and(|node| node.display != Display::None)
+        })
+        .count();
+    assert_eq!(entries, 5, "the page's five section entries and no other");
 }
 
-/// The overlay's top-bar `Gallery` control renders the spec's copy verbatim in
-/// the bar's sans face, like its `Settings` neighbour
-/// (`docs/title-and-menu.md` § Gallery `### Behavior` §7, § Type system §2/§4).
+/// The Gallery entry draws the spec's copy verbatim in the section column's face:
+/// the ledger's entries are 24px SemiBold sans
+/// (`docs/title-and-menu.md` § Default look §4, §6).
 #[test]
-fn the_overlay_gallery_control_renders_the_copy_string() {
+fn the_gallery_section_entry_draws_the_copy_in_the_sections_face() {
     let pack = temp_pack();
     let mut app = app_for_pack(pack.path().join("pack"));
     esc(&mut app);
     build_pause_tree(&mut app);
 
-    let control = action_entity(&app, MenuAction::OpenGallery);
+    let label = text_entity(&app, "Gallery");
     assert_eq!(
-        app.world()
-            .get::<Text>(control)
-            .expect("the control carries its label")
-            .0,
+        app.world().get::<Text>(label).unwrap().0,
         "Gallery",
-        "the overlay control's copy is exact"
+        "the entry's copy is exact"
     );
-    let settings = action_entity(&app, MenuAction::OpenSettings);
+    let faces = app
+        .world()
+        .resource::<crate::presentation::style::TextFaces>()
+        .clone();
     assert_eq!(
-        face_handle(&app, control),
-        face_handle(&app, settings),
-        "Gallery and Settings share the top bar's sans face"
+        face_handle(&app, label),
+        faces.sans_semibold,
+        "the section entries are SemiBold sans"
     );
     assert_eq!(
-        face_handle(&app, control),
-        app.world()
-            .resource::<crate::presentation::style::TextFaces>()
-            .sans_regular,
-        "the control label is the sans regular face"
+        app.world().get::<TextFont>(label).unwrap().font_size,
+        bevy::text::FontSize::Px(24.0),
+        "§4's large entries are 24px"
     );
+    for word in ["Save", "Load", "Timeline", "Settings"] {
+        assert_eq!(
+            app.world().get::<Text>(text_entity(&app, word)).unwrap().0,
+            word,
+            "every section entry draws its own copy"
+        );
+    }
 }
 
-/// The back control is door-aware, and either door returns to where it came
-/// from (`docs/title-and-menu.md` § Gallery `### Behavior` §3/§7).
+/// The contents page's seat gives the gallery its way back, so the surface draws
+/// no back control; the title's door draws its own, and either door returns to
+/// where it came from (`docs/title-and-menu.md` § Default look §4, § Gallery
+/// `### Behavior` §3/§7).
 #[test]
 fn the_gallery_back_control_is_door_aware() {
     let pack = temp_pack();
@@ -278,9 +275,16 @@ fn the_gallery_back_control_is_door_aware() {
     open_overlay_gallery(&mut app);
     assert_eq!(menu(&app).gallery_origin, menu::MenuOrigin::Slots);
     build_pause_tree(&mut app);
-    assert!(all_texts(&app)
-        .iter()
-        .any(|text| text == "\u{2190} Back to slots"));
+    assert!(
+        !has_action(&app, MenuAction::GalleryBack),
+        "§4's left column is the grid's way back"
+    );
+    assert!(
+        !all_texts(&app)
+            .iter()
+            .any(|text| text == menu::gallery_back_label(menu::MenuOrigin::Slots)),
+        "the surface draws no back label"
+    );
     click(&mut app, MenuAction::GalleryBack);
     assert_eq!(menu(&app).view, MenuView::Slots);
     assert!(menu(&app).open, "the overlay is still up");
@@ -290,6 +294,10 @@ fn the_gallery_back_control_is_door_aware() {
     press_and_update(&mut title, KeyCode::Enter);
     assert_eq!(menu(&title).gallery_origin, menu::MenuOrigin::Title);
     build_pause_tree(&mut title);
+    assert!(
+        has_action(&title, MenuAction::GalleryBack),
+        "the title's door draws its own way back"
+    );
     assert!(all_texts(&title)
         .iter()
         .any(|text| text == "\u{2190} Back to title"));
@@ -335,18 +343,33 @@ fn neither_settings_nor_the_gallery_is_a_door_to_the_other() {
     let mut app = app_for_pack(pack.path().join("pack"));
     esc(&mut app);
 
+    let entries = |app: &App, action: MenuAction| {
+        app.world()
+            .iter_entities()
+            .filter(|entity| {
+                entity.get::<MenuAction>() == Some(&action)
+                    && entity.get::<Button>().is_some()
+                    && entity
+                        .get::<Node>()
+                        .is_some_and(|node| node.display != Display::None)
+            })
+            .count()
+    };
     click(&mut app, MenuAction::OpenSettings);
     build_pause_tree(&mut app);
-    assert!(
-        !has_action(&app, MenuAction::OpenGallery),
-        "Settings carries no gallery control"
+    assert_eq!(
+        entries(&app, MenuAction::OpenGallery),
+        1,
+        "Settings holds only the page's Gallery entry"
     );
+
     click(&mut app, MenuAction::BackToSlots);
     click(&mut app, MenuAction::OpenGallery);
     build_pause_tree(&mut app);
-    assert!(
-        !has_action(&app, MenuAction::OpenSettings),
-        "the gallery carries no Settings control"
+    assert_eq!(
+        entries(&app, MenuAction::OpenSettings),
+        1,
+        "the gallery holds only the page's Settings entry"
     );
 
     let mut title = temp_title_app();
@@ -462,9 +485,10 @@ fn opening_walking_and_closing_the_gallery_writes_nothing_and_reads_no_slot() {
     );
 }
 
-/// A pack that declares no entries shows the header and the single
-/// `No images in this pack` line, with no grid, error or Notice, from either
-/// door (`docs/title-and-menu.md` § Gallery `### Behavior` §6/§7).
+/// A pack that declares no entries draws the tree's heading and its single
+/// `No images in this pack` line, with no grid, no legend, no error or Notice,
+/// from either door (`docs/title-and-menu.md` § Gallery `### Behavior` §6/§7,
+/// `### Layout` §1).
 #[test]
 fn an_empty_pack_draws_the_header_and_the_single_empty_line() {
     let dir = temp_pack_without_gallery_entries();
@@ -481,23 +505,48 @@ fn an_empty_pack_draws_the_header_and_the_single_empty_line() {
         "the empty line renders: {texts:?}"
     );
     assert!(texts.iter().any(|text| text == menu::GALLERY_HEADING));
-    assert!(!has_action(&app, MenuAction::Card(0)), "no grid draws");
+    assert!(
+        !has_action(&app, MenuAction::GalleryCard(0)),
+        "no grid draws"
+    );
+    assert_eq!(
+        app.world()
+            .get::<Node>(gallery_text(&app, menu::GALLERY_GRID_LEGEND))
+            .unwrap()
+            .display,
+        Display::None,
+        "the legend is drawn only when the pack has art"
+    );
     assert!(
         !app.world().resource::<Notice>().is_showing(),
         "the empty state raises no Notice"
     );
+    let empty = gallery_text(&app, menu::GALLERY_EMPTY);
+    let holder = app
+        .world()
+        .get::<ChildOf>(empty)
+        .and_then(|slot| app.world().get::<ChildOf>(slot.parent()))
+        .map(|parent| parent.parent())
+        .expect("the empty line sits in the tree's own box");
+    let node = app.world().get::<Node>(holder).unwrap();
+    assert_eq!(
+        (node.justify_content, node.align_items),
+        (JustifyContent::Center, AlignItems::Center),
+        "`No images in this pack` is centred where the grid would be"
+    );
+    assert_eq!(node.flex_grow, 1.0, "the box fills the body's height");
 
     let faces = app
         .world()
         .resource::<crate::presentation::style::TextFaces>()
         .clone();
     assert_eq!(
-        face_handle(&app, text_entity(&app, menu::GALLERY_HEADING)),
+        face_handle(&app, gallery_text(&app, menu::GALLERY_HEADING)),
         faces.sans_semibold,
         "the heading is sans SemiBold"
     );
     assert_eq!(
-        face_handle(&app, text_entity(&app, menu::GALLERY_EMPTY)),
+        face_handle(&app, gallery_text(&app, menu::GALLERY_EMPTY)),
         faces.sans_regular,
         "the empty-state line is sans prose"
     );
@@ -513,7 +562,10 @@ fn an_empty_pack_draws_the_header_and_the_single_empty_line() {
         texts.iter().any(|text| text == menu::GALLERY_EMPTY),
         "the empty line renders from the title's door: {texts:?}"
     );
-    assert!(!has_action(&title, MenuAction::Card(0)), "no grid draws");
+    assert!(
+        !has_action(&title, MenuAction::GalleryCard(0)),
+        "no grid draws"
+    );
 }
 
 /// The card a gallery arrow move lands on for each direction and boundary. The
@@ -572,25 +624,28 @@ fn gallery_move_steps_one_card_or_row_and_clamps_without_wrapping() {
     );
 }
 
-/// The grid packs `minmax(300px, 1fr)` tracks with 20px gutters: three across
-/// at 1280×720 from both doors (`docs/title-and-menu.md` § Gallery `### Layout`
-/// §4).
+/// The grid packs `minmax(240px, 1fr)` tracks with 20px gutters: three across the
+/// contents page's 795px right column at 1280×720, and four across the wider
+/// title door (`docs/title-and-menu.md` § Default look §4, § Gallery
+/// `### Layout` §4).
 #[test]
 fn gallery_column_count_is_three_across_at_the_reference_window() {
+    let page_seat = 1280.0 - 421.0 - 2.0 * 32.0;
+    assert_eq!(
+        crate::presentation::gallery::gallery_column_count(page_seat),
+        3,
+        "795px fits three 240px tracks and their two gutters"
+    );
     // The title door's surface is the window less its 32px padding.
     assert_eq!(
         crate::presentation::gallery::gallery_column_count(1280.0 - 64.0),
-        3
-    );
-    // The overlay door's surface is the window less the 240px rail and 24px padding.
-    assert_eq!(
-        crate::presentation::gallery::gallery_column_count(1280.0 - 240.0 - 48.0),
-        3
+        4,
+        "the wider seat packs a fourth track"
     );
     // A fullscreen-width surface packs more columns.
     assert_eq!(
         crate::presentation::gallery::gallery_column_count(1856.0),
-        5
+        7
     );
     assert_eq!(crate::presentation::gallery::gallery_column_count(0.0), 1);
 }
@@ -613,18 +668,61 @@ fn sync_gallery_columns_reads_the_grids_logical_width() {
     app.update();
     assert_eq!(
         menu(&app).gallery_columns,
-        3,
-        "2432 physical at 2x is 1216 logical: three tracks"
+        4,
+        "2432 physical at 2x is 1216 logical: four 240px tracks"
     );
+}
+
+/// The entity `entity` hangs under.
+fn parent_of(app: &App, entity: Entity) -> Entity {
+    app.world()
+        .get::<ChildOf>(entity)
+        .map(ChildOf::parent)
+        .expect("the entity has a parent")
+}
+
+/// An entity's children, in paint order.
+fn children_of(app: &App, entity: Entity) -> Vec<Entity> {
+    app.world()
+        .get::<Children>(entity)
+        .map(|children| children.iter().collect())
+        .unwrap_or_default()
+}
+
+/// The gallery surface's root: the plugin tree's root, which the seat mounts.
+fn gallery_root(app: &App) -> Entity {
+    parent_of(app, gallery_body(app))
+}
+
+/// The text node `words` inside the gallery surface's subtree, so a word the page
+/// also draws — `Gallery` is its section entry too — is told apart from the
+/// surface's own.
+fn gallery_text(app: &App, words: &str) -> Entity {
+    let mut stack = vec![gallery_root(app)];
+    while let Some(entity) = stack.pop() {
+        if app
+            .world()
+            .get::<Text>(entity)
+            .is_some_and(|text| text.0 == words)
+        {
+            return entity;
+        }
+        stack.extend(children_of(app, entity));
+    }
+    panic!("no text {words:?} inside the gallery surface");
+}
+
+/// The card panel one card draws: the tree's item box, which holds the art box,
+/// the label's slot and the control that covers them
+/// (`docs/title-and-menu.md` § Gallery `### Layout` §2).
+fn card_panel(app: &App, index: usize) -> Entity {
+    parent_of(app, action_entity(app, MenuAction::GalleryCard(index)))
 }
 
 /// A gallery card's 4:3 art box.
 fn gallery_art_box(app: &App, index: usize) -> Entity {
-    let card = action_entity(app, MenuAction::GalleryCard(index));
-    app.world()
-        .get::<Children>(card)
-        .expect("the card has children")
-        .iter()
+    children_of(app, card_panel(app, index))
+        .into_iter()
         .find(|child| {
             app.world()
                 .get::<crate::presentation::gallery::GalleryArtBox>(*child)
@@ -680,9 +778,10 @@ fn temp_pack_with_backgrounds(names: &[&str]) -> tempfile::TempDir {
     dir
 }
 
-/// The gallery body is a scroll container over a `minmax(300px, 1fr)` grid with
+/// The gallery body is a scroll container over a `minmax(240px, 1fr)` grid with
 /// a 20px gap and one framed card per entry, each with a 4:3 art box
-/// (`docs/title-and-menu.md` § Gallery `### Layout` §1/§2/§4).
+/// (`docs/title-and-menu.md` § Default look §4, § Gallery `### Layout`
+/// §1/§2/§4).
 #[test]
 fn the_gallery_grid_is_three_across_with_a_twenty_pixel_gap() {
     let pack = temp_pack();
@@ -719,13 +818,18 @@ fn the_gallery_grid_is_three_across_with_a_twenty_pixel_gap() {
     assert_eq!(node.row_gap, Val::Px(20.0));
     let expected: Vec<RepeatedGridTrack> = RepeatedGridTrack::minmax(
         GridTrackRepetition::AutoFill,
-        MinTrackSizingFunction::Px(300.0),
+        MinTrackSizingFunction::Px(240.0),
         MaxTrackSizingFunction::Fraction(1.0),
     );
     assert_eq!(node.grid_template_columns, expected);
     assert_eq!(
         node.flex_shrink, 0.0,
         "the grid keeps its natural height inside the scrolling body"
+    );
+    assert_eq!(
+        crate::presentation::gallery::gallery_column_count(1280.0 - 421.0 - 2.0 * 32.0),
+        3,
+        "§4's 795px right column fits three tracks"
     );
 
     let faces = app
@@ -754,11 +858,12 @@ fn the_gallery_grid_is_three_across_with_a_twenty_pixel_gap() {
     }
 }
 
-/// The title's door draws the same three-across `minmax(300px, 1fr)` grid with
-/// a 20px gap as the overlay's: the door changes the backdrop and the way back,
-/// never the grid (`docs/title-and-menu.md` § Gallery `### Layout` §1/§4).
+/// The title's door draws the same `minmax(240px, 1fr)` auto-fill grid with a
+/// 20px gap as the contents page's, on the wider seat its own root leaves: the
+/// door changes the backdrop, the seat and the way back, never the grid
+/// (`docs/title-and-menu.md` § Default look §4, § Gallery `### Layout` §1/§4).
 #[test]
-fn the_title_doors_grid_is_the_same_three_across_layout() {
+fn the_title_doors_grid_is_the_same_auto_fill_layout() {
     let pack = temp_pack();
     let mut title = boot_app(pack.path().join("pack"), None);
     title.world_mut().resource_mut::<MenuState>().focus = MenuFocus::TitleGallery;
@@ -781,7 +886,7 @@ fn the_title_doors_grid_is_the_same_three_across_layout() {
     assert_eq!(node.row_gap, Val::Px(20.0));
     let expected: Vec<RepeatedGridTrack> = RepeatedGridTrack::minmax(
         GridTrackRepetition::AutoFill,
-        MinTrackSizingFunction::Px(300.0),
+        MinTrackSizingFunction::Px(240.0),
         MaxTrackSizingFunction::Fraction(1.0),
     );
     assert_eq!(node.grid_template_columns, expected);
@@ -798,39 +903,27 @@ fn the_title_doors_grid_is_the_same_three_across_layout() {
     assert_eq!(title_body.flex_direction, FlexDirection::Column);
     assert_eq!(title_body.align_items, AlignItems::Start);
 
-    // At 1280×720 both doors' surfaces pack exactly three tracks with a 20px
-    // gutter: the window less its padding, and the overlay's column less the
-    // rail and padding.
     assert_eq!(
         crate::presentation::gallery::gallery_column_count(1280.0 - 64.0),
-        3
+        4
     );
     assert_eq!(
-        crate::presentation::gallery::gallery_column_count(1280.0 - 240.0 - 48.0),
+        crate::presentation::gallery::gallery_column_count(1280.0 - 421.0 - 2.0 * 32.0),
         3
     );
 }
 
-/// The gallery reuses the overlay's card vocabulary — the slot card's fill and
-/// its 2px border — with the entry's label as a footer line under the art, and
-/// the cards stand in the pack's entry order, so the walk follows it
+/// The gallery reuses the overlay's card vocabulary — the slot card's fill, its
+/// hairline border and its corner radius — with the entry's label as a footer
+/// line under the art, and the cards stand in the pack's entry order, so the walk
+/// follows it
 /// (`docs/title-and-menu.md` § Gallery `### Layout` §2, § Entries §3,
 /// § Menu overlay §1).
 #[test]
-fn gallery_cards_reuse_the_panel_vocabulary_in_entry_order() {
+fn gallery_cards_draw_the_card_panel_in_entry_order() {
     let pack = temp_pack();
     let mut app = app_for_pack(pack.path().join("pack"));
-
-    // The slot card's panel treatment, captured before the gallery opens.
-    esc(&mut app);
-    build_pause_tree(&mut app);
-    let slot = action_entity(&app, MenuAction::Card(0));
-    let slot_fill = *app.world().get::<BackgroundColor>(slot).unwrap();
-    let slot_border = app.world().get::<Node>(slot).unwrap().border;
-
-    app.world_mut().resource_mut::<MenuState>().focus = MenuFocus::GalleryButton;
-    press_and_update(&mut app, KeyCode::Enter);
-    assert_eq!(menu(&app).view, MenuView::Gallery);
+    open_overlay_gallery(&mut app);
     build_pause_tree(&mut app);
 
     let entries = app
@@ -840,35 +933,44 @@ fn gallery_cards_reuse_the_panel_vocabulary_in_entry_order() {
         .pack()
         .gallery_entries();
     for (index, entry) in entries.iter().enumerate() {
-        let card = action_entity(&app, MenuAction::GalleryCard(index));
+        let card = card_panel(&app, index);
         assert_eq!(
             *app.world().get::<BackgroundColor>(card).unwrap(),
-            slot_fill,
-            "card {index} uses the overlay's panel fill"
+            BackgroundColor(Color::srgb(0.12, 0.13, 0.17)),
+            "card {index} draws the card fill"
         );
         assert_eq!(
             app.world().get::<Node>(card).unwrap().border,
-            slot_border,
-            "card {index} uses the overlay's hairline border"
+            UiRect::all(Val::Px(1.0)),
+            "card {index} draws its hairline border"
         );
-        let children = app.world().get::<Children>(card).unwrap();
+        assert_eq!(
+            app.world().get::<Node>(card).unwrap().border_radius,
+            BorderRadius::all(Val::Px(10.0)),
+            "card {index} rounds its corners"
+        );
+        let children = children_of(&app, card);
         let art = children
             .iter()
             .position(|child| {
                 app.world()
-                    .get::<crate::presentation::gallery::GalleryArtBox>(child)
+                    .get::<crate::presentation::gallery::GalleryArtBox>(*child)
                     .is_some()
             })
             .expect("the card carries its 4:3 art box");
         let footer = children
             .iter()
-            .position(|child| app.world().get::<Text>(child).is_some())
+            .position(|child| {
+                children_of(&app, *child)
+                    .iter()
+                    .any(|line| app.world().get::<Text>(*line).is_some())
+            })
             .expect("the card carries its footer label");
         assert!(
             art < footer,
             "card {index}'s label is a footer line under the art"
         );
-        let label = app.world().get::<Text>(children[footer]).unwrap().0.clone();
+        let label = flattened_text(&app, children[footer]);
         assert_eq!(
             label,
             entry.label(),
@@ -952,14 +1054,15 @@ fn add_test_image(app: &mut App, width: u32, height: u32) -> Handle<Image> {
 }
 
 /// Focus is the overlay's 2px `FOCUS` border and nothing else: the focused
-/// card and an unfocused one share every other property, and focus starts on
-/// the first card (`docs/title-and-menu.md` § Gallery `### Layout` §5).
+/// card's ring and an unfocused one share every other property, and focus starts
+/// on the first card (`docs/title-and-menu.md` § Gallery `### Layout` §5).
 #[test]
 fn the_focused_gallery_card_differs_only_by_its_focus_border() {
     let pack = temp_pack();
     let mut app = app_for_pack(pack.path().join("pack"));
     open_overlay_gallery(&mut app);
     build_pause_tree(&mut app);
+    app.update();
 
     let focused = action_entity(&app, MenuAction::GalleryCard(0));
     let plain = action_entity(&app, MenuAction::GalleryCard(1));
@@ -969,21 +1072,21 @@ fn the_focused_gallery_card_differs_only_by_its_focus_border() {
         app.world().get::<BorderColor>(plain).unwrap().top,
         Color::NONE
     );
+    let first = card_panel(&app, 0);
+    let second = card_panel(&app, 1);
     assert_eq!(
-        app.world().get::<Node>(focused).unwrap(),
-        app.world().get::<Node>(plain).unwrap(),
+        app.world().get::<Node>(first).unwrap(),
+        app.world().get::<Node>(second).unwrap(),
         "focus changes no size or spacing"
     );
     assert_eq!(
-        app.world().get::<BackgroundColor>(focused).unwrap(),
-        app.world().get::<BackgroundColor>(plain).unwrap(),
+        app.world().get::<BackgroundColor>(first).unwrap(),
+        app.world().get::<BackgroundColor>(second).unwrap(),
         "focus changes no fill or brightness"
     );
 
     press_and_update(&mut app, KeyCode::ArrowRight);
-    app.world_mut()
-        .run_system_once(crate::presentation::sync_menu_focus)
-        .expect("the focus system runs");
+    app.update();
     assert_eq!(
         app.world().get::<BorderColor>(plain).unwrap().top,
         focus_color,
@@ -995,15 +1098,15 @@ fn the_focused_gallery_card_differs_only_by_its_focus_border() {
         "the left card drops the ring"
     );
     assert_eq!(
-        app.world().get::<Node>(focused).unwrap(),
-        app.world().get::<Node>(plain).unwrap(),
+        app.world().get::<Node>(first).unwrap(),
+        app.world().get::<Node>(second).unwrap(),
         "the move still changes nothing but the border colour"
     );
 }
 
-/// The grid legend renders exactly the spec's string, right-aligned and mono,
-/// and only when entries exist (`docs/title-and-menu.md` § Gallery
-/// `### Behavior` §7, `### Layout` §1).
+/// The grid legend renders exactly the spec's string, right-aligned by the tree's
+/// heading row and mono, and only when entries exist
+/// (`docs/title-and-menu.md` § Gallery `### Behavior` §7, `### Layout` §1).
 #[test]
 fn the_gallery_grid_legend_renders_right_aligned_and_mono() {
     let pack = temp_pack();
@@ -1011,51 +1114,37 @@ fn the_gallery_grid_legend_renders_right_aligned_and_mono() {
     open_overlay_gallery(&mut app);
     build_pause_tree(&mut app);
 
-    let legend = text_entity(&app, menu::GALLERY_GRID_LEGEND);
+    let legend = gallery_text(&app, menu::GALLERY_GRID_LEGEND);
     let faces = app
         .world()
         .resource::<crate::presentation::style::TextFaces>()
         .clone();
     assert_eq!(face_handle(&app, legend), faces.mono_medium);
     assert_eq!(
-        face_handle(&app, text_entity(&app, menu::GALLERY_HEADING)),
+        face_handle(&app, gallery_text(&app, menu::GALLERY_HEADING)),
         faces.sans_semibold,
         "the heading keeps the Settings panel title's face"
     );
 
-    // A spacer before the legend pushes it to the header's right edge.
-    let header = app.world().get::<ChildOf>(legend).unwrap().parent();
-    let children = app.world().get::<Children>(header).unwrap();
-    let position = children
-        .iter()
-        .position(|child| child == legend)
-        .expect("the legend is in the header");
+    let header = parent_of(&app, legend);
+    let children = children_of(&app, header);
     assert_eq!(
-        position,
-        children.len() - 1,
-        "the legend is last in the row"
+        children.last().copied(),
+        Some(legend),
+        "the legend is the row's last node"
     );
     assert_eq!(
-        app.world()
-            .get::<Node>(children[position - 1])
-            .unwrap()
-            .flex_grow,
-        1.0,
-        "a spacer right-aligns the legend"
+        app.world().get::<Node>(header).unwrap().justify_content,
+        JustifyContent::SpaceBetween,
+        "the row right-aligns the legend"
     );
 
     // The header never scrolls: it is not inside the body.
     let body = gallery_body(&app);
-    let mut ancestor = app
-        .world()
-        .get::<ChildOf>(legend)
-        .map(|child| child.parent());
+    let mut ancestor = app.world().get::<ChildOf>(legend).map(ChildOf::parent);
     while let Some(entity) = ancestor {
         assert_ne!(entity, body, "the header sits outside the scroll body");
-        ancestor = app
-            .world()
-            .get::<ChildOf>(entity)
-            .map(|child| child.parent());
+        ancestor = app.world().get::<ChildOf>(entity).map(ChildOf::parent);
     }
 
     let dir = temp_pack_without_gallery_entries();
@@ -1064,10 +1153,13 @@ fn the_gallery_grid_legend_renders_right_aligned_and_mono() {
     empty.world_mut().resource_mut::<MenuState>().focus = MenuFocus::GalleryButton;
     press_and_update(&mut empty, KeyCode::Enter);
     build_pause_tree(&mut empty);
-    assert!(
-        !all_texts(&empty)
-            .iter()
-            .any(|text| text == menu::GALLERY_GRID_LEGEND),
+    assert_eq!(
+        empty
+            .world()
+            .get::<Node>(gallery_text(&empty, menu::GALLERY_GRID_LEGEND))
+            .unwrap()
+            .display,
+        Display::None,
         "the empty state shows no grid legend"
     );
 }
@@ -1106,9 +1198,11 @@ fn the_gallery_walk_starts_on_the_first_card_and_does_not_wrap() {
     press_and_update(&mut app, KeyCode::ArrowDown);
     assert_eq!(
         menu(&app).focus,
-        MenuFocus::GalleryCard(6),
-        "no wrap at the end"
+        MenuFocus::Resume,
+        "past the last card the page's foot follows"
     );
+    press_and_update(&mut app, KeyCode::ArrowUp);
+    assert_eq!(menu(&app).focus, MenuFocus::GalleryCard(6));
 
     press_and_update(&mut app, KeyCode::ArrowUp);
     assert_eq!(menu(&app).focus, MenuFocus::GalleryCard(3));
@@ -1150,6 +1244,149 @@ fn the_gallery_walk_starts_on_the_first_card_and_does_not_wrap() {
     press_and_update(&mut title, KeyCode::Enter);
     assert_eq!(menu(&title).view, MenuView::Gallery);
     assert_eq!(menu(&title).focus, MenuFocus::GalleryCard(0));
+}
+
+/// The page's foot trails the grid: `↓` from the last card steps to Resume
+/// reading and then Exit to title, `↑` walks back to that card, both ends clamp,
+/// `←`/`→` stay inside the grid, and the foot's two stops do what they do
+/// everywhere (`docs/title-and-menu.md` § Default look §4).
+#[test]
+fn the_walk_past_the_last_card_reaches_the_page_s_foot() {
+    let dir = temp_pack_with_backgrounds(&["g1", "g2", "g3", "g4"]);
+    let mut app = app_for_pack(dir.path().join("pack"));
+    open_overlay_gallery(&mut app);
+    let last = app
+        .world()
+        .resource::<Runtime>()
+        .runner
+        .pack()
+        .gallery_entries()
+        .len()
+        - 1;
+    app.world_mut().resource_mut::<MenuState>().focus = MenuFocus::GalleryCard(last);
+
+    press_and_update(&mut app, KeyCode::ArrowDown);
+    assert_eq!(
+        menu(&app).focus,
+        MenuFocus::Resume,
+        "the foot comes after the last card"
+    );
+    press_and_update(&mut app, KeyCode::ArrowDown);
+    assert_eq!(menu(&app).focus, MenuFocus::ExitToTitle);
+    press_and_update(&mut app, KeyCode::ArrowDown);
+    assert_eq!(
+        menu(&app).focus,
+        MenuFocus::ExitToTitle,
+        "the foot's end clamps"
+    );
+    press_and_update(&mut app, KeyCode::ArrowLeft);
+    assert_eq!(
+        menu(&app).focus,
+        MenuFocus::ExitToTitle,
+        "← stays out of the grid"
+    );
+    press_and_update(&mut app, KeyCode::ArrowRight);
+    assert_eq!(menu(&app).focus, MenuFocus::ExitToTitle);
+
+    press_and_update(&mut app, KeyCode::ArrowUp);
+    assert_eq!(menu(&app).focus, MenuFocus::Resume);
+    press_and_update(&mut app, KeyCode::ArrowUp);
+    assert_eq!(
+        menu(&app).focus,
+        MenuFocus::GalleryCard(last),
+        "↑ returns to the last card"
+    );
+
+    press_and_update(&mut app, KeyCode::ArrowDown);
+    press_and_update(&mut app, KeyCode::ArrowDown);
+    press_and_update(&mut app, KeyCode::Enter);
+    assert_eq!(
+        menu(&app).confirm,
+        Some(ConfirmKind::ExitToTitle),
+        "the foot's second stop asks before leaving"
+    );
+    press_and_update(&mut app, KeyCode::Escape);
+    assert_eq!(menu(&app).confirm, None);
+    assert_eq!(
+        menu(&app).focus,
+        MenuFocus::ExitToTitle,
+        "cancelling returns focus to the foot"
+    );
+    assert_eq!(menu(&app).view, MenuView::Gallery, "the gallery stays up");
+
+    press_and_update(&mut app, KeyCode::ArrowUp);
+    press_and_update(&mut app, KeyCode::Enter);
+    assert!(!menu(&app).open, "Resume reading closes the page");
+}
+
+/// The title's door draws no foot, so its gallery keeps the grid's own clamp: `↓`
+/// on the last card is a no-op and focus never lands on a control the door does
+/// not draw (`docs/title-and-menu.md` § Default look §4, § Title §3).
+#[test]
+fn the_title_doors_gallery_clamps_at_the_last_card() {
+    let mut app = gallery_asset_app(&[]);
+    open_title_gallery(&mut app);
+    assert!(
+        !menu::exit_to_title_shown(menu(&app)),
+        "the title's door has no live session to leave"
+    );
+    let last = app
+        .world()
+        .resource::<Runtime>()
+        .runner
+        .pack()
+        .gallery_entries()
+        .len()
+        - 1;
+    app.world_mut().resource_mut::<MenuState>().focus = MenuFocus::GalleryCard(last);
+
+    press_and_update(&mut app, KeyCode::ArrowDown);
+    assert_eq!(
+        menu(&app).focus,
+        MenuFocus::GalleryCard(last),
+        "no foot is drawn, so the walk clamps"
+    );
+    press_and_update(&mut app, KeyCode::ArrowDown);
+    assert_eq!(menu(&app).focus, MenuFocus::GalleryCard(last));
+    assert!(
+        menu(&app).open,
+        "the page never closes through a control the door does not draw"
+    );
+
+    press_and_update(&mut app, KeyCode::ArrowUp);
+    assert_ne!(
+        menu(&app).focus,
+        MenuFocus::Resume,
+        "↑ never enters the foot"
+    );
+    assert_eq!(menu(&app).view, MenuView::Gallery, "the gallery stays up");
+}
+
+/// A pack with no art still reaches the page's foot by keyboard: the empty view's
+/// arrows step to `Resume reading` and on to `Exit to title`, so the pointer and
+/// the keys are equal on an empty Gallery too (`docs/title-and-menu.md`
+/// § Default look §4).
+#[test]
+fn an_empty_gallery_still_reaches_the_page_s_foot() {
+    let dir = temp_pack_without_gallery_entries();
+    let mut app = app_for_pack(dir.path().join("pack"));
+    open_overlay_gallery(&mut app);
+    app.world_mut().resource_mut::<MenuState>().focus = MenuFocus::GalleryButton;
+
+    press_and_update(&mut app, KeyCode::ArrowDown);
+    assert_eq!(menu(&app).focus, MenuFocus::Resume, "↓ reaches the foot");
+    press_and_update(&mut app, KeyCode::ArrowDown);
+    assert_eq!(menu(&app).focus, MenuFocus::ExitToTitle);
+    press_and_update(&mut app, KeyCode::ArrowDown);
+    assert_eq!(
+        menu(&app).focus,
+        MenuFocus::ExitToTitle,
+        "the foot's end clamps"
+    );
+    press_and_update(&mut app, KeyCode::ArrowUp);
+    assert_eq!(menu(&app).focus, MenuFocus::Resume, "no card to go back to");
+    press_and_update(&mut app, KeyCode::Enter);
+    assert!(!menu(&app).open, "Resume reading closes the page");
 }
 
 /// The label of the entry the still is showing, from the runtime pack's entry
@@ -1243,7 +1480,7 @@ fn the_still_caption_is_the_label_verbatim_mono_with_the_legend_under_it() {
     // Capture the grid's own label for the entry the still will show, before
     // the still replaces the grid.
     build_pause_tree(&mut app);
-    let card_label = flattened_text(&app, action_entity(&app, MenuAction::GalleryCard(1)));
+    let card_label = flattened_text(&app, card_panel(&app, 1));
     open_still(&mut app, 1);
     build_pause_tree(&mut app);
 
@@ -1271,8 +1508,8 @@ fn the_still_caption_is_the_label_verbatim_mono_with_the_legend_under_it() {
 
     // The foot strip holding the caption is a sibling after the art box in the
     // still column, so the caption is never drawn over the art.
-    let foot = app.world().get::<ChildOf>(caption).unwrap().parent();
-    let still = app.world().get::<ChildOf>(foot).unwrap().parent();
+    let foot = parent_of(&app, parent_of(&app, caption));
+    let still = parent_of(&app, foot);
     let children = app.world().get::<Children>(still).unwrap();
     let art_index = children
         .iter()
@@ -1487,12 +1724,12 @@ fn fit_gallery_still_keeps_the_placeholder_for_the_transparent_fallback() {
     );
 }
 
-/// The still is modal: the overlay's chrome stands but is inert, so a Save/Load
-/// tab or the rail Resume does nothing while the still is up — the mode, the
-/// focus and the shown entry cannot drift apart
+/// The still is modal: the page's controls stand but are inert, so a Save/Load
+/// entry or Resume does nothing while the still is up — the mode, the focus and
+/// the shown entry cannot drift apart
 /// (`docs/title-and-menu.md` § Gallery `### Behavior` §4/§5).
 #[test]
-fn the_overlay_chrome_is_inert_while_the_still_is_up() {
+fn the_page_s_controls_are_inert_while_the_still_is_up() {
     let pack = temp_pack();
     let mut app = app_for_pack(pack.path().join("pack"));
     open_overlay_gallery(&mut app);
@@ -1817,13 +2054,15 @@ fn every_arrow_move_in_a_scrolling_grid_reveals_the_focused_card() {
     }
 }
 
-/// The overlay door's grid frame at the reference window, measured from the
+/// The contents page's grid frame at the reference window, measured from the
 /// rendered acceptance screenshots and the documented grid
-/// (`docs/title-and-menu.md` § Gallery `### Layout` §4): a 992x568 body over a
-/// three-across grid of 317x260 cards with 20px gaps.
-const RIG_VIEWPORT: Vec2 = Vec2::new(992.0, 568.0);
+/// (`docs/title-and-menu.md` § Default look §4, § Gallery `### Layout` §4): a
+/// 795x540 body — §4's right column less its padding, the page's heading and the
+/// gallery's own heading row — over a three-across grid of 251x220 cards with
+/// 20px gaps.
+const RIG_VIEWPORT: Vec2 = Vec2::new(795.0, 540.0);
 
-const RIG_CARD: Vec2 = Vec2::new(317.0, 260.0);
+const RIG_CARD: Vec2 = Vec2::new(251.0, 220.0);
 
 const RIG_GAP: f32 = 20.0;
 
@@ -2022,8 +2261,8 @@ fn tab_leaves_the_gallery_grid_and_arrows_return_to_it() {
     press_and_update(&mut app, KeyCode::Enter);
     assert_eq!(
         menu(&app).view,
-        MenuView::Gallery,
-        "Save stays in the gallery"
+        MenuView::Slots,
+        "Save opens the ledger from the gallery"
     );
     assert_eq!(menu(&app).focus, MenuFocus::SaveTab);
     assert_eq!(menu(&app).mode, MenuMode::Save);
@@ -2059,18 +2298,19 @@ fn gallery_asset_app(remove: &[&str]) -> App {
         .init_resource::<AppliedVisuals>()
         .init_resource::<crate::presentation::MenuBuilt>()
         .insert_resource(RuntimeConfig::new(pack_root, None).with_dev_mode(true))
-        .add_plugins(RuntimeCorePlugin)
-        .add_systems(
-            Update,
-            (
-                crate::presentation::play::sync_staging_visuals,
-                crate::presentation::sync_menu_ui,
-                crate::presentation::gallery::sync_gallery_art,
-                crate::presentation::gallery::sync_gallery_still,
-                report_silent_degradations,
-            )
-                .chain(),
-        );
+        .add_plugins(RuntimeCorePlugin);
+    crate::presentation::render::register(&mut app);
+    app.add_systems(
+        Update,
+        (
+            crate::presentation::play::sync_staging_visuals,
+            crate::presentation::sync_menu_ui,
+            crate::presentation::gallery::sync_gallery_art,
+            crate::presentation::gallery::sync_gallery_still,
+            report_silent_degradations,
+        )
+            .chain(),
+    );
     app.world_mut()
         .spawn((settings::window_config(), PrimaryWindow));
     attach_text_faces(&mut app);
@@ -2146,10 +2386,7 @@ fn a_missing_art_card_draws_the_placeholder_frame_with_its_label() {
         Color::WHITE,
         "the art is drawn verbatim"
     );
-    let card = action_entity(
-        &app,
-        MenuAction::GalleryCard(entry_index(&app, "school_gate")),
-    );
+    let card = card_panel(&app, entry_index(&app, "school_gate"));
     assert_eq!(
         app.world().get::<BackgroundColor>(gate).unwrap().0,
         app.world().get::<BackgroundColor>(card).unwrap().0,
@@ -2456,12 +2693,13 @@ fn a_nineteen_entry_grid_scrolls_with_the_focus_in_range() {
     }
     assert_eq!(menu(&app).focus, MenuFocus::GalleryCard(0));
     app.world_mut().resource_mut::<MenuState>().focus = MenuFocus::GalleryCard(0);
-    for _ in 0..count {
+    let rows = count.div_ceil(menu(&app).gallery_columns);
+    for _ in 1..rows {
         press_and_update(&mut app, KeyCode::ArrowDown);
         assert_in_grid(&app, count);
     }
     assert_eq!(menu(&app).focus, MenuFocus::GalleryCard(count - 1));
-    for _ in 0..count {
+    for _ in 1..rows {
         press_and_update(&mut app, KeyCode::ArrowUp);
         assert_in_grid(&app, count);
     }
@@ -2648,13 +2886,29 @@ fn the_overlay_gallery_draws_no_scrim() {
         })
         .expect("the overlay root draws");
     assert_eq!(
-        app.world().get::<BackgroundColor>(root).unwrap().0,
-        Color::srgba(0.03, 0.035, 0.05, 0.86),
-        "the overlay keeps its dim over the frozen play frame"
+        app.world().get::<BackgroundColor>(root).unwrap().0.alpha(),
+        0.0,
+        "the page's fill is the tree's, not a dimmer over the play frame"
+    );
+    let page = app
+        .world()
+        .get::<Children>(root)
+        .expect("the page root holds the surface")
+        .iter()
+        .find(|child| {
+            app.world()
+                .get::<BackgroundColor>(*child)
+                .is_some_and(|fill| fill.0.alpha() > 0.0)
+        })
+        .expect("the tree's page node fills the frame");
+    assert_eq!(
+        app.world().get::<BackgroundColor>(page).unwrap().0,
+        Color::srgb(0.051, 0.055, 0.071),
+        "§4's page is the opaque #0d0e12 fill"
     );
     assert!(
-        app.world().get::<BackgroundGradient>(root).is_none(),
-        "the overlay's door draws no gradient"
+        app.world().get::<BackgroundGradient>(page).is_none(),
+        "§4's page draws one flat fill, not a gradient"
     );
 }
 

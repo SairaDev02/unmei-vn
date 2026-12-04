@@ -1,188 +1,310 @@
-//! The Settings body both doors mount, and its three groups in walk order.
+//! The Settings body both doors mount, drawn from the plugin's `settings`
+//! surface (`docs/title-and-menu.md` § Title §4, § Title layout §5, spec §11).
+//!
+//! The tree decides the look: the heading, the three group labels, the audio
+//! rows, every row and button, the key row and the door's back control. This
+//! module decides what they say — every word is the engine's copy table, read
+//! through the same keys the hand-built view used — and mounts the handful of
+//! things a slot cannot carry: a slider's fill, the values that change while the
+//! view is open, the stepped row's track, the editable key field, the
+//! placeholder's visibility and the Copy path label's flip.
+//!
+//! The back control is the tree's, and the tree puts it beside the scrolling
+//! part rather than inside it, so the door's way out stays pinned below the
+//! viewport at any scroll position (`docs/title-and-menu.md` § Title layout §5).
+//! The contents page moves its way out to the page's left column (Default look
+//! §4), so the tree's box around it collapses when [`Bind::shows`] says nothing
+//! is there. Both doors share the walk, the keys and the file flush, which stay
+//! the menu's.
 
 use bevy::prelude::*;
+use bevy::ui::ScrollPosition;
+use bevy::ui_widgets::ScrollArea;
 
-use super::super::focus_border;
-use super::super::style::{TextFaces, BUTTON_BG, DIM, FOCUS, PANEL_BG, TEXT};
+use super::super::render::tree::{Bind, ControlState, Rendered, Surface, Words};
+use super::super::render::UiLook;
+use super::super::style::TextFaces;
 use super::controls::{
-    audio_control_label, reset_button, switch_row, text_speed_row, SettingsBar, SettingsLabel,
-    SettingsLabelKind, SettingsTrack, SETTINGS_LABEL_WIDTH,
+    audio_control_key, mount_audio_row, mount_switch, mount_text_speed, SettingsLabelKind,
 };
-use super::decisions::decisions_group;
-use crate::credentials::CredentialsState;
-use crate::menu::{MenuAction, MenuState};
-use crate::settings::{AudioControl, SettingsState, TrackControl};
+use super::decisions::mount_decisions;
+use super::SettingsBody;
+use crate::credentials::{self, CredentialsState, KeyRow};
+use crate::menu::{MenuAction, MenuOrigin, MenuState};
+use crate::settings::{AudioControl, SettingsState};
 
-/// The one Settings body both doors mount inside their scroll container: the
-/// heading and the three groups in walk order. The caller owns the container's
-/// chrome (the title's bordered panel, the overlay's main column) and its group
-/// gap, and mounts [`settings_back`] below the container, outside the scroll;
-/// the groups and the walk are shared (`docs/title-and-menu.md` § Title §4,
-/// § Title layout §5).
+/// The surface's id, as the plugin folder names it.
+const SURFACE: &str = "settings";
+
+/// The audio group's list, whose items are the three sliders.
+const AUDIO_ROWS: &str = "settings.audio-rows";
+
+/// The three audio rows in walk order, each with the control its item is. The
+/// item template places all three and the renderer shows the one the item's own
+/// control names, so this table is both the row order and the action map.
+const AUDIO_ROW_SLOTS: [(AudioControl, &str); 3] = [
+    (AudioControl::Master, "settings.master"),
+    (AudioControl::Music, "settings.music"),
+    (AudioControl::Sfx, "settings.sfx"),
+];
+
+/// The body's spawned tree, kept on the body so the renderer's own visibility
+/// pass can collapse the boxes a hidden slot leaves behind: the contents page's
+/// Settings section hides the tree's back control, and the row around it must go
+/// with it (Default look §4).
+#[derive(Component, Clone, Debug)]
+pub(crate) struct SettingsTree {
+    pub(super) bound: Rendered,
+}
+
+/// The one Settings body both doors mount in their container. The caller owns the
+/// container's chrome (the title's bordered panel, the overlay's main column) and
+/// mounts the viewport with [`settings_scroll`] once the tree is up.
 pub(in crate::presentation) fn settings_body(
     parent: &mut ChildSpawnerCommands,
+    look: Option<&UiLook>,
     faces: &TextFaces,
     menu: &MenuState,
     settings: Option<&SettingsState>,
     credentials: Option<&CredentialsState>,
-) {
-    parent.spawn((
-        Text::new("Settings"),
-        faces.sans_semibold(26.0),
-        TextColor::from(TEXT),
-    ));
-    settings_group(parent, faces, menu, settings);
-    play_group(parent, faces, menu, settings);
-    decisions_group(parent, faces, menu, credentials);
-}
-
-/// The door-aware back control, pinned at the panel's foot outside the
-/// scrolling body so it stays on screen at any scroll position.
-pub(in crate::presentation) fn settings_back(
-    parent: &mut ChildSpawnerCommands,
-    faces: &TextFaces,
-    menu: &MenuState,
     back_label: &str,
-) {
-    parent.spawn((
-        MenuAction::BackToSlots,
-        Button,
-        Node {
-            padding: UiRect::axes(Val::Px(14.0), Val::Px(6.0)),
-            border: UiRect::all(Val::Px(2.0)),
-            align_self: AlignSelf::Start,
-            ..default()
-        },
-        BackgroundColor(BUTTON_BG),
-        BorderColor::all(focus_border(menu, MenuAction::BackToSlots)),
-        Text::new(back_label),
-        faces.sans(16.0),
-        TextColor::from(TEXT),
-    ));
+) -> Option<Rendered> {
+    let look = look?;
+    let bind = Settings {
+        menu,
+        settings,
+        credentials,
+        back_label,
+    };
+    let surface = Surface {
+        look,
+        faces,
+        bind: &bind,
+    };
+    let rendered = surface.spawn(SURFACE, parent)?;
+    if let Some(root) = rendered.root {
+        parent
+            .commands()
+            .entity(root)
+            .entry::<Node>()
+            .and_modify(|mut node| {
+                node.padding = UiRect::ZERO;
+                node.flex_grow = 1.0;
+                node.min_height = Val::Px(0.0);
+            });
+        parent.commands().entity(root).insert(SettingsTree {
+            bound: rendered.clone(),
+        });
+    }
+    mount_audio_rows(parent, &surface, &rendered, settings);
+    mount_switch(
+        parent,
+        &rendered,
+        "settings.mute",
+        SettingsLabelKind::Mute,
+        muted(settings),
+        faces,
+    );
+    mount_switch(
+        parent,
+        &rendered,
+        "settings.auto",
+        SettingsLabelKind::Auto,
+        auto(settings),
+        faces,
+    );
+    mount_switch(
+        parent,
+        &rendered,
+        "settings.fullscreen",
+        SettingsLabelKind::Fullscreen,
+        fullscreen(settings),
+        faces,
+    );
+    mount_text_speed(parent, &rendered, settings, faces);
+    mount_decisions(parent, &rendered, faces, credentials);
+    Some(rendered)
 }
 
-/// Render the audio group: Master, Music, SFX sliders, a Mute toggle, and an
-/// audio-only Reset. The values are live: [`sync_settings_labels`] repaints them
-/// in place while the group is open.
-pub(in crate::presentation) fn settings_group(
+/// Mount the viewport on the tree's inner body box — the one that holds the
+/// heading and the groups — so the back control beside it keeps its place at
+/// any scroll position (`docs/title-and-menu.md` § Title layout §5). The tree
+/// cannot place anything outside a viewport the player hosts, so the split is the
+/// tree's to author and the player's to bind.
+pub(in crate::presentation) fn settings_scroll(commands: &mut Commands, rendered: &Rendered) {
+    let Some(holder) = super::super::render::tree::slot_holder(rendered, "settings.heading") else {
+        return;
+    };
+    commands
+        .entity(holder.entity)
+        .insert((SettingsBody, ScrollArea, ScrollPosition::default()))
+        .entry::<Node>()
+        .and_modify(|mut node| {
+            node.width = Val::Percent(100.0);
+            node.flex_grow = 1.0;
+            node.min_height = Val::Px(0.0);
+            node.overflow = Overflow::scroll_y();
+        });
+}
+
+fn muted(settings: Option<&SettingsState>) -> bool {
+    settings.is_some_and(|state| state.muted())
+}
+
+fn auto(settings: Option<&SettingsState>) -> bool {
+    settings.is_some_and(|state| state.auto())
+}
+
+fn fullscreen(settings: Option<&SettingsState>) -> bool {
+    settings.is_some_and(|state| state.fullscreen())
+}
+
+/// Spawn the audio group's three items, one copy of the tree's template each,
+/// filled with that row's label, percentage and control.
+fn mount_audio_rows(
     parent: &mut ChildSpawnerCommands,
-    faces: &TextFaces,
-    menu: &MenuState,
+    surface: &Surface<'_>,
+    rendered: &Rendered,
     settings: Option<&SettingsState>,
 ) {
-    parent.spawn((Text::new("Audio"), faces.mono(18.0), TextColor::from(DIM)));
+    let (Some(list), Some(item)) = (
+        rendered.lists.get(AUDIO_ROWS).copied(),
+        rendered.items.get(AUDIO_ROWS).cloned(),
+    ) else {
+        return;
+    };
+    let percent =
+        |control: AudioControl| settings.map(|state| state.percent(control)).unwrap_or(100);
+    parent.commands().entity(list).with_children(|rows| {
+        for (control, slot) in AUDIO_ROW_SLOTS {
+            let bind = AudioRow {
+                control,
+                slot,
+                percent: percent(control),
+            };
+            let row = surface.spawn_item(&item.node, rows, &bind, Some(slot), item.opacity);
+            mount_audio_row(rows, &row, &item.node, control, percent(control));
+        }
+    });
+}
 
-    for control in AudioControl::ALL {
-        let percent = settings.map(|s| s.percent(control)).unwrap_or(100);
-        let action = MenuAction::AudioSlider(control);
-        parent
-            .spawn((
-                action,
-                Button,
-                Node {
-                    width: Val::Px(440.0),
-                    flex_direction: FlexDirection::Row,
-                    align_items: AlignItems::Center,
-                    column_gap: Val::Px(12.0),
-                    padding: UiRect::axes(Val::Px(12.0), Val::Px(6.0)),
-                    border: UiRect::all(Val::Px(2.0)),
-                    ..default()
-                },
-                BackgroundColor(BUTTON_BG),
-                BorderColor::all(focus_border(menu, action)),
-            ))
-            .with_children(|row| {
-                row.spawn((
-                    Node {
-                        width: Val::Px(SETTINGS_LABEL_WIDTH),
-                        ..default()
-                    },
-                    Text::new(audio_control_label(control)),
-                    faces.sans(16.0),
-                    TextColor::from(TEXT),
-                ));
-                row.spawn((
-                    SettingsTrack {
-                        control: TrackControl::Audio(control),
-                    },
-                    Node {
-                        width: Val::Px(220.0),
-                        height: Val::Px(10.0),
-                        ..default()
-                    },
-                    BackgroundColor(PANEL_BG),
-                ))
-                .with_children(|track| {
-                    track.spawn((
-                        SettingsBar {
-                            control: TrackControl::Audio(control),
-                        },
-                        Node {
-                            width: Val::Percent(percent as f32),
-                            height: Val::Percent(100.0),
-                            ..default()
-                        },
-                        BackgroundColor(FOCUS),
-                    ));
-                });
-                row.spawn((
-                    SettingsLabel {
-                        kind: SettingsLabelKind::Percent(control),
-                    },
-                    Text::new(format!("{percent}%")),
-                    faces.mono(16.0),
-                    TextColor::from(TEXT),
-                ));
-            });
+/// What the surface itself draws: the heading and every control's own words.
+struct Settings<'a> {
+    menu: &'a MenuState,
+    settings: Option<&'a SettingsState>,
+    credentials: Option<&'a CredentialsState>,
+    back_label: &'a str,
+}
+
+impl Settings<'_> {
+    /// The credential row the Decisions group reads, exactly as the hand-built
+    /// group read it.
+    fn row(&self) -> KeyRow {
+        self.credentials
+            .map(|state| state.row.clone())
+            .unwrap_or_default()
+    }
+}
+
+impl Bind for Settings<'_> {
+    fn words(&self, name: &str) -> Option<Words> {
+        match name {
+            "settings.heading" => Some(Words::new("settings.heading")),
+            "settings.mute" => Some(Words::new("settings.control.mute")),
+            "settings.reset-audio" => Some(Words::new("settings.control.reset-audio")),
+            "settings.text-speed" => Some(Words::new("settings.control.text-speed")),
+            "settings.auto" => Some(Words::new("settings.control.auto")),
+            "settings.fullscreen" => Some(Words::new("settings.control.fullscreen")),
+            "settings.reset-play" => Some(Words::new("settings.control.reset-play")),
+            "settings.key-state" => Some(Words::text(self.row().row_text())),
+            "settings.key-placeholder" => Some(Words::new("settings.key.placeholder")),
+            "settings.key-path" => Some(Words::text(credentials::path_line(
+                self.credentials.and_then(|state| state.path.as_deref()),
+            ))),
+            "settings.copy-path-label" | "settings.copy-path" => {
+                Some(Words::new("settings.control.copy-path"))
+            }
+            "settings.clear-key" => Some(Words::new("settings.control.clear-key")),
+            "settings.back" => Some(Words::text(self.back_label.to_string())),
+            _ => None,
+        }
     }
 
-    let mute_action = MenuAction::AudioMute;
-    let muted = settings.map(|s| s.muted()).unwrap_or(false);
-    switch_row(
-        parent,
-        faces,
-        menu,
-        mute_action,
-        SettingsLabelKind::Mute,
-        muted,
-    );
+    fn shows(&self, name: &str) -> bool {
+        match name {
+            "settings.back" => self.menu.settings_origin == MenuOrigin::Title,
+            _ => true,
+        }
+    }
 
-    reset_button(parent, faces, menu, MenuAction::AudioReset, "Reset audio");
+    fn action(&self, name: &str) -> Option<MenuAction> {
+        match name {
+            "settings.back" => Some(MenuAction::BackToSlots),
+            "settings.mute" => Some(MenuAction::AudioMute),
+            "settings.reset-audio" => Some(MenuAction::AudioReset),
+            "settings.text-speed" => Some(MenuAction::TextSpeed),
+            "settings.auto" => Some(MenuAction::PlayAuto),
+            "settings.fullscreen" => Some(MenuAction::PlayFullscreen),
+            "settings.reset-play" => Some(MenuAction::PlayReset),
+            "settings.key" => Some(MenuAction::KeyRow),
+            "settings.copy-path" => Some(MenuAction::CopyKeyPath),
+            "settings.clear-key" => Some(MenuAction::ClearKey),
+            _ => audio_action(name),
+        }
+    }
+
+    fn state(&self, name: &str) -> ControlState {
+        match name {
+            "settings.mute" => ControlState {
+                lit: muted(self.settings),
+                ..default()
+            },
+            "settings.auto" => ControlState {
+                lit: auto(self.settings),
+                ..default()
+            },
+            "settings.fullscreen" => ControlState {
+                lit: fullscreen(self.settings),
+                ..default()
+            },
+            "settings.clear-key" => ControlState {
+                disabled: self.row().is_from_environment(),
+                ..default()
+            },
+            _ => ControlState::default(),
+        }
+    }
 }
 
-/// Render the Play group: the stepped Text-speed control, the Auto and
-/// Fullscreen switches, and a play-only Reset. Placed after the audio group, in
-/// the order the plan fixes (Text speed, Auto, Fullscreen, Reset).
-pub(in crate::presentation) fn play_group(
-    parent: &mut ChildSpawnerCommands,
-    faces: &TextFaces,
-    menu: &MenuState,
-    settings: Option<&SettingsState>,
-) {
-    parent.spawn((Text::new("Play"), faces.mono(18.0), TextColor::from(DIM)));
-    text_speed_row(parent, faces, menu, settings);
+/// One audio row's own words: the label the plugin's copy table gives its
+/// control, the percentage the slider stands at, and the label the row's control
+/// stands for — the same words its label slot draws, so a reader asking the
+/// control what it is finds them. A list item is its own binding, so the
+/// template's three controls are answered here too.
+struct AudioRow {
+    control: AudioControl,
+    slot: &'static str,
+    percent: u32,
+}
 
-    let auto_action = MenuAction::PlayAuto;
-    let auto = settings.map(|s| s.auto()).unwrap_or(false);
-    switch_row(
-        parent,
-        faces,
-        menu,
-        auto_action,
-        SettingsLabelKind::Auto,
-        auto,
-    );
+impl Bind for AudioRow {
+    fn words(&self, name: &str) -> Option<Words> {
+        match name {
+            "settings.audio.label" => Some(Words::new(audio_control_key(self.control))),
+            "settings.audio.value" => Some(Words::text(format!("{}%", self.percent))),
+            own if own == self.slot => Some(Words::new(audio_control_key(self.control))),
+            _ => None,
+        }
+    }
 
-    let fullscreen_action = MenuAction::PlayFullscreen;
-    let fullscreen = settings.map(|s| s.fullscreen()).unwrap_or(false);
-    switch_row(
-        parent,
-        faces,
-        menu,
-        fullscreen_action,
-        SettingsLabelKind::Fullscreen,
-        fullscreen,
-    );
+    fn action(&self, name: &str) -> Option<MenuAction> {
+        audio_action(name)
+    }
+}
 
-    reset_button(parent, faces, menu, MenuAction::PlayReset, "Reset play");
+fn audio_action(name: &str) -> Option<MenuAction> {
+    AUDIO_ROW_SLOTS
+        .iter()
+        .find(|(_, slot)| *slot == name)
+        .map(|(control, _)| MenuAction::AudioSlider(*control))
 }

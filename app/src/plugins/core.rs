@@ -156,6 +156,7 @@ fn register_startup(app: &mut App) {
             core::setup_pack.run_if(not(resource_exists::<failure::StartupFailure>)),
             settings::setup_settings,
             credentials::setup_credentials,
+            failure::report_plugin_failure,
             failure::report_log_open_error,
             failure::report_audio_setup_failure,
         )
@@ -203,11 +204,12 @@ fn register_frame_schedules(app: &mut App) {
                     // defensive hold; `skip_input` honours the hold for
                     // `Tab` itself.
                     input::skip_input,
+                    input::quick_row_input,
                     (input::advance_say_input, input::choice_input)
                         .chain()
                         .run_if(core::not_held),
                     // `F11` toggles the fullscreen field and `A` toggles
-                    // auto; the window and the `AUTO` cue are synced
+                    // auto; the window and the row's `Auto A` label are synced
                     // from those fields by the presentation. Both are
                     // inert at a choice-wait, and skipped under a
                     // defensive hold. They share `SettingsState`, so the

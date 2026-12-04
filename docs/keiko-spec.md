@@ -124,20 +124,22 @@ A control is named by a stable role id, never by its displayed text. This table 
 | Surface | Ids |
 |---|---|
 | Title | `title.continue`, `title.new-game`, `title.settings`, `title.gallery`, `title.quit` |
+| Play | `play.save`, `play.load`, `play.auto`, `play.skip`, `play.menu` |
 | Overlay | `overlay.save-tab`, `overlay.load-tab`, `overlay.slot.1`, `overlay.slot.2`, `overlay.slot.3`, `overlay.slot.autosave`, `overlay.resume`, `overlay.exit-to-title`, `overlay.settings`, `overlay.gallery`, `overlay.timeline`, `overlay.legacy` |
 | Legacy picker | `legacy.target.1`, `legacy.target.2`, `legacy.target.3`, `legacy.cancel` |
-| Settings | `settings.back`, `settings.master`, `settings.music`, `settings.sfx`, `settings.mute`, `settings.reset-audio`, `settings.text-speed`, `settings.auto`, `settings.fullscreen`, `settings.reset-play`, `settings.key`, `settings.copy-path`, `settings.clear-key` |
+| Settings | `settings.master`, `settings.music`, `settings.sfx`, `settings.mute`, `settings.reset-audio`, `settings.text-speed`, `settings.auto`, `settings.fullscreen`, `settings.reset-play`, `settings.key`, `settings.copy-path`, `settings.clear-key`; `settings.back` only from the title's door |
 | Gallery | `gallery.card.<n>` (1-based, in entry order) |
 | Timeline | `timeline.card.<n>` (1-based, in declared order) |
 | Confirm | `confirm.yes`, `confirm.no` |
 
-Each id maps to one `MenuFocus` value in [`app/src/menu/state.rs`](../app/src/menu/state.rs). The map is `focus_ids` in [`app/src/keiko/controls.rs`](../app/src/keiko/controls.rs), with a test that every `MenuFocus` variant has exactly one id. A control added later gets an id in the same change (additive, §2.1). The play frame's quick row gets ids when variant E is built.
+Each id maps to one `MenuFocus` value in [`app/src/menu/state.rs`](../app/src/menu/state.rs). The map is `focus_ids` in [`app/src/keiko/controls.rs`](../app/src/keiko/controls.rs), with a test that every `MenuFocus` variant has exactly one id. A control added later gets an id in the same change (additive, §2.1). The play frame's five quick-row controls are clicked rather than walked, so each has an id and a focus value while none joins a walk. *(Amended 2026-11-24, with #114.)*
 
 **The control list (added 2026-11-27).** Each surface has a **control list**: the controls it draws that its walk can focus, plus its pointer-only controls, in walk order. The observation's `controls` field (§5.1), `activate`, the focus check (§4.3) and the menu walk (§9.5) all read this one list.
 
 - **The overlay's sub-views.** The Settings, Gallery and Timeline views opened from the overlay's door draw the overlay's top bar narrowed to Save and Load. Their lists therefore begin with `overlay.save-tab` and `overlay.load-tab`. The same views opened from the title's door draw no top bar, and their lists do not hold these ids.
-- **Pointer-only controls.** `settings.back` and `legacy.cancel` are drawn, but no walk key focuses them. A player reaches them by a click or leaves with `Esc`. They stay on their surfaces' lists. `activate` on one fails with `keiko.step.no-target` (§3.1), so a case uses `click` or `menu` instead.
-- **Empty lists.** The play surface, the still, the error screen, an empty Gallery and an empty Timeline list no control.
+- **Pointer-only controls.** The play frame's five quick-row ids, `settings.back` and `legacy.cancel` are drawn, but no walk key focuses them. A player reaches them by a click or leaves with `Esc`. They stay on their surfaces' lists. `activate` on one fails with `keiko.step.no-target` (§3.1), so a case uses `click` or `menu` instead. `settings.back` is the title's door's control: the contents page moved its way out to its own left column, so the Settings section the page draws has no back control, its list omits the id, and a case asserting one there reads it absent. *(Amended 2026-11-26.)*
+- **The page's foot.** The Gallery and the Timeline lists end with `overlay.resume` and, when the page draws it, `overlay.exit-to-title`, because their walks continue onto the contents page's foot. A view with no cards lists the foot too, since its walk reaches it on any arrow. *(Amended 2026-11-26, with #117.)*
+- **Empty lists.** The still, the error screen, an empty Gallery and an empty Timeline list no control other than that foot.
 
 ### 3.3 Raw input
 
@@ -211,7 +213,7 @@ A **take** executes one case from its first line to its last, in its own sandbox
 *Decided 2026-11-17: copy the text files, read the assets in place.*
 
 - **Where.** A fresh root per invocation, `<os-temp>/unmei-keiko-<pid>-<nonce>/`, and inside it one folder per take, `take-<n>/`.
-- **The sandbox pack.** `take-<n>/<pack-name>/` holds a copy of every file in the pack folder except `assets/`, `tests/` and any `.git/` folder. Each copied file follows the pack file rule of [content format §2](content-format.md#2-pack-layout): a symlink, a non-regular file or a file over 16 MiB fails the take before boot *(amended 2026-11-28)*. Sidecars therefore land in `take-<n>/`, beside the sandbox pack, by the normal [sidecar rule](../engine/src/sidecar.rs).
+- **The sandbox pack.** `take-<n>/<pack-name>/` holds a copy of every file in the pack folder except `assets/`, `tests/` and any `.git/` folder. Each copied file follows the pack file rule of [content format §2](content-format.md#2-pack-layout): a symlink, a non-regular file or a file over 16 MiB fails the take before boot *(amended 2026-11-28)*. Sidecars therefore land in `take-<n>/`, beside the sandbox pack, by the normal [sidecar rule](../engine/src/sidecar.rs). **The one-time legacy save** (`<pack-name>.save.ron`) is copied beside the sandbox pack when it sits beside the original one and passes the same pack file rule; one that does not is left behind rather than failing the take, because the player hides an unusable legacy save *(added 2026-12-01)*: it is the pack's own data, so the Save page offers its import entry in a take exactly as it does for a player, and an import inside a take renames the copy rather than the original.
 - **Assets.** `RuntimeConfig` gains an `asset_root`, defaulting to `<pack_root>/assets`. `shipping_app`, `schedule_app` and the pack loader's asset checks in [`app/src/core/pack.rs`](../app/src/core/pack.rs) read it instead of joining `assets` themselves. A take sets it to the original pack's `assets/` folder, read-only. The Keiko asset reader wraps Bevy's file reader and applies the asset faults. It is installed only by `keiko_app`.
 - **Credentials.** `take-<n>/config/` is the config dir passed to `credentials::resolve_launch`. `NANOGPT_API_KEY` and the endpoint override are never read, except by `--live` (§6).
 - **Cleanup.** The take folder is deleted when the take ends, unless `--keep` is given, in which case its path is printed. The root is deleted at exit if it is empty.
@@ -377,11 +379,13 @@ A `keiko.focus.hidden` finding is saved with no closing assertion. The focus che
 
 Text is the default. With `--format json`, every mode prints one JSON document to stdout:
 
-- `--take`: `{ "takes": [{ "case", "result": "pass" | "fail", "live", "failure": <finding> | null, "observation" }] }`.
-- `--step` and `--observe`: `{ "result", "failure", "observation" }`.
-- `--explore`: `{ "findings": [<finding> + "case": path], "coverage", "budget": { "limit", "used" } }`. An unsaved finding (§9.4) carries `"saved": false` in place of `case`, and the text form marks it `unsaved`. *(Amended 2026-11-17.)* With `--menus`, `coverage` is `{ "surfaces": [{ "surface", "focused", "listed", "never_focused": [id] }] }`. *(Amended 2026-11-27.)*
+- `--take`: `{ "takes": [{ "case", "result": "pass" | "fail", "live", "failure": <finding> | null, "observation" }], "plugin": [<finding>] }`. `plugin` lists the errors that dropped the pack's look, empty when it stands; the takes still pass. *(Amended 2026-12-03, with #120.)*
+- `--step` and `--observe`: `{ "result", "failure", "observation", "plugin": [<finding>] }`. *(Amended 2026-12-03, with #120.)*
+- `--explore`: `{ "findings": [<finding> + "case": path], "coverage", "budget": { "limit", "used" }, "plugin": [<finding>] }`. An unsaved finding (§9.4) carries `"saved": false` in place of `case`, and the text form marks it `unsaved`. *(Amended 2026-11-17.)* With `--menus`, `coverage` is `{ "surfaces": [{ "surface", "focused", "listed", "never_focused": [id] }] }`. *(Amended 2026-11-27. Amended 2026-12-03: `plugin`, with #120.)*
 
 A finding has the shape of the check's findings ([plugin family C3](plugin-family.md#5-pack-wide-check-and-preview)): `{ "file", "path", "rule", "message" }`. For a case, `file` is the case path and `path` is `line <n>`.
+
+A run whose pack's UI plugin failed a rule judges it once, before its first take, and every take draws the reference plugin ([UI plugin spec](ui-plugin-spec.md#10-boot-failure-and-the-notice-r7-r14) §10): the look the player shows for that pack. Every mode — `--take`, `--step`, `--observe`, `--explore` with or without `--menus` — prints one `plugin:` line saying so, then the failing findings, and carries the same findings in its document's `plugin` array. Neither changes the exit code — the pack plays, so the cases and the walk are the evidence (rule 17). *(Added 2026-12-03, with #120.)*
 
 ### 10.2 Rule ids
 
@@ -530,6 +534,9 @@ Each of these was amended in place on 2026-11-17, with a dated pointer to the se
 - **2026-11-18:** §3.2's control table gains `overlay.exit-to-title` (the rail control was mouse-only), §3.5's failing `log`/`no-log` assertion reports the log line it found, §9.4 reports one problem once instead of once per branch, and §14's fixture-pack set is D, L, G and B with the S/K cases over D's pack.
 - **2026-11-18 (slice 2):** §13 numbers a frame by its step's ordinal, writes a PNG in every mode that runs the step and puts the frames beside the real pack, and rule 25's `--observe` sentence now means the case file.
 - **2026-11-19:** §4.1's take session log holds the version header only, because a take installs no global log subscriber. §3.5's `log`/`no-log` assertions and §5's `log` field read the take's failure lines (`unmei::failure`, `error` and `warn` only), not the session log, so `expect log info` never matches and `expect no-log info` always passes. The grammar and the case version are unchanged.
+- **2026-11-24:** §3.2 gains the play frame's five quick-row ids, which the row's controls are reached by while play is up. The grammar and the case version are unchanged.
+- **2026-11-26:** §3.2's Settings row scopes `settings.back` to the title's door: Default look §4 moved the contents page's way out to its left column, so the Settings section the page draws has no back control and a case asserting one there reads it absent. The grammar and the case version are unchanged.
+- **2026-11-26 (#117):** §3.2's control lists end with the contents page's foot for the Gallery and the Timeline, whose walks continue onto it, and an empty view reaches that foot on any arrow. The change is additive, so the case version stays 1.
 - **2026-11-27 (slice 3, issue #179):** The maintainer decided all five of the issue's proposals, built in the order fixture packs, planned routes, menu walk, focus check, layout assertions. The decisions were layout assertions without golden images, so K14 holds; one rule id, `keiko.focus.hidden`, for the walk and the always-on check; and the menu walk as a mode of `--explore`. The changes:
   - §1 gains `--menus`.
   - §3.1's `activate` plans its route over the menu's one walk function.
@@ -553,6 +560,7 @@ Each of these was amended in place on 2026-11-17, with a dated pointer to the se
 - **2026-11-29 (issue #240):** §9.1 states the story walk's 1–9 option cap, which the code has followed since issue #191. No behaviour changes, so the case version stays 1.
 - **2026-11-29 (issue #234):** The maintainer decided that a `frame` readback that does not land within 120 s ends with `keiko.unsettled` and that a PNG write failure gets the new rule id `keiko.render.write`. A settle wait counts its limit from when it begins, `click` refuses a non-finite coordinate with `keiko.case.syntax`, and §15 gains rules 56–58. The id is additive, so the case version stays 1.
 - **2026-11-30 (issue #263):** The maintainer decided that the focus check also requires the focused control to be in view in every take that draws, that the menu walk draws on Settings, Gallery and Timeline, that the rule id stays `keiko.focus.hidden`, and that in view means wholly inside the nearest scroll container's visible box and the 1280×720 screen, within 1 pixel. §4.3, §9.5 and §13 are amended, and §15 gains rules 59–63. Because the drawn walk costs tens of minutes, the maintainer then decided that it runs in its own CI job and that the test step's walks stay undrawn, which §14 records. No rule id is added, so the case version stays 1.
+- **2026-12-01:** The sandbox also copies the pack's one-time legacy save, so a take can reach the import entry the player sees, and the preview can frame it (issue #118, §4.2). The original file is never touched.
 
 The requirements' list also names `check.yml`. It needs no change, because the gate is an integration test (§14).
 

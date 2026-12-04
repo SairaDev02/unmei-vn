@@ -243,47 +243,68 @@ impl SettingsDoor {
 }
 
 /// A synthetic Settings frame for the headless scroll tests: a bounded viewport
-/// with the twelve walk stops and the door-aware back control laid out one row
-/// at a time, standing in for the layout pass a core app does not run. The
-/// content keeps its natural height (13 rows), so the body has a real scroll
-/// range.
+/// with the twelve walk stops — and the door-aware back control, when the door
+/// draws one — laid out a row at a time, standing in for the layout pass a core
+/// app does not run. The content keeps its natural height, a row step per row
+/// drawn, so the body has a real scroll range.
 const SETTINGS_VIEWPORT: Vec2 = Vec2::new(680.0, 300.0);
 
 const SETTINGS_ROW: Vec2 = Vec2::new(440.0, 40.0);
 
 const SETTINGS_ROW_STEP: f32 = 60.0;
 
-const SETTINGS_ROWS: usize = 13;
+/// The rows' top edge in the synthetic frame. A plugin's own tree can draw the
+/// walk's first control under a heading taller than the panel, so the reveal
+/// cannot assume the first row starts at the viewport's top edge.
+#[derive(Resource)]
+struct RigLead(f32);
 
-const SETTINGS_CONTENT_HEIGHT: f32 = SETTINGS_ROWS as f32 * SETTINGS_ROW_STEP;
-
-const SETTINGS_MAX_SCROLL: f32 = SETTINGS_CONTENT_HEIGHT - SETTINGS_VIEWPORT.y;
-
-/// Lay the built Settings body and its controls out with the synthetic frame.
+/// Lay the built Settings body, its controls and the row each one sits in out
+/// with the synthetic frame: the focus reveal measures the row, so the frame has
+/// to place it on the control's own rect. The contents page hides the tree's way
+/// out and collapses its row, so the overlay's frame has one row fewer than the
+/// title's.
+///
+/// The frame lays the rows out where the body's scroll puts them, the way a real
+/// layout pass does: a row's transform is its content position minus the stored
+/// offset, never its content position alone.
 fn rig_settings_frame(
     mut commands: Commands,
+    lead: Option<Res<RigLead>>,
     mut bodies: Query<
-        (Entity, &mut ComputedNode),
+        (Entity, &mut ComputedNode, &bevy::ui::ScrollPosition),
         With<crate::presentation::settings_view::SettingsBody>,
     >,
     mut controls: Query<
-        (Entity, &MenuAction, &mut ComputedNode),
+        (Entity, &MenuAction, &Node, &mut ComputedNode),
         Without<crate::presentation::settings_view::SettingsBody>,
     >,
+    parents: Query<&ChildOf>,
+    mut row_boxes: Query<
+        &mut ComputedNode,
+        (
+            Without<crate::presentation::settings_view::SettingsBody>,
+            Without<MenuAction>,
+        ),
+    >,
 ) {
-    for (entity, mut node) in &mut bodies {
-        node.size = SETTINGS_VIEWPORT;
-        node.content_size = Vec2::new(SETTINGS_VIEWPORT.x, SETTINGS_CONTENT_HEIGHT);
-        commands
-            .entity(entity)
-            .insert(UiGlobalTransform::from_translation(SETTINGS_VIEWPORT / 2.0));
-    }
     let order: Vec<MenuAction> = crate::menu::SETTINGS_ORDER
         .iter()
         .map(|focus| crate::menu::action_for_focus(*focus))
         .collect();
-    for (entity, action, mut node) in &mut controls {
+    let lead = lead.as_deref().map_or(0.0, |lead| lead.0);
+    let scroll = bodies
+        .iter()
+        .map(|(_, _, scroll)| scroll.y)
+        .next()
+        .unwrap_or(0.0);
+    let mut rows = order.len();
+    for (entity, action, node, mut computed) in &mut controls {
+        if node.display == Display::None {
+            continue;
+        }
         let index = if *action == MenuAction::BackToSlots {
+            rows += 1;
             order.len()
         } else {
             match order.iter().position(|candidate| *candidate == *action) {
@@ -291,14 +312,27 @@ fn rig_settings_frame(
                 None => continue,
             }
         };
-        node.size = SETTINGS_ROW;
-        let y = index as f32 * SETTINGS_ROW_STEP;
+        computed.size = SETTINGS_ROW;
+        let y = lead + index as f32 * SETTINGS_ROW_STEP - scroll;
+        let translation = Vec2::new(SETTINGS_ROW.x / 2.0, y + SETTINGS_ROW.y / 2.0);
         commands
             .entity(entity)
-            .insert(UiGlobalTransform::from_translation(Vec2::new(
-                SETTINGS_ROW.x / 2.0,
-                y + SETTINGS_ROW.y / 2.0,
-            )));
+            .insert(UiGlobalTransform::from_translation(translation));
+        if let Ok(parent) = parents.get(entity) {
+            if let Ok(mut row) = row_boxes.get_mut(parent.parent()) {
+                row.size = SETTINGS_ROW;
+                commands
+                    .entity(parent.parent())
+                    .insert(UiGlobalTransform::from_translation(translation));
+            }
+        }
+    }
+    for (entity, mut node, _) in &mut bodies {
+        node.size = SETTINGS_VIEWPORT;
+        node.content_size = Vec2::new(SETTINGS_VIEWPORT.x, lead + rows as f32 * SETTINGS_ROW_STEP);
+        commands
+            .entity(entity)
+            .insert(UiGlobalTransform::from_translation(SETTINGS_VIEWPORT / 2.0));
     }
 }
 
@@ -323,6 +357,25 @@ fn settings_body(app: &App) -> Entity {
     entity_with::<crate::presentation::settings_view::SettingsBody>(app)
 }
 
+fn children_of(app: &App, entity: Entity) -> Vec<Entity> {
+    app.world()
+        .entity(entity)
+        .get::<Children>()
+        .map(|children| children.iter().collect())
+        .unwrap_or_default()
+}
+
+/// The synthetic frame's scroll range: the rows the door draws past the
+/// viewport.
+fn settings_max_scroll(app: &App) -> f32 {
+    let content = app
+        .world()
+        .get::<ComputedNode>(settings_body(app))
+        .expect("the rig sized the body")
+        .content_size;
+    (content.y - SETTINGS_VIEWPORT.y).max(0.0)
+}
+
 fn settings_scroll(app: &App) -> f32 {
     app.world()
         .get::<ScrollPosition>(settings_body(app))
@@ -330,9 +383,29 @@ fn settings_scroll(app: &App) -> f32 {
         .y
 }
 
-/// The focused control's top and bottom edges in the synthetic frame.
+/// The focused control's drawn top and bottom edges in the synthetic frame. The
+/// frame places the rows where the stored offset puts them, so a frame the
+/// reveal has just moved needs one more update before these edges are the ones
+/// a player would see. A list item's template copy carries the same action as
+/// the row it serves, and the frame only places the drawn one, so the drawn
+/// control is the one measured.
 fn settings_control_extent(app: &App, action: MenuAction) -> (f32, f32) {
-    let entity = action_entity(app, action);
+    let entity = app
+        .world()
+        .iter_entities()
+        .find_map(|entity| {
+            let candidate = entity.get::<MenuAction>()?;
+            if *candidate != action
+                || entity
+                    .get::<Node>()
+                    .is_some_and(|node| node.display == Display::None)
+            {
+                return None;
+            }
+            let node = entity.get::<ComputedNode>()?;
+            (node.size().min_element() > 0.0).then_some(entity.id())
+        })
+        .unwrap_or_else(|| panic!("no drawn control {action:?}"));
     let node = app.world().get::<ComputedNode>(entity).unwrap();
     let transform = app.world().get::<UiGlobalTransform>(entity).unwrap();
     let bottom = transform.translation.y + node.size.y / 2.0;
@@ -362,7 +435,9 @@ fn send_settings_wheel(app: &mut App, y: f32) {
 
 /// Both Settings doors mount a bounded, scrollable viewport with the groups at
 /// their natural height, so the lower controls the 1280×720 clipping hid keep
-/// their reach (`docs/title-and-menu.md` § Title layout §5).
+/// their reach (`docs/title-and-menu.md` § Title layout §5). The viewport is the
+/// plugin tree's own body box, so its content is the tree's: a body that filled
+/// the viewport would leave the lower rows clipped instead of scrollable.
 #[test]
 fn both_settings_doors_have_a_bounded_scroll_body() {
     for door in [SettingsDoor::Title, SettingsDoor::Overlay] {
@@ -394,12 +469,24 @@ fn both_settings_doors_have_a_bounded_scroll_body() {
             node.max_height != bevy::ui::Val::Auto || node.flex_grow >= 1.0,
             "{door:?}: the viewport is bounded"
         );
+        assert_eq!(
+            node.height,
+            bevy::ui::Val::Auto,
+            "{door:?}: the body keeps its content's natural height"
+        );
+        assert!(
+            !children_of(&app, body).is_empty(),
+            "{door:?}: the tree fills the body"
+        );
     }
 }
 
 /// A wheel over either Settings body changes what is visible, and reaching the
-/// bottom brings the door-aware back control into the viewport; a wheel off the
-/// body is ignored (`docs/title-and-menu.md` § Title layout §5/§7).
+/// bottom brings the last walk stop into the viewport; the title's door reveals
+/// its own back control there too, while the contents page's body has none — its
+/// way out is the page's left column, so the row around the tree's back control
+/// collapses. A wheel off the body is ignored (`docs/title-and-menu.md` § Title
+/// layout §5/§7).
 #[test]
 fn the_settings_wheel_scrolls_the_lower_controls_and_back_control_into_view() {
     for door in [SettingsDoor::Title, SettingsDoor::Overlay] {
@@ -427,22 +514,31 @@ fn the_settings_wheel_scrolls_the_lower_controls_and_back_control_into_view() {
             "{door:?}: the wheel moved the panel one line"
         );
 
-        // Wheeling to the bottom clamps and reveals the back control, which the
-        // 1280×720 clipping had left past the window edge.
-        for _ in 0..SETTINGS_ROWS {
+        for _ in 0..=crate::menu::SETTINGS_ORDER.len() {
             send_settings_wheel(&mut app, -1.0);
             app.update();
         }
         assert_eq!(
             settings_scroll(&app),
-            SETTINGS_MAX_SCROLL,
+            settings_max_scroll(&app),
             "{door:?}: the wheel clamps at the last group"
         );
-        let (back_top, back_bottom) = settings_control_extent(&app, MenuAction::BackToSlots);
-        let view_bottom = settings_scroll(&app) + SETTINGS_VIEWPORT.y;
+        app.update();
+        let (clear_top, clear_bottom) = settings_control_extent(&app, MenuAction::ClearKey);
         assert!(
-            back_top >= settings_scroll(&app) && back_bottom <= view_bottom,
-            "{door:?}: the back control is fully inside the viewport"
+            clear_top >= -0.5 && clear_bottom <= SETTINGS_VIEWPORT.y + 0.5,
+            "{door:?}: the last walk stop is fully inside the viewport (top {clear_top}, bottom {clear_bottom})"
+        );
+
+        let back = action_entity(&app, MenuAction::BackToSlots);
+        let drawn = app
+            .world()
+            .get::<Node>(back)
+            .is_some_and(|node| node.display != Display::None);
+        assert_eq!(
+            drawn,
+            matches!(door, SettingsDoor::Title),
+            "{door:?}: only the title's door draws the back control"
         );
     }
 }
@@ -498,13 +594,14 @@ fn the_settings_walk_reveals_every_focused_control() {
 
         let stops = crate::menu::SETTINGS_ORDER.len();
         for step in 0..stops {
+            app.update();
             let focus = menu(&app).focus;
             let action = crate::menu::action_for_focus(focus);
             let (top, bottom) = settings_control_extent(&app, action);
-            let scroll = settings_scroll(&app);
             assert!(
-                top >= scroll - 0.5 && bottom <= scroll + SETTINGS_VIEWPORT.y + 0.5,
-                "{door:?}: {focus:?} is fully visible (top {top}, bottom {bottom}, scroll {scroll})"
+                top >= -0.5 && bottom <= SETTINGS_VIEWPORT.y + 0.5,
+                "{door:?}: {focus:?} is fully visible (top {top}, bottom {bottom}, scroll {})",
+                settings_scroll(&app)
             );
             if step + 1 < stops {
                 press_and_update(&mut app, KeyCode::ArrowDown);
@@ -518,6 +615,97 @@ fn the_settings_walk_reveals_every_focused_control() {
         assert!(
             settings_scroll(&app) > 0.0,
             "{door:?}: reaching the lower controls scrolled the body"
+        );
+    }
+}
+
+/// Walking back up to the body's first control returns the view to the top, so
+/// the panel's own heading and the Audio group's heading are in sight again. The
+/// reveal that puts the row at the viewport's top edge used to scroll both out of
+/// sight on either door (`docs/title-and-menu.md` § Title layout §5).
+#[test]
+fn walking_back_to_the_first_control_returns_the_body_to_the_top() {
+    for door in [SettingsDoor::Title, SettingsDoor::Overlay] {
+        let mut app = door.app();
+        attach_settings_scroll_rig(&mut app);
+        app.update();
+        assert_eq!(settings_scroll(&app), 0.0, "{door:?}: starts at the top");
+
+        let stops = crate::menu::SETTINGS_ORDER.len();
+        for _ in 1..stops {
+            press_and_update(&mut app, KeyCode::ArrowDown);
+        }
+        assert_eq!(menu(&app).focus, MenuFocus::ClearKey, "{door:?}: last stop");
+        assert!(
+            settings_scroll(&app) > 0.0,
+            "{door:?}: the last stop sits below the headings"
+        );
+
+        for _ in 1..stops {
+            press_and_update(&mut app, KeyCode::ArrowUp);
+        }
+        assert_eq!(
+            menu(&app).focus,
+            MenuFocus::AudioMaster,
+            "{door:?}: back on the first control"
+        );
+        assert_eq!(
+            settings_scroll(&app),
+            0.0,
+            "{door:?}: the headings are back in sight"
+        );
+    }
+}
+
+/// A tree can draw the walk's first control below the fold. Returning to the top
+/// would then hide the very row the walk arrived on, so the first control is only
+/// taken to the top when it is wholly inside the viewport at offset 0; otherwise
+/// it is revealed like any other row, and the control stays in sight.
+#[test]
+fn a_first_control_drawn_below_the_fold_is_revealed_not_taken_to_the_top() {
+    for door in [SettingsDoor::Title, SettingsDoor::Overlay] {
+        let mut app = door.app();
+        attach_settings_scroll_rig(&mut app);
+        app.world_mut()
+            .insert_resource(RigLead(SETTINGS_VIEWPORT.y + 20.0));
+        app.update();
+        let master = MenuAction::AudioSlider(crate::settings::AudioControl::Master);
+        let (unscrolled_top, _) = settings_control_extent(&app, master);
+        assert!(
+            unscrolled_top >= SETTINGS_VIEWPORT.y,
+            "{door:?}: the rig drew the first row below the fold (top {unscrolled_top})"
+        );
+        let (top, bottom) = settings_control_extent(&app, master);
+        let scroll = settings_scroll(&app);
+        assert!(
+            top >= scroll - 0.5 && bottom <= scroll + SETTINGS_VIEWPORT.y + 0.5,
+            "{door:?}: the first frame reveals the row (top {top}, bottom {bottom}, scroll {scroll})"
+        );
+
+        let stops = crate::menu::SETTINGS_ORDER.len();
+        for _ in 1..stops {
+            press_and_update(&mut app, KeyCode::ArrowDown);
+        }
+        assert_eq!(menu(&app).focus, MenuFocus::ClearKey, "{door:?}: last stop");
+        for _ in 1..stops {
+            press_and_update(&mut app, KeyCode::ArrowUp);
+        }
+        assert_eq!(
+            menu(&app).focus,
+            MenuFocus::AudioMaster,
+            "{door:?}: back on the first control"
+        );
+
+        app.update();
+        let scroll = settings_scroll(&app);
+        let (top, bottom) = settings_control_extent(&app, master);
+        assert!(
+            top >= -0.5 && bottom <= SETTINGS_VIEWPORT.y + 0.5,
+            "{door:?}: the first control stays in sight (top {top}, bottom {bottom}, scroll {scroll})"
+        );
+        assert!(
+            scroll > 0.0,
+            "{door:?}: the body scrolled to the row instead of to the top"
         );
     }
 }

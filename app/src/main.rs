@@ -89,6 +89,14 @@ fn main() -> AppExit {
         return AppExit::from_code(code);
     }
 
+    if cli.export_ui {
+        let ui = match launch::export_target(&pack_root) {
+            Ok(ui) => ui,
+            Err(error) => return usage_error(&error),
+        };
+        return AppExit::from_code(unmei_app::export_ui::run(&ui));
+    }
+
     // A Keiko mode is a testing entry point, not a play session: it never builds
     // the shipping app, never opens a window and never touches the user's
     // settings, saves, read log, session log or credential file (spec §1).
@@ -129,9 +137,12 @@ fn main() -> AppExit {
     // one app-lifetime dev-mode value must be available before `LogPlugin`
     // installs the custom-layer hook (the later Monitor capture reads it there)
     // and before the runtime plugins read it for the F5/F9 gate.
+    let plugin_failure = unmei_app::layout::judge_pack(&pack_root);
+
     let runtime_config = RuntimeConfig::new(pack_root.clone(), credential_launch.resolver)
         .with_dev_mode(dev_mode)
-        .with_pack_origin(resolved.origin);
+        .with_pack_origin(resolved.origin)
+        .with_reference_look(plugin_failure.is_some());
 
     // Open/truncate the session log *before* the pack load, so the error
     // screen's log pointer is valid even for a broken pack.
@@ -176,6 +187,9 @@ fn main() -> AppExit {
             .insert_resource(clipboard)
             .insert_resource(key_check)
             .insert_resource(decision_factory);
+        if let Some(failure) = plugin_failure {
+            app.insert_resource(failure);
+        }
     });
 
     // The logger exists now, so a panic from here on also reaches

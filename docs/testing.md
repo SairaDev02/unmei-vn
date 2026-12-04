@@ -71,16 +71,22 @@ walks the demo pack, and building a renderer for each drawn take makes it take t
 The check gate is [`app/tests/check_gate.rs`](../app/tests/check_gate.rs). It runs the built
 `unmei-play` with `--check --format json` over the demo pack and over every fixture pack under
 `app/tests/check/`, asserting each pack's exit code, error and warning counts, and findings in the
-fixed order. It runs inside the same existing workspace test step, so `check.yml` gains no job
-([check and preview spec §11](check-preview-spec.md#11-the-gate-and-the-docs)).
+fixed order. One of its cases lends the reference plugin's own `ui/` folder to a copy of the demo
+pack and asserts no layout rule fires, which is [UI plugins §9](ui-plugin-spec.md#9-layout-rules-r22)
+rule 22 over all ten surfaces. It runs inside the same existing workspace test step, so `check.yml`
+gains no job ([check and preview spec §11](check-preview-spec.md#11-the-gate-and-the-docs)).
 
 The preview gate is [`app/tests/preview_gate.rs`](../app/tests/preview_gate.rs). It runs the built
 `unmei-play` with `--preview` over the demo pack on the software rasterizer, asserting the usage
 errors, each written frame's name and 1280×720 size, the reference finding for a line no park
 produces, a pack that fails to load, a machine with no fallback adapter, and a rerun that overwrites
-its own files only. One binary run over the demo pack also asserts §9.2's whole fixture slate, and
+its own files only. A layout-only test judges the reference plugin's own trees — every one a state can mount, with
+a legacy save beside the pack so the picker's state is reached — and asserts no rule fires. One
+binary run over the demo pack also asserts §12's whole fixture slate, and
 one over `app/tests/preview/sparse/` asserts that a state the pack cannot reach is a warning that
-leaves the exit code at 0. It runs inside the same existing workspace test step, so `check.yml` gains
+leaves the exit code at 0. A pack copied beside a legacy save previews the import dialog, and a pack
+lent the `app/tests/preview/play-only/ui/` fixture plugin draws its own play frames while every other
+frame stays byte-identical to the same pack previewed without a `ui/` (rule 18). It runs inside the same existing workspace test step, so `check.yml` gains
 no job ([check and preview spec §11](check-preview-spec.md#11-the-gate-and-the-docs)).
 
 ## External Dependencies

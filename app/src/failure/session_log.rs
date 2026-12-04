@@ -56,6 +56,15 @@ impl SessionLog {
         &self.path
     }
 
+    /// Append one line: what the launch learns before the app exists, such as a
+    /// plugin whose layout rules failed (ui-plugin spec §10).
+    pub fn write_line(&self, line: &str) {
+        if let Ok(mut file) = self.file.lock() {
+            let _ = writeln!(file, "{line}");
+            let _ = file.flush();
+        }
+    }
+
     pub(super) fn file(&self) -> Arc<Mutex<File>> {
         Arc::clone(&self.file)
     }

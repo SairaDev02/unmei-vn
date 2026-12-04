@@ -110,7 +110,7 @@ mod tests {
     }
 
     #[test]
-    fn a_tie_between_two_shortest_routes_takes_the_earlier_key_first() {
+    fn the_ledger_is_one_column_so_its_far_row_is_three_steps_down() {
         let menu = surface(MenuView::Slots);
         let route = plan(
             &menu,
@@ -118,8 +118,8 @@ mod tests {
             MenuFocus::Card(0),
             MenuFocus::Card(3),
         )
-        .expect("the grid's far corner is reachable");
-        assert_eq!(keys(&route), vec![KeyCode::ArrowDown, KeyCode::ArrowRight]);
+        .expect("the ledger's far row is reachable");
+        assert_eq!(keys(&route), vec![KeyCode::ArrowDown; 3]);
     }
 
     #[test]

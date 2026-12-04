@@ -20,7 +20,8 @@
 //! Each responsibility owns a module: [`rows`] the inventory table, [`funnel`]
 //! the one report path and the hold, [`notice`] the transient line, [`session_log`]
 //! the `<pack-dir>.log` sink, [`audio_setup`] the kira row-7 observer, and
-//! [`error_screen`] the unloadable-pack screen. This root re-exports them and
+//! [`error_screen`] the unloadable-pack screen. [`plugin`] carries row 27, the
+//! pack's look that failed to load. This root re-exports them and
 //! holds the `LogPlugin` composition hook, so every `failure::<name>` path
 //! callers already use stays the same.
 
@@ -28,6 +29,7 @@ mod audio_setup;
 mod error_screen;
 mod funnel;
 mod notice;
+mod plugin;
 mod rows;
 mod session_log;
 pub mod tap;
@@ -44,6 +46,8 @@ pub use audio_setup::{AudioSetupFailure, KIRA_SETUP_MESSAGE, KIRA_SETUP_TARGET};
 pub use error_screen::{default_pack_hint, error_screen_input, StartupFailure, MAX_SCREEN_LINES};
 pub use funnel::{report, DefensiveHold, Failure, FailureOutlets, Failures};
 pub use notice::{tick_notice, Notice, NOTICE_SECONDS};
+pub(crate) use plugin::report_plugin_failure;
+pub use plugin::PluginFailure;
 pub use rows::{FailureRow, Posture};
 pub use session_log::{
     file_layer, report_log_open_error, session_log_file_name, session_log_path_for, LogOpenError,

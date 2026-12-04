@@ -1,20 +1,126 @@
 use super::*;
 
-/// The title root's one radial gradient, so its resolved centre can be pinned
-/// without re-reading the whole entity tree.
+/// The built title's one radial gradient — the neutral underlay §2 draws under
+/// the backdrop art and the veil — so its resolved centre can be pinned without
+/// re-reading the whole entity tree.
 fn title_gradient_radial(app: &App) -> RadialGradient {
     let root = app
         .world()
         .iter_entities()
         .find_map(|entity| {
-            entity
-                .get::<crate::presentation::MenuRoot>()
-                .filter(|_| entity.get::<BackgroundGradient>().is_some())
-                .map(|_| entity.id())
+            let gradient = entity.get::<BackgroundGradient>()?;
+            gradient
+                .0
+                .iter()
+                .any(|gradient| matches!(gradient, bevy::ui::Gradient::Radial(_)))
+                .then_some(entity.id())
         })
-        .expect("the title root draws the neutral gradient");
+        .expect("the title draws the neutral radial gradient");
     single_radial(app, root)
 }
+
+/// The built title's left column: Default look §3 places it 104px in, 150px
+/// down and 420px wide.
+fn title_column(app: &App) -> Entity {
+    app.world()
+        .iter_entities()
+        .find_map(|entity| {
+            let node = entity.get::<Node>()?;
+            (node.left == Val::Px(104.0)
+                && node.top == Val::Px(150.0)
+                && node.width == Val::Px(420.0))
+            .then_some(entity.id())
+        })
+        .expect("the title's left column")
+}
+
+/// The node that draws §3's veil: the one linear gradient whose stops are the
+/// veil's three.
+fn veil_node(app: &App) -> Entity {
+    app.world()
+        .iter_entities()
+        .find_map(|entity| {
+            let gradient = entity.get::<BackgroundGradient>()?;
+            gradient
+                .0
+                .iter()
+                .any(|gradient| match gradient {
+                    bevy::ui::Gradient::Linear(linear) => {
+                        linear.stops.len() == 3 && linear.stops[2].color.to_srgba().alpha == 0.0
+                    }
+                    _ => false,
+                })
+                .then_some(entity.id())
+        })
+        .expect("the title draws the veil")
+}
+
+/// The item of the list that holds the control `action` carries.
+fn row_item(app: &App, action: MenuAction) -> Entity {
+    let control = app
+        .world()
+        .iter_entities()
+        .find_map(|entity| (entity.get::<MenuAction>() == Some(&action)).then_some(entity.id()))
+        .expect("the row's control");
+    parent_of(app, control)
+}
+
+/// The item's focus bar: the 12x2 box beside its label.
+fn focus_bar(app: &App, item: Entity) -> Entity {
+    children_of(app, item)
+        .into_iter()
+        .find(|child| {
+            app.world()
+                .get::<Node>(*child)
+                .is_some_and(|node| node.width == Val::Px(12.0) && node.height == Val::Px(2.0))
+        })
+        .expect("the row's focus bar")
+}
+
+/// The item's label text: the one child without a control whose box holds a
+/// text node.
+fn row_label(app: &App, item: Entity) -> Entity {
+    children_of(app, item)
+        .into_iter()
+        .filter(|child| app.world().entity(*child).get::<MenuAction>().is_none())
+        .find_map(|child| children_of(app, child).into_iter().next())
+        .expect("the row's label")
+}
+
+fn children_of(app: &App, entity: Entity) -> Vec<Entity> {
+    app.world()
+        .entity(entity)
+        .get::<Children>()
+        .map(|children| children.iter().collect())
+        .unwrap_or_default()
+}
+
+fn parent_of(app: &App, entity: Entity) -> Entity {
+    app.world()
+        .entity(entity)
+        .get::<ChildOf>()
+        .map(ChildOf::parent)
+        .expect("the entity has a parent")
+}
+
+fn alpha_of(app: &App, entity: Entity) -> f32 {
+    app.world()
+        .get::<BackgroundColor>(entity)
+        .map(|fill| fill.0.to_srgba().alpha)
+        .unwrap_or(0.0)
+}
+
+fn tone_of(app: &App, entity: Entity) -> Color {
+    app.world()
+        .get::<TextColor>(entity)
+        .map(|tone| tone.0)
+        .expect("the text draws a tone")
+}
+
+/// The reference look's tones, as the tokens declare them.
+const TEXT: Color = Color::srgba(0.90, 0.90, 0.92, 1.0);
+const DIM: Color = Color::srgba(0.80, 0.80, 0.85, 0.62);
+const FAINT: Color = Color::srgba(0.80, 0.80, 0.85, 0.35);
 
 /// The tone of Continue's reason line in the built title.
 fn title_reason_color(app: &App) -> Color {
@@ -31,8 +137,8 @@ fn title_reason_color(app: &App) -> Color {
         .expect("the reason line renders")
 }
 
-/// Assert the built title tree opens no scroll container and caps its column at
-/// the spec's width (`docs/title-and-menu.md` § Title layout §1).
+/// Assert the built title lays out in Default look §3's left column and opens
+/// no scroll container anywhere it draws.
 fn assert_title_never_scrolls(app: &mut App) {
     app.init_resource::<crate::presentation::MenuBuilt>();
     build_menu_ui(app);
@@ -45,24 +151,7 @@ fn assert_title_never_scrolls(app: &mut App) {
             );
         }
     }
-    let column = app
-        .world()
-        .iter_entities()
-        .find_map(|entity| {
-            let node = entity.get::<Node>()?;
-            (node.width == Val::Px(520.0)).then_some(node.clone())
-        })
-        .expect("the title column is the spec's 520px");
-    assert_eq!(column.max_width, Val::Percent(92.0));
-    assert!(
-        app.world().iter_entities().any(|entity| {
-            entity
-                .get::<Node>()
-                .map(|node| node.justify_content == JustifyContent::SpaceBetween)
-                .unwrap_or(false)
-        }),
-        "the foot row spans the column to split reason line and legend"
-    );
+    title_column(app);
 }
 
 #[test]
@@ -518,11 +607,215 @@ fn the_title_renders_the_wordmark_rows_caption_and_legend() {
     );
 }
 
+/// Default look §3: the title's left column sits 104px in and 150px down, 420px
+/// wide, with the veil over the backdrop, the reason line 26px under the rows
+/// and the legend at the frame's bottom right.
+#[test]
+fn the_title_draws_the_left_column_and_the_veil() {
+    let mut app = temp_title_app();
+    app.init_resource::<crate::presentation::MenuBuilt>();
+    build_menu_ui(&mut app);
+
+    let column = title_column(&app);
+    let node = app
+        .world()
+        .get::<Node>(column)
+        .expect("the column's node")
+        .clone();
+    assert_eq!(node.position_type, PositionType::Absolute);
+    assert_eq!(node.flex_direction, FlexDirection::Column);
+    assert_eq!(
+        node.row_gap,
+        Val::Px(46.0),
+        "the rows start 46px under the tagline"
+    );
+
+    let veil = veil_node(&app);
+    let root = parent_of(&app, veil);
+    let order = children_of(&app, root);
+    assert!(
+        app.world().get::<BackgroundGradient>(order[0]).is_some(),
+        "the tree draws the neutral gradient first (spec rule 42)"
+    );
+    assert_eq!(
+        order.get(2),
+        Some(&veil),
+        "the veil follows the gradient and the backdrop slot"
+    );
+    assert_eq!(
+        order.get(3),
+        Some(&column),
+        "the wordmark and rows draw over the veil"
+    );
+    let BackgroundGradient(gradients) = app
+        .world()
+        .get::<BackgroundGradient>(veil)
+        .expect("the veil draws a gradient");
+    let [bevy::ui::Gradient::Linear(linear)] = gradients.as_slice() else {
+        panic!("the veil is one linear gradient: {gradients:?}");
+    };
+    let stops: Vec<(Val, f32)> = linear
+        .stops
+        .iter()
+        .map(|stop| (stop.point, stop.color.to_srgba().alpha))
+        .collect();
+    assert_eq!(
+        stops,
+        vec![
+            (Val::Percent(0.0), 0.86),
+            (Val::Percent(38.0), 0.55),
+            (Val::Percent(62.0), 0.0)
+        ],
+        "§3's veil is dark at the left edge, through 38%, clear by 62%"
+    );
+
+    let reason = text_parent(&app, &menu(&app).continue_line);
+    let rows_box = parent_of(&app, reason);
+    assert_eq!(
+        app.world()
+            .get::<Node>(rows_box)
+            .expect("the rows box")
+            .row_gap,
+        Val::Px(26.0)
+    );
+
+    let legend = text_entity(&app, menu::TITLE_LEGEND);
+    let node = app.world().get::<Node>(legend).expect("the legend's node");
+    assert_eq!(node.position_type, PositionType::Absolute);
+    assert_eq!((node.right, node.bottom), (Val::Px(40.0), Val::Px(26.0)));
+}
+
+/// Default look §3's focused row: white, with the 12x2 FOCUS bar lit beside it
+/// and no ring on the control, and a disabled row dimmed but still in the walk.
+#[test]
+fn the_focused_row_is_white_with_the_focus_bar() {
+    let mut app = temp_title_app();
+    app.init_resource::<crate::presentation::MenuBuilt>();
+    build_menu_ui(&mut app);
+    app.update();
+
+    assert_eq!(
+        menu(&app).focus,
+        MenuFocus::TitleNewGame,
+        "the temp pack has no autosave, so focus starts on New Game"
+    );
+    let focused = row_item(&app, MenuAction::NewGame);
+    assert_eq!(alpha_of(&app, focus_bar(&app, focused)), 1.0);
+    assert_eq!(tone_of(&app, row_label(&app, focused)), TEXT);
+
+    let unfocused = row_item(&app, MenuAction::Quit);
+    assert_eq!(alpha_of(&app, focus_bar(&app, unfocused)), 0.0);
+    assert_eq!(tone_of(&app, row_label(&app, unfocused)), DIM);
+
+    let disabled = row_item(&app, MenuAction::Continue);
+    assert_eq!(
+        tone_of(&app, row_label(&app, disabled)),
+        FAINT,
+        "a disabled row is dimmed and stays in the walk"
+    );
+
+    let control = children_of(&app, focused)
+        .into_iter()
+        .find(|child| app.world().get::<MenuAction>(*child) == Some(&MenuAction::NewGame))
+        .expect("the row's control");
+    assert_eq!(
+        app.world()
+            .get::<Node>(control)
+            .expect("the control's node")
+            .border,
+        UiRect::ZERO,
+        "a focused row is the bar and the white label, not the overlay's ring"
+    );
+
+    app.world_mut().resource_mut::<MenuState>().focus = MenuFocus::TitleGallery;
+    app.update();
+    assert_eq!(
+        alpha_of(&app, focus_bar(&app, row_item(&app, MenuAction::Gallery))),
+        1.0,
+        "moving the focus lights the bar on the same frame"
+    );
+    assert_eq!(
+        alpha_of(&app, focus_bar(&app, focused)),
+        0.0,
+        "the row the focus left goes dark"
+    );
+    assert_eq!(tone_of(&app, row_label(&app, focused)), DIM);
+}
+
+/// Default look §3 spaces the five rows evenly: the maintainer's decision leaves
+/// `Quit`'s 14px gap out, because one item template cannot space its fifth item
+/// differently, and the format gains no property for it. The gap *inside* a row
+/// is a property the format has, so the bar keeps the row's left edge and the
+/// label sits 26px in, as the prototype does.
+#[test]
+fn the_five_rows_share_one_template_and_one_gap() {
+    let mut app = temp_title_app();
+    app.init_resource::<crate::presentation::MenuBuilt>();
+    build_menu_ui(&mut app);
+
+    let items = [
+        MenuAction::Continue,
+        MenuAction::NewGame,
+        MenuAction::OpenSettings,
+        MenuAction::Gallery,
+        MenuAction::Quit,
+    ]
+    .map(|action| row_item(&app, action));
+    let list = parent_of(&app, items[0]);
+    assert_eq!(
+        children_of(&app, list),
+        items.to_vec(),
+        "one list holds the five rows in Title §2's order, with no separator"
+    );
+    let first = app.world().get::<Node>(items[0]).expect("the item's node");
+    for item in &items[1..] {
+        assert_eq!(
+            app.world().get::<Node>(*item),
+            Some(first),
+            "every row is the one item template"
+        );
+    }
+    assert_eq!(
+        app.world()
+            .get::<Node>(list)
+            .expect("the list's node")
+            .row_gap,
+        Val::Px(0.0),
+        "the rows are evenly spaced, with no per-item offset"
+    );
+
+    let row = app.world().get::<Node>(items[0]).expect("the item's node");
+    assert_eq!(
+        row.column_gap,
+        Val::Px(14.0),
+        "the bar and the label are 14px apart"
+    );
+    assert_eq!(
+        row.padding,
+        UiRect::axes(Val::Px(0.0), Val::Px(10.0)),
+        "a list takes no gap, so the item's padding carries the prototype's pitch"
+    );
+    let bar = focus_bar(&app, items[0]);
+    let bar_node = app.world().get::<Node>(bar).expect("the bar's node");
+    assert_eq!(bar_node.width, Val::Px(12.0));
+    let px = |value: Val| match value {
+        Val::Px(px) => px,
+        other => panic!("expected pixels, got {other:?}"),
+    };
+    assert_eq!(
+        px(row.padding.left) + px(bar_node.width) + px(row.column_gap),
+        26.0,
+        "the label starts 26px in from the row's left edge"
+    );
+}
+
 /// The neutral title gradient's bright tone sits at the upper middle — the
 /// node's horizontal centre, ~28% down — not on the right edge, where
 /// `CENTER.at_percent(50, 28)` lands: a `UiPosition`'s `x`/`y` are offsets from
 /// the anchor, and `resolve` yields node-centre-relative coordinates
-/// (`docs/title-and-menu.md` § Title layout §2).
+/// (`docs/title-and-menu.md` § Title layout §2). The gradient is the reference
+/// plugin's `backdrop` component, so spec rule 42's positive half rides on this
+/// test together with the tree-order assertion above.
 #[test]
 fn the_title_gradient_centres_on_the_upper_middle() {
     let mut app = temp_title_app();
@@ -595,10 +888,14 @@ fn the_title_renders_the_tagline_uppercased_under_the_wordmark() {
         .manifest
         .name
         .clone();
-    let wordmark_block = text_parent(&app, &name);
+    let wordmark_block = parent_of(&app, text_parent(&app, &name));
+    let drawn: Vec<String> = children_of(&app, wordmark_block)
+        .into_iter()
+        .filter_map(|slot| child_texts(&app, slot).into_iter().next())
+        .collect();
     assert_eq!(
-        child_texts(&app, wordmark_block),
-        vec![name, "A DEMO PACK".to_string()],
+        drawn,
+        vec![name.clone(), "A DEMO PACK".to_string()],
         "the tagline is uppercased and sits directly under the wordmark"
     );
     let tracking = app.world().iter_entities().find_map(|entity| {
@@ -609,10 +906,78 @@ fn the_title_renders_the_tagline_uppercased_under_the_wordmark() {
     });
     assert_eq!(
         tracking,
-        Some(bevy::text::LetterSpacing::Px(
-            crate::presentation::title::TAGLINE_TRACKING_PX
-        )),
-        "the tagline carries the spec's tracking"
+        Some(bevy::text::LetterSpacing::Px(4.1)),
+        "the tagline carries the reference plugin's tracking token (spec rule 41)"
+    );
+    let wordmark = text_entity(&app, &name);
+    assert_eq!(
+        app.world()
+            .get::<bevy::text::LetterSpacing>(wordmark)
+            .copied(),
+        Some(bevy::text::LetterSpacing::Px(-1.28)),
+        "the wordmark is tightened by its own token"
+    );
+    for untracked in [
+        menu(&app).continue_line.clone(),
+        menu::TITLE_LEGEND.to_string(),
+    ] {
+        assert_eq!(
+            app.world()
+                .get::<bevy::text::LetterSpacing>(text_entity(&app, &untracked))
+                .copied(),
+            Some(bevy::text::LetterSpacing::Px(0.0)),
+            "{untracked:?} shares an untracked token"
+        );
+    }
+}
+
+/// Spec rule 42: the title's default gradient and its tagline's tracking come
+/// from the plugin's tree and tokens. A plugin whose title tree draws no
+/// gradient and whose tagline token states no tracking gets neither.
+#[test]
+fn a_plugin_without_the_gradient_or_the_tracking_gets_neither() {
+    let dir = temp_pack();
+    let pack_root = dir.path().join("pack");
+    let ui = pack_root.join("ui");
+    copy_dir(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("reference-plugin"),
+        &ui,
+    );
+    let tree = ui.join("surfaces").join("title.ron");
+    let body = std::fs::read_to_string(&tree).expect("the reference title tree");
+    let stripped: Vec<&str> = body
+        .lines()
+        .filter(|line| !line.contains("component: \"backdrop\""))
+        .collect();
+    std::fs::write(&tree, stripped.join("\n")).expect("the stripped tree");
+    let tokens = ui.join("tokens.ron");
+    let body = std::fs::read_to_string(&tokens).expect("the reference tokens");
+    std::fs::write(&tokens, body.replace("tracking_px: 4.1", "")).expect("the stripped tokens");
+
+    let mut app = boot_app(pack_root, None);
+    app.insert_resource(TempPack(dir));
+    app.init_resource::<crate::presentation::MenuBuilt>();
+    build_menu_ui(&mut app);
+
+    assert!(
+        !app.world()
+            .iter_entities()
+            .any(
+                |entity| entity.get::<BackgroundGradient>().is_some_and(|gradient| {
+                    gradient
+                        .0
+                        .iter()
+                        .any(|gradient| matches!(gradient, bevy::ui::Gradient::Radial(_)))
+                })
+            ),
+        "a title tree with no gradient draws none"
+    );
+    assert_eq!(
+        app.world()
+            .get::<bevy::text::LetterSpacing>(text_entity(&app, "A DEMO PACK"))
+            .copied(),
+        Some(bevy::text::LetterSpacing::Px(0.0)),
+        "a tagline token with no tracking tracks nothing"
     );
 }
 
@@ -659,11 +1024,17 @@ fn a_pack_without_a_tagline_renders_no_tagline_line() {
         .manifest
         .name
         .clone();
-    assert_eq!(
-        child_texts(&app, text_parent(&app, &name)),
-        vec![name],
-        "the wordmark sits alone"
-    );
+    let wordmark_block = parent_of(&app, text_parent(&app, &name));
+    let visible: Vec<String> = children_of(&app, wordmark_block)
+        .into_iter()
+        .filter(|slot| {
+            app.world()
+                .get::<Node>(*slot)
+                .is_some_and(|node| node.display != Display::None)
+        })
+        .flat_map(|slot| child_texts(&app, slot))
+        .collect();
+    assert_eq!(visible, vec![name], "the wordmark sits alone");
 }
 
 /// `{var}` interpolation is deliberately not performed on the tagline: the copy
@@ -747,8 +1118,8 @@ fn contain_size_fits_both_axes_and_preserves_aspect() {
 }
 
 /// `title_backdrop: "<id>"` draws `assets/backgrounds/<id>.png` full-window,
-/// unmodified — no veil, tint or overlay — over the gradient underlay
-/// (`docs/title-and-menu.md` § Title layout §2/§8).
+/// unmodified over the gradient underlay, with Default look §3's veil as a
+/// sibling over it (`docs/title-and-menu.md` § Title layout §2, Default look §3).
 #[test]
 fn the_title_draws_the_declared_backdrop_covering_the_window() {
     // The demo pack declares `title_backdrop: "school_gate"`.
@@ -774,6 +1145,27 @@ fn the_title_draws_the_declared_backdrop_covering_the_window() {
             .iter_entities()
             .any(|entity| entity.get::<BackgroundGradient>().is_some()),
         "the neutral gradient underlay stays beneath the art"
+    );
+    let art = app
+        .world()
+        .iter_entities()
+        .find_map(|entity| {
+            entity
+                .get::<crate::presentation::title::TitleBackdropImage>()
+                .map(|_| entity.id())
+        })
+        .expect("the art's node");
+    let slot = parent_of(&app, art);
+    let order = children_of(&app, parent_of(&app, slot));
+    assert_eq!(
+        order.get(1),
+        Some(&slot),
+        "the art draws over the tree's gradient"
+    );
+    assert_eq!(
+        order.get(2),
+        Some(&veil_node(&app)),
+        "§3's veil draws over the art"
     );
     assert!(
         !app.world().resource::<Notice>().is_showing(),
@@ -953,19 +1345,21 @@ fn a_declared_but_missing_backdrop_warns_once_and_draws_the_gradient() {
     );
 }
 
-/// Continue's reason line is muted while Continue is enabled and warm-warn
-/// while it explains a disabled Continue (`docs/title-and-menu.md` § Title
-/// layout §4, §8).
+/// Continue's reason line draws the tree's own tone in both states: Default look
+/// §3 places the line 26px under the rows and states no tone for it, so the
+/// reference plugin's `dim` stands — `faint` failed rule 15's 4.5:1 bar over the
+/// page at 12 px (#119) — and a disabled Continue reads from its dimmed row
+/// instead. § Title layout §4's warm-warn line is one of the rules §3 supersedes.
 #[test]
-fn the_reason_line_tone_follows_continue_enabled() {
+fn the_reason_line_draws_the_trees_tone_in_both_states() {
     let mut disabled = temp_title_app();
     disabled.init_resource::<crate::presentation::MenuBuilt>();
     build_menu_ui(&mut disabled);
     assert!(!menu(&disabled).continue_enabled);
     assert_eq!(
         title_reason_color(&disabled),
-        Color::srgb(0.86, 0.63, 0.40),
-        "a disabled Continue's reason line is warm"
+        DIM,
+        "a disabled Continue's reason line keeps the tree's tone"
     );
 
     let pack = pack_with_a_stamped_autosave();
@@ -975,8 +1369,8 @@ fn the_reason_line_tone_follows_continue_enabled() {
     build_menu_ui(&mut enabled);
     assert_eq!(
         title_reason_color(&enabled),
-        Color::srgba(0.80, 0.80, 0.85, 0.62),
-        "an enabled Continue's reason line is muted"
+        DIM,
+        "an enabled Continue's reason line is the same tone"
     );
 }
 
@@ -1082,10 +1476,6 @@ fn chrome_app(staging: StagingState) -> App {
         .init_resource::<TextReveal>()
         .insert_resource(AudioChannel::<Bgm>::default());
     attach_text_faces(&mut app);
-    app.world_mut()
-        .spawn((DialogueText, Text::new("a stale line")));
-    app.world_mut()
-        .spawn((HelpLine, Text::new("a stale help line")));
     app
 }
 
@@ -1188,7 +1578,7 @@ fn the_titles_sub_views_keep_the_title_silent() {
 }
 
 #[test]
-fn no_play_frame_is_drawn_while_the_title_is_up() {
+fn no_play_sprites_are_drawn_while_the_title_is_up() {
     let mut app = chrome_app(StagingState {
         background: Some("school_gate".into()),
         sprites: [("ace".to_string(), "neutral".to_string())].into(),
@@ -1197,9 +1587,6 @@ fn no_play_frame_is_drawn_while_the_title_is_up() {
 
     app.world_mut()
         .run_system_once(crate::presentation::play::sync_staging_visuals)
-        .unwrap();
-    app.world_mut()
-        .run_system_once(crate::presentation::play::sync_wait_ui)
         .unwrap();
     let sprites = |app: &App| {
         app.world()
@@ -1220,19 +1607,7 @@ fn no_play_frame_is_drawn_while_the_title_is_up() {
     app.world_mut()
         .run_system_once(crate::presentation::play::sync_staging_visuals)
         .unwrap();
-    app.world_mut()
-        .run_system_once(crate::presentation::play::sync_wait_ui)
-        .unwrap();
     assert_eq!(sprites(&app), 0, "no sprite is drawn behind the title");
-    let texts = all_texts(&app);
-    assert!(
-        !texts.iter().any(|text| text == "a stale line"),
-        "the dialogue box is cleared"
-    );
-    assert!(
-        !texts.iter().any(|text| text == "a stale help line"),
-        "the in-play help line is cleared"
-    );
 }
 
 #[test]
@@ -1261,7 +1636,6 @@ fn pointer_and_keyboard_agree_on_the_title_rows() {
 fn the_title_freezes_the_reveal_and_the_auto_dwell() {
     let pack = temp_pack();
     let mut app = app_for_pack(pack.path().join("pack"));
-    let _node = spawn_dialogue(&mut app);
     set_text_speed(&mut app, 0.04);
     enable_auto(&mut app);
     render_dialogue(&mut app);
@@ -1303,38 +1677,6 @@ fn leaving_the_titles_settings_flushes_a_dirty_file() {
     assert_eq!(menu(&app).view, MenuView::Title);
     assert!(settings_path(&app).exists(), "leaving flushes the file");
     assert!(audio(&app).muted);
-}
-
-#[test]
-fn the_title_copy_survives_the_play_ui_writer() {
-    let mut app = temp_title_app();
-    app.init_resource::<crate::presentation::MenuBuilt>();
-    build_menu_ui(&mut app);
-    let name = app
-        .world()
-        .resource::<Runtime>()
-        .runner
-        .pack()
-        .manifest
-        .name
-        .clone();
-
-    // The per-frame play-UI writer runs after the title is built; it must not
-    // blank the title's own text nodes.
-    app.world_mut()
-        .run_system_once(crate::presentation::play::sync_wait_ui)
-        .expect("sync_wait_ui runs");
-    let texts = all_texts(&app);
-    assert!(texts.contains(&name), "the wordmark survives: {texts:?}");
-    assert!(
-        texts.iter().any(|text| text == menu::TITLE_LEGEND),
-        "the legend survives"
-    );
-    assert_eq!(
-        title_label(&app, MenuAction::Gallery).as_deref(),
-        Some("Gallery"),
-        "Gallery's caption-free row survives"
-    );
 }
 
 #[test]
@@ -1384,7 +1726,6 @@ fn an_answer_arriving_while_the_title_is_up_is_held_until_continue() {
 fn continue_resumes_a_mid_reveal_line_where_it_stopped() {
     let pack = temp_pack();
     let mut app = app_for_pack(pack.path().join("pack"));
-    let _node = spawn_dialogue(&mut app);
     set_text_speed(&mut app, 0.04);
     render_dialogue(&mut app);
     advance_time(&mut app, 0.5);
@@ -1424,7 +1765,6 @@ fn live_continue_resumes_the_remaining_auto_dwell_and_disarms_skip() {
     // Arm a real (non-instant) reveal and let it finish, so the reveal clock is
     // a live, observable value the resumed Continue has to preserve.
     set_text_speed(&mut app, 0.04);
-    let _node = spawn_dialogue(&mut app);
     render_dialogue(&mut app);
     enable_auto(&mut app);
     advance_time(&mut app, 3.0); // finish the reveal
@@ -2139,7 +2479,6 @@ fn exit_to_title_renders_from_the_overlay_rail_with_its_confirm_copy() {
 fn cancelling_exit_to_title_changes_nothing() {
     let pack = temp_pack();
     let mut app = app_for_pack(pack.path().join("pack"));
-    let _node = spawn_dialogue(&mut app);
     set_text_speed(&mut app, 0.04);
     render_dialogue(&mut app);
     advance_time(&mut app, 0.5);

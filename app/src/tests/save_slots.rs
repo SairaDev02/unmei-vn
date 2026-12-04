@@ -563,11 +563,15 @@ fn the_legacy_card_is_shown_only_in_save_mode_while_importable() {
         "back in save mode it returns"
     );
 
-    app.world_mut().resource_mut::<MenuState>().focus = MenuFocus::Card(2);
+    app.world_mut().resource_mut::<MenuState>().focus = MenuFocus::Card(3);
     press_and_update(&mut app, KeyCode::ArrowDown);
     assert_eq!(menu(&app).focus, MenuFocus::LegacyCard);
+    press_and_update(&mut app, KeyCode::ArrowDown);
+    assert_eq!(menu(&app).focus, MenuFocus::Resume);
     press_and_update(&mut app, KeyCode::ArrowUp);
-    assert_eq!(menu(&app).focus, MenuFocus::Card(2));
+    assert_eq!(menu(&app).focus, MenuFocus::LegacyCard);
+    press_and_update(&mut app, KeyCode::ArrowUp);
+    assert_eq!(menu(&app).focus, MenuFocus::Card(3));
 
     let (app, _pack) = app_with_legacy();
     let mut app = app;
@@ -600,6 +604,22 @@ fn legacy_picker_labels_occupied_targets_as_overwrite() {
         targets[2].overwrite,
         "slot 3 is unreadable, still overwritable"
     );
+
+    build_pause_tree(&mut app);
+    let drawn = all_texts(&app);
+    for target in &targets {
+        assert!(
+            drawn.contains(&target.display()),
+            "{:?} draws its label: {drawn:?}",
+            target.slot
+        );
+        let detail = format!("{} - {}", target.status, target.detail);
+        assert!(
+            drawn.contains(&detail),
+            "{:?} draws its status line: {drawn:?}",
+            target.slot
+        );
+    }
 
     press_and_update(&mut app, KeyCode::ArrowDown);
     assert_eq!(menu(&app).focus, MenuFocus::LegacyTarget(1));

@@ -12,7 +12,7 @@ use unmei_engine::runner::Wait;
 use unmei_engine::{Pack, ScriptRunner};
 
 use super::CaseBuilder;
-use crate::keiko::preview::PreviewRequest;
+use super::Plan;
 
 /// One move that carries the replay from one park to the next.
 #[derive(Clone, Copy)]
@@ -102,7 +102,7 @@ impl Trail {
 
 /// Walk the script from the entry scene's top with the request's state and
 /// picks, taking the author's fallback at every decision point.
-pub(super) fn trail(pack: &Pack, request: &PreviewRequest) -> Trail {
+pub(super) fn trail(pack: &Pack, request: &Plan) -> Trail {
     let mut trail = Trail::default();
     let entry = pack.manifest.entry.clone();
     let mut state = pack.state.clone();
@@ -116,7 +116,7 @@ pub(super) fn trail(pack: &Pack, request: &PreviewRequest) -> Trail {
     }
     let mut picks = request.picks.iter().copied();
     let mut moves: Vec<Move> = Vec::new();
-    while trail.stops.len() < crate::keiko::preview::MAX_PARKS {
+    while trail.stops.len() < super::MAX_PARKS {
         let outcome = match runner.run() {
             Ok(outcome) => outcome,
             Err(error) => {
@@ -144,7 +144,7 @@ pub(super) fn trail(pack: &Pack, request: &PreviewRequest) -> Trail {
             moves: mem::take(&mut moves),
             park,
         });
-        match crate::keiko::preview::move_past(&mut runner, pack, &wait, &mut picks) {
+        match super::move_past(&mut runner, pack, &wait, &mut picks) {
             Ok(Some(index)) => moves.push(Move::Pick(index)),
             Ok(None) if matches!(wait, Wait::Say { .. }) => moves.push(Move::Advance),
             Ok(None) => {}
@@ -155,10 +155,10 @@ pub(super) fn trail(pack: &Pack, request: &PreviewRequest) -> Trail {
         }
     }
     trail.tail = moves;
-    if trail.stops.len() >= crate::keiko::preview::MAX_PARKS {
+    if trail.stops.len() >= super::MAX_PARKS {
         trail.stopped = Some(format!(
             "the script did not end within {} parks",
-            crate::keiko::preview::MAX_PARKS
+            super::MAX_PARKS
         ));
     }
     trail

@@ -47,6 +47,8 @@ fn request<'a>(case: &'a Case, pack: &'a Pack, root: &'a Path) -> TakeRequest<'a
         live: None,
         frames: None,
         draw: false,
+        reference_look: false,
+        layout: false,
     }
 }
 
@@ -73,6 +75,9 @@ fn scroll_settings_to_the_bottom(
 /// Scrolls the Settings body so the focused control straddles the viewport's
 /// top edge: half of it is clipped away. The offset is measured once, from the
 /// layout at the scroll the player left.
+///
+/// The control is the drawn one — the largest match of its action — because a
+/// list item's template copy carries the same action and lays out at zero size.
 fn clip_the_focus_in_half(world: &mut World, mut target: Local<Option<f32>>) {
     let Some(menu) = world.get_resource::<MenuState>().cloned() else {
         return;
@@ -85,7 +90,11 @@ fn clip_the_focus_in_half(world: &mut World, mut target: Local<Option<f32>>) {
         let mut nodes = world.query::<(&MenuAction, &ComputedNode, &UiGlobalTransform)>();
         let focused = nodes
             .iter(world)
-            .find(|(candidate, _, _)| **candidate == action)
+            .filter(|(candidate, node, _)| **candidate == action && node.size().min_element() > 0.0)
+            .max_by(|(_, a, _), (_, b, _)| {
+                let area = |node: &ComputedNode| node.size().x * node.size().y;
+                area(a).total_cmp(&area(b))
+            })
             .map(|(_, node, transform)| {
                 let scale = node.inverse_scale_factor();
                 let centre = transform.transform_point2(Vec2::ZERO) * scale;
@@ -253,7 +262,17 @@ fn the_menu_walk_draws_on_settings_and_saves_a_case_that_draws() {
         |app| {
             app.add_systems(Update, scroll_settings_to_the_bottom);
         },
-        || crate::keiko::explore::menus::run(&root, &pack, 20, Some("at-settings"), false, true),
+        || {
+            crate::keiko::explore::menus::run(
+                &root,
+                &pack,
+                20,
+                Some("at-settings"),
+                false,
+                true,
+                false,
+            )
+        },
     );
     let viewport: Vec<&serde_json::Value> = report
         .findings

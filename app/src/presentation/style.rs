@@ -14,9 +14,9 @@ pub(crate) struct TextFaces {
     pub(crate) sans_regular: Handle<Font>,
     pub(crate) sans_semibold: Handle<Font>,
     pub(crate) sans_bold: Handle<Font>,
-    /// Fira Mono Regular ships available but no rule currently uses it
-    /// (`docs/title-and-menu.md` § Type system §3).
-    #[allow(dead_code)]
+    /// Fira Mono Regular ships available; the renderer resolves a plugin's
+    /// `Fira Mono` at weight 400 with it (`docs/title-and-menu.md` § Type
+    /// system §3).
     pub(crate) mono_regular: Handle<Font>,
     pub(crate) mono_medium: Handle<Font>,
 }
@@ -61,15 +61,24 @@ impl TextFaces {
         self.font(self.sans_semibold.clone(), size)
     }
 
-    /// Plex Sans Bold — the wordmark's weight.
-    pub(crate) fn sans_bold(&self, size: f32) -> TextFont {
-        self.font(self.sans_bold.clone(), size)
-    }
-
     /// Fira Mono Medium — the annotation and machine-value face. Fira Mono
     /// Regular ships available but is deliberately unused.
     pub(crate) fn mono(&self, size: f32) -> TextFont {
         self.font(self.mono_medium.clone(), size)
+    }
+
+    /// The embedded face `family` at `weight`, when the player embeds it: the
+    /// renderer resolves a plugin's typography through this before falling back
+    /// (`docs/keiko-spec.md` § UI plugins' five faces).
+    pub(crate) fn embedded(&self, family: &str, weight: u16) -> Option<Handle<Font>> {
+        match (family, weight) {
+            ("IBM Plex Sans", 400) => Some(self.sans_regular.clone()),
+            ("IBM Plex Sans", 600) => Some(self.sans_semibold.clone()),
+            ("IBM Plex Sans", 700) => Some(self.sans_bold.clone()),
+            ("Fira Mono", 400) => Some(self.mono_regular.clone()),
+            ("Fira Mono", 500) => Some(self.mono_medium.clone()),
+            _ => None,
+        }
     }
 
     fn font(&self, face: Handle<Font>, size: f32) -> TextFont {
@@ -99,7 +108,6 @@ pub(super) const BUTTON_BG: Color = Color::srgb(0.16, 0.17, 0.22);
 
 pub(crate) const FOCUS: Color = Color::srgb(0.90, 0.62, 0.36);
 pub(super) const TEXT: Color = Color::srgb(0.90, 0.90, 0.92);
-pub(super) const DIM: Color = Color::srgba(0.80, 0.80, 0.85, 0.62);
 pub(super) const FAINT: Color = Color::srgba(0.80, 0.80, 0.85, 0.35);
 
 /// The size that scales `image` to cover `window`: both axes filled, aspect

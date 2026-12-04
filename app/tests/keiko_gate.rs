@@ -50,6 +50,160 @@ fn the_demo_packs_cases_pass() {
     );
 }
 
+/// UI plugin spec §10: every Keiko mode says once per run which look it drew. A
+/// walk over a pack whose plugin failed would otherwise look clean while it
+/// tested the reference plugin rather than the pack's own tree.
+#[test]
+fn every_keiko_mode_reports_a_dropped_look() {
+    let dir = tempfile::tempdir().unwrap();
+    let pack = dir.path().join("broken-look");
+    copy_dir(&demo_pack(), &pack);
+    copy_dir(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/preview/failed-look/ui"),
+        &pack.join("ui"),
+    );
+    std::fs::create_dir_all(pack.join("tests")).unwrap();
+    std::fs::write(
+        pack.join("tests/zz-draws.keiko"),
+        "keiko 1
+
+expect surface title
+frame title
+activate title.settings
+expect surface settings
+frame settings
+",
+    )
+    .unwrap();
+    let pack = pack.to_str().unwrap().to_string();
+
+    for (mode, rest) in [
+        ("--observe", vec!["zz-draws"]),
+        ("--explore", vec!["--budget", "20"]),
+        ("--explore", vec!["--menus", "--budget", "30"]),
+        ("--step", vec!["zz-stepped", "expect surface title"]),
+    ] {
+        let mut args = vec![pack.as_str(), mode];
+        args.extend(rest.iter().copied());
+        let output = run(&args);
+        let text = stdout(&output);
+        assert_eq!(
+            output.status.code(),
+            Some(0),
+            "{mode} {rest:?} over a dropped look:
+{text}
+{}",
+            stderr(&output)
+        );
+        assert!(
+            text.starts_with("plugin: the pack's look failed to load"),
+            "{mode} {rest:?} says which look it drew:
+{text}"
+        );
+        assert_eq!(
+            text.matches("plugin:").count(),
+            1,
+            "{mode} {rest:?} reports once per run:
+{text}"
+        );
+        assert!(
+            text.contains("ui.layout.outside"),
+            "{mode} {rest:?} names the rule:
+{text}"
+        );
+
+        let mut json_args = args.clone();
+        json_args.extend(["--format", "json"]);
+        let document: serde_json::Value =
+            serde_json::from_slice(&run(&json_args).stdout).expect("one document");
+        assert_eq!(
+            document["plugin"][0]["rule"], "ui.layout.outside",
+            "{mode} {rest:?} carries the plugin array: {document}"
+        );
+    }
+}
+
+/// UI plugin spec §15 rule 17: a pack whose plugin failed still plays and its
+/// cases pass, because every take draws the look the player draws — the
+/// reference plugin — and the run says so once, naming the rule. A drawing case
+/// is the one that can tell: over the pack's own tree its title control sits at
+/// x 1404 and the drawn check fails (that is `cfc9083`'s behaviour).
+#[test]
+fn a_pack_whose_plugin_failed_still_passes_its_drawing_cases() {
+    let dir = tempfile::tempdir().unwrap();
+    let pack = dir.path().join("broken-look");
+    copy_dir(&demo_pack(), &pack);
+    copy_dir(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/preview/failed-look/ui"),
+        &pack.join("ui"),
+    );
+    std::fs::create_dir_all(pack.join("tests")).unwrap();
+    std::fs::write(
+        pack.join("tests/zz-draws.keiko"),
+        "keiko 1
+
+expect surface title
+frame title
+activate title.settings
+expect surface settings
+frame settings
+",
+    )
+    .unwrap();
+
+    let output = run(&[pack.to_str().unwrap(), "--take"]);
+    let text = stdout(&output);
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "stdout:
+{text}
+stderr:
+{}",
+        stderr(&output)
+    );
+    assert!(text.contains("PASS zz-draws"), "{text}");
+    assert!(text.contains("PASS opening"), "{text}");
+    assert!(
+        text.starts_with(
+            "plugin: the pack's look failed to load, so every take draws the reference plugin
+"
+        ),
+        "the run says which look it drew, once:
+{text}"
+    );
+    assert_eq!(
+        text.matches("plugin:").count(),
+        1,
+        "reported once per run, not once per case:
+{text}"
+    );
+    assert!(
+        text.contains("ui.layout.outside"),
+        "the report names the rule:
+{text}"
+    );
+    assert!(
+        dir.path()
+            .join("broken-look.keiko/frames/zz-draws/1-title.png")
+            .exists(),
+        "the drawing case wrote its title frame"
+    );
+
+    let json = run(&[
+        pack.to_str().unwrap(),
+        "--take",
+        "zz-draws",
+        "--format",
+        "json",
+    ]);
+    let document: serde_json::Value = serde_json::from_slice(&json.stdout).expect("one document");
+    assert_eq!(document["takes"][0]["result"], "pass", "{document}");
+    let plugin = document["plugin"].as_array().expect("a plugin array");
+    assert_eq!(plugin.len(), 1, "{document}");
+    assert_eq!(plugin[0]["rule"], "ui.layout.outside", "{document}");
+}
+
 // Spec §15 rule 1: the launch grammar
 
 #[test]

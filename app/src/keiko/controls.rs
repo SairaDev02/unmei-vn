@@ -50,6 +50,11 @@ pub fn focus_ids() -> Vec<(MenuFocus, &'static str)> {
         (MenuFocus::ClearKey, "settings.clear-key"),
         (MenuFocus::ConfirmYes, "confirm.yes"),
         (MenuFocus::ConfirmNo, "confirm.no"),
+        (MenuFocus::QuickSave, "play.save"),
+        (MenuFocus::QuickLoad, "play.load"),
+        (MenuFocus::QuickAuto, "play.auto"),
+        (MenuFocus::QuickSkip, "play.skip"),
+        (MenuFocus::QuickMenu, "play.menu"),
     ]
 }
 
@@ -122,9 +127,15 @@ pub fn surface_ids(
 
 /// The focus check (spec §4.3): a message naming the focus and the surface
 /// when the surface lists controls and the focus names none of them.
+///
+/// The play frame's list is the quick row, which is clicked rather than walked,
+/// and its focus is the menu's last one, so a closed menu is never hidden.
 pub fn hidden_focus(world: &World) -> Option<String> {
     let menu = world.get_resource::<MenuState>()?;
     let (gallery_entries, timeline_entries) = entry_counts(world);
+    if !menu.open {
+        return None;
+    }
     let ids = surface_ids(menu, gallery_entries, timeline_entries);
     if ids.is_empty() {
         return None;
@@ -170,12 +181,24 @@ fn entry_counts(world: &World) -> (usize, usize) {
         .unwrap_or((0, 0))
 }
 
+/// A surface's own list, before the sub-views' narrowed top bar is added. The
+/// play frame's five quick-row ids are the closed menu's list: they are clicked,
+/// never walked (`docs/keiko-spec.md` §3.2).
 fn view_ids(menu: &MenuState, gallery_entries: usize, timeline_entries: usize) -> Vec<String> {
     if menu.confirm.is_some() {
         return vec!["confirm.yes".to_string(), "confirm.no".to_string()];
     }
     if !menu.open {
-        return Vec::new();
+        return [
+            "play.save",
+            "play.load",
+            "play.auto",
+            "play.skip",
+            "play.menu",
+        ]
+        .into_iter()
+        .map(str::to_string)
+        .collect();
     }
     match menu.view {
         MenuView::Title => [
@@ -207,6 +230,9 @@ fn view_ids(menu: &MenuState, gallery_entries: usize, timeline_entries: usize) -
             if menu.legacy_importable {
                 ids.push("overlay.legacy".to_string());
             }
+            if crate::menu::exit_to_title_shown(menu) {
+                ids.push("overlay.exit-to-title".to_string());
+            }
             if let Some(picker) = &menu.picker {
                 let _ = picker;
                 ids.extend(
@@ -224,7 +250,6 @@ fn view_ids(menu: &MenuState, gallery_entries: usize, timeline_entries: usize) -
         }
         MenuView::Settings => {
             let mut ids: Vec<String> = [
-                "settings.back",
                 "settings.master",
                 "settings.music",
                 "settings.sfx",
@@ -241,8 +266,9 @@ fn view_ids(menu: &MenuState, gallery_entries: usize, timeline_entries: usize) -
             .into_iter()
             .map(str::to_string)
             .collect();
-            // The rail's session-scoped stop, past the Decisions group
-            // (`docs/title-and-menu.md` §4).
+            if menu.title_surface_up() {
+                ids.push("settings.back".to_string());
+            }
             if crate::menu::exit_to_title_shown(menu) {
                 ids.push("overlay.exit-to-title".to_string());
             }
@@ -250,16 +276,37 @@ fn view_ids(menu: &MenuState, gallery_entries: usize, timeline_entries: usize) -
         }
         MenuView::Gallery => {
             if menu.gallery_still {
-                Vec::new()
-            } else {
-                (0..gallery_entries).map(gallery_card_id).collect()
+                return Vec::new();
             }
+            let mut ids: Vec<String> = (0..gallery_entries).map(gallery_card_id).collect();
+            ids.extend(foot_ids(menu));
+            ids
         }
-        MenuView::Timeline => (0..timeline_entries).map(timeline_card_id).collect(),
+        MenuView::Timeline => {
+            let mut ids: Vec<String> = (0..timeline_entries).map(timeline_card_id).collect();
+            ids.extend(foot_ids(menu));
+            ids
+        }
     }
 }
 
-/// Whether a control can be activated right now.
+/// The page's foot, which every section sharing the page's column draws: the
+/// Gallery's and the Timeline's walks end on it as the ledger's does
+/// (`docs/title-and-menu.md` § Default look §4).
+fn foot_ids(menu: &MenuState) -> Vec<String> {
+    if menu.title_surface_up() {
+        return Vec::new();
+    }
+    let mut ids = vec!["overlay.resume".to_string()];
+    if crate::menu::exit_to_title_shown(menu) {
+        ids.push("overlay.exit-to-title".to_string());
+    }
+    ids
+}
+
+/// Whether a control can be activated right now. A ledger row whose action is
+/// disabled — an empty autosave in Save, an unreadable slot in Load — is drawn
+/// muted and does nothing (`docs/title-and-menu.md` § Default look §4).
 pub fn is_enabled(menu: &MenuState, id: &str, world: &World) -> bool {
     match id {
         "title.continue" => menu.continue_enabled,
@@ -267,6 +314,20 @@ pub fn is_enabled(menu: &MenuState, id: &str, world: &World) -> bool {
         "settings.clear-key" => world
             .get_resource::<crate::credentials::CredentialsState>()
             .is_some_and(|state| !state.row.is_from_environment()),
+        id if id.starts_with("overlay.slot.") || id == "overlay.legacy" => {
+            let slot = match id {
+                "overlay.slot.1" => Slot::Manual(1),
+                "overlay.slot.2" => Slot::Manual(2),
+                "overlay.slot.3" => Slot::Manual(3),
+                "overlay.slot.autosave" => Slot::Autosave,
+                _ => return true,
+            };
+            menu.slots
+                .iter()
+                .find(|info| info.slot == slot)
+                .map(|info| crate::menu::card_action(info, menu.mode).action.is_some())
+                .unwrap_or(false)
+        }
         id if id.starts_with("timeline.card.") => {
             let Some(index) = indexed(id, "timeline.card.") else {
                 return false;
@@ -295,6 +356,11 @@ pub(super) fn action_for_id(id: &str) -> Option<MenuAction> {
         "title.settings" => MenuAction::OpenSettings,
         "title.gallery" => MenuAction::Gallery,
         "title.quit" => MenuAction::Quit,
+        "play.save" => MenuAction::QuickSave,
+        "play.load" => MenuAction::QuickLoad,
+        "play.auto" => MenuAction::QuickAuto,
+        "play.skip" => MenuAction::QuickSkip,
+        "play.menu" => MenuAction::QuickMenu,
         "overlay.save-tab" => MenuAction::SetMode(MenuMode::Save),
         "overlay.load-tab" => MenuAction::SetMode(MenuMode::Load),
         "overlay.slot.1" => MenuAction::Card(0),
@@ -382,44 +448,9 @@ fn labels_by_action(world: &mut World) -> Vec<(MenuAction, String)> {
         .collect();
     nodes
         .into_iter()
-        .map(|(action, entity)| (action, node_label(world, entity)))
+        .map(|(action, entity)| (action, super::labels::node_label(world, entity)))
         .filter(|(_, label)| !label.is_empty())
         .collect()
-}
-
-fn node_label(world: &World, entity: Entity) -> String {
-    let mut label = String::new();
-    collect_label(world, entity, &mut label, 0);
-    label.split_whitespace().collect::<Vec<_>>().join(" ")
-}
-
-fn collect_label(world: &World, entity: Entity, out: &mut String, depth: usize) {
-    if depth > 6 {
-        return;
-    }
-    // A hidden node's text is not on screen, so it is not part of the
-    // control's label. The key row's placeholder is the one such child: it is
-    // drawn only while the row is `Not set` and the field empty.
-    if world.get::<Visibility>(entity) == Some(&Visibility::Hidden) {
-        return;
-    }
-    // Separate fragments with one space: a control's label is the text its
-    // parts show, in reading order, not those parts run together. `node_label`
-    // then collapses the result to single spaces.
-    if out.chars().last().is_some_and(|last| last != ' ') {
-        out.push(' ');
-    }
-    if let Some(text) = world.get::<Text>(entity) {
-        out.push_str(text.as_str());
-    }
-    if let Some(span) = world.get::<bevy::text::TextSpan>(entity) {
-        out.push_str(&span.0);
-    }
-    if let Some(children) = world.get::<Children>(entity) {
-        for child in children.iter() {
-            collect_label(world, child, out, depth + 1);
-        }
-    }
 }
 
 /// Every id in the engine's table maps to a focus target and back.

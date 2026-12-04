@@ -12,6 +12,7 @@ use bevy::asset::AssetPlugin;
 use bevy::image::TextureAtlasPlugin;
 use bevy::log::LogPlugin;
 use bevy::prelude::*;
+use bevy::ui::IsDefaultUiCamera;
 use bevy::window::WindowPlugin;
 
 use crate::failure::{app_log_layer, SessionLogResult};
@@ -241,6 +242,47 @@ pub fn keiko_app(
         bevy::image::CompressedImageFormats::NONE,
     ));
     app.add_plugins(UnmeiPlugin);
+    app
+}
+
+/// Build the renderer-free app the layout rules judge (ui-plugin spec §9, §10):
+/// [`keiko_app`] with a 1280×720 layout target, so every rect the rules read is
+/// in the reference pixels the frame is measured in.
+///
+/// Without a camera the layout target is 0×0 and every root collapses silently
+/// to nothing, which a rules pass would read as "every control is empty". The
+/// camera carries no renderer: `UiPlugin` reads its viewport for the target, and
+/// this app has no `CameraPlugin`, no window and no GPU.
+pub fn keiko_app_layout(
+    config: RuntimeConfig,
+    session_log: SessionLogResult,
+    clipboard: crate::credentials::ClipboardPort,
+    key_check: crate::KeyCheckChannel,
+    decision_factory: crate::DecisionFactory,
+    asset_faults: std::sync::Arc<crate::keiko::assets::AssetFaults>,
+) -> App {
+    let mut app = keiko_app(
+        config,
+        session_log,
+        clipboard,
+        key_check,
+        decision_factory,
+        asset_faults,
+    );
+    app.world_mut().spawn((
+        Camera {
+            viewport: Some(bevy::camera::Viewport {
+                physical_position: UVec2::ZERO,
+                physical_size: UVec2::new(
+                    crate::layout::snapshot::FRAME.x as u32,
+                    crate::layout::snapshot::FRAME.y as u32,
+                ),
+                ..default()
+            }),
+            ..default()
+        },
+        IsDefaultUiCamera,
+    ));
     app
 }
 

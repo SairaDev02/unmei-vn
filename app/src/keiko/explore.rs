@@ -167,8 +167,17 @@ impl Branch {
     }
 }
 
-/// Run the exploration walk.
-pub fn run(pack_root: &Path, pack: &Pack, budget: u32, from: Option<&str>, keep: bool) -> Report {
+/// Run the exploration walk. `reference_look` draws every take from the
+/// reference plugin, because the pack's own look failed a rule (ui-plugin spec
+/// §10).
+pub fn run(
+    pack_root: &Path,
+    pack: &Pack,
+    budget: u32,
+    from: Option<&str>,
+    keep: bool,
+    reference_look: bool,
+) -> Report {
     let mut used = 0u32;
     let mut budget_spent = false;
     let mut collected = Collected::default();
@@ -215,7 +224,7 @@ pub fn run(pack_root: &Path, pack: &Pack, budget: u32, from: Option<&str>, keep:
     let mut coverage = Coverage::new(pack);
     let mut queue: VecDeque<(Branch, TakeResult)> = VecDeque::new();
     used += start.steps.len() as u32;
-    let start_result = execute(pack_root, pack, &start, keep);
+    let start_result = execute(pack_root, pack, &start, keep, reference_look);
     queue.push_back((start, start_result));
 
     while let Some((branch, result)) = queue.pop_front() {
@@ -245,7 +254,7 @@ pub fn run(pack_root: &Path, pack: &Pack, budget: u32, from: Option<&str>, keep:
                 break;
             }
             used += cost;
-            let child_result = execute(pack_root, pack, &child, keep);
+            let child_result = execute(pack_root, pack, &child, keep, reference_look);
             children.push((child, child_result));
         }
         // The stuck rule: every move leaves this park where it was, or lands on
@@ -297,7 +306,13 @@ pub fn run(pack_root: &Path, pack: &Pack, budget: u32, from: Option<&str>, keep:
     }
 }
 
-fn execute(pack_root: &Path, pack: &Pack, branch: &Branch, keep: bool) -> TakeResult {
+fn execute(
+    pack_root: &Path,
+    pack: &Pack,
+    branch: &Branch,
+    keep: bool,
+    reference_look: bool,
+) -> TakeResult {
     let case = unmei_engine::keiko::Case {
         headers: branch.headers.clone(),
         steps: branch.steps.clone(),
@@ -311,6 +326,8 @@ fn execute(pack_root: &Path, pack: &Pack, branch: &Branch, keep: bool) -> TakeRe
         keep,
         live: None,
         frames: None,
+        reference_look,
+        layout: false,
         draw: branch.draws,
     })
 }

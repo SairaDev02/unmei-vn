@@ -1,8 +1,9 @@
 //! The preview gate: the built binary draws the demo pack on the software
 //! rasterizer (check and preview spec §11, §13 rules 21-27).
 //!
-//! Every rendered take costs seconds, so the cases below assert what a frame is
-//! — its name, its folder and its 1280×720 size — and never its pixels.
+//! Every rendered take costs seconds, so the cases below assert what a frame is —
+//! its name, its folder and its 1280×720 size — and read pixels only where the
+//! rule is about them (rule 18's fallback, compared byte for byte).
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -136,11 +137,12 @@ fn preview_usage_errors_exit_two_before_startup() {
     );
 }
 
-// Spec §13 rule 24: `--preview` alone writes §9.2's fixture states, and a state
-// a pack cannot reach is a warning that leaves the exit code at 0
-
-/// With no selector the preview writes §9.2's fixture states without any help,
-/// and a folder it is given is created when missing.
+/// With no selector the preview writes §12's fixture states without any help,
+/// one 1280×720 PNG per state it reaches, and a folder it is given is created
+/// when missing — spec §15 rule 24. A state a pack cannot reach is a warning that
+/// leaves the exit code at 0. The demo pack declares no scene order, so the
+/// Timeline has no card, and it carries no legacy save, so its Save page offers
+/// no import.
 #[test]
 fn the_preview_alone_writes_the_demo_packs_fixture_states() {
     let dir = tempfile::tempdir().expect("a temp dir");
@@ -157,33 +159,32 @@ fn the_preview_alone_writes_the_demo_packs_fixture_states() {
         stdout(&output),
         stderr(&output)
     );
-    // Every state this pack reaches is one 1280×720 PNG. The demo pack declares
-    // no scene order, so the Timeline has no card and its one confirm is the
-    // state it cannot reach (spec §9.2).
     let states: Vec<&str> = SLATE_STATES
         .iter()
         .copied()
-        .filter(|name| *name != TIMELINE_CONFIRM)
+        .filter(|name| !UNREACHABLE.contains(name))
         .collect();
     assert_eq!(written(&out), expected(&states));
     for name in states {
         assert_eq!(size(&out.join(name)), (1280, 720), "{name}");
     }
     let text = stdout(&output);
-    assert!(text.contains("preview: 0 errors, 1 warnings"), "{text}");
-    assert!(
-        text.contains("preview: confirm-timeline-jump: "),
-        "the warning names the state:\n{text}"
-    );
+    assert!(text.contains("preview: 0 errors, 2 warnings"), "{text}");
+    for state in ["confirm-timeline-jump", "legacy-picker"] {
+        assert!(
+            text.contains(&format!("preview: {state}: ")),
+            "the warning names the state:\n{text}"
+        );
+    }
     assert_eq!(
         text.matches("[preview.state.unreachable]").count(),
-        1,
+        2,
         "{text}"
     );
 }
 
 /// A pack that reaches only some of the states writes the rest, reports the
-/// others as warnings naming them, and still exits 0 (spec §9.2, §13 rule 24).
+/// others as warnings naming them, and still exits 0 (spec §12, §13 rule 24).
 #[test]
 fn a_pack_with_only_unreachable_states_exits_zero() {
     let dir = tempfile::tempdir().expect("a temp dir");
@@ -200,16 +201,17 @@ fn a_pack_with_only_unreachable_states_exits_zero() {
         stdout(&output),
         stderr(&output)
     );
-    const SPARSE_STATES: [&str; 18] = [
+    const SPARSE_STATES: [&str; 19] = [
         "title-fresh.png",
         "title-continue.png",
+        "title-settings.png",
         "narration.png",
         "scene-end.png",
-        "menu-save.png",
-        "menu-load.png",
-        "menu-settings.png",
-        "menu-gallery.png",
-        "menu-timeline.png",
+        "contents-save.png",
+        "contents-load.png",
+        "contents-timeline.png",
+        "contents-gallery.png",
+        "contents-settings.png",
         "confirm-overwrite.png",
         "confirm-load.png",
         "confirm-reset-audio.png",
@@ -222,8 +224,8 @@ fn a_pack_with_only_unreachable_states_exits_zero() {
     ];
     assert_eq!(written(&out), expected(&SPARSE_STATES));
     let text = stdout(&output);
-    assert!(text.contains("preview: 0 errors, 4 warnings"), "{text}");
-    for state in ["say", "choice", "decision", "still"] {
+    assert!(text.contains("preview: 0 errors, 5 warnings"), "{text}");
+    for state in ["say", "choice", "decision", "still", "legacy-picker"] {
         assert!(
             text.contains(&format!("preview: {state}: ")),
             "the warning names `{state}`:\n{text}"
@@ -232,26 +234,28 @@ fn a_pack_with_only_unreachable_states_exits_zero() {
     }
     assert_eq!(
         text.matches("[preview.state.unreachable]").count(),
-        4,
+        5,
         "{text}"
     );
 }
 
-/// The slate's states in §9.2's order, as the file names they write.
-const SLATE_STATES: [&str; 22] = [
+/// The slate's states in §12's order, as the file names they write.
+const SLATE_STATES: [&str; 24] = [
     "title-fresh.png",
     "title-continue.png",
+    "title-settings.png",
     "say.png",
     "narration.png",
     "choice.png",
     "decision.png",
     "scene-end.png",
-    "menu-save.png",
-    "menu-load.png",
-    "menu-settings.png",
-    "menu-gallery.png",
-    "menu-timeline.png",
+    "contents-save.png",
+    "contents-load.png",
+    "contents-timeline.png",
+    "contents-gallery.png",
+    "contents-settings.png",
     "still.png",
+    "legacy-picker.png",
     "confirm-overwrite.png",
     "confirm-load.png",
     "confirm-reset-audio.png",
@@ -263,9 +267,261 @@ const SLATE_STATES: [&str; 22] = [
     "confirm-timeline-jump.png",
 ];
 
-/// The one state the demo pack cannot reach: the Timeline confirm needs a
-/// declared scene order and the demo pack has none.
-const TIMELINE_CONFIRM: &str = "confirm-timeline-jump.png";
+/// The states the pack's own plugin draws, so rule 18 expects them to differ.
+const PLAY_STATES: [&str; 5] = [
+    "say.png",
+    "narration.png",
+    "choice.png",
+    "decision.png",
+    "scene-end.png",
+];
+
+/// The frames whose words carry a value that changes between two runs, so they
+/// cannot compare two looks: `confirm-overwrite` and `confirm-load` draw a slot's
+/// saved-at stamp, and `confirm-clear-key` names the take's own credential path.
+const VOLATILE: [&str; 3] = [
+    "confirm-overwrite.png",
+    "confirm-load.png",
+    "confirm-clear-key.png",
+];
+
+/// The two states the demo pack cannot reach: the Timeline confirm needs a
+/// declared scene order and the demo pack has none, and the legacy picker needs
+/// a one-time legacy save beside the pack.
+const UNREACHABLE: [&str; 2] = ["confirm-timeline-jump.png", "legacy-picker.png"];
+
+/// A one-time legacy save in the shape a slice-0 player wrote it: the engine's
+/// own `SaveFile`, in the entry scene, with nothing parked.
+const LEGACY_SAVE: &str = "(
+    version: 1,
+    state: {},
+    scene_id: \"first_meeting\",
+    pc: 0,
+    wait: None,
+    staging: (background: None, sprites: {}, bgm: None),
+)";
+
+/// A fixture folder under `tests/preview`, for a plugin a test lends a pack.
+fn preview_fixture(name: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/preview")
+        .join(name)
+}
+
+/// Copy a pack tree, so a test can give the same pack two different `ui/`
+/// folders.
+fn copy_dir(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).expect("a folder");
+    for entry in std::fs::read_dir(from).expect("a readable folder") {
+        let entry = entry.expect("an entry");
+        let target = to.join(entry.file_name());
+        if entry.file_type().expect("a file type").is_dir() {
+            copy_dir(&entry.path(), &target);
+        } else {
+            std::fs::copy(entry.path(), target).expect("a copied file");
+        }
+    }
+}
+
+/// The demo pack in a fresh folder, so a test can write beside it or lend it a
+/// `ui/`.
+fn copied_demo() -> (tempfile::TempDir, PathBuf) {
+    let dir = tempfile::tempdir().expect("a temp dir");
+    let pack = dir.path().join("demo-pack");
+    copy_dir(&demo_pack(), &pack);
+    (dir, pack)
+}
+
+/// A pack that carries a one-time legacy save beside it reaches the import
+/// dialog, so `legacy-picker` is a frame and not a warning (spec §12).
+#[test]
+fn a_legacy_save_beside_the_pack_previews_the_import_picker() {
+    let (dir, pack) = copied_demo();
+    std::fs::write(dir.path().join("demo-pack.save.ron"), LEGACY_SAVE).expect("the legacy save");
+    let out = dir.path().join("out");
+    let output = run(&[
+        pack.to_str().expect("a pack path"),
+        "--preview",
+        out.to_str().expect("a folder path"),
+    ]);
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "stdout:\n{}\nstderr:\n{}",
+        stdout(&output),
+        stderr(&output)
+    );
+    let picker = out.join("legacy-picker.png");
+    assert_eq!(size(&picker), (1280, 720), "the import dialog's frame");
+    let text = stdout(&output);
+    assert!(
+        !text.contains("preview: legacy-picker: "),
+        "the state is reached, so it is not a warning:\n{text}"
+    );
+    assert!(text.contains("preview: 0 errors, 1 warnings"), "{text}");
+}
+
+/// A plugin that restyles only `play` draws its own play frames and the
+/// reference plugin's every other surface (spec §15 rule 18).
+///
+/// The comparison is byte for byte, so a fallback that quietly drifts fails it.
+/// It covers every state the slate lists, so one added later is compared without
+/// editing a list here. The fixture is the reference plugin's files with one
+/// surface and two colours moved, so a reference edit that never reached the
+/// fixture fails here instead of leaving a stale snapshot that still passes; a
+/// legacy save beside each pack brings the import dialog — the one surface this
+/// slate added — into both runs. Three confirms are left out because their words
+/// carry a value that changes between two runs: `confirm-overwrite` and
+/// `confirm-load` draw the slot's saved-at stamp, and `confirm-clear-key` names
+/// the take's own credential path, so they cannot compare a plugin's look.
+#[test]
+fn a_plugin_that_restyles_only_play_keeps_the_reference_elsewhere() {
+    let (restyled_dir, restyled_pack) = copied_demo();
+    copy_dir(&preview_fixture("play-only/ui"), &restyled_pack.join("ui"));
+    let (plain_dir, plain_pack) = copied_demo();
+    std::fs::write(restyled_dir.path().join("demo-pack.save.ron"), LEGACY_SAVE)
+        .expect("the legacy save");
+    std::fs::write(plain_dir.path().join("demo-pack.save.ron"), LEGACY_SAVE)
+        .expect("the legacy save");
+
+    let preview = |dir: &tempfile::TempDir, pack: &Path| -> PathBuf {
+        let out = dir.path().join("out");
+        let output = run(&[
+            pack.to_str().expect("a pack path"),
+            "--preview",
+            out.to_str().expect("a folder path"),
+        ]);
+        assert_eq!(
+            output.status.code(),
+            Some(0),
+            "stdout:\n{}\nstderr:\n{}",
+            stdout(&output),
+            stderr(&output)
+        );
+        out
+    };
+    let restyled = preview(&restyled_dir, &restyled_pack);
+    let plain = preview(&plain_dir, &plain_pack);
+    let frame = |out: &Path, name: &str| {
+        std::fs::read(out.join(name)).unwrap_or_else(|error| panic!("{name}: {error}"))
+    };
+
+    for name in [
+        "say.png",
+        "narration.png",
+        "choice.png",
+        "decision.png",
+        "scene-end.png",
+    ] {
+        assert_ne!(
+            frame(&restyled, name),
+            frame(&plain, name),
+            "the pack's own `{name}`"
+        );
+    }
+    let compared: Vec<&str> = SLATE_STATES
+        .iter()
+        .copied()
+        .filter(|name| {
+            !PLAY_STATES.contains(name) && !VOLATILE.contains(name) && !UNREACHABLE.contains(name)
+        })
+        .collect();
+    assert!(compared.len() > 10, "the comparison covers the slate");
+    for name in compared {
+        assert!(
+            plain.join(name).exists(),
+            "`{name}` is a state both runs reach"
+        );
+        assert_eq!(
+            frame(&restyled, name),
+            frame(&plain, name),
+            "the reference's `{name}`"
+        );
+    }
+    let ui = |path: &str| {
+        std::fs::read(preview_fixture("play-only/ui").join(path))
+            .unwrap_or_else(|error| panic!("{path}: {error}"))
+    };
+    let reference = |path: &str| {
+        std::fs::read(
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("reference-plugin")
+                .join(path),
+        )
+        .unwrap_or_else(|error| panic!("{path}: {error}"))
+    };
+    assert_eq!(ui("surfaces/play.ron"), reference("surfaces/play.ron"));
+    assert_ne!(ui("tokens.ron"), reference("tokens.ron"));
+}
+
+/// §10, rule 24: a plugin that fails a rule is a failed plugin. The preview
+/// exits 1 naming the rule, writes its frames anyway, and draws the reference
+/// look the player would draw — never the pack's broken tree.
+#[test]
+fn a_pack_whose_plugin_fails_a_rule_previews_in_the_reference_look() {
+    let (failed_dir, failed_pack) = copied_demo();
+    copy_dir(&preview_fixture("failed-look/ui"), &failed_pack.join("ui"));
+    let (plain_dir, plain_pack) = copied_demo();
+
+    let preview = |dir: &tempfile::TempDir, pack: &Path| -> (PathBuf, String, i32) {
+        let out = dir.path().join("out");
+        let output = run(&[
+            pack.to_str().expect("a pack path"),
+            "--preview",
+            out.to_str().expect("a folder path"),
+        ]);
+        (
+            out,
+            format!(
+                "{}
+{}",
+                stdout(&output),
+                stderr(&output)
+            ),
+            output.status.code().expect("the preview exits"),
+        )
+    };
+    let (failed, report, code) = preview(&failed_dir, &failed_pack);
+    assert_eq!(
+        code, 1,
+        "a failed plugin fails the preview:
+{report}"
+    );
+    assert!(
+        report.contains("[ui.layout.outside]"),
+        "the report names the rule:
+{report}"
+    );
+    let (plain, plain_report, plain_code) = preview(&plain_dir, &plain_pack);
+    assert_eq!(
+        plain_code, 0,
+        "the same pack without a `ui/`:
+{plain_report}"
+    );
+
+    let states: Vec<&str> = SLATE_STATES
+        .iter()
+        .copied()
+        .filter(|name| !VOLATILE.contains(name) && !UNREACHABLE.contains(name))
+        .collect();
+    assert!(states.len() > 15, "the comparison covers the slate");
+    for name in &states {
+        assert!(
+            plain.join(name).exists(),
+            "`{name}` is a state the plain pack reaches"
+        );
+        assert_eq!(
+            std::fs::read(failed.join(name)).expect("the failed pack's frame"),
+            std::fs::read(plain.join(name)).expect("the plain pack's frame"),
+            "`{name}` draws the reference look"
+        );
+    }
+    assert_eq!(
+        written(&failed),
+        written(&plain),
+        "the same frames the plain pack writes"
+    );
+}
 
 /// A list of names in the order [`written`] returns them.
 fn expected(names: &[&str]) -> Vec<String> {

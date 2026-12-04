@@ -108,6 +108,8 @@ fn request<'a>(case: &'a Case, pack: &'a Pack, root: &'a Path) -> TakeRequest<'a
         live: None,
         frames: None,
         draw: false,
+        reference_look: false,
+        layout: false,
     }
 }
 
@@ -230,8 +232,9 @@ fn the_overlays_sub_views_list_the_narrowed_top_bar_and_the_title_doors_do_not()
          activate title.gallery\nexpect control overlay.load-tab absent\npress Escape\n\
          new-game\nmenu\n\
          activate overlay.settings\nexpect control overlay.save-tab enabled\nexpect control overlay.load-tab enabled\n\
-         activate overlay.load-tab\nexpect control overlay.load-tab focused\npress Escape\nexpect surface menu\n\
-         activate overlay.gallery\nexpect control overlay.save-tab enabled\npress Escape\n\
+         activate overlay.load-tab\nexpect control overlay.load-tab focused\npress Escape\nexpect surface play\n\
+         menu\nactivate overlay.gallery\nexpect control overlay.save-tab enabled\npress Escape\nexpect surface menu\n\
+         press Escape\nexpect surface play\nmenu\n\
          activate overlay.timeline\nexpect control overlay.load-tab enabled\n",
     );
     assert!(result.outcome.is_ok(), "{:?}", result.outcome);
@@ -319,7 +322,7 @@ fn the_menu_walk_saves_hidden_focus_findings_that_fail_until_the_defect_is_gone(
         |app| {
             app.add_plugins(DownToResume);
         },
-        || crate::keiko::explore::menus::run(&root, &pack, 1000, None, false, false),
+        || crate::keiko::explore::menus::run(&root, &pack, 1000, None, false, false, false),
     );
     let hidden = findings_by_rule(&report, crate::keiko::finding::rules::FOCUS_HIDDEN);
     assert_eq!(
@@ -370,7 +373,7 @@ fn the_menu_walk_reports_an_inert_esc_as_unsaved_unwind_findings() {
         |app| {
             app.add_plugins(InertEscOnSettings);
         },
-        || crate::keiko::explore::menus::run(&root, &pack, 600, None, false, false),
+        || crate::keiko::explore::menus::run(&root, &pack, 600, None, false, false, false),
     );
     let unwind = findings_by_rule(&report, crate::keiko::finding::rules::UNWIND);
     assert_eq!(
@@ -395,7 +398,7 @@ fn the_menu_walk_reports_an_inert_esc_as_unsaved_unwind_findings() {
 #[test]
 fn the_menu_walk_over_the_demo_pack_finds_nothing_and_repeats_itself() {
     let (_dir, root, pack) = demo_pack();
-    let first = crate::keiko::explore::menus::run(&root, &pack, 300, None, false, false);
+    let first = crate::keiko::explore::menus::run(&root, &pack, 300, None, false, false, false);
     assert!(first.findings.is_empty(), "{:#?}", first.findings);
     assert!(first.used > 0, "the walk took no steps");
     let focused: u64 = first.coverage["surfaces"]
@@ -409,9 +412,9 @@ fn the_menu_walk_over_the_demo_pack_finds_nothing_and_repeats_itself() {
         "the walk focused no control: {}",
         first.coverage
     );
-    let second = crate::keiko::explore::menus::run(&root, &pack, 300, None, false, false);
+    let second = crate::keiko::explore::menus::run(&root, &pack, 300, None, false, false, false);
     assert_eq!(first.to_json(), second.to_json());
-    let short = crate::keiko::explore::menus::run(&root, &pack, 40, None, false, false);
+    let short = crate::keiko::explore::menus::run(&root, &pack, 40, None, false, false, false);
     assert!(short.budget_spent);
     assert!(short.used <= 40, "used {} of 40", short.used);
 }
@@ -476,6 +479,10 @@ static ROUTES_PLANNED: Mutex<u32> = Mutex::new(0);
 
 /// From the current focus, a route reaches every listed control except the
 /// pointer-only ones (spec §3.2, §15 rule 41).
+/// Plan a route to every control the surface lists. A pointer-only control — the
+/// quick row, the title door's back control, the legacy picker's cancel — is
+/// clicked rather than walked, so it has no route to plan
+/// (`docs/keiko-spec.md` §3.2).
 fn plan_every_listed_control(world: &mut World) {
     let Some(menu) = world.get_resource::<MenuState>().cloned() else {
         return;
@@ -485,7 +492,9 @@ fn plan_every_listed_control(world: &mut World) {
     }
     let counts = counts(world.get_resource::<crate::Runtime>());
     for control in crate::keiko::controls::observe_controls(world) {
-        if matches!(control.id.as_str(), "settings.back" | "legacy.cancel") {
+        if matches!(control.id.as_str(), "settings.back" | "legacy.cancel")
+            || control.id.starts_with("play.")
+        {
             continue;
         }
         if menu.picker.is_some() && !control.id.starts_with("legacy.target.") {
@@ -625,22 +634,31 @@ fn measure_settings_through(door: &str) -> Vec<(String, Rect, Rect)> {
         result.outcome
     );
     let measured = SETTINGS_RECTS.lock().unwrap().clone();
-    assert!(measured.len() >= 13, "the Settings view lists its controls");
+    assert!(measured.len() >= 12, "the Settings view lists its controls");
     measured
 }
 
-fn assert_settings_on_screen(door: &str, measured: &[(String, Rect, Rect)]) {
+/// Every listed Settings control sits inside 1280x720 once revealed, and Back is
+/// where its door's decision puts it: pinned below the title door's viewport,
+/// absent from the contents page's Settings section, which moved its way out to
+/// the page's left column (`docs/title-and-menu.md` § Default look §4).
+fn assert_settings_on_screen(door: &str, measured: &[(String, Rect, Rect)], back: bool) {
     let screen = Rect::new(0.0, 0.0, 1280.0, 720.0);
     let on_screen = |rect: &Rect| rect.intersect(screen) == *rect;
-    let back = measured
-        .iter()
-        .find(|(id, _, _)| id == "settings.back")
-        .expect("Back is listed");
-    assert!(
-        on_screen(&back.1),
-        "{door}: Back is on screen at scroll 0, got {:?}",
-        back.1
-    );
+    let back_row = measured.iter().find(|(id, _, _)| id == "settings.back");
+    if back {
+        let back = back_row.expect("Back is listed");
+        assert!(
+            on_screen(&back.1),
+            "{door}: Back is on screen at scroll 0, got {:?}",
+            back.1
+        );
+    } else {
+        assert!(
+            back_row.is_none(),
+            "{door}: this door draws no back control"
+        );
+    }
     let outside: Vec<String> = measured
         .iter()
         .filter(|(_, _, revealed)| !on_screen(revealed))
@@ -657,14 +675,14 @@ fn assert_settings_on_screen(door: &str, measured: &[(String, Rect, Rect)]) {
 fn back_is_on_screen_at_scroll_zero_and_every_settings_control_after_the_reveal_through_the_title_door(
 ) {
     let door = "keiko 1\n\nframe\nactivate title.settings\nwait 2s\n";
-    assert_settings_on_screen("title door", &measure_settings_through(door));
+    assert_settings_on_screen("title door", &measure_settings_through(door), true);
 }
 
 #[test]
 fn back_is_on_screen_at_scroll_zero_and_every_settings_control_after_the_reveal_through_the_overlay_door(
 ) {
     let door = "keiko 1\n\nframe\nnew-game\nmenu\nactivate overlay.settings\nwait 2s\n";
-    assert_settings_on_screen("overlay door", &measure_settings_through(door));
+    assert_settings_on_screen("overlay door", &measure_settings_through(door), false);
 }
 
 #[test]

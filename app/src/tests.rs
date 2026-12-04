@@ -9,7 +9,7 @@ use crate::menu::{
 use crate::presentation::assets::AssetWatch;
 use crate::presentation::play::{
     report_silent_degradations, sync_audio, sync_staging_visuals, AppliedAudio, AppliedUi,
-    AppliedVisuals, Bgm, DialogueText, HelpLine, Sfx, TextReveal,
+    AppliedVisuals, Bgm, Sfx, TextReveal,
 };
 use crate::presentation::settings_view::{SettingsLabel, SettingsLabelKind};
 use crate::session::{LoadOrigin, LoadOutcome, ReadOutcome, SessionInput};
@@ -57,20 +57,28 @@ pub(crate) use support::{
 
 mod asset_root;
 mod comfort;
+mod contents_page;
 mod decisions;
+mod failed_look;
 mod failure_posture;
 mod gallery;
+mod gallery_tree;
 mod input_ownership;
 mod key_row;
+mod legacy_picker_tree;
 mod monitor_drawer;
 mod monitor_reading;
 mod overlay;
+mod play_frame;
 mod play_path;
 mod pump;
 mod reading;
+mod render;
 mod save_slots;
 mod settings_file;
+mod settings_tree;
 mod support;
 mod timeline;
+mod timeline_tree;
 mod title;
 mod typography;

@@ -14,12 +14,15 @@ pub(super) fn headless_app() -> App {
 /// Attach the embedded interface faces to a headless test world. The core test
 /// apps do not add `TextPlugin`, so this inserts a bare `Assets<Font>` and the
 /// [`crate::presentation::style::TextFaces`] resource the presentation systems read; no
-/// pack asset root is touched (`docs/title-and-menu.md` § Type system §1).
+/// pack asset root is touched (`docs/title-and-menu.md` § Type system §1). The
+/// renderer decodes a plugin's shipped images into their own store, which is
+/// bare here for the same reason: no `ImagePlugin` is added.
 pub(super) fn attach_text_faces(app: &mut App) {
     let mut fonts = bevy::asset::Assets::<bevy::text::Font>::default();
     let faces = crate::presentation::style::TextFaces::embed(&mut fonts);
     app.insert_resource(fonts);
     app.insert_resource(faces);
+    app.init_resource::<bevy::asset::Assets<bevy::image::Image>>();
 }
 
 /// A headless core app over an explicit pack root and resolver. `ButtonInput`
@@ -36,6 +39,10 @@ pub(super) fn boot_app_unstarted(
 /// [`boot_app_unstarted`], with the shared dev-mode gate set explicitly. Test
 /// fixtures that press F5/F9 pass `true` so a release test run protects the same
 /// shortcut behavior; the dev-off regressions pass `false`.
+///
+/// The renderer's boot and repaint systems live in the presentation plugin a
+/// session adds; a headless app registers them here, so a surface drawn from a
+/// plugin tree behaves as it does in the player.
 pub(super) fn boot_app_unstarted_dev(
     pack_root: PathBuf,
     decisions: Option<Arc<dyn DecisionResolver>>,
@@ -51,6 +58,7 @@ pub(super) fn boot_app_unstarted_dev(
         .insert_resource(RuntimeConfig::new(pack_root, decisions).with_dev_mode(dev_mode))
         .add_plugins(RuntimeCorePlugin);
     attach_text_faces(&mut app);
+    crate::presentation::render::register(&mut app);
     app
 }
 
@@ -713,20 +721,21 @@ pub(super) fn settings_switch_text(app: &mut App, kind: SettingsLabelKind) -> St
         .clone()
 }
 
-/// A dialogue node built through the production helper, so the test fixture and
-/// the app's span layout cannot drift (`docs/title-and-menu.md` § Type system
-/// §4).
-pub(super) fn spawn_dialogue(app: &mut App) -> Entity {
-    let faces = app
-        .world()
-        .resource::<crate::presentation::style::TextFaces>()
-        .clone();
-    let node = {
-        let mut commands = app.world_mut().commands();
-        crate::presentation::play::spawn_dialogue(&mut commands, &faces)
-    };
-    app.world_mut().flush();
-    node
+/// The prose the play frame drew this frame, empty when it draws none.
+pub(super) fn drawn_prose(app: &App) -> String {
+    app.world()
+        .get_resource::<crate::presentation::play::PlayFrame>()
+        .and_then(|frame| frame.prose())
+        .unwrap_or_default()
+        .to_string()
+}
+
+/// The name tab's speaker, when the frame draws one: narration has no tab.
+pub(super) fn drawn_speaker(app: &App) -> Option<String> {
+    app.world()
+        .get_resource::<crate::presentation::play::PlayFrame>()
+        .and_then(|frame| frame.speaker())
+        .map(str::to_string)
 }
 
 /// A text block's root `Text` plus its `TextSpan` children, concatenated in
@@ -749,10 +758,6 @@ pub(super) fn flattened_text(app: &App, root: Entity) -> String {
     out
 }
 
-pub(super) fn dialogue_text(app: &App, node: Entity) -> String {
-    flattened_text(app, node)
-}
-
 /// The parked say-wait, as `(speaker, text)`.
 pub(super) fn say_parts(app: &App) -> (String, String) {
     match app.world().resource::<Runtime>().runner.wait() {
@@ -761,11 +766,23 @@ pub(super) fn say_parts(app: &App) -> (String, String) {
     }
 }
 
-/// Run the presentation's one dialogue writer over the current park.
+/// Draw the play frame over the current park, through the same four systems the
+/// player's `Update` runs in this order. The headless harness registers the
+/// renderer but not the presentation plugin, so a test renders on demand.
 pub(super) fn render_dialogue(app: &mut App) {
+    use crate::presentation::play;
     app.world_mut()
-        .run_system_once(crate::presentation::play::sync_wait_ui)
-        .expect("sync_wait_ui runs");
+        .run_system_once(play::spawn_play_frame)
+        .expect("spawn_play_frame runs");
+    app.world_mut()
+        .run_system_once(play::read_play_frame)
+        .expect("read_play_frame runs");
+    app.world_mut()
+        .run_system_once(play::sync_play_options)
+        .expect("sync_play_options runs");
+    app.world_mut()
+        .run_system_once(play::sync_play_frame)
+        .expect("sync_play_frame runs");
 }
 
 /// Age the simulated clock and the reveal; the app is never slept on.
@@ -817,36 +834,11 @@ pub(super) fn tick_update(app: &mut App) {
     app.world_mut().run_schedule(Update);
 }
 
-/// Build the presentation UI once so the `AUTO` cue and help line exist.
+/// Build the play HUD's own chrome once: the camera and the Notice node.
 pub(super) fn build_ui(app: &mut App) {
     app.world_mut()
         .run_system_once(crate::presentation::play::setup_ui)
         .expect("setup_ui runs");
-}
-
-/// The rendered `AUTO` cue, read through the same `sync_auto_cue` the app runs.
-pub(super) fn auto_cue_text(app: &mut App) -> String {
-    app.world_mut()
-        .run_system_once(crate::presentation::play::sync_auto_cue)
-        .expect("sync_auto_cue runs");
-    let world = app.world_mut();
-    let mut query = world.query::<(&crate::presentation::play::AutoCue, &Text)>();
-    query
-        .iter(world)
-        .map(|(_, text)| text.0.clone())
-        .next()
-        .expect("the AUTO cue exists")
-}
-
-/// The always-visible in-play help line text.
-pub(super) fn help_line(app: &mut App) -> String {
-    let world = app.world_mut();
-    let mut query = world.query::<&Text>();
-    query
-        .iter(world)
-        .map(|text| text.0.clone())
-        .find(|text| text.contains("advance"))
-        .expect("the in-play help line exists")
 }
 
 /// A copied pack kept alive for the test app's lifetime, so a title test never
@@ -907,16 +899,17 @@ pub(super) fn title_asset_app_with_assets(manifest: Option<&str>, extra: &[(&str
         .init_resource::<AssetWatch>()
         .init_resource::<crate::presentation::MenuBuilt>()
         .insert_resource(RuntimeConfig::new(pack_root, None).with_dev_mode(true))
-        .add_plugins(RuntimeCorePlugin)
-        .add_systems(
-            Update,
-            (
-                crate::presentation::sync_menu_ui,
-                crate::presentation::title::fit_title_backdrop,
-                report_silent_degradations,
-            )
-                .chain(),
-        );
+        .add_plugins(RuntimeCorePlugin);
+    crate::presentation::render::register(&mut app);
+    app.add_systems(
+        Update,
+        (
+            crate::presentation::sync_menu_ui,
+            crate::presentation::title::fit_title_backdrop,
+            report_silent_degradations,
+        )
+            .chain(),
+    );
     app.world_mut().spawn((
         // The real window config, so the title-layout tests target the size and
         // floor the shipping primary window carries.
@@ -952,15 +945,22 @@ pub(super) fn all_texts(app: &App) -> Vec<String> {
         .collect()
 }
 
-/// The label rendered beside one title action, if the title is built: the sans
-/// root plus any mono caption span, so Gallery reads back as one two-line
-/// string.
+/// The label rendered beside one title action, if the title is built: the
+/// control's recorded label when a sibling slot draws it, otherwise the sans
+/// root plus any mono caption span, so a hand-built row reads back as one
+/// two-line string.
 pub(super) fn title_label(app: &App, action: MenuAction) -> Option<String> {
     app.world().iter_entities().find_map(|entity| {
-        match (entity.get::<MenuAction>(), entity.get::<Text>()) {
-            (Some(found), Some(_)) if *found == action => Some(flattened_text(app, entity.id())),
-            _ => None,
+        if entity.get::<MenuAction>() != Some(&action) {
+            return None;
         }
+        if let Some(label) = entity.get::<crate::presentation::render::ControlLabel>() {
+            return Some(label.0.clone());
+        }
+        entity
+            .get::<Text>()
+            .is_some()
+            .then(|| flattened_text(app, entity.id()))
     })
 }
 
@@ -1337,8 +1337,10 @@ pub(crate) fn boot_widget_input_app(pack_root: PathBuf) -> (App, Entity) {
         .add_message::<Ime>()
         .add_message::<Pointer<Release>>()
         .insert_resource(RuntimeConfig::new(pack_root, None).with_dev_mode(true))
-        .add_plugins(RuntimeCorePlugin)
-        .add_observer(crate::presentation::settings_view::discard_key_edit_on_outside_press)
+        .add_plugins(RuntimeCorePlugin);
+    attach_text_faces(&mut app);
+    crate::presentation::render::register(&mut app);
+    app.add_observer(crate::presentation::settings_view::discard_key_edit_on_outside_press)
         .add_systems(
             PostUpdate,
             apply_text_edits.in_set(bevy::text::EditableTextSystems),
@@ -1347,7 +1349,6 @@ pub(crate) fn boot_widget_input_app(pack_root: PathBuf) -> (App, Entity) {
     // queued-edit drain), registered by the same function `UnmeiPlugin` uses, so
     // this harness cannot drift from the shipped wiring.
     crate::register_ownership_gated_presentation(&mut app);
-    attach_text_faces(&mut app);
     let window = app
         .world_mut()
         .spawn((Window::default(), PrimaryWindow))
