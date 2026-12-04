@@ -1,6 +1,14 @@
-// Default look §3's title door: Settings over the pack's backdrop and the veil,
-// in §4's page shape — a 420px left column with only the Settings entry and
-// `Back to title`, a hairline, and the shared Settings body in the right column.
+// The `title-settings` surface's tree. Nothing draws it yet: the title's door
+// opens Settings as the player's own 720px panel around `settings.ron`'s body,
+// so this file keeps the surface id's contract loadable and judged while the id
+// waits for that door (`docs/ui-plugin-format.md` § `title-settings`, and the
+// spec's §5 and §12 say the same). A pack that overrides it sees no change on
+// screen; a rule error in it still drops the whole plugin.
+//
+// The tree is the shape it was written with — a 420px left column with the
+// heading and `Back to title`, the divider and the body — which is the surface's
+// own interface table filled in. When the door binds the surface, the tree has
+// to become the panel the format page describes.
 //
 // The body is the one `settings.ron` draws, and the format has no include, so
 // this file repeats it. It differs where the surface table does: the heading is

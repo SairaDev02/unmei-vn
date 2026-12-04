@@ -253,15 +253,26 @@ const SETTINGS_ROW: Vec2 = Vec2::new(440.0, 40.0);
 
 const SETTINGS_ROW_STEP: f32 = 60.0;
 
+/// The rows' top edge in the synthetic frame. A plugin's own tree can draw the
+/// walk's first control under a heading taller than the panel, so the reveal
+/// cannot assume the first row starts at the viewport's top edge.
+#[derive(Resource)]
+struct RigLead(f32);
+
 /// Lay the built Settings body, its controls and the row each one sits in out
 /// with the synthetic frame: the focus reveal measures the row, so the frame has
 /// to place it on the control's own rect. The contents page hides the tree's way
 /// out and collapses its row, so the overlay's frame has one row fewer than the
 /// title's.
+///
+/// The frame lays the rows out where the body's scroll puts them, the way a real
+/// layout pass does: a row's transform is its content position minus the stored
+/// offset, never its content position alone.
 fn rig_settings_frame(
     mut commands: Commands,
+    lead: Option<Res<RigLead>>,
     mut bodies: Query<
-        (Entity, &mut ComputedNode),
+        (Entity, &mut ComputedNode, &bevy::ui::ScrollPosition),
         With<crate::presentation::settings_view::SettingsBody>,
     >,
     mut controls: Query<
@@ -281,12 +292,18 @@ fn rig_settings_frame(
         .iter()
         .map(|focus| crate::menu::action_for_focus(*focus))
         .collect();
+    let lead = lead.as_deref().map_or(0.0, |lead| lead.0);
+    let scroll = bodies
+        .iter()
+        .map(|(_, _, scroll)| scroll.y)
+        .next()
+        .unwrap_or(0.0);
     let mut rows = order.len();
     for (entity, action, node, mut computed) in &mut controls {
+        if node.display == Display::None {
+            continue;
+        }
         let index = if *action == MenuAction::BackToSlots {
-            if node.display == Display::None {
-                continue;
-            }
             rows += 1;
             order.len()
         } else {
@@ -296,7 +313,7 @@ fn rig_settings_frame(
             }
         };
         computed.size = SETTINGS_ROW;
-        let y = index as f32 * SETTINGS_ROW_STEP;
+        let y = lead + index as f32 * SETTINGS_ROW_STEP - scroll;
         let translation = Vec2::new(SETTINGS_ROW.x / 2.0, y + SETTINGS_ROW.y / 2.0);
         commands
             .entity(entity)
@@ -310,9 +327,9 @@ fn rig_settings_frame(
             }
         }
     }
-    for (entity, mut node) in &mut bodies {
+    for (entity, mut node, _) in &mut bodies {
         node.size = SETTINGS_VIEWPORT;
-        node.content_size = Vec2::new(SETTINGS_VIEWPORT.x, rows as f32 * SETTINGS_ROW_STEP);
+        node.content_size = Vec2::new(SETTINGS_VIEWPORT.x, lead + rows as f32 * SETTINGS_ROW_STEP);
         commands
             .entity(entity)
             .insert(UiGlobalTransform::from_translation(SETTINGS_VIEWPORT / 2.0));
@@ -366,9 +383,29 @@ fn settings_scroll(app: &App) -> f32 {
         .y
 }
 
-/// The focused control's top and bottom edges in the synthetic frame.
+/// The focused control's drawn top and bottom edges in the synthetic frame. The
+/// frame places the rows where the stored offset puts them, so a frame the
+/// reveal has just moved needs one more update before these edges are the ones
+/// a player would see. A list item's template copy carries the same action as
+/// the row it serves, and the frame only places the drawn one, so the drawn
+/// control is the one measured.
 fn settings_control_extent(app: &App, action: MenuAction) -> (f32, f32) {
-    let entity = action_entity(app, action);
+    let entity = app
+        .world()
+        .iter_entities()
+        .find_map(|entity| {
+            let candidate = entity.get::<MenuAction>()?;
+            if *candidate != action
+                || entity
+                    .get::<Node>()
+                    .is_some_and(|node| node.display == Display::None)
+            {
+                return None;
+            }
+            let node = entity.get::<ComputedNode>()?;
+            (node.size().min_element() > 0.0).then_some(entity.id())
+        })
+        .unwrap_or_else(|| panic!("no drawn control {action:?}"));
     let node = app.world().get::<ComputedNode>(entity).unwrap();
     let transform = app.world().get::<UiGlobalTransform>(entity).unwrap();
     let bottom = transform.translation.y + node.size.y / 2.0;
@@ -481,16 +518,16 @@ fn the_settings_wheel_scrolls_the_lower_controls_and_back_control_into_view() {
             send_settings_wheel(&mut app, -1.0);
             app.update();
         }
-        let scroll = settings_scroll(&app);
         assert_eq!(
-            scroll,
+            settings_scroll(&app),
             settings_max_scroll(&app),
             "{door:?}: the wheel clamps at the last group"
         );
+        app.update();
         let (clear_top, clear_bottom) = settings_control_extent(&app, MenuAction::ClearKey);
         assert!(
-            clear_top >= scroll && clear_bottom <= scroll + SETTINGS_VIEWPORT.y,
-            "{door:?}: the last walk stop is fully inside the viewport"
+            clear_top >= -0.5 && clear_bottom <= SETTINGS_VIEWPORT.y + 0.5,
+            "{door:?}: the last walk stop is fully inside the viewport (top {clear_top}, bottom {clear_bottom})"
         );
 
         let back = action_entity(&app, MenuAction::BackToSlots);
@@ -557,13 +594,14 @@ fn the_settings_walk_reveals_every_focused_control() {
 
         let stops = crate::menu::SETTINGS_ORDER.len();
         for step in 0..stops {
+            app.update();
             let focus = menu(&app).focus;
             let action = crate::menu::action_for_focus(focus);
             let (top, bottom) = settings_control_extent(&app, action);
-            let scroll = settings_scroll(&app);
             assert!(
-                top >= scroll - 0.5 && bottom <= scroll + SETTINGS_VIEWPORT.y + 0.5,
-                "{door:?}: {focus:?} is fully visible (top {top}, bottom {bottom}, scroll {scroll})"
+                top >= -0.5 && bottom <= SETTINGS_VIEWPORT.y + 0.5,
+                "{door:?}: {focus:?} is fully visible (top {top}, bottom {bottom}, scroll {})",
+                settings_scroll(&app)
             );
             if step + 1 < stops {
                 press_and_update(&mut app, KeyCode::ArrowDown);
@@ -615,6 +653,59 @@ fn walking_back_to_the_first_control_returns_the_body_to_the_top() {
             settings_scroll(&app),
             0.0,
             "{door:?}: the headings are back in sight"
+        );
+    }
+}
+
+/// A tree can draw the walk's first control below the fold. Returning to the top
+/// would then hide the very row the walk arrived on, so the first control is only
+/// taken to the top when it is wholly inside the viewport at offset 0; otherwise
+/// it is revealed like any other row, and the control stays in sight.
+#[test]
+fn a_first_control_drawn_below_the_fold_is_revealed_not_taken_to_the_top() {
+    for door in [SettingsDoor::Title, SettingsDoor::Overlay] {
+        let mut app = door.app();
+        attach_settings_scroll_rig(&mut app);
+        app.world_mut()
+            .insert_resource(RigLead(SETTINGS_VIEWPORT.y + 20.0));
+        app.update();
+        let master = MenuAction::AudioSlider(crate::settings::AudioControl::Master);
+        let (unscrolled_top, _) = settings_control_extent(&app, master);
+        assert!(
+            unscrolled_top >= SETTINGS_VIEWPORT.y,
+            "{door:?}: the rig drew the first row below the fold (top {unscrolled_top})"
+        );
+        let (top, bottom) = settings_control_extent(&app, master);
+        let scroll = settings_scroll(&app);
+        assert!(
+            top >= scroll - 0.5 && bottom <= scroll + SETTINGS_VIEWPORT.y + 0.5,
+            "{door:?}: the first frame reveals the row (top {top}, bottom {bottom}, scroll {scroll})"
+        );
+
+        let stops = crate::menu::SETTINGS_ORDER.len();
+        for _ in 1..stops {
+            press_and_update(&mut app, KeyCode::ArrowDown);
+        }
+        assert_eq!(menu(&app).focus, MenuFocus::ClearKey, "{door:?}: last stop");
+        for _ in 1..stops {
+            press_and_update(&mut app, KeyCode::ArrowUp);
+        }
+        assert_eq!(
+            menu(&app).focus,
+            MenuFocus::AudioMaster,
+            "{door:?}: back on the first control"
+        );
+
+        app.update();
+        let scroll = settings_scroll(&app);
+        let (top, bottom) = settings_control_extent(&app, master);
+        assert!(
+            top >= -0.5 && bottom <= SETTINGS_VIEWPORT.y + 0.5,
+            "{door:?}: the first control stays in sight (top {top}, bottom {bottom}, scroll {scroll})"
+        );
+        assert!(
+            scroll > 0.0,
+            "{door:?}: the body scrolled to the row instead of to the top"
         );
     }
 }

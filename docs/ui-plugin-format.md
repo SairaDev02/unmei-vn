@@ -249,6 +249,8 @@ A tree places the rows as one list, and the five row controls in its item templa
 
 Settings opened from the title: the pack backdrop under a panel that draws the shared Settings body and the door's own back control. The body's viewport and where `settings.back` has to sit are in [`settings`](#settings), which owns the body both doors draw.
 
+**The player does not draw this surface yet.** The id, its spec and its table below are the contract the door will mount; today the title's door draws the [`settings`](#settings) tree inside its own 720px panel, so a pack's `title-settings.ron` loads and passes every rule but has no effect on what a player sees. The one thing it still does is fail a rule: a broken `title-settings.ron` is a broken plugin, so `--check` reports it and the whole plugin is dropped. *(Added 2026-12-03, with the slice-2 build (#121).)*
+
 | Kind | Name | In list | Placeholders | Shows |
 | --- | --- | --- | --- | --- |
 | required slot | `pack.name` | — | — | The pack's name. |
@@ -602,4 +604,5 @@ The format leaves these gaps. Each is recorded here rather than built, and none 
 - **There are no conditional `text` nodes.** A `text` node shows one copy key; it cannot ask `shows()` the way a slot can, so a tree that needs "one of two lines" places both slots and lets the engine show one.
 - **A `slot` takes neither `padding` nor `align_items`.** Padding around engine words is the enclosing box's, and a control laid over its row is the absolute slot's.
 - **A control's ring moves the words inside it.** A state's `border` is drawn inside the node, so a focused control that draws its own label shifts it by the ring's width; a tree cannot reserve the ring at base, because a `slot` takes no base `border` and the player repaints the node's border from the tree each frame. The reference plugin's rows live with the 2px shift (`docs/title-and-menu.md` § Title layout §5).
+- **A control whose words the player draws inside it cannot ring its whole row.** A control can cover its row only when the words are a separate slot beside it, as Copy path's are; the player draws "Clear key" inside the control, so its ring frames the words and not the panel. The format has no inset for engine words inside a control, which is why this row — and every other row in the same shape — keeps the smaller ring.
 - **A state's `opacity` does not reach a text node's tone.** A `focused` or `lit` override of `opacity` dims a box's paint but not the words inside it; a tone change is the override's `color`, and the effective opacity product covers nesting, not a state.

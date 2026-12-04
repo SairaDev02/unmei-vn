@@ -98,7 +98,7 @@ A tree has one root `Box`. A node's path in findings is its place in the tree, f
 | Surface | What it holds |
 |---|---|
 | `title` | The wordmark, the tagline, the five title rows, Continue's reason line, the legend, the backdrop and its veil. |
-| `title-settings` | Settings opened from the title. |
+| `title-settings` | Settings opened from the title, not drawn yet (§5's note). |
 | `play` | The dialogue box, the name tab, the prose, the two markers, the choices and the quick row. |
 | `contents` | The Esc menu's contents page, with the Save and Load ledger. |
 | `settings` | The Settings view. |
@@ -107,6 +107,8 @@ A tree has one root `Box`. A node's path in findings is its place in the tree, f
 | `timeline` | The Timeline view. |
 | `legacy-picker` | The legacy-save target picker. |
 | `confirm` | One tree for every confirm kind, with the kind's prompt as a slot. |
+
+**`title-settings` is unbound.** The player does not draw this surface yet: the title's door opens Settings as its own 720px panel around the `settings` tree, so a pack's `title-settings.ron` loads and is judged but has no effect on screen — the format page's [`title-settings`](ui-plugin-format.md#title-settings) says the same for its table. The id is kept because it is the contract that door will mount. *(Noted 2026-12-03, with the slice-2 build (#121).)*
 
 The error screen, the Notice and the Monitor are not surfaces (R7). The Backlog becomes an optional surface when it is built.
 
@@ -226,7 +228,7 @@ The placement rules (`ui.slot.missing`, `ui.slot.duplicate`) are static, so the 
 | State | Reached by |
 |---|---|
 | `title-fresh`, `title-continue` | As in §9.2 today. |
-| `title-settings` | Settings from the title. |
+| `title-settings` | Settings from the title. The slate does not mount the surface itself — the player draws `settings` inside the title's panel (§5's note) — so no state previews a `title-settings.ron`. |
 | `say`, `narration`, `choice`, `decision`, `scene-end` | As in §9.2 today. |
 | `contents-<section>` | `menu` at the first say-line, then each section: `save`, `load`, `timeline`, `gallery`, `settings`. |
 | `still` | As in §9.2 today. |
