@@ -1,11 +1,11 @@
 //! The pack's UI plugin: the `ui/` folder, the manifest it holds and the
-//! folder-level rules that decide whether a player reads it (UI plugin spec
-//! §2, §7, §8).
+//! folder-level rules that decide whether a player reads it (UI plugin spec §2,
+//! §7, §8).
 //!
 //! The module is Bevy-free, and every source reaches the rules through one
 //! function, [`load_from`]: the check, the boot, the embedded reference plugin
-//! and the export therefore accept exactly the same plugins (R24). Everything
-//! a plugin's files must satisfy becomes a [`Finding`] in its own outcome and
+//! and the export therefore accept exactly the same plugins (R24). Everything a
+//! plugin's files must satisfy becomes a [`Finding`] in its own outcome and
 //! never a reason for [`crate::load_pack`] to fail, because the pack still
 //! plays (R14).
 //!

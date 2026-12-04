@@ -47,9 +47,15 @@
                     width: "fill",
                     align_items: "end",
                     children: [
-                        (kind: "slot", slot: "prose", width: "fill",
-                            typography: "{typography.prose}",
-                            color: "{colors.text}"),
+                        // §1: the prose draws in the dim tone, which the box
+                        // enclosing the slot sets (spec §4, "Engine text").
+                        (kind: "box",
+                            width: "fill",
+                            color: "{colors.dim}",
+                            children: [
+                                (kind: "slot", slot: "prose", width: "fill",
+                                    typography: "{typography.prose}"),
+                            ]),
                         (kind: "slot", slot: "advance-marker", children: [
                             (kind: "glyph",
                                 glyph: "▼",

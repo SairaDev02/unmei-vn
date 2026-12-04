@@ -92,19 +92,20 @@ that NanoGPT bills to your account
 
 ## 4. Save and load in the app
 
-**Esc** opens the menu overlay over a frozen frame. The overlay has a **Save / Load** toggle and four
-cards: three slots that you write yourself, and the autosave, which only the game writes.
-**Settings**, **Gallery** and **Timeline** are the overlay's other views. The overlay works from the mouse
-or the keyboard, and its keys are in
+**Esc** opens the menu overlay over a frozen frame: the contents page. Its left column lists what the
+page holds — Save, Load, Timeline, Gallery and Settings — with the open one marked, and `Resume
+reading` and `Exit to title` at the foot. The right column shows the open section: the save and load
+ledger, or the Timeline, Gallery or Settings view. The overlay works from the mouse or the keyboard,
+and its keys are in
 [`docs/runtime-hardening.md` § Menu overlay § 6](../runtime-hardening.md#6-interaction-model). A
 gamepad and key rebinding are not supported.
 
 ### Save
 
-1. Press **Esc**.
-2. Choose **Save** in the **Save / Load** toggle.
-3. Choose one of the three slot cards. An empty slot is written at once. An occupied slot asks once
-   before it is overwritten.
+1. Press **Esc**. The page opens on **Save**.
+2. Choose a slot row in the ledger: three that you write yourself, and the autosave, which only the
+   game writes. An empty slot is written at once. An occupied slot asks once before it is overwritten.
+   The autosave row cannot be overwritten from here.
 
 The game writes the autosave itself: at a scene crossing, when a choice you make resolves and when a
 model answers a decision point. A decision that takes its fallback does not write it, and neither do
@@ -114,8 +115,8 @@ loading a save or quitting
 ### Load
 
 1. Press **Esc**.
-2. Choose **Load** in the **Save / Load** toggle.
-3. Choose a slot card. Load asks once, then picks up from where the slot was written.
+2. Choose **Load** in the page's left column.
+3. Choose a slot row in the ledger. Load asks once, then picks up from where the slot was written.
 
 A slot that this version cannot read stays listed, with the reason, and is never deleted.
 
@@ -123,7 +124,8 @@ The title has no Load button. After a relaunch, **Continue** on the title loads 
 of your own slots. To load a slot of your own, enter play first with **Continue**, or with **New
 Game** when Continue is disabled, then follow the steps in [Load](#load).
 
-For the cards, their states, what each confirmation means and what a load restores, see
+Each row shows the slot's label, the scene it holds and when it was written, or why it cannot be
+read. For the rows, their states, what each confirmation means and what a load restores, see
 [`docs/runtime-hardening.md` § Menu overlay](../runtime-hardening.md#menu-overlay). For the slot files
 beside the pack, see
 [`docs/runtime-hardening.md` § Save slots § 1](../runtime-hardening.md#1-files-on-disk). For the rule

@@ -305,7 +305,7 @@ This section covers only the title's **look**: its layout, its backdrop, its wor
 - **One centred column, and nothing else.** No left rail, no top bar, no slot grid, no frozen play frame. The column is about 520px wide at 1280×720 (`min(520px, 92%)`) and vertically centred.
 - **The button panel reuses the overlay's vocabulary** — the same panel fill, hairline border, corner radius and per-row hover/focus treatment as [Menu overlay](runtime-hardening.md#menu-overlay) §1's cards — so the title reads as the same game without repeating the rail.
 - **Five rows in [Title](#title) §2's order**: `Continue`, `New Game`, `Settings`, `Gallery`, `Quit`. A hairline rule separates `Quit` from the other four.
-- **Focus is the overlay's ring** — the same `FOCUS` orange 2px border the card grid uses, never a fill change alone. Focus starts where [Title](#title) §2 says (Continue, or New Game when Continue is disabled), and disabled rows stay in the walk.
+- **Focus is the overlay's ring** — the same `FOCUS` orange 2px border the overlay's controls wear, never a fill change alone. Focus starts where [Title](#title) §2 says (Continue, or New Game when Continue is disabled), and disabled rows stay in the walk.
 - **The foot row** spans the column: Continue's reason line left-aligned with the panel, the legend right-aligned opposite it.
 
 | Part | Where | Content |
@@ -335,7 +335,7 @@ This section covers only the title's **look**: its layout, its backdrop, its wor
 ### 4. The reason line and the legend
 
 - **Continue's reason line sits directly under the button panel**, left-aligned with it, in mono. Its strings and its three states are [Title](#title) §2's; this section only places them.
-- **Tone follows which state it explains**: muted while Continue is enabled, the warm warn tone when the line explains a disabled Continue. The string is always the same single line — only the colour changes.
+- **The tone is [Default look](#default-look) §3's**, which owns the title's look: one dim tone for all three states, so the line reads the same whether it names a scene or says why Continue is off. The string is always the same single line. *(Amended 2026-12-03, with the slice-2 build (#121): the warm-warn tone was never built, and the reference plugin draws the dim one.)*
 - **The legend is [Title](#title) §6's fixed string**, right-aligned in the same row, in the faint tone. It is a legend, not a Notice and not a per-row caption: it appears once, at the bottom of the column.
 - **Flagged, not fixed here.** With the chip dropped, §2's live-session form ("the runner's current scene id alone", no `saved_at`) is the *entire* visible difference between resuming a live session and loading the autosave. That is §2's rule and stands; if it proves too quiet in play, the fix is a date-and-note amendment to [Title](#title) §2 — a new element on the title is not the fix, and this section does not add one.
 
@@ -343,6 +343,7 @@ This section covers only the title's **look**: its layout, its backdrop, its wor
 
 - The title's door opens the **same Settings view** as the overlay's ([Title](#title) §4, [Menu overlay](runtime-hardening.md#menu-overlay) §5): Audio, Play and the Decisions group, the same walk.
 - **Placement**: the same centred panel at the column's width, top-anchored inside the frame and internally scrollable when the groups exceed it; the back control — `← Back to title`, [Title](#title) §4's door-aware label — is pinned at the panel's foot, outside the scrolling body, so it stays on screen at any scroll position *(amended 2026-11-28)*. The overlay's door pins its `← Back to slots` the same way, at the foot of its main column.
+- **The headings stay in sight at the first control.** Revealing the focused row alone moves the body by the least amount, which put the panel's `Settings` heading and its group's heading above the viewport when the walk came back to the first control. Reaching that control returns the body to the top instead, on both doors; every other row is still revealed with the least movement. *(Added 2026-12-03, with the slice-2 build (#121).)*
 - **No rail, no Resume, no `Exit to title`** on this door ([Title](#title) §4). The wordmark and the five rows are gone while Settings is open; returning restores them with focus re-started per [Title](#title) §2.
 
 ### 6. Gallery's row
@@ -360,7 +361,7 @@ The mock's numbers, as the build's starting point; exact pixels may be tuned wit
 | Tagline | ~11px mono, uppercase, ~0.34em tracking, accent tone |
 | Column | `min(520px, 92%)`, centred; panel padding ~10px |
 | Button rows | ~16px, ~12px×14px padding, ~2px row gap |
-| Reason line / legend | ~12px mono; reason muted or warm-warn, legend faint |
+| Reason line / legend | ~12px mono, dim (one tone for all three states — [Default look](#default-look) §3); legend faint |
 | Focus | 2px `FOCUS` orange border (the overlay's ring) |
 | Backdrop | radial `#1b2230` → `#0b0d12`, centred ~50%/28% |
 | Settings panel | `min(720px, 100%)`, top-anchored ~52px, internal scroll |
@@ -383,10 +384,11 @@ The mock's numbers, as the build's starting point; exact pixels may be tuned wit
 - The demo pack declares `tagline` and `title_backdrop` and loads with no errors or warnings. *(Build.)*
 - The title's state is rendered nowhere but Continue's line: no chip, badge or second status line.
 - Focus is the `FOCUS` orange ring, on Continue at boot, on New Game when Continue is disabled, and on every re-entry; disabled rows stay focusable and activating them is a no-op.
-- The reason line renders [Title](#title) §2's three strings, muted when Continue is enabled and warm-warn when it explains a disabled Continue.
+- The reason line renders [Title](#title) §2's three strings in one dim tone, whether it names a scene or explains a disabled Continue.
 - The legend renders exactly [Title](#title) §6's string, once, right-aligned in the foot row.
 - **`Gallery` opens the gallery** *(amended 2026-10-05)*: the row renders enabled with no caption, stays in the walk, and both keyboard and pointer activate it.
 - Settings from the title renders the shared groups with `← Back to title` pinned at the panel's foot, outside the scroll, and no Resume or `Exit to title` control; `Esc` returns to the title.
+- Walking back up to the first control returns the body to the top, so the panel's heading and its group's heading are on screen on both doors. *(Added 2026-12-03, with #121.)*
 - Keyboard and pointer produce the same focus and the same activation on every row, with the ring always visible.
 
 ### Amendments
@@ -429,7 +431,7 @@ One rule: **prose and control labels take the sans; annotations and machine valu
 | Title | the wordmark (Bold); the five row labels | the tagline; Continue's reason line; the legend |
 | Gallery | the heading; the empty-state line | the card labels; the still caption; the grid and still legends |
 | Dialogue band | the say-line prose; the choice option text | the speaker prefix (an inline span on the same line); the help line; the `AUTO` cue |
-| Esc overlay | the pack name; the rail and row labels; the slot card's label and action label; confirm titles and bodies | the scene line; the slot card's kind, status, detail and saved-at |
+| Esc overlay | the pack name; the rail and row labels; the slot card's label and action label; the card's scene id or the reason it cannot be read, beside its status; confirm titles and bodies | the scene line; the slot card's kind, status and saved-at |
 | Settings | the panel title (SemiBold); the row labels | the group headers; every control value (steps, percentages, switch states); the key row's state line, the key field and the path line |
 | Startup error screen | the intro line | the pack path; the error lines; the quit footer |
 | Notices | the Notice text | — |
@@ -449,14 +451,14 @@ The error screen's mono half is an **inferred** application of the rule (the int
 Two surfaces hold prose and machine text in one node; each renders as `TextSpan` children of the one text node, every span carrying its own `TextFont` and `TextColor` explicitly rather than inheriting:
 
 - *(Superseded 2026-11-14 by [Default look](#default-look) §6: the name tab and the prose are separate nodes.)* **the dialogue say-line** — the root text is the mono speaker prefix (`Ace: `) and one span is the sans prose; the reveal updates the prose span;
-- **the slot card** — sans spans for the label and the action label, mono spans for kind, status, detail and saved-at.
+- **the slot card** — sans spans for the label and the action label, mono spans for kind, status and saved-at. The card's scene id, and the engine's reason when the slot cannot be read, are sans: the reason line sits beside the mono status. *(Amended 2026-12-03, with the slice-2 build (#121): the reason a slot cannot be read draws in the detail's sans face, beside the mono status, as the contents page's ledger draws it.)*
 
 ### 5. Validation rules (the build's test list)
 
 - Every text entity the app builds names a bundled face; none falls back to Bevy's default font handle.
 - The wordmark is Plex Sans Bold; the tagline, reason line and legend are Fira Mono Medium.
 - The say-line's speaker prefix and prose are two spans in one text node with different faces, and the reveal updates the prose span.
-- The slot card's label and action label are sans while kind, status, detail and saved-at are mono.
+- The slot card's label and action label are sans while kind, status and saved-at are mono; its scene id and its unreadable reason are sans, beside the mono status.
 - The gallery's heading is sans SemiBold like the Settings panel title; its card labels, still caption and both legends are mono; its empty-state line is sans prose.
 - The Settings panel title is SemiBold; its group headers and control values are mono; its row labels are sans.
 - The error screen's intro is sans while its pack path, error lines and quit footer are mono.
@@ -624,7 +626,7 @@ This subsection fixes the gallery's **look** only: its shape, the card and its a
 
 #### 2. The card
 
-- **The gallery reuses the overlay's card/panel treatment, scaled for art** — the same panel fill, hairline border and corner radius as [Menu overlay](runtime-hardening.md#menu-overlay) §1's slot cards — and adds no second card vocabulary. The card is a framed panel: an art box on top, a footer line under it.
+- **The gallery reuses the overlay's card/panel treatment, scaled for art** — the same panel fill, hairline border and corner radius as [Menu overlay](runtime-hardening.md#menu-overlay) §1's slot cards — and adds no second card vocabulary. The card is a framed panel: an art box on top, a footer line under it. *(Amended 2026-12-03, with the slice-2 build (#121): the built card is the card fill, a 1px hairline and the 10px radius, and the focused card's 2px ring follows the same radius.)*
 - **The label is the entry's, verbatim** (`### Entries` §2): left-aligned in the footer under the art, in the mono label tone — the card's only text. No kind, no status, no invented display name.
 - **A missing or undecodable image draws the placeholder frame**: the same 4:3 art box with a faint 1px solid outline *(amended 2026-10-07)*: Bevy 0.19's UI has no dashed-border primitive, so the card's box and the still's art box each draw the same faint outline, the closest the engine offers, and the label still renders in the footer. No marker, no glyph and no Notice — silent degradation ([ADR 0008](adr/0008-player-first-failure-posture.md)); activating it opens the still on the same frame and label (`### Behavior` §6).
 
@@ -818,7 +820,7 @@ Locked focus deliberately communicates **progression and relative position**, ne
 
 ## Default look
 
-Settled 2026-11-14. **Partly built** — §1, §2, §3's title, §4's page, §4's Settings, Gallery, still and Timeline interiors and §5 are drawn through the plugin renderer (issues #113, #115, #116 and #117); the Legacy picker draws its own surface's tree too, and §3's Settings door still keeps its hand-built panel around the shared body. What the format has no property for — the measured grids, the scroll viewports, the slider fills, the live values, the key field and the card art — is mounted by the player into the tree's own nodes. Prototype-validated: the clickable stub lives on the throwaway branch `prototype/8-vn-ui-redesign` at `app/prototype/vn-ui.html` (out of `main`), with four layouts and one mix over one VN model. The **mix, variant E**, won: variant A's play frame, choices and title with variant B's contents page as the Esc menu. A–D remain on that branch as the comparison record.
+Settled 2026-11-14. **Built** — §1, §2, §3's title and its Settings door, §4's page, §4's Settings, Gallery, still and Timeline interiors and §5 are drawn through the plugin renderer (issues #113, #115, #116, #117 and #121), and the Legacy picker draws its own surface's tree too. *(Amended 2026-12-03, with the slice-2 build (#121): every surface of variant E is the reference plugin's tree, and nothing is hand-built any more.)* What the format has no property for — the measured grids, the scroll viewports, the slider fills, the live values, the key field and the card art — is mounted by the player into the tree's own nodes. Prototype-validated: the clickable stub lives on the throwaway branch `prototype/8-vn-ui-redesign` at `app/prototype/vn-ui.html` (out of `main`), with four layouts and one mix over one VN model. The **mix, variant E**, won: variant A's play frame, choices and title with variant B's contents page as the Esc menu. A–D remain on that branch as the comparison record.
 
 This section is the one owner of the default look of the play frame, the title and the Esc menu, for the improved demo pack and every default install. Where an earlier layout rule disagrees, this section wins, and that rule carries a dated pointer here. Behaviour — the title's states and confirms, the pause doctrine, the skip and auto rules, the slot actions, the Timeline and Gallery contracts — is unchanged unless a numbered point below says otherwise. Faces follow [Type system](#type-system) as amended by §6.
 
@@ -861,11 +863,11 @@ This section is the one owner of the default look of the play frame, the title a
 
 ### 3. Title
 
-- **The layout is a left column, not a centred one.** The column starts 104px from the left edge and 150px from the top and is 420px wide. From the top: the wordmark (64px Plex Sans Bold, tight tracking), the tagline (12px mono, uppercase, 0.34em tracking, accent tone, 14px above and 46px below), the five rows in [Title](#title) §2's order, then Continue's reason line 26px below the rows.
-- **Rows are text-only**, 22px, with no panel behind them. The focused row is white with a 12px×2px `FOCUS` bar to its left; unfocused rows are in the muted tone, and a disabled row is dimmed but stays in the walk. `Quit` sits 14px below the other four, in place of the hairline rule.
+- **The layout is a left column, not a centred one.** The column starts 104px from the left edge and 150px from the top and is 420px wide. From the top: the wordmark (64px Plex Sans Bold, tight tracking), the tagline (12px mono, uppercase, 0.34em tracking, accent tone, 14px above and 46px below), the five rows in [Title](#title) §2's order, then Continue's reason line 26px below the rows, in mono and the dim tone — one tone for all three of its states, so the line reads the same whether it names a scene or explains a disabled Continue.
+- **Rows are text-only**, 22px, with no panel behind them. The focused row is white with a 12px×2px `FOCUS` bar to its left; unfocused rows are in the muted tone, and a disabled row is dimmed but stays in the walk. **`Quit` keeps the other rows' spacing**: no gap and no rule separate it, because the reference look draws the five evenly (the maintainer's decision of 2026-11-24 stands, and the earlier 14px separation is withdrawn). *(Amended 2026-12-03, with the slice-2 build (#121).)*
 - **The legend** keeps [Title](#title) §6's string and sits at the frame's bottom right (40px in, 26px up), in mono.
 - **A veil is drawn over the backdrop.** Over the pack's `title_backdrop` and over the default gradient alike, the title draws a left-to-right gradient from `rgba(8,9,13,.86)` at the left edge through `rgba(8,9,13,.55)` at 38% to transparent at 62%. The wordmark, rows and reason line stay readable over any art, so their contrast is no longer the pack's responsibility alone. The art is otherwise drawn as authored.
-- **Settings from the title** opens the contents page of §4 on its Settings section, over the same backdrop and veil instead of the page fill, with only the `Settings` entry and `← Back to title` in the left column. The Gallery's title door keeps its current layout.
+- **Settings from the title** keeps the shared Settings panel where § Title layout §5 puts it: a 720px panel pinned near the top of the frame, its body scrolling inside it and `← Back to title` at its foot, drawn over the same backdrop and veil (accepted at #115). There is no contents page on this door: the page's left column and its foot belong to the overlay's door only. The Gallery's title door keeps its current layout. *(Amended 2026-12-03, with the slice-2 build (#121): the contents page's Settings section is the overlay's door's; the title's door keeps the panel.)*
 
 ### 4. Esc menu: the contents page
 
@@ -909,7 +911,7 @@ The say-line is no longer a mixed string: the tab and the prose are separate nod
 
 ### 7. Validation rules (the build's test list)
 
-- At 1280×720 the box, tab, prose, `▼` marker and quick row render at §1's geometry; long prose wraps inside the box; narration shows no tab.
+- At 1280×720 the box, tab, prose, `▼` marker and quick row render at §1's geometry; long prose wraps inside the box; narration shows no tab, and its prose draws in the dim tone like every other say-line's.
 - Every quick-row control does exactly what its key does, and a click on the row never advances the line; with the Backlog unbuilt, the row has no `Log` control.
 - `Auto A` and `Skip Tab` light and unlight in the same frame as the auto preference and effective skip, held `Ctrl` included, and `Auto A` is unlit while skip runs.
 - At a choice-wait the previous say-line stays in the box, fully revealed and without `▼`; after a load onto a choice-wait the box is empty.
@@ -920,6 +922,7 @@ The say-line is no longer a mixed string: the tab and the prose are separate nod
 
 ### Amendments
 
+- **2026-12-03**: with the slice-2 build (#121): §1's prose draws in the dim tone (the reference plugin's prose box), §2's choices take the 16px×22px padding, §3's `Quit` keeps the rows' spacing (the 14px separation withdrawn), §3 records the title door's 720px Settings panel over the backdrop and veil, and §4's `CONTENTS` label draws in the column's faint tone.
 - **2026-11-14**: the section is new. It supersedes, each with a dated pointer in place: [Title layout](#title-layout) §1, §2's art bullet, §4, §5, §7 and §8's layout tests; [Type system](#type-system) §2's Title, Dialogue band and Esc overlay rows and §4's dialogue bullet; the Timeline's [Layout](#layout-1) rail; [Menu overlay](runtime-hardening.md#menu-overlay) §1 and §6's grid walk; [Player comfort](runtime-hardening.md#player-comfort) §4's `AUTO` cue and §6's help line; [The Notice](runtime-hardening.md#3-the-notice)'s placement reason; [Text skip](runtime-hardening.md#text-skip) §7's cue, help-line and dialogue-reservation bullets; and [The panel](runtime-hardening.md#the-panel-q1q2-verdict-a)'s drawer numbers.
 
 ### Out of scope for this section

@@ -218,8 +218,16 @@
                 (kind: "box",
                     component: "row",
                     children: [
+                        // The control covers the row, as Copy path's does, so its
+                        // ring frames the whole row and not only its words.
                         (kind: "slot", slot: "settings.clear-key",
+                            position: "absolute",
+                            left: 0.0,
+                            top: 0.0,
+                            width: "fill",
+                            height: "fill",
                             focused: (border: (width: 2.0, color: "{colors.focus}"))),
+                        (kind: "box", height: "{spacing.settings-row-line}"),
                     ],
                 ),
             ],

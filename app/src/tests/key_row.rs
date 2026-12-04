@@ -581,6 +581,44 @@ fn the_settings_walk_reveals_every_focused_control() {
     }
 }
 
+/// Walking back up to the body's first control returns the view to the top, so
+/// the panel's own heading and the Audio group's heading are in sight again. The
+/// reveal that puts the row at the viewport's top edge used to scroll both out of
+/// sight on either door (`docs/title-and-menu.md` § Title layout §5).
+#[test]
+fn walking_back_to_the_first_control_returns_the_body_to_the_top() {
+    for door in [SettingsDoor::Title, SettingsDoor::Overlay] {
+        let mut app = door.app();
+        attach_settings_scroll_rig(&mut app);
+        app.update();
+        assert_eq!(settings_scroll(&app), 0.0, "{door:?}: starts at the top");
+
+        let stops = crate::menu::SETTINGS_ORDER.len();
+        for _ in 1..stops {
+            press_and_update(&mut app, KeyCode::ArrowDown);
+        }
+        assert_eq!(menu(&app).focus, MenuFocus::ClearKey, "{door:?}: last stop");
+        assert!(
+            settings_scroll(&app) > 0.0,
+            "{door:?}: the last stop sits below the headings"
+        );
+
+        for _ in 1..stops {
+            press_and_update(&mut app, KeyCode::ArrowUp);
+        }
+        assert_eq!(
+            menu(&app).focus,
+            MenuFocus::AudioMaster,
+            "{door:?}: back on the first control"
+        );
+        assert_eq!(
+            settings_scroll(&app),
+            0.0,
+            "{door:?}: the headings are back in sight"
+        );
+    }
+}
+
 #[test]
 fn opening_the_settings_view_creates_no_credential_file() {
     let pack = temp_pack();

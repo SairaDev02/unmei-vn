@@ -1,7 +1,10 @@
 //! The confirm surface: one tree for every kind, drawn from the plugin in force
 //! (spec §11).
 //!
-//! The kind decides the words and nothing else. Its question fills
+//! The kind decides the words and the accept's one state: the Timeline's jump is
+//! the only destructive accept, so it is the accept control's `lit` state and the
+//! tree paints that state with the `danger` fill (Timeline layout's confirm row).
+//! Its question fills
 //! `confirm.prompt`, its consequence fills `confirm.detail`, and the accepting
 //! control's label fills `confirm.accept-label` — all through the copy table, so a
 //! plugin's overrides show with their placeholders filled (spec §5). The words
@@ -13,14 +16,14 @@
 
 use bevy::prelude::*;
 
-use super::super::render::{Bind, Surface, UiLook, Words};
+use super::super::render::{Bind, ControlState, Surface, UiLook, Words};
 use super::super::style::TextFaces;
 use crate::credentials::CredentialsState;
 use crate::menu::{self, MenuAction};
 use crate::Runtime;
 
-/// The confirm's binding: the kind's copy keys, its two controls and no state a
-/// confirm can be in beyond the focus the repaint reads.
+/// The confirm's binding: the kind's copy keys, its two controls and the one
+/// state the kind sets, the destructive accept's `lit`.
 pub(super) struct Confirm<'a> {
     kind: menu::ConfirmKind,
     credentials: Option<&'a CredentialsState>,
@@ -43,6 +46,13 @@ impl Bind for Confirm<'_> {
             "confirm.yes" => Some(MenuAction::ConfirmAccept),
             "confirm.no" => Some(MenuAction::ConfirmCancel),
             _ => None,
+        }
+    }
+
+    fn state(&self, name: &str) -> ControlState {
+        ControlState {
+            lit: name == "confirm.yes" && matches!(self.kind, menu::ConfirmKind::TimelineJump(_)),
+            ..default()
         }
     }
 }

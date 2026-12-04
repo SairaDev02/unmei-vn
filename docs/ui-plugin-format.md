@@ -29,7 +29,7 @@ The ten surface ids are `title`, `title-settings`, `play`, `contents`, `settings
 
 Every path the plugin names is relative and stays inside `ui/`. A path that is empty, absolute, names `..`, or leaves the folder once symlinks are followed is `ui.path.escape`, and no file outside `ui/` is read.
 
-Every image the manifest declares is a PNG: its file name ends `.png` and its bytes are a PNG, the one image format the player decodes. Any other name, or a `.png` file whose bytes are not a PNG, is `ui.image.format`, and the message names the file.
+Every image the manifest declares is a PNG: its file name ends `.png`, in either case, and its bytes are a PNG, the one image format the player decodes. Any other name, or a `.png` file whose bytes are not a PNG, is `ui.image.format`, and the message names the file.
 
 Each cap is an error whose limit is inclusive, so a value at the limit passes:
 
@@ -149,9 +149,9 @@ A `box`, `image` or `glyph` also takes paint: `fill` (a colour, a `{colors.key}`
 
 A length is a number of pixels or a `{spacing.key}` token. A colour is `(r: 0.0, g: 0.0, b: 0.0, a: 1.0)` with channels from 0 to 1, or a `{colors.key}` token. A number may be written as an integer or a float. A name the format knows is a lowercase kebab-case string, for example `"ease-in-out"`; never a RON identifier.
 
-A `slot` names engine content. Its name is one of the surface's slots, or a Keiko control id. A control may carry the four state overrides `focused`, `disabled`, `lit` and `current`, each a set of paint and text properties, and so may a `list`. Every node inside a list item may carry them too, and they follow the state of the item's control, so a row's label can turn white when its control is focused. A node outside a list item carries them only as a control slot or a `list`. A state that is not authored keeps the node's own paint.
+A `slot` names engine content. Its name is one of the surface's slots, or a Keiko control id. A control may carry the four state overrides `focused`, `disabled`, `lit` and `current`, each a set of paint and text properties, and so may a `list`. Every node inside a list item may carry them too, and they follow the state of the item's control — the engine's current one, so a slot the item shows for another row still follows the focused row — and a row's label can turn white when its control is focused. A node outside a list item carries them only as a control slot or a `list`. A state that is not authored keeps the node's own paint.
 
-A `slot` or control that shows text takes `typography` (a `{typography.key}` token) and `color`, the tone the engine's words are drawn in; the words are the engine's and only their look is the plugin's. One that sets neither takes the nearest enclosing `box` that does. A `text` or `glyph` node inherits the same way and draws its tone from its own `fill`. A node that shows text and finds no face or no tone, on itself or on an enclosing `box`, fails with `ui.text.unstyled`: every word has a look before the layout rules measure it. State overrides may change both, so a `lit` label can change tone while its text stays the engine's.
+A `slot` or control that shows text takes `typography` (a `{typography.key}` token) and `color`, the tone the engine's words are drawn in; the words are the engine's and only their look is the plugin's. One that sets neither takes the nearest enclosing `box` that does. A `text` or `glyph` node inherits the same way: its tone is the nearest enclosing `box`'s `color` when there is one, and its own `fill` otherwise. A node that shows text and finds no face or no tone, on itself or on an enclosing `box`, fails with `ui.text.unstyled`: every word has a look before the layout rules measure it. State overrides may change both, so a `lit` label can change tone while its text stays the engine's.
 
 Two slots carry the plugin's own nodes instead of engine content: `advance-marker` and `deciding-marker` on `play`. A slot other than those two takes no content, and content inside one is `ui.slot.unknown`.
 
@@ -543,9 +543,11 @@ The legacy-save target picker.
 | copy key | `legacy-picker.cancel` | — | — | `Cancel` |
 | copy key | `legacy-picker.target.overwrite` | — | `slot` | `{slot}  (overwrite)` |
 
+A row's label draws in the panel's `label` typography, 16 px sans: the reference plugin's picker is one step larger than the hand-built picker it replaced, whose rows drew at 15 px. *(Added 2026-12-03, with the slice-2 build (#121).)*
+
 ### `confirm`
 
-One tree for every confirm kind. The kind's prompt, detail and accept label are engine content, so one tree serves all of them.
+One tree for every confirm kind. The kind's prompt, detail and accept label are engine content, so one tree serves all of them. The accept is the ordinary primary tone, and a tree marks the one destructive accept — the Timeline's jump — with the accept control's `lit` state, which is the state [the spec](ui-plugin-spec.md#4-node-kinds-r2-r4) gives the engine's destructive accept. *(Amended 2026-12-03, with the slice-2 build (#121).)*
 
 | Kind | Name | In list | Placeholders | Shows |
 | --- | --- | --- | --- | --- |
@@ -587,3 +589,17 @@ One tree for every confirm kind. The kind's prompt, detail and accept label are 
 - `play.log` is reserved for the Backlog's control, which is not built. It is not a control id, so a tree that places it is `ui.slot.unknown`.
 - Three clicks are the player's own and no plugin places them: the Gallery's and the Timeline's back controls, which only the title's door still draws (the overlay's door leaves through the contents page's column, [Default look](title-and-menu.md#default-look) §4), and the view that closes the still. They have no Keiko id, so the tables above leave them out and those three clicks stay the player's.
 - The error screen, the Notice and the developer Monitor are not surfaces. A plugin does not restyle them.
+
+## 10. Known limits
+
+The format leaves these gaps. Each is recorded here rather than built, and none changes format version 1 ([spec §14](ui-plugin-spec.md#14-amendments)). *(Added 2026-12-03, with the slice-2 build (#121).)*
+
+- **A `fill` beside fixed siblings in a row.** A `fill` node claims the row's whole width, so the columns beside it must state their own widths or their words wrap ([`contents`](#contents)'s ledger does). Whether a `fill` should mean "the rest of the row", or the format should gain `flex_grow`, is open.
+- **A `list` has no `gap`.** An item's own padding above and below carries the gap, which is why a list's items state their spacing ([`settings`](#settings)'s audio rows).
+- **Scroll and grid hosts are mounted by the player.** The scroll viewport and the auto-fill grid are not properties: the player mounts the scroll viewport on the surface's body and the grid on its list, and a plugin can only place the body and size the cards.
+- **The empty-state box's `flex_grow` comes from the player.** A centred empty-state line is a box the tree authors, and the player grows it to the body's height ([`gallery`](#gallery)).
+- **There is no hosted-surface flag for the double inset.** A surface a host places inside an already-inset column repeats the padding unless its tree leaves one side out ([`title-settings`](#title-settings) and [`settings`](#settings)).
+- **There are no conditional `text` nodes.** A `text` node shows one copy key; it cannot ask `shows()` the way a slot can, so a tree that needs "one of two lines" places both slots and lets the engine show one.
+- **A `slot` takes neither `padding` nor `align_items`.** Padding around engine words is the enclosing box's, and a control laid over its row is the absolute slot's.
+- **A control's ring moves the words inside it.** A state's `border` is drawn inside the node, so a focused control that draws its own label shifts it by the ring's width; a tree cannot reserve the ring at base, because a `slot` takes no base `border` and the player repaints the node's border from the tree each frame. The reference plugin's rows live with the 2px shift (`docs/title-and-menu.md` § Title layout §5).
+- **A state's `opacity` does not reach a text node's tone.** A `focused` or `lit` override of `opacity` dims a box's paint but not the words inside it; a tone change is the override's `color`, and the effective opacity product covers nesting, not a state.
