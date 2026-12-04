@@ -147,6 +147,70 @@ fn every_confirm_kind_is_drawn_from_the_reference_plugin() {
     }
 }
 
+/// Only the Timeline's jump takes the destructive tone: the accept's `lit` state
+/// paints the reference plugin's `colors.danger`, and every other kind's accept
+/// draws the ordinary button the control covers (`docs/title-and-menu.md`
+/// § Timeline § Layout, the confirm row).
+#[test]
+fn only_the_timeline_jump_accept_takes_the_danger_fill() {
+    let dir = temp_pack();
+    let mut app = app_for_pack(dir.path().join("pack"));
+    esc(&mut app);
+    let plugin = match ui::load_from(&crate::reference_plugin::source()) {
+        ui::PluginOutcome::Loaded(plugin) => plugin,
+        _ => panic!("the embedded reference plugin loads"),
+    };
+    let danger = plugin.tokens.colors["danger"];
+    let button = plugin.tokens.colors["button"];
+    let kinds = [
+        menu::ConfirmKind::Overwrite(Slot::Manual(1)),
+        menu::ConfirmKind::Load(Slot::Manual(1)),
+        menu::ConfirmKind::ResetAudio,
+        menu::ConfirmKind::ResetPlay,
+        menu::ConfirmKind::NewGame,
+        menu::ConfirmKind::Quit,
+        menu::ConfirmKind::ExitToTitle,
+        menu::ConfirmKind::ClearKey,
+        menu::ConfirmKind::TimelineJump(0),
+    ];
+
+    for kind in kinds {
+        app.world_mut().resource_mut::<MenuState>().confirm = Some(kind);
+        build_pause_tree(&mut app);
+        app.update();
+        let accept = action_entity(&app, MenuAction::ConfirmAccept);
+        let fill = drawn_fill(&app, accept);
+        if matches!(kind, menu::ConfirmKind::TimelineJump(_)) {
+            assert_eq!(
+                fill,
+                Color::srgb(danger.r, danger.g, danger.b),
+                "{kind:?} paints the destructive accept with `colors.danger`"
+            );
+        } else {
+            assert_eq!(
+                fill,
+                Color::srgb(button.r, button.g, button.b),
+                "{kind:?} leaves the accept the ordinary button tone"
+            );
+        }
+    }
+}
+
+/// The fill a node draws: its own background when it paints one, otherwise the
+/// nearest ancestor that does, which is the button a control covers.
+fn drawn_fill(app: &App, entity: Entity) -> Color {
+    let mut current = Some(entity);
+    while let Some(entity) = current {
+        if let Some(background) = app.world().get::<BackgroundColor>(entity) {
+            if background.0.alpha() > 0.0 {
+                return background.0;
+            }
+        }
+        current = app.world().get::<ChildOf>(entity).map(ChildOf::parent);
+    }
+    panic!("the node draws a fill");
+}
+
 /// The dialog's geometry and faces, read from the nodes the tree drew. The panel
 /// is the one the confirm's dimmer centres, not the contents page's 420px
 /// section column.

@@ -100,10 +100,13 @@ pub(crate) fn sync_window_mode(
 /// so the reveal is redone once the layout has settled. An idle frame or a wheel
 /// scroll changes neither and never yanks the view.
 ///
-/// The body's first control returns the view to the top instead: revealing that
-/// row alone scrolled the panel's own heading and its group's heading out of
-/// sight, so the walk back up to it shows them again (`docs/title-and-menu.md`
-/// § Title layout §5).
+/// The body's first control returns the view to the top instead — at offset 0,
+/// where revealing that row alone scrolled the panel's own heading and its
+/// group's heading out of sight, so the walk back up to it shows them again
+/// (`docs/title-and-menu.md` § Title layout §5). The walk's order is not the
+/// drawn order, so a plugin may put the first control below the fold; returning
+/// to the top only helps when that row is wholly inside the viewport there, and
+/// otherwise the row is revealed like any other.
 pub(crate) fn scroll_settings_focus(
     menu: Res<MenuState>,
     controls: Query<(Entity, &MenuAction, &ComputedNode, Option<&Node>)>,
@@ -133,15 +136,33 @@ pub(crate) fn scroll_settings_focus(
     let Some(entity) = focused else {
         return;
     };
-    if menu.focus == MenuFocus::AudioMaster {
-        scroll.y = 0.0;
-        return;
-    }
     let target = parents.get(entity).map(ChildOf::parent).unwrap_or(entity);
     let Ok((row, row_transform)) = nodes.get(target) else {
         return;
     };
-    reveal_row(body, body_transform, &mut scroll, row, row_transform);
+    let span = span(body, body_transform, row, row_transform, scroll.y);
+    if menu.focus == MenuFocus::AudioMaster && span.wholly_inside() {
+        scroll.y = 0.0;
+        return;
+    }
+    reveal_row(&mut scroll, &span);
+}
+
+/// One row's place in the body: where it starts and how tall it is in the body's
+/// content, the body's visible height, and the body's scroll range.
+struct Span {
+    body_height: f32,
+    max: f32,
+    row_top: f32,
+    row_height: f32,
+}
+
+impl Span {
+    /// Whether the row is wholly inside the viewport with the body at offset 0,
+    /// where its content position is also its drawn position.
+    fn wholly_inside(&self) -> bool {
+        self.row_top >= 0.0 && self.row_top + self.row_height <= self.body_height
+    }
 }
 
 /// Move `scroll` by the least amount that puts the row wholly inside the body's
@@ -153,28 +174,43 @@ pub(crate) fn scroll_settings_focus(
 /// a stored position can stand past the range when the content shrank under it,
 /// and the rows are laid out at the clamped offset, so the unclamped value is off
 /// by the overshoot.
-fn reveal_row(
+fn reveal_row(scroll: &mut ScrollPosition, span: &Span) {
+    let scrolled = scroll.y.clamp(0.0, span.max);
+    scroll.y = scrolled;
+    let row_top = span.row_top;
+    let row_bottom = row_top + span.row_height;
+    if row_top < scrolled {
+        scroll.y = row_top.clamp(0.0, span.max);
+    } else if row_bottom > scrolled + span.body_height {
+        scroll.y = (row_bottom - span.body_height).clamp(0.0, span.max);
+    }
+}
+
+/// The body's and the row's rects, in the body's own scale, with the row's top
+/// measured in the body's content. Layout draws the content shifted by the offset
+/// it applied, so the drawn position and that offset give the content position,
+/// which is the same at every scroll.
+fn span(
     body: &ComputedNode,
     body_transform: &UiGlobalTransform,
-    scroll: &mut ScrollPosition,
     row: &ComputedNode,
     row_transform: &UiGlobalTransform,
-) {
-    let scale = body.inverse_scale_factor();
-    let body_size = body.size() * scale;
-    let body_top = body_transform.transform_point2(Vec2::ZERO).y * scale - body_size.y / 2.0;
+    scroll_y: f32,
+) -> Span {
+    let body_scale = body.inverse_scale_factor();
+    let body_size = body.size() * body_scale;
+    let body_top = body_transform.transform_point2(Vec2::ZERO).y * body_scale - body_size.y / 2.0;
     let row_scale = row.inverse_scale_factor();
     let row_size = row.size() * row_scale;
     let row_top = row_transform.transform_point2(Vec2::ZERO).y * row_scale - row_size.y / 2.0;
-    let max = (body.content_size() * scale - body_size).max(Vec2::ZERO);
-    let scrolled = scroll.y.clamp(0.0, max.y);
-    scroll.y = scrolled;
-    let row_top = row_top - body_top + scrolled;
-    let row_bottom = row_top + row_size.y;
-    if row_top < scrolled {
-        scroll.y = row_top.clamp(0.0, max.y);
-    } else if row_bottom > scrolled + body_size.y {
-        scroll.y = (row_bottom - body_size.y).clamp(0.0, max.y);
+    let max = (body.content_size() * body_scale - body_size)
+        .max(Vec2::ZERO)
+        .y;
+    Span {
+        body_height: body_size.y,
+        max,
+        row_top: row_top - body_top + scroll_y.clamp(0.0, max),
+        row_height: row_size.y,
     }
 }
 
