@@ -116,6 +116,12 @@ pub(crate) struct Harness {
     /// paged through the startup history, so the final step can prove the
     /// whole capped list was readable in-window.
     pub(crate) read_bodies: Vec<String>,
+    /// The newest Monitor history line before the walk's New Game, so the
+    /// step can tell the scene entry that New Game logs from an older line.
+    pub(crate) history_mark: Option<u64>,
+    /// The title's focus on the frame the walk pressed `Enter` for New Game,
+    /// or `None` while the step is still waiting for its precondition.
+    pub(crate) new_game_focus: Option<MenuFocus>,
     pub(crate) finished: bool,
 }
 
@@ -148,6 +154,8 @@ impl Harness {
             pointer_hit: None,
             after_advance: None,
             read_bodies: Vec::new(),
+            history_mark: None,
+            new_game_focus: None,
             finished: false,
         }
     }
