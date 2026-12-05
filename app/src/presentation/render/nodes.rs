@@ -76,6 +76,38 @@ fn holder_index<'a>(
     }
 }
 
+/// The resolved style of the named slot or control. A value the app mounts on a
+/// control's own entity is not the tree's text, so its face and tone are read
+/// from the slot the tree drew rather than from the reference look's constants
+/// (spec §4, "Engine text").
+pub(crate) fn slot_style<'a>(
+    bound: &'a Rendered,
+    name: &str,
+) -> Option<&'a unmei_engine::ui::Style> {
+    let tree = bound.tree.as_ref()?;
+    find_slot(tree, name).map(|node| &node.style)
+}
+
+/// The tree node of one slot or control, by name. A list's item template is not
+/// spawned on the surface, so it is not read here.
+fn find_slot<'a>(node: &'a PluginNode, name: &str) -> Option<&'a PluginNode> {
+    match &node.kind {
+        NodeKind::Slot(slot) => {
+            if slot.slot == name {
+                return Some(node);
+            }
+            slot.children
+                .iter()
+                .find_map(|child| find_slot(child, name))
+        }
+        NodeKind::Box(container) => container
+            .children
+            .iter()
+            .find_map(|child| find_slot(child, name)),
+        _ => None,
+    }
+}
+
 /// Advance a pre-order count over one subtree, list items excluded.
 fn skip_nodes(node: &PluginNode, seen: &mut usize) {
     *seen += 1;

@@ -1,0 +1,31 @@
+// Unmei Cottagecore, the visual-language prototype's mood B rebuilt as a fixture
+// plugin (ticket #122). The palette, faces and components are
+// `app/prototype/visual-language/cottagecore/DESIGN.md` at its prototype commit;
+// the geometry is variant E's.
+//
+// Choice letters replace variant E's numbers (`alpha-lower`, DESIGN.md § Layout),
+// the shipped faces are the mood's two plus the symbol face its flowers need, and
+// the copy overrides are the mood's deciding line and its lowercase quick row.
+(
+    format_version: 1,
+    name: "Unmei Cottagecore",
+    numbering: "alpha-lower",
+    fonts: [
+        (family: "Lora", weight: 400, file: "fonts/Lora-Regular.ttf",
+         license: "OFL-1.1", license_file: "fonts/OFL-Lora.txt"),
+        (family: "Lora", weight: 500, file: "fonts/Lora-Medium.ttf",
+         license: "OFL-1.1", license_file: "fonts/OFL-Lora.txt"),
+        (family: "Caveat", weight: 700, file: "fonts/Caveat-Bold.ttf",
+         license: "OFL-1.1", license_file: "fonts/OFL-Caveat.txt"),
+        (family: "Noto Sans Symbols 2", weight: 400, file: "fonts/NotoSansSymbols2-Regular.ttf",
+         license: "OFL-1.1", license_file: "fonts/OFL-NotoSansSymbols2.txt"),
+    ],
+    copy: {
+        "play.deciding": "{npc} is thinking it over…",
+        "play.quick.save": "save",
+        "play.quick.load": "load",
+        "play.quick.auto": "auto a",
+        "play.quick.skip": "skip tab",
+        "play.quick.menu": "menu esc",
+    },
+)

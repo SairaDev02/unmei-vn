@@ -212,7 +212,9 @@ pub(crate) use super::registry::{
 pub(super) use super::nodes::shows_now;
 /// The lookup and visibility pass live beside the renderer, and keep their paths
 /// here for every surface that asks for them.
-pub(crate) use super::nodes::{hide_copy_text, slot_holder, sync_visibility, SlotHolder};
+pub(crate) use super::nodes::{
+    hide_copy_text, slot_holder, slot_style, sync_visibility, SlotHolder,
+};
 
 /// What a node inside a list item inherits from the item's control.
 #[derive(Clone, Copy, Debug, Default)]

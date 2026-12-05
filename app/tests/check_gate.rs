@@ -419,6 +419,78 @@ fn a_decode_finding_lands_on_the_reference_line() {
     );
 }
 
+/// Rule 26 for slice 3's moods: each mood's `ui/` folder lends the demo pack its
+/// look, and the check judges it exactly as it judges the reference look over the
+/// same pack. A mood may carry the `ui.contrast.unknown` warnings the pack's art
+/// gives every look, and nothing else: any error or any new warning fails here.
+#[test]
+fn each_mood_checks_with_no_finding_of_its_own() {
+    let baseline = check_with_ui(&reference_ui());
+    assert_eq!(baseline.errors, 0, "{}", baseline.text);
+    for mood in MOODS {
+        let report = check_with_ui(&mood_ui(mood));
+        assert_eq!(
+            report.errors, 0,
+            "{mood} draws a plugin error:\n{}",
+            report.text
+        );
+        assert_eq!(
+            report.findings, baseline.findings,
+            "{mood} finds something the reference look does not:\n{}",
+            report.text
+        );
+    }
+}
+
+/// The slice's mood fixtures, each a `ui/` folder beside the check fixtures.
+const MOODS: [&str; 2] = ["mood-gothic", "mood-cottagecore"];
+
+fn mood_ui(mood: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/preview")
+        .join(mood)
+        .join("ui")
+}
+
+fn reference_ui() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("reference-plugin")
+}
+
+/// The check's report for the demo pack with `ui` lent to it, as the mood's own
+/// look.
+struct Report {
+    errors: u64,
+    findings: Vec<(String, String)>,
+    text: String,
+}
+
+fn check_with_ui(ui: &Path) -> Report {
+    let dir = tempfile::tempdir().unwrap();
+    let pack = dir.path().join("demo-pack");
+    copy_dir(&demo_pack(), &pack);
+    copy_dir(ui, &pack.join("ui"));
+    let output = check_json(&pack);
+    let text = stdout(&output);
+    let document: Value = serde_json::from_str(&text)
+        .unwrap_or_else(|error| panic!("one JSON document: {error}\n{text}"));
+    let findings: Vec<(String, String)> = document["findings"]
+        .as_array()
+        .unwrap_or_else(|| panic!("a findings list: {text}"))
+        .iter()
+        .map(|finding| {
+            (
+                finding["file"].as_str().expect("a file").to_string(),
+                finding["rule"].as_str().expect("a rule").to_string(),
+            )
+        })
+        .collect();
+    Report {
+        errors: document["errors"].as_u64().expect("a count"),
+        findings,
+        text,
+    }
+}
+
 /// §7's per-file cap through the binary. A committed fixture would have to hold
 /// 16 MiB, so the pack is built here: the cap reads a file's size, never its
 /// body, so the oversized file stays sparse and costs no disk.
