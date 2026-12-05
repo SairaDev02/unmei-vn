@@ -6,6 +6,7 @@
 //! private renderer type or a node's name.
 
 use std::path::Path;
+use std::time::Duration;
 
 use bevy::ecs::system::RunSystemOnce;
 use bevy::prelude::*;
@@ -439,6 +440,101 @@ fn write_restyle_plugin(pack: &Path) {
     assert!(
         matches!(outcome, ui::PluginOutcome::Loaded(_)),
         "the fixture plugin loads: {:?}",
+        outcome.findings()
+    );
+}
+
+/// Spec rule 44: the renderer draws a loop's whole keyframe, and a loop's
+/// transform composes with the node's own — the offsets add, the scales
+/// multiply and the rotations add.
+#[test]
+fn a_loop_at_a_quarter_period_draws_its_moved_scaled_and_rotated_pose() {
+    let dir = temp_pack();
+    let pack = dir.path().join("pack");
+    write_loop_plugin(&pack);
+    let mut app = app_for_pack(pack);
+    render_dialogue(&mut app);
+    *app.world_mut()
+        .resource_mut::<bevy::time::TimeUpdateStrategy>() =
+        bevy::time::TimeUpdateStrategy::ManualDuration(Duration::from_millis(250));
+    app.update();
+
+    let glyph = text_entity(&app, "❧");
+    let drawn = *app
+        .world()
+        .get::<bevy::ui::UiTransform>(glyph)
+        .expect("the looped glyph carries the transform it is drawn at");
+    assert_eq!(
+        drawn.translation,
+        bevy::ui::Val2::px(5.0, -6.0),
+        "the node's x 5 is kept and its y moves to −6"
+    );
+    assert!(
+        (drawn.scale - Vec2::splat(1.1)).length() < 1e-6,
+        "the node's scale 1 times the keyframe's 1.1: {:?}",
+        drawn.scale
+    );
+    assert!(
+        (drawn.rotation.as_radians() - 7_f32.to_radians()).abs() < 1e-6,
+        "the node's 2° plus the keyframe's 5°: {:?}",
+        drawn.rotation
+    );
+}
+
+/// The loop fixture: one `play` tree, because a plugin that restyles one
+/// surface draws the reference plugin's other nine (spec §13, rule 18).
+fn write_loop_plugin(pack: &Path) {
+    let ui = pack.join("ui");
+    std::fs::create_dir_all(ui.join("surfaces")).unwrap();
+    std::fs::write(
+        ui.join("plugin.ron"),
+        r#"(format_version: 1, name: "Loop fixture")
+"#,
+    )
+    .unwrap();
+    std::fs::write(
+        ui.join("tokens.ron"),
+        r#"(
+    colors: { "ink": (r: 0.9, g: 0.9, b: 0.9, a: 1.0) },
+    typography: {
+        "own": (face: "IBM Plex Sans", weight: 400, size_px: 16.0, line_height_px: 20.0),
+    },
+)
+"#,
+    )
+    .unwrap();
+    std::fs::write(
+        ui.join("surfaces/play.ron"),
+        r#"(
+    kind: "box",
+    direction: "column",
+    children: [
+        (kind: "glyph", glyph: "❧", typography: "{typography.own}", fill: "{colors.ink}",
+            transform: (x: 5.0, rotation_deg: 2.0),
+            loop: (period_ms: 1000, easing: "linear",
+                keyframes: [ (y: 0.0), (y: -12.0, scale: 1.2, rotation_deg: 10.0) ])),
+        (kind: "slot", slot: "prose", typography: "{typography.own}", color: "{colors.ink}"),
+        (kind: "slot", slot: "advance-marker"),
+        (kind: "slot", slot: "deciding-marker"),
+        (kind: "list", list: "choices", item: (kind: "box", children: [
+            (kind: "slot", slot: "choice.number", typography: "{typography.own}", color: "{colors.ink}"),
+            (kind: "slot", slot: "choice.text", typography: "{typography.own}", color: "{colors.ink}"),
+        ])),
+        (kind: "slot", slot: "quick-row"),
+        (kind: "slot", slot: "play.save", typography: "{typography.own}", color: "{colors.ink}"),
+        (kind: "slot", slot: "play.load", typography: "{typography.own}", color: "{colors.ink}"),
+        (kind: "slot", slot: "play.auto", typography: "{typography.own}", color: "{colors.ink}"),
+        (kind: "slot", slot: "play.skip", typography: "{typography.own}", color: "{colors.ink}"),
+        (kind: "slot", slot: "play.menu", typography: "{typography.own}", color: "{colors.ink}"),
+    ],
+)
+"#,
+    )
+    .unwrap();
+    let outcome = ui::load(pack);
+    assert!(
+        matches!(outcome, ui::PluginOutcome::Loaded(_)),
+        "the loop fixture loads: {:?}",
         outcome.findings()
     );
 }

@@ -1,5 +1,6 @@
-//! The loop rules of the UI plugin spec §6 (rules 9 and 10 of §15): where a
-//! loop may appear, the period floor beneath it and the flash cap above it.
+//! The loop rules of the UI plugin spec §6 (rules 9, 10 and 43 of §15): where a
+//! loop may appear, the period floor beneath it, the flash cap above it and the
+//! properties a keyframe takes.
 //!
 //! Every case loads through [`ui::load_from`] with a memory source, so it runs
 //! the pass the check, the boot and the export run. The fixtures are synthetic
@@ -565,5 +566,70 @@ fn a_loop_on_the_content_of_a_marker_slot_passes() {
             .map(|motion| motion.period_ms),
         Some(400),
         "the mark keeps its loop"
+    );
+}
+
+/// Spec rule 43: a keyframe moves by `x` and `y`, the names a node's own
+/// `transform` uses, and every property it leaves out stays neutral.
+#[test]
+fn a_keyframe_moves_by_x_and_y() {
+    let tree = format!(
+        "(kind: \"box\", children: [ {}, {} ])",
+        glyph(
+            "loop: (period_ms: 400, easing: \"linear\", \
+              keyframes: [ (x: 4.0, y: -12.0), (x: 0.0, y: 0.0) ])"
+        ),
+        PLAY_INTERFACE
+    );
+    let outcome = load(&[("play", &tree)]);
+    assert_eq!(reported(&outcome), [], "{}", messages(&outcome));
+    let root = &plugin(&outcome).surfaces["play"];
+    let NodeKind::Box(ref box_node) = root.kind else {
+        panic!("the root is a box");
+    };
+    let motion = box_node.children[0]
+        .style
+        .motion
+        .as_ref()
+        .expect("the glyph keeps its loop");
+    assert_eq!(
+        motion.keyframes,
+        [
+            ui::Keyframe {
+                opacity: 1.0,
+                x: 4.0,
+                y: -12.0,
+                scale: 1.0,
+                rotation_deg: 0.0,
+            },
+            ui::Keyframe {
+                opacity: 1.0,
+                x: 0.0,
+                y: 0.0,
+                scale: 1.0,
+                rotation_deg: 0.0,
+            },
+        ]
+    );
+}
+
+/// Spec rule 43: the retired scalar `offset` fails at the field it is written
+/// in.
+#[test]
+fn a_keyframe_offset_fails_with_ui_parse_at_the_field() {
+    let tree = format!(
+        "(kind: \"box\", children: [ {} ])",
+        glyph("loop: (period_ms: 400, easing: \"linear\", keyframes: [ (offset: 4.0) ])")
+    );
+    let outcome = load(&[("play", &tree)]);
+    assert_eq!(
+        reported(&outcome),
+        [finding(
+            "ui/surfaces/play.ron",
+            "root.children[0].loop.keyframes[0].offset",
+            "ui.parse"
+        )],
+        "{}",
+        messages(&outcome)
     );
 }

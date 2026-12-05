@@ -4,8 +4,8 @@
 //! The parser accepts a loop on any node because the format's syntax does;
 //! [`check`] is where §6 judges one, once per surface tree and with the tree's
 //! node paths in hand. A keyframe states what it changes and leaves the rest at
-//! the node's neutral value, which is what makes the format's opacity-only
-//! example a complete keyframe.
+//! its neutral value, which is what makes a loop of one keyframe a complete
+//! statement of the pose it holds.
 
 use crate::finding::{rules, Finding, Location};
 use crate::keiko::is_control_id;
@@ -41,11 +41,14 @@ pub enum Easing {
 }
 
 /// One keyframe. A property it does not name stays at the neutral value:
-/// opacity 1, no offset, scale 1 and no rotation.
+/// opacity 1, no offset, scale 1 and no rotation. A keyframe moves by `x` and
+/// `y`, the names a node's own `transform` uses; the scalar `offset` slices 1
+/// and 2 parsed is retired (spec §6, amended 2026-12-04).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Keyframe {
     pub opacity: f32,
-    pub offset: f32,
+    pub x: f32,
+    pub y: f32,
     pub scale: f32,
     pub rotation_deg: f32,
 }
@@ -140,8 +143,12 @@ fn keyframe(
         Some(value) => paint::opacity(value, &fields.path("opacity"), report)?,
         None => 1.0,
     };
-    let offset = match fields.take("offset") {
-        Some(value) => paint::length(value, &fields.path("offset"), tokens, report)?,
+    let x = match fields.take("x") {
+        Some(value) => paint::length(value, &fields.path("x"), tokens, report)?,
+        None => 0.0,
+    };
+    let y = match fields.take("y") {
+        Some(value) => paint::length(value, &fields.path("y"), tokens, report)?,
         None => 0.0,
     };
     let scale = match fields.take("scale") {
@@ -157,7 +164,8 @@ fn keyframe(
     }
     Some(Keyframe {
         opacity,
-        offset,
+        x,
+        y,
         scale,
         rotation_deg,
     })
