@@ -4,7 +4,7 @@ name: mood previews
 # state, on the software rasterizer. Two whole slates take minutes each and the
 # frames are compared by eye, so this gate runs here rather than inside
 # `check.yml`'s workspace test step, which skips the one test. The trigger list
-# mirrors `drawn-menu-walk.yml`; the maintainer approved this gate.
+# mirrors `drawn-menu-walk.yml`.
 
 on:
   push:
@@ -47,7 +47,7 @@ jobs:
   mood-previews:
     name: mood previews
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
