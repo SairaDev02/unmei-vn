@@ -38,6 +38,11 @@
         ),
         (kind: "box",
             component: "rail",
+            // The prototype's column is centred inside the arch (`.c-left`): the
+            // content box spans the arch's 348px, 140px down from its top, and the
+            // label, entries and foot centre in it.
+            align_items: "center",
+            padding: (top: 140.0, right: 24.0, bottom: 60.0, left: 48.0),
             children: [
                 // §4's CONTENTS label is faint: the rail's tone, not the text
                 // node's own fill (spec §4, "Engine text").
@@ -50,22 +55,32 @@
                     item: (kind: "box",
                         direction: "row",
                         align_items: "center",
+                        justify_content: "center",
                         width: "fill",
-                        gap: 8.0,
                         padding: (top: 6.0, right: 0.0, bottom: 6.0, left: 0.0),
                         color: "{colors.clear}",
                         children: [
-                            (kind: "slot", slot: "contents.section.label",
-                                typography: "{typography.subheading}",
-                                color: "{colors.dim}",
-                                current: (color: "{colors.candle}")),
-                            (kind: "glyph", glyph: "◆",
-                                typography: "{typography.boss}",
-                                fill: "{colors.clear}",
-                                position: "absolute",
-                                left: -28.0,
-                                top: 8.0,
-                                current: (color: "{colors.primary-bright}")),
+                            // The entry's own words hug the label so the row centres
+                            // the words themselves, and the open section's diamond
+                            // hangs just outside them without reserving space.
+                            (kind: "box",
+                                direction: "row",
+                                align_items: "center",
+                                gap: 8.0,
+                                children: [
+                                    (kind: "glyph", glyph: "◆",
+                                        typography: "{typography.boss}",
+                                        fill: "{colors.clear}",
+                                        position: "absolute",
+                                        left: -21.0,
+                                        top: 8.0,
+                                        current: (color: "{colors.primary-bright}")),
+                                    (kind: "slot", slot: "contents.section.label",
+                                        typography: "{typography.subheading}",
+                                        color: "{colors.dim}",
+                                        current: (color: "{colors.candle}")),
+                                ],
+                            ),
                             (kind: "slot", slot: "overlay.save-tab",
                                 position: "absolute", left: 0.0, top: 0.0, right: 0.0, bottom: 0.0,
                                 focused: (border: (width: 2.0, color: "{colors.focus}"))),

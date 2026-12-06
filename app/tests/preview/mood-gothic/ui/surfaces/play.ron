@@ -37,15 +37,16 @@
                     fill: "{colors.gold}",
                     position: "absolute", right: -7.0, bottom: -7.0),
                 // § Components' speaker banner: crimson between gold rules, the
-                // name in candle capitals behind a fleuron. Narration has no tab.
+                // name in candle capitals. The prototype puts a fleuron before the
+                // name, but a glyph is never absent, so the plate would stay drawn
+                // on a narration line; the ornament is the one deviation here and
+                // the plate hides with the speaker as the reference name tab does.
                 (kind: "box",
                     component: "plate",
                     position: "absolute",
                     left: "{spacing.tab-inset}",
                     top: "{spacing.tab-lift}",
                     children: [
-                        (kind: "glyph", glyph: "❧", typography: "{typography.fleuron}",
-                            fill: "{colors.candle}"),
                         (kind: "slot", slot: "speaker",
                             typography: "{typography.speaker}",
                             color: "{colors.candle}"),

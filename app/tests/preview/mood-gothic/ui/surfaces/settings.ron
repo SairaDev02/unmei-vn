@@ -15,10 +15,15 @@
 // viewport and leave nothing to scroll. The door's back control is the inner
 // box's sibling, so it stays pinned below the viewport at any scroll position
 // (`docs/title-and-menu.md` § Title layout §5).
+//
+// The root carries the mood's page tone: the title door draws this body inside the
+// player's dark slate panel, so without a fill of its own the mood's dark heading
+// would sit on the reference look's near-black panel.
 (
     kind: "box",
     direction: "column",
     width: "fill",
+    fill: "{colors.page}",
     padding: "{spacing.page-padding}",
     gap: "{spacing.section-gap}",
     children: [

@@ -54,7 +54,7 @@
                     gap: "{spacing.tagline-gap}",
                     width: "fill",
                     children: [
-                        (kind: "slot", slot: "pack.name", width: "fill",
+                        (kind: "slot", slot: "pack.name",
                             typography: "{typography.wordmark}",
                             color: "{colors.parchment}"),
                         (kind: "slot", slot: "title.tagline",

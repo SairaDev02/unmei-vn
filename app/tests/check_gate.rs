@@ -422,7 +422,10 @@ fn a_decode_finding_lands_on_the_reference_line() {
 /// Rule 26 for slice 3's moods: each mood's `ui/` folder lends the demo pack its
 /// look, and the check judges it exactly as it judges the reference look over the
 /// same pack. A mood may carry the `ui.contrast.unknown` warnings the pack's art
-/// gives every look, and nothing else: any error or any new warning fails here.
+/// gives every look, and nothing else: any error, or any finding the reference
+/// look does not also report, fails here. A mood may resolve one of the pack's
+/// warnings: the settings root's own fill makes the title door's headings a
+/// judged contrast, where the reference look can only report them as unknown.
 #[test]
 fn each_mood_checks_with_no_finding_of_its_own() {
     let baseline = check_with_ui(&reference_ui());
@@ -434,11 +437,13 @@ fn each_mood_checks_with_no_finding_of_its_own() {
             "{mood} draws a plugin error:\n{}",
             report.text
         );
-        assert_eq!(
-            report.findings, baseline.findings,
-            "{mood} finds something the reference look does not:\n{}",
-            report.text
-        );
+        for finding in &report.findings {
+            assert!(
+                baseline.findings.contains(finding),
+                "{mood} finds {finding:?}, which the reference look does not:\n{}",
+                report.text
+            );
+        }
     }
 }
 
