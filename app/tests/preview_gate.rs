@@ -836,6 +836,47 @@ fn a_rerun_overwrites_its_files_and_leaves_another_file_alone() {
     assert_eq!(written(&out), ["at-reunion-7.png"]);
 }
 
+/// Rule 26 for slice 3's moods: each mood's `ui/` folder draws every reachable
+/// state of §12, at the frame's size, with a legacy save beside the pack so the
+/// import dialog is one of them. The Timeline confirm stays unreachable, as it is
+/// for the pack without a scene order.
+#[test]
+fn each_mood_previews_every_reachable_state() {
+    for mood in ["mood-gothic", "mood-cottagecore"] {
+        let (dir, pack) = copied_demo();
+        copy_dir(&preview_fixture(&format!("{mood}/ui")), &pack.join("ui"));
+        std::fs::write(dir.path().join("demo-pack.save.ron"), LEGACY_SAVE)
+            .expect("the legacy save");
+        let out = dir.path().join("out");
+        let output = run(&[
+            pack.to_str().expect("a pack path"),
+            "--preview",
+            out.to_str().expect("a folder path"),
+        ]);
+        assert_eq!(
+            output.status.code(),
+            Some(0),
+            "{mood}: stdout:\n{}\nstderr:\n{}",
+            stdout(&output),
+            stderr(&output)
+        );
+        let states: Vec<&str> = SLATE_STATES
+            .iter()
+            .copied()
+            .filter(|name| *name != "confirm-timeline-jump.png")
+            .collect();
+        assert_eq!(written(&out), expected(&states), "{mood}");
+        for name in &states {
+            assert_eq!(size(&out.join(name)), (1280, 720), "{mood}: {name}");
+        }
+        let text = stdout(&output);
+        assert!(
+            text.contains("preview: 0 errors, 1 warnings"),
+            "{mood}: {text}"
+        );
+    }
+}
+
 /// A preview writes the frames it is asked for and nothing else: the pack's
 /// folder gains no frames folder and no session log, and the user's credential
 /// folder is untouched (spec §1).

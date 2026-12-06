@@ -1,0 +1,186 @@
+// Unmei Gothic's play frame: variant E's geometry with the mood's stone box, gold
+// frame, crimson rule and corner bosses (`gothic/DESIGN.md` § Components).
+//
+// The deciding flame is the marker slot's own content: a radial gradient with a
+// candle glow and an opacity flicker at 700 ms, which is one flash a second and
+// inside the three-a-second cap. The advance mark is a gold ✦ whose pulse is a
+// scale loop, so the glyph never changes its opacity. Both loops draw through the
+// renderer's one motion pass.
+(
+    kind: "box",
+    component: "page",
+    children: [
+        (kind: "box",
+            component: "dialogue",
+            position: "absolute",
+            left: "{spacing.gutter}",
+            right: "{spacing.gutter}",
+            bottom: "{spacing.box-bottom}",
+            height: "{spacing.box-height}",
+            direction: "column",
+            justify_content: "space-between",
+            padding: (top: "{spacing.box-pad-top}", right: "{spacing.box-pad-x}", bottom: "{spacing.box-pad-bottom}", left: "{spacing.box-pad-x}"),
+            children: [
+                // § Components: the crimson rule 6px in and a gold diamond on
+                // each corner, 7px outside the frame.
+                (kind: "box", component: "inner-rule"),
+                (kind: "glyph", glyph: "◆", typography: "{typography.boss}",
+                    fill: "{colors.gold}",
+                    position: "absolute", left: -7.0, top: -7.0),
+                (kind: "glyph", glyph: "◆", typography: "{typography.boss}",
+                    fill: "{colors.gold}",
+                    position: "absolute", right: -7.0, top: -7.0),
+                (kind: "glyph", glyph: "◆", typography: "{typography.boss}",
+                    fill: "{colors.gold}",
+                    position: "absolute", left: -7.0, bottom: -7.0),
+                (kind: "glyph", glyph: "◆", typography: "{typography.boss}",
+                    fill: "{colors.gold}",
+                    position: "absolute", right: -7.0, bottom: -7.0),
+                // § Components' speaker banner: crimson between gold rules, the
+                // name in candle capitals. The prototype puts a fleuron before the
+                // name, but a glyph is never absent, so the plate would stay drawn
+                // on a narration line; the ornament is the one deviation here and
+                // the plate hides with the speaker as the reference name tab does.
+                (kind: "box",
+                    component: "plate",
+                    position: "absolute",
+                    left: "{spacing.tab-inset}",
+                    top: "{spacing.tab-lift}",
+                    children: [
+                        (kind: "slot", slot: "speaker",
+                            typography: "{typography.speaker}",
+                            color: "{colors.candle}"),
+                    ],
+                ),
+                (kind: "box",
+                    direction: "row",
+                    width: "fill",
+                    align_items: "end",
+                    children: [
+                        (kind: "box",
+                            width: "fill",
+                            color: "{colors.dim}",
+                            children: [
+                                (kind: "slot", slot: "prose", width: "fill",
+                                    typography: "{typography.prose}"),
+                            ],
+                        ),
+                        // § Components' advance mark: a gold ✦ that pulses.
+                        (kind: "slot", slot: "advance-marker", children: [
+                            (kind: "glyph",
+                                glyph: "✦",
+                                typography: "{typography.marker}",
+                                fill: "{colors.gold}",
+                                loop: (period_ms: 1600, easing: "ease-in-out",
+                                       keyframes: [ (scale: 1.0), (scale: 1.25), (scale: 1.0) ]),
+                            ),
+                        ]),
+                    ],
+                ),
+                // § Components' deciding mark: a candle flame that flickers. The
+                // line beside it is the mood's own wording (the manifest's copy
+                // override keeps the NPC's name).
+                (kind: "box",
+                    direction: "row",
+                    width: "fill",
+                    align_items: "center",
+                    gap: 12.0,
+                    children: [
+                        (kind: "slot", slot: "deciding", width: "fill",
+                            typography: "{typography.prose}",
+                            color: "{colors.dim}"),
+                        (kind: "slot", slot: "deciding-marker", children: [
+                            (kind: "box",
+                                width: "{spacing.flame-width}",
+                                height: "{spacing.flame-height}",
+                                radius: 6.0,
+                                fill: (radial: (center: (x: 0.5, y: 0.7), stops: [
+                                    (at: 0.0, color: "{colors.flame-core}"),
+                                    (at: 0.45, color: "{colors.candle}"),
+                                    (at: 1.0, color: "{colors.clear}"),
+                                ])),
+                                shadow: [ (x: 0.0, y: 0.0, blur: 18.0, spread: 0.0, color: "{colors.glow}") ],
+                                loop: (period_ms: 700, easing: "ease-in-out",
+                                       keyframes: [ (opacity: 1.0), (opacity: 0.55), (opacity: 1.0) ]),
+                            ),
+                        ]),
+                    ],
+                ),
+                (kind: "slot", slot: "scene-end",
+                    typography: "{typography.prose}",
+                    color: "{colors.faint}"),
+                (kind: "box",
+                    direction: "row",
+                    width: "fill",
+                    align_items: "center",
+                    justify_content: "space-between",
+                    children: [
+                        (kind: "box",
+                            direction: "row",
+                            align_items: "center",
+                            gap: "{spacing.quick-gap}",
+                            children: [
+                                (kind: "slot", slot: "quick-row"),
+                                (kind: "slot", slot: "play.save",
+                                    typography: "{typography.tagline}",
+                                    color: "{colors.faint}"),
+                                (kind: "slot", slot: "play.load",
+                                    typography: "{typography.tagline}",
+                                    color: "{colors.faint}"),
+                                (kind: "slot", slot: "play.auto",
+                                    typography: "{typography.tagline}",
+                                    color: "{colors.faint}",
+                                    lit: (color: "{colors.candle}")),
+                                (kind: "slot", slot: "play.skip",
+                                    typography: "{typography.tagline}",
+                                    color: "{colors.faint}",
+                                    lit: (color: "{colors.candle}")),
+                            ],
+                        ),
+                        (kind: "slot", slot: "play.menu",
+                            typography: "{typography.tagline}",
+                            color: "{colors.faint}"),
+                    ],
+                ),
+            ],
+        ),
+        // §2's options, centred: stone slabs framed in gold, the numeral on a
+        // raised tile. The slab is static: this build has no option focus for a
+        // list item to follow, so the mockup's bright-crimson focused slab and
+        // its candle glow are not drawn.
+        (kind: "box",
+            position: "absolute",
+            left: 0.0,
+            top: "{spacing.choice-top}",
+            width: "fill",
+            direction: "column",
+            align_items: "center",
+            children: [
+                (kind: "list",
+                    list: "choices",
+                    width: "{spacing.choice-width}",
+                    item: (kind: "box",
+                        width: "fill",
+                        padding: (top: "{spacing.choice-half-gap}", right: 0.0, bottom: "{spacing.choice-half-gap}", left: 0.0),
+                        children: [
+                            (kind: "box",
+                                component: "choice",
+                                width: "fill",
+                                children: [
+                                    (kind: "box", component: "badge", children: [
+                                        (kind: "slot", slot: "choice.number",
+                                            typography: "{typography.badge}",
+                                            color: "{colors.candle}"),
+                                    ]),
+                                    (kind: "slot", slot: "choice.text", width: "fill",
+                                        typography: "{typography.option}",
+                                        color: "{colors.text}"),
+                                ],
+                            ),
+                        ],
+                    ),
+                ),
+            ],
+        ),
+    ],
+)

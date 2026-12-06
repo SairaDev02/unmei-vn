@@ -1,0 +1,35 @@
+// Unmei Gothic, the visual-language prototype's mood A rebuilt as a fixture
+// plugin (ticket #122). The palette, faces and components are
+// `app/prototype/visual-language/gothic/DESIGN.md` at its prototype commit;
+// the geometry is variant E's, as the mood is laid over the reference look.
+//
+// Roman numerals replace variant E's arabic ones (DESIGN.md § Layout), the
+// shipped faces are the mood's three plus the symbol face its dingbats need, and
+// the copy overrides are the mood's deciding line and its capitalised quick row.
+(
+    format_version: 1,
+    name: "Unmei Gothic",
+    numbering: "roman-upper",
+    fonts: [
+        (family: "Cinzel", weight: 500, file: "fonts/Cinzel-Medium.ttf",
+         license: "OFL-1.1", license_file: "fonts/OFL-Cinzel.txt"),
+        (family: "Cinzel", weight: 600, file: "fonts/Cinzel-SemiBold.ttf",
+         license: "OFL-1.1", license_file: "fonts/OFL-Cinzel.txt"),
+        (family: "Cormorant Garamond", weight: 500, file: "fonts/CormorantGaramond-Medium.ttf",
+         license: "OFL-1.1", license_file: "fonts/OFL-CormorantGaramond.txt"),
+        (family: "Cormorant Garamond", weight: 600, file: "fonts/CormorantGaramond-SemiBold.ttf",
+         license: "OFL-1.1", license_file: "fonts/OFL-CormorantGaramond.txt"),
+        (family: "UnifrakturMaguntia", weight: 400, file: "fonts/UnifrakturMaguntia-Book.ttf",
+         license: "OFL-1.1", license_file: "fonts/OFL-UnifrakturMaguntia.txt"),
+        (family: "Noto Sans Symbols 2", weight: 400, file: "fonts/NotoSansSymbols2-Regular.ttf",
+         license: "OFL-1.1", license_file: "fonts/OFL-NotoSansSymbols2.txt"),
+    ],
+    copy: {
+        "play.deciding": "{npc} weighs her answer…",
+        "play.quick.save": "SAVE",
+        "play.quick.load": "LOAD",
+        "play.quick.auto": "AUTO A",
+        "play.quick.skip": "SKIP TAB",
+        "play.quick.menu": "MENU ESC",
+    },
+)

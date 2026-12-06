@@ -337,3 +337,31 @@ fn an_edited_settings_tree_in_the_pack_changes_what_the_view_draws() {
         "the view follows the pack's tree, not a hard-coded copy of the reference one"
     );
 }
+
+/// A switch's value is drawn in the tone the tree gave its control: the value is
+/// not the tree's text, so the view reads the control's tone instead of the
+/// reference look's off-white (spec §4, "Engine text").
+#[test]
+fn a_switch_value_takes_the_plugins_tone() {
+    let dir = temp_pack();
+    let pack = dir.path().join("pack");
+    write_settings_plugin(&pack);
+    let tokens = pack.join("ui/tokens.ron");
+    let body = std::fs::read_to_string(&tokens).unwrap();
+    let edited = body.replace(
+        "\"text\": (r: 0.90, g: 0.90, b: 0.92, a: 1.0),",
+        "\"text\": (r: 0.10, g: 0.80, b: 0.30, a: 1.0),",
+    );
+    assert_ne!(edited, body, "the fixture moves the palette's text tone");
+    std::fs::write(&tokens, edited).unwrap();
+
+    let mut app = app_for_pack(pack);
+    open_settings(&mut app);
+    build_pause_tree(&mut app);
+    let value = text_entity(&app, "Off");
+    assert_eq!(
+        app.world().get::<TextColor>(value).map(|tone| tone.0),
+        Some(Color::srgb(0.10, 0.80, 0.30)),
+        "the switch value draws in the plugin's tone"
+    );
+}

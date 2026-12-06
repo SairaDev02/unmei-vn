@@ -96,7 +96,11 @@ impl Bind for Frame<'_> {
         match name {
             "prose" => Some(Words::text(self.shown.prose.clone())),
             "speaker" => self.shown.speaker.clone().map(Words::text),
-            "deciding" => self.shown.deciding.clone().map(Words::text),
+            "deciding" => self
+                .shown
+                .deciding
+                .as_deref()
+                .map(|npc| Words::with("play.deciding", &[("npc", npc)])),
             "scene-end" => self.shown.scene_end.clone().map(Words::text),
             "play.save" => Some(Words::new("play.quick.save")),
             "play.load" => Some(Words::new("play.quick.load")),
@@ -251,7 +255,7 @@ pub(crate) fn read_play_frame(
                 }
             }
             Some(Wait::Decision { npc_id, .. }) => {
-                shown.deciding = Some(copy::render("play.deciding", &[("npc", npc_id)]));
+                shown.deciding = Some(npc_id.clone());
             }
             None => shown.scene_end = Some(copy::text("play.end-of-scene").to_string()),
         }
