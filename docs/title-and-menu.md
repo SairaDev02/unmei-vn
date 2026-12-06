@@ -860,6 +860,7 @@ This section is the one owner of the default look of the play frame, the title a
 - At a choice-wait the options render as **numbered buttons stacked in the centre of the frame**: 560px wide, starting 150px from the top, 14px apart, each with 16px×22px padding, a `rgba(14,16,22,.88)` fill, a 1px hairline and a 10px radius. The option text is 21px; the option's number sits in a small mono badge outlined in the `FOCUS` tone. Hover and keyboard focus take the `FOCUS` ring.
 - **The question stays on screen.** The box keeps showing the say-line the player read before the choice, fully revealed, with its tab and without the `▼` marker. This is presentation state only: the app remembers the last say-line it rendered. No `Wait` changes and nothing is saved, so after a load onto a choice-wait the box is empty.
 - `1`–`9` and clicks pick exactly as today.
+- **Options take focus like a menu's controls.** When a choice-wait appears, the first option is focused. `↑`/`↓` move the focus and wrap at both ends, hovering an option focuses it, and `Enter` or `Space` picks the focused option. A press that began before the options appeared picks nothing, so a held advance key cannot pick. Each option is the Keiko control `play.choice.<n>` ([UI plugin spec §5](ui-plugin-spec.md#5-surfaces-slots-controls-and-copy-keys-r6r9-r25)). *(Added 2026-12-05, after the #122 review: the build had no option focus, so the ring above had no target.)*
 
 ### 3. Title
 

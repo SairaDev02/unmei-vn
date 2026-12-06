@@ -123,6 +123,8 @@ The tables are derived from what each surface shows today and from variant E. Ev
 
 **Quick-row controls.** Keiko's control table gains `play.save`, `play.load`, `play.auto`, `play.skip` and `play.menu`. `play.log` is reserved for the Backlog.
 
+**Choice controls.** Each option of the `choices` list is a control: the list's item places the indexed item control `play.choice.<n>` (1-based, in option order), as the Gallery's cards do, and Keiko's control table gains the family. A tree that leaves it out fails with `ui.slot.missing`. The option's nodes follow its control's `focused` state, as every list item's do (§4). The behaviour is [Default look](title-and-menu.md#default-look) §2's. No plugin has shipped, so the new required control keeps format version 1. *(Added 2026-12-05, after the #122 review: slices 1 and 2 placed no control in a choice item and the player had no option focus, so Default look §2's focus ring had no target.)*
+
 **Quick-row labels.** Each quick-row control draws its words from a copy key: `play.quick.save`, `play.quick.load`, `play.quick.auto`, `play.quick.skip` and `play.quick.menu`, none with placeholders. The reference values are Default look §1's `Save`, `Load`, `Auto A`, `Skip Tab` and `Menu Esc`. A plugin may override them like any copy key, but the keys stay `A`, `Tab` and `Esc`. `play.quick.log` waits for the Backlog, as `play.log` does. The copy keys for the help line and the corner cues, `play.help`, `play.cue.auto` and `play.cue.skip`, are removed, because Default look §1 removes those texts. No plugin has shipped, so removing them keeps format version 1. *(Amended 2026-11-24, after the #113 review.)*
 
 **A slot with nothing to show is absent.** The engine draws such a slot as absent, and so is a box whose children are all absent, which is how the name tab goes away with a narration line and a marker appears only when the engine says so. An optional slot a tree places is therefore always in the tree and sometimes not on screen. *(Added 2026-12-03, with the slice-2 build (#121).)*
@@ -327,6 +329,12 @@ An unreachable state stays a `preview.state.unreachable` warning. A pack whose p
 
 43. A keyframe with `x: 4.0` and `y: -12.0` parses. A keyframe that names `offset` fails with `ui.parse`, and the finding's path names the field.
 44. A `linear` loop of two keyframes, `(y: 0.0)` and `(y: -12.0, scale: 1.2, rotation_deg: 10.0)`, on a node whose own `transform` is `(x: 5.0, rotation_deg: 2.0)`, draws the node at a quarter of its period moved by x 5 and y −6, scaled by 1.1 and rotated by 7°. The flash count still reads opacity only, so the loop adds no flash.
+
+**Choice focus, added 2026-12-05** *(lands in slice 3 after #122, before #123)*
+
+45. A `play` tree whose `choices` item places no `play.choice.1` fails with `ui.slot.missing`. The reference plugin places it and still passes every rule.
+46. At a choice-wait of three options, `play.choice.1` is focused and draws the `FOCUS` ring. `↓` twice focuses `play.choice.3`, a third `↓` wraps to `play.choice.1`, and `↑` from there wraps to `play.choice.3`. Hovering an option focuses it.
+47. `Enter` or `Space` picks the focused option, a click picks the clicked one, and `2` picks the second option whichever is focused. An `Enter` or `Space` press that began before the options appeared picks nothing.
 
 ## 16. Out of scope
 
