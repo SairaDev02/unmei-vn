@@ -98,7 +98,6 @@ impl Selection {
     /// adapter, and rendering unpipelined so a readback belongs to the frame the
     /// take asked for. A take supplies its own image target and never presents.
     fn rendered(self) -> Self {
-        let backends = wgpu::Backends::from_env().unwrap_or(wgpu::Backends::all());
         Self {
             group: self
                 .group
@@ -118,11 +117,7 @@ impl Selection {
                 })
                 .set(bevy::render::RenderPlugin {
                     render_creation: bevy::render::settings::RenderCreation::Automatic(Box::new(
-                        bevy::render::settings::WgpuSettings {
-                            backends: Some(backends),
-                            force_fallback_adapter: true,
-                            ..default()
-                        },
+                        take_render_settings(),
                     )),
                     synchronous_pipeline_compilation: true,
                     ..default()
@@ -412,4 +407,38 @@ pub fn check_app(pack_root: &Path) -> App {
         .init_resource::<crate::presentation::assets::AssetWatch>();
     crate::plugins::register_track_decoder(&mut app);
     app
+}
+
+/// A take's renderer settings: the fallback adapter on the backends
+/// `WGPU_BACKEND` allows, with wgpu's `DEBUG` flag removed.
+///
+/// `DEBUG`, on by default in a debug build, enables `VK_EXT_debug_utils`, and
+/// wgpu then names each labelled object through `vkSetDebugUtilsObjectNameEXT`.
+/// The Vulkan loader serves that call by walking every instance's driver list,
+/// while another thread enumerating adapters frees the drivers that report no
+/// device from its own instance's list under a different mutex (Vulkan-Loader
+/// v1.4.341, `loader_get_icd_and_device` against
+/// `unload_drivers_without_physical_devices`). A running take names objects
+/// outside [`crate::keiko::render::build_lock`], so with `DEBUG` on it read
+/// freed memory whenever another take was building its renderer (#261).
+fn take_render_settings() -> bevy::render::settings::WgpuSettings {
+    let backends = wgpu::Backends::from_env().unwrap_or(wgpu::Backends::all());
+    let mut settings = bevy::render::settings::WgpuSettings {
+        backends: Some(backends),
+        force_fallback_adapter: true,
+        ..default()
+    };
+    settings.instance_flags.remove(wgpu::InstanceFlags::DEBUG);
+    settings
+}
+
+#[cfg(test)]
+mod tests {
+    /// A take's renderer leaves `VK_EXT_debug_utils` off, so the objects a
+    /// running take creates are never named through the Vulkan loader (#261).
+    #[test]
+    fn a_take_renderer_enables_no_debug_utils() {
+        let flags = super::take_render_settings().instance_flags;
+        assert!(!flags.contains(wgpu::InstanceFlags::DEBUG), "{flags:?}");
+    }
 }
