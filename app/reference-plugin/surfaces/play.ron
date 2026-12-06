@@ -156,6 +156,17 @@
                                     (kind: "slot", slot: "choice.text", width: "fill",
                                         typography: "{typography.option}",
                                         color: "{colors.text}"),
+                                    // §2's FOCUS ring: the option's control is the
+                                    // item control the engine numbers, so a focused
+                                    // option draws the ring the player walked to.
+                                    (kind: "slot", slot: "play.choice.1",
+                                        position: "absolute",
+                                        left: 0.0,
+                                        top: 0.0,
+                                        width: "fill",
+                                        height: "fill",
+                                        focused: (border: (width: 2.0, color: "{colors.focus}"),
+                                                  radius: "{rounded.choice}")),
                                 ],
                             ),
                         ],

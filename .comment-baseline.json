@@ -119,6 +119,7 @@
   "app/src/states/mod.rs": "32f981e8 3936f0b0 55abef55 638e564f 7740ef14 79f9f454 a384ed25 c8aa4497 eabeaa1e f4f2a118",
   "app/src/states/tests.rs": "0af37ddd 81f7b5a2 ab3e2e09 f104aa61 f49897ea",
   "app/src/tests/asset_root.rs": "3ce0781b 64324c2a 80a5586a 8d598a73 b1474615 cc02c857",
+  "app/src/tests/choice_focus.rs": "12341084 64756ffc 72e8d7e2 d6120b9c e358afdd",
   "app/src/tests/comfort.rs": "0f964025 15098d17 1b951d40 23c0dda2 257b34d7 3a531423 3d203571 43e7f8a7 4959bf97 61ae87b8 8c6c96d0 8cb73a63 8cb73a63 8cb73a63 9a0c2a5b 9ae93703 9f910fa7 a2f4b02d a2f4b02d a436d27c a4dcda83 b47f880e b6016972 d1b1fd0e db24d6b1 dce291d9",
   "app/src/tests/contents_page.rs": "6d7399c6 f4b21099",
   "app/src/tests/decisions.rs": "06dd6d35 10643ca4 37702c5c 3bc4147c 5825dd0a 8cdf15ea aed27643 b68df808 bf85a857 c4abdb35 cddd7b59 cf199b67 cfc543e3 d5bb00b9 ec589e9c f08f6733",

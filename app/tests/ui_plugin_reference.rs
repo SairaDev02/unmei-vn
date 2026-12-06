@@ -17,7 +17,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use unmei_app::reference_plugin;
-use unmei_engine::ui::{self, PluginOutcome};
+use unmei_engine::ui::{self, MemorySource, PluginOutcome};
 
 /// The authored plugin folder, beside `src/` and `tests/`.
 fn folder() -> PathBuf {
@@ -115,6 +115,40 @@ fn the_embedded_list_matches_the_files_in_the_repository() {
             "`{path}` embeds the folder's bytes"
         );
     }
+}
+
+/// Rule 45: the choices list requires the option control, so a tree whose item
+/// template drops `play.choice.1` fails with `ui.slot.missing`.
+#[test]
+fn a_choice_item_without_its_control_fails() {
+    let (path, play) = reference_plugin::FILES
+        .iter()
+        .find(|(path, _)| *path == "surfaces/play.ron")
+        .expect("the reference play tree");
+    assert_eq!(*path, "surfaces/play.ron");
+    let without = play.replacen("\"play.choice.1\"", "\"choice.number\"", 1);
+    let files: Vec<(&str, &str)> = reference_plugin::FILES
+        .iter()
+        .map(|(path, text)| {
+            (
+                *path,
+                if *path == "surfaces/play.ron" {
+                    without.as_str()
+                } else {
+                    *text
+                },
+            )
+        })
+        .collect();
+    let outcome = ui::load_from(&MemorySource::from_text(&files));
+    let reported = findings(&outcome);
+    assert!(
+        reported
+            .iter()
+            .any(|line| line.contains("ui.slot.missing") && line.contains("play.choice.<n>")),
+        "the missing option control is named:\n{}",
+        reported.join("\n")
+    );
 }
 
 /// The reference look's one static guarantee: every rule the format imposes

@@ -108,6 +108,7 @@ const NOT_TEXT: &[&str] = &[
     "overlay.slot.3",
     "overlay.slot.autosave",
     "overlay.timeline",
+    "play.choice.<n>",
     "quick-row",
     "settings.audio-rows",
     "settings.copy-path",

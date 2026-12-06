@@ -40,6 +40,9 @@ const PLAY_INTERFACE: &str = r#"
         (kind: "list", list: "choices", item: (kind: "box", children: [
             (kind: "slot", slot: "choice.number", typography: "{typography.body}", color: "{colors.ink}"),
             (kind: "slot", slot: "choice.text", typography: "{typography.body}", color: "{colors.ink}"),
+            (kind: "slot", slot: "play.choice.1",
+             position: "absolute", left: 0.0, top: 0.0,
+             width: "fill", height: "fill"),
         ])),
         (kind: "slot", slot: "quick-row"),
         (kind: "slot", slot: "play.save", typography: "{typography.body}", color: "{colors.ink}"),

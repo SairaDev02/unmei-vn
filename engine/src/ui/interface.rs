@@ -74,13 +74,14 @@ const AUDIO_ROWS: ListSpec = ListSpec {
     item_controls: &["settings.master", "settings.music", "settings.sfx"],
 };
 
-/// The play frame's options, in script order. A choice button has no Keiko id
-/// yet, so the item places no control.
+/// The play frame's options, in script order: one control per option, numbered
+/// by the list (`play.choice.<n>`), so an option takes focus like a menu control
+/// and Keiko names it.
 const CHOICES: ListSpec = ListSpec {
     slot: "choices",
     item_slots: &["choice.number", "choice.text"],
     optional_item_slots: &[],
-    item_controls: &[],
+    item_controls: &["play.choice.<n>"],
 };
 
 const CONTENTS_SECTIONS: ListSpec = ListSpec {

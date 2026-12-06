@@ -62,6 +62,8 @@ pub enum MenuAction {
     QuickSkip,
     /// The quick row's `Menu Esc`: open the contents page.
     QuickMenu,
+    /// A play option at a choice-wait, 0-based in option order.
+    Choice(usize),
     /// The title's `Continue` row.
     Continue,
     /// The title's `New Game` row.
@@ -148,6 +150,7 @@ pub(crate) fn action_for_focus(focus: MenuFocus) -> MenuAction {
         MenuFocus::QuickAuto => MenuAction::QuickAuto,
         MenuFocus::QuickSkip => MenuAction::QuickSkip,
         MenuFocus::QuickMenu => MenuAction::QuickMenu,
+        MenuFocus::Choice(index) => MenuAction::Choice(index),
         MenuFocus::KeyRow => MenuAction::KeyRow,
         MenuFocus::CopyKeyPath => MenuAction::CopyKeyPath,
         MenuFocus::ClearKey => MenuAction::ClearKey,
@@ -444,6 +447,7 @@ pub(super) fn apply(
         | MenuAction::QuickLoad
         | MenuAction::QuickAuto
         | MenuAction::QuickSkip
-        | MenuAction::QuickMenu => {}
+        | MenuAction::QuickMenu
+        | MenuAction::Choice(_) => {}
     }
 }

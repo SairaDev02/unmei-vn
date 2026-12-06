@@ -124,7 +124,7 @@ A control is named by a stable role id, never by its displayed text. This table 
 | Surface | Ids |
 |---|---|
 | Title | `title.continue`, `title.new-game`, `title.settings`, `title.gallery`, `title.quit` |
-| Play | `play.save`, `play.load`, `play.auto`, `play.skip`, `play.menu` |
+| Play | `play.save`, `play.load`, `play.auto`, `play.skip`, `play.menu`; `play.choice.<n>` (1-based, in option order, while a choice is up) |
 | Overlay | `overlay.save-tab`, `overlay.load-tab`, `overlay.slot.1`, `overlay.slot.2`, `overlay.slot.3`, `overlay.slot.autosave`, `overlay.resume`, `overlay.exit-to-title`, `overlay.settings`, `overlay.gallery`, `overlay.timeline`, `overlay.legacy` |
 | Legacy picker | `legacy.target.1`, `legacy.target.2`, `legacy.target.3`, `legacy.cancel` |
 | Settings | `settings.master`, `settings.music`, `settings.sfx`, `settings.mute`, `settings.reset-audio`, `settings.text-speed`, `settings.auto`, `settings.fullscreen`, `settings.reset-play`, `settings.key`, `settings.copy-path`, `settings.clear-key`; `settings.back` only from the title's door |
@@ -132,7 +132,7 @@ A control is named by a stable role id, never by its displayed text. This table 
 | Timeline | `timeline.card.<n>` (1-based, in declared order) |
 | Confirm | `confirm.yes`, `confirm.no` |
 
-Each id maps to one `MenuFocus` value in [`app/src/menu/state.rs`](../app/src/menu/state.rs). The map is `focus_ids` in [`app/src/keiko/controls.rs`](../app/src/keiko/controls.rs), with a test that every `MenuFocus` variant has exactly one id. A control added later gets an id in the same change (additive, §2.1). The play frame's five quick-row controls are clicked rather than walked, so each has an id and a focus value while none joins a walk. *(Amended 2026-11-24, with #114.)*
+Each id maps to one `MenuFocus` value in [`app/src/menu/state.rs`](../app/src/menu/state.rs). The map is `focus_ids` in [`app/src/keiko/controls.rs`](../app/src/keiko/controls.rs), with a test that every `MenuFocus` variant has exactly one id. A control added later gets an id in the same change (additive, §2.1). The play frame's five quick-row controls are clicked rather than walked, so each has an id and a focus value while none joins a walk. A choice's options are walked by `↑`/`↓` and take focus, so `play.choice.<n>` names them in option order and the play surface's control list carries them while a choice is up. *(Amended 2026-11-24, with #114; 2026-12-05, with the option focus.)*
 
 **The control list (added 2026-11-27).** Each surface has a **control list**: the controls it draws that its walk can focus, plus its pointer-only controls, in walk order. The observation's `controls` field (§5.1), `activate`, the focus check (§4.3) and the menu walk (§9.5) all read this one list.
 

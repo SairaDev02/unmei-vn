@@ -63,6 +63,7 @@ pub fn id_for_focus(focus: MenuFocus) -> Option<String> {
     match focus {
         MenuFocus::GalleryCard(index) => return Some(gallery_card_id(index)),
         MenuFocus::TimelineCard(index) => return Some(timeline_card_id(index)),
+        MenuFocus::Choice(index) => return Some(choice_id(index)),
         _ => {}
     }
     focus_ids()
@@ -81,6 +82,11 @@ pub fn timeline_card_id(index: usize) -> String {
     format!("timeline.card.{}", index + 1)
 }
 
+/// A play option's id, 1-based in option order.
+pub fn choice_id(index: usize) -> String {
+    format!("play.choice.{}", index + 1)
+}
+
 /// The focus target an id names: the reverse map, and the indexed families.
 pub fn focus_for_id(id: &str) -> Option<MenuFocus> {
     if let Some(index) = indexed(id, "gallery.card.") {
@@ -88,6 +94,9 @@ pub fn focus_for_id(id: &str) -> Option<MenuFocus> {
     }
     if let Some(index) = indexed(id, "timeline.card.") {
         return Some(MenuFocus::TimelineCard(index));
+    }
+    if let Some(index) = indexed(id, "play.choice.") {
+        return Some(MenuFocus::Choice(index));
     }
     focus_ids()
         .into_iter()
@@ -109,8 +118,9 @@ pub fn surface_ids(
     menu: &MenuState,
     gallery_entries: usize,
     timeline_entries: usize,
+    choices: usize,
 ) -> Vec<String> {
-    let mut ids = view_ids(menu, gallery_entries, timeline_entries);
+    let mut ids = view_ids(menu, gallery_entries, timeline_entries, choices);
     let sub_view = matches!(
         menu.view,
         MenuView::Settings | MenuView::Gallery | MenuView::Timeline
@@ -128,15 +138,15 @@ pub fn surface_ids(
 /// The focus check (spec §4.3): a message naming the focus and the surface
 /// when the surface lists controls and the focus names none of them.
 ///
-/// The play frame's list is the quick row, which is clicked rather than walked,
-/// and its focus is the menu's last one, so a closed menu is never hidden.
+/// The check runs only while a menu is open, so the play frame's own list —
+/// the quick row and, at a choice, the options — is never judged by it.
 pub fn hidden_focus(world: &World) -> Option<String> {
     let menu = world.get_resource::<MenuState>()?;
     let (gallery_entries, timeline_entries) = entry_counts(world);
     if !menu.open {
         return None;
     }
-    let ids = surface_ids(menu, gallery_entries, timeline_entries);
+    let ids = surface_ids(menu, gallery_entries, timeline_entries, choice_count(world));
     if ids.is_empty() {
         return None;
     }
@@ -166,7 +176,17 @@ pub fn current_ids(world: &World) -> Vec<String> {
         return Vec::new();
     };
     let (gallery_entries, timeline_entries) = entry_counts(world);
-    surface_ids(menu, gallery_entries, timeline_entries)
+    surface_ids(menu, gallery_entries, timeline_entries, choice_count(world))
+}
+
+fn choice_count(world: &World) -> usize {
+    world
+        .get_resource::<crate::Runtime>()
+        .and_then(|runtime| match runtime.runner.wait() {
+            Some(unmei_engine::runner::Wait::Choice { options }) => Some(options.len()),
+            _ => None,
+        })
+        .unwrap_or(0)
 }
 
 fn entry_counts(world: &World) -> (usize, usize) {
@@ -181,24 +201,32 @@ fn entry_counts(world: &World) -> (usize, usize) {
         .unwrap_or((0, 0))
 }
 
-/// A surface's own list, before the sub-views' narrowed top bar is added. The
-/// play frame's five quick-row ids are the closed menu's list: they are clicked,
-/// never walked (`docs/keiko-spec.md` §3.2).
-fn view_ids(menu: &MenuState, gallery_entries: usize, timeline_entries: usize) -> Vec<String> {
+/// A surface's own list, before the sub-views' narrowed top bar is added. For
+/// the closed menu it is the play frame's list: the options while a choice is up,
+/// then the five quick-row ids (`docs/keiko-spec.md` §3.2).
+fn view_ids(
+    menu: &MenuState,
+    gallery_entries: usize,
+    timeline_entries: usize,
+    choices: usize,
+) -> Vec<String> {
     if menu.confirm.is_some() {
         return vec!["confirm.yes".to_string(), "confirm.no".to_string()];
     }
     if !menu.open {
-        return [
-            "play.save",
-            "play.load",
-            "play.auto",
-            "play.skip",
-            "play.menu",
-        ]
-        .into_iter()
-        .map(str::to_string)
-        .collect();
+        let mut ids: Vec<String> = (0..choices).map(choice_id).collect();
+        ids.extend(
+            [
+                "play.save",
+                "play.load",
+                "play.auto",
+                "play.skip",
+                "play.menu",
+            ]
+            .into_iter()
+            .map(str::to_string),
+        );
+        return ids;
     }
     match menu.view {
         MenuView::Title => [
@@ -398,6 +426,7 @@ pub(super) fn action_for_id(id: &str) -> Option<MenuAction> {
         id if id.starts_with("timeline.card.") => {
             MenuAction::TimelineCard(indexed(id, "timeline.card.")?)
         }
+        id if id.starts_with("play.choice.") => MenuAction::Choice(indexed(id, "play.choice.")?),
         _ => return None,
     };
     Some(action)
@@ -418,7 +447,12 @@ pub fn observe_controls(world: &mut World) -> Vec<Control> {
         })
         .unwrap_or((0, 0));
 
-    let ids = surface_ids(&menu, gallery_entries, timeline_entries);
+    let ids = surface_ids(
+        &menu,
+        gallery_entries,
+        timeline_entries,
+        choice_count(world),
+    );
     let labels = labels_by_action(world);
     let focused = id_for_focus(menu.focus);
     ids.iter()
@@ -463,7 +497,10 @@ pub fn the_table_is_one_to_one() -> Result<(), String> {
         fixed.push(id);
     }
     for id in CONTROL_IDS {
-        if id.starts_with("gallery.card.") || id.starts_with("timeline.card.") {
+        if id.starts_with("gallery.card.")
+            || id.starts_with("timeline.card.")
+            || id.starts_with("play.choice.")
+        {
             continue;
         }
         if !fixed.contains(id) {
@@ -473,7 +510,7 @@ pub fn the_table_is_one_to_one() -> Result<(), String> {
     for (focus, id) in focus_ids() {
         if matches!(
             focus,
-            MenuFocus::GalleryCard(_) | MenuFocus::TimelineCard(_)
+            MenuFocus::GalleryCard(_) | MenuFocus::TimelineCard(_) | MenuFocus::Choice(_)
         ) {
             continue;
         }
@@ -503,6 +540,7 @@ mod tests {
     fn indexed_control_ids_stay_distinct_and_round_trip() {
         assert_ids_unique(40, super::gallery_card_id, MenuFocus::GalleryCard);
         assert_ids_unique(40, super::timeline_card_id, MenuFocus::TimelineCard);
+        assert_ids_unique(40, super::choice_id, MenuFocus::Choice);
     }
 
     fn assert_ids_unique(

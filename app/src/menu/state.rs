@@ -114,6 +114,10 @@ pub enum MenuFocus {
     QuickAuto,
     QuickSkip,
     QuickMenu,
+    /// A play option at a choice-wait, 0-based in option order. The first option
+    /// takes focus when the options appear and `↑`/`↓` walk them
+    /// (`docs/title-and-menu.md` § Default look §2).
+    Choice(usize),
     /// The page's `Timeline` section entry (`docs/title-and-menu.md`
     /// § Timeline §1).
     TimelineButton,

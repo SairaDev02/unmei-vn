@@ -166,6 +166,17 @@
                             (kind: "box",
                                 component: "choice",
                                 width: "fill",
+                                // §2's focused option: the raised stone turns to the
+                                // crimson gradient, its rule to candle and a soft
+                                // candle glow gathers round it (prototype .choice.f).
+                                focused: (
+                                    fill: (linear: (angle_deg: 90.0, stops: [
+                                        (at: 0.0, color: "{colors.primary-bright}"),
+                                        (at: 1.0, color: "{colors.primary}"),
+                                    ])),
+                                    border: (width: 1.0, color: "{colors.candle}"),
+                                    shadow: [ (x: 0.0, y: 0.0, blur: "{spacing.glow-blur}", spread: 0.0, color: "{colors.glow-soft}") ],
+                                ),
                                 children: [
                                     (kind: "box", component: "badge", children: [
                                         (kind: "slot", slot: "choice.number",
@@ -175,6 +186,14 @@
                                     (kind: "slot", slot: "choice.text", width: "fill",
                                         typography: "{typography.option}",
                                         color: "{colors.text}"),
+                                    // The option's own Keiko control, numbered by the
+                                    // list: the card above follows its focused state.
+                                    (kind: "slot", slot: "play.choice.1",
+                                        position: "absolute",
+                                        left: 0.0,
+                                        top: 0.0,
+                                        width: "fill",
+                                        height: "fill"),
                                 ],
                             ),
                         ],

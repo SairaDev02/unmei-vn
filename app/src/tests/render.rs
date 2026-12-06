@@ -519,6 +519,7 @@ fn write_loop_plugin(pack: &Path) {
         (kind: "list", list: "choices", item: (kind: "box", children: [
             (kind: "slot", slot: "choice.number", typography: "{typography.own}", color: "{colors.ink}"),
             (kind: "slot", slot: "choice.text", typography: "{typography.own}", color: "{colors.ink}"),
+            (kind: "slot", slot: "play.choice.1", position: "absolute", width: "fill", height: "fill"),
         ])),
         (kind: "slot", slot: "quick-row"),
         (kind: "slot", slot: "play.save", typography: "{typography.own}", color: "{colors.ink}"),
