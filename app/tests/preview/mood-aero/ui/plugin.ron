@@ -1,0 +1,33 @@
+// Unmei Aero, the visual-language prototype's mood C rebuilt as a fixture
+// plugin (ticket #123). The palette, faces and components are
+// `app/prototype/visual-language/aero/DESIGN.md` at its prototype commit; the
+// geometry is variant E's.
+//
+// The shipped face is Nunito, the mood's one family at the three weights its
+// tokens name: SIL OFL 1.1, so the mood ships it rather than the player. Fira
+// Mono stays the engine's code face and ships with the player. The manifest
+// declares the sun glint PNG the title draws. The copy overrides are the
+// prototype's own quick-row words, which drop the key hints variant E spells;
+// the deciding line keeps the engine's.
+(
+    format_version: 1,
+    name: "Unmei Aero",
+    fonts: [
+        (family: "Nunito", weight: 600, file: "fonts/Nunito-SemiBold.ttf",
+         license: "OFL-1.1", license_file: "fonts/OFL-Nunito.txt"),
+        (family: "Nunito", weight: 700, file: "fonts/Nunito-Bold.ttf",
+         license: "OFL-1.1", license_file: "fonts/OFL-Nunito.txt"),
+        (family: "Nunito", weight: 800, file: "fonts/Nunito-ExtraBold.ttf",
+         license: "OFL-1.1", license_file: "fonts/OFL-Nunito.txt"),
+    ],
+    images: [
+        (file: "ornament/glare.png"),
+    ],
+    copy: {
+        "play.quick.save": "Save",
+        "play.quick.load": "Load",
+        "play.quick.auto": "Auto",
+        "play.quick.skip": "Skip",
+        "play.quick.menu": "Menu",
+    },
+)

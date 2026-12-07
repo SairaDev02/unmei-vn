@@ -448,7 +448,7 @@ fn each_mood_checks_with_no_finding_of_its_own() {
 }
 
 /// The slice's mood fixtures, each a `ui/` folder beside the check fixtures.
-const MOODS: [&str; 2] = ["mood-gothic", "mood-cottagecore"];
+const MOODS: [&str; 3] = ["mood-gothic", "mood-cottagecore", "mood-aero"];
 
 fn mood_ui(mood: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
