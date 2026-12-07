@@ -31,7 +31,8 @@ fn pack_with_choice() -> tempfile::TempDir {
 }
 
 /// Boot the pack and advance its one say-line, so the choice is up and the
-/// frame has drawn its options.
+/// frame has drawn its options. The repaint and the input pass are unordered in
+/// this headless app, so the focus is painted once more after it has settled.
 fn at_choice() -> App {
     let pack = pack_with_choice();
     let mut app = app_for_pack(pack.path().join("pack"));
@@ -39,6 +40,9 @@ fn at_choice() -> App {
     assert!(matches!(wait(&app), Some(Wait::Choice { .. })));
     render_dialogue(&mut app);
     app.update();
+    app.world_mut()
+        .run_system_once(crate::presentation::render::sync_paint_states)
+        .expect("the repaint runs");
     app
 }
 
@@ -144,6 +148,45 @@ fn a_click_picks_the_clicked_option() {
         .spawn((ChoiceButton { index: 1 }, Interaction::Pressed));
     app.update();
     assert_eq!(say_text(&app), "two.");
+}
+
+/// `Stay` jumps back to the label the choice sits under, so the same two
+/// options appear again with the walked focus still on the second.
+#[test]
+fn a_choice_that_returns_to_itself_focuses_the_first_option() {
+    let pack = temp_custom_pack(
+        &[(
+            "a",
+            "A: entry.\n\
+             label top\n\
+             choice\n\
+             \x20 \"Go\" -> out\n\
+             \x20 \"Stay\" -> top\n\
+             end\n\
+             label out\n\
+             A: out.\n",
+        )],
+        None,
+        "a",
+    );
+    let mut app = app_for_pack(pack.path().join("pack"));
+    press_and_update(&mut app, KeyCode::Space);
+    assert!(matches!(wait(&app), Some(Wait::Choice { .. })));
+    render_dialogue(&mut app);
+    press_and_update(&mut app, KeyCode::ArrowDown);
+    assert_eq!(menu(&app).focus, MenuFocus::Choice(1));
+
+    press_and_update(&mut app, KeyCode::Enter);
+    assert!(
+        matches!(wait(&app), Some(Wait::Choice { .. })),
+        "the pick returns to the same choice"
+    );
+    app.update();
+    assert_eq!(
+        menu(&app).focus,
+        MenuFocus::Choice(0),
+        "a choice-wait that appears focuses its first option"
+    );
 }
 
 #[test]

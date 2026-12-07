@@ -122,7 +122,7 @@ pub(crate) fn choice_input(
         MenuFocus::Choice(index) if index < option_count => Some(index),
         _ => None,
     };
-    let mut focus = current.unwrap_or(0);
+    let mut focus = if appeared { 0 } else { current.unwrap_or(0) };
     if keys.just_pressed(KeyCode::ArrowDown) {
         focus = (focus + 1) % option_count;
     }
@@ -180,6 +180,7 @@ pub(crate) fn choice_input(
         // row's posture.
         failures.report_runner_call(error);
     } else {
+        choices.seen.clear();
         // A resolved player choice is an autosave write point; the follow-up
         // `run` in `drive_script` parks (and applies staging) before the write.
         autosave.arm();
@@ -192,7 +193,9 @@ pub(crate) fn choice_input(
 }
 
 /// The option list the pick keys last saw, so a press that began before the
-/// options appeared cannot pick (spec rule 47).
+/// options appeared cannot pick (spec rule 47). A pick clears it, so a
+/// choice-wait that follows the pick at once — the same options returning from
+/// a label jump — arrives afresh and focuses its first option.
 #[derive(Resource, Default)]
 pub(crate) struct ChoicePresses {
     seen: Vec<String>,

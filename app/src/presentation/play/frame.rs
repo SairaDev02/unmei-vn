@@ -23,7 +23,7 @@ use unmei_engine::runner::Wait;
 use super::reveal::{say_parts, TextReveal, NARRATOR};
 use super::state::{AppliedUi, ChoiceButton};
 use crate::core::SkipState;
-use crate::menu::{MenuAction, MenuFocus, MenuState};
+use crate::menu::{MenuAction, MenuState};
 use crate::presentation::render::numbered::numbered_item;
 use crate::presentation::render::tree::Rendered;
 use crate::presentation::render::{Bind, ControlState, Surface, UiLook, UiStates, Words};
@@ -275,16 +275,14 @@ pub(crate) fn read_play_frame(
 }
 
 /// Spawn, respawn or clear the option buttons, and keep the frame's own record.
-/// A fresh non-empty set takes focus on its first option (Default look §2); the
-/// list changes only when a choice appears or returns after a menu, so a steady
-/// choice keeps the option the player walked to. The item's numbered control
+/// A steady choice keeps the option the player walked to; the pick input alone
+/// decides where focus goes (`choice_input`). The item's numbered control
 /// covers the option, so the player's pointer reaches the control: it carries
 /// the pick as well as the focus state.
 pub(crate) fn sync_play_options(
     mut commands: Commands,
     look: Option<Res<UiLook>>,
     faces: Option<Res<TextFaces>>,
-    mut menu: Option<ResMut<MenuState>>,
     mut frame: ResMut<PlayFrame>,
 ) {
     let (Some(look), Some(faces)) = (look, faces) else {
@@ -298,11 +296,6 @@ pub(crate) fn sync_play_options(
         commands.entity(entity).despawn();
     }
     frame.option_texts = want.clone();
-    if !want.is_empty() {
-        if let Some(menu) = menu.as_deref_mut() {
-            menu.focus = MenuFocus::Choice(0);
-        }
-    }
     let Some(bound) = &frame.bound else {
         return;
     };
