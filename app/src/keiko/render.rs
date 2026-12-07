@@ -78,8 +78,10 @@ pub fn available() -> bool {
 /// enumerates adapters, and a second thread creating a device at that moment
 /// reads freed memory and faults (#261); tearing an instance down unloads
 /// drivers too (#263). Only creation and teardown are serialised; the take in
-/// between runs in parallel. A panic while the lock is held does not poison the
-/// next take.
+/// between runs in parallel, so it must make no loader call that walks the
+/// drivers of every instance: the take's renderer turns object naming off for
+/// that reason (see `composition::take_render_settings`). A panic while the
+/// lock is held does not poison the next take.
 pub fn build_lock() -> MutexGuard<'static, ()> {
     static BUILD: Mutex<()> = Mutex::new(());
     BUILD
