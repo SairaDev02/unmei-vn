@@ -139,6 +139,9 @@ const PLAY_INTERFACE: &str = r#"
         (kind: "list", list: "choices", item: (kind: "box", children: [
             (kind: "slot", slot: "choice.number", typography: "{typography.body}", color: "{colors.ink}"),
             (kind: "slot", slot: "choice.text", typography: "{typography.body}", color: "{colors.ink}"),
+            (kind: "slot", slot: "play.choice.1",
+             position: "absolute", left: 0.0, top: 0.0,
+             width: "fill", height: "fill"),
         ])),
         (kind: "slot", slot: "quick-row"),
         (kind: "slot", slot: "play.save", typography: "{typography.body}", color: "{colors.ink}"),
@@ -148,7 +151,7 @@ const PLAY_INTERFACE: &str = r#"
         (kind: "slot", slot: "play.menu", typography: "{typography.body}", color: "{colors.ink}")"#;
 
 /// The nodes [`PLAY_INTERFACE`] adds, its ten root children included.
-const PLAY_INTERFACE_NODES: usize = 13;
+const PLAY_INTERFACE_NODES: usize = 14;
 
 const ALL_KINDS: &str = r#"(
     kind: "box",
@@ -184,6 +187,9 @@ const ALL_KINDS: &str = r#"(
          item: (kind: "box", direction: "row", children: [
              (kind: "slot", slot: "choice.number", typography: "{typography.body}", color: "{colors.ink}"),
              (kind: "slot", slot: "choice.text", typography: "{typography.body}", color: "{colors.ink}"),
+             (kind: "slot", slot: "play.choice.1",
+              position: "absolute", left: 0.0, top: 0.0,
+              width: "fill", height: "fill"),
          ])),
         (kind: "slot", slot: "prose", typography: "{typography.body}", color: "{colors.ink}"),
         (kind: "slot", slot: "advance-marker"),
@@ -493,6 +499,9 @@ fn a_text_slot_takes_a_typography_token_and_a_color() {
         (kind: "list", list: "choices", item: (kind: "box", children: [
             (kind: "slot", slot: "choice.number"),
             (kind: "slot", slot: "choice.text"),
+            (kind: "slot", slot: "play.choice.1",
+             position: "absolute", left: 0.0, top: 0.0,
+             width: "fill", height: "fill"),
         ])),
         (kind: "slot", slot: "quick-row"),
         (kind: "slot", slot: "play.save"),

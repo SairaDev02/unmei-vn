@@ -214,7 +214,7 @@ One table per surface lists what a tree for that surface places. A row whose `Sh
 | `item control` | A control each item places: the engine shows the item's own and lays every control out in the template. |
 | `copy key` | A copy key the surface may show. The row gives the placeholders its text carries, and the copy table's default text. A `text` node may name the key and an override may replace its text. |
 
-Two item controls name an indexed family. `gallery.card.<n>` and `timeline.card.<n>` are declared as a family, and the template places one member, for example `gallery.card.1`: the engine numbers the member for each item, starting at 1.
+Three item controls name an indexed family. `gallery.card.<n>`, `timeline.card.<n>` and `play.choice.<n>` are declared as a family, and the template places one member, for example `gallery.card.1` or `play.choice.1`: the engine numbers the member for each item, starting at 1.
 
 ### `title`
 
@@ -341,6 +341,7 @@ The play frame: the dialogue box, the name tab, the prose, the two markers, the 
 | list | `choices` | — | — | One button per option, in script order. |
 | item slot | `choice.number` | `choices` | — | The option's number, in the manifest's numbering style. |
 | item slot | `choice.text` | `choices` | — | The option's text. |
+| item control | `play.choice.<n>` | `choices` | — | The option's control. The template places one member; the list numbers it per item, 1-based in option order. Focus follows it, so the option's own nodes take its `focused` state. |
 | copy key | `play.quick.save` | — | — | `Save` |
 | copy key | `play.quick.load` | — | — | `Load` |
 | copy key | `play.quick.auto` | — | — | `Auto A` |

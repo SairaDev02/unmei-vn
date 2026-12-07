@@ -389,17 +389,22 @@ pub(super) fn surface_name(menu: &MenuState) -> &'static str {
 }
 
 fn surface_ids_on(app: &App, menu: &MenuState) -> Vec<String> {
-    let (gallery, timeline) = app
+    let (gallery, timeline, choices) = app
         .world()
         .get_resource::<Runtime>()
         .map(|runtime| {
+            let choices = match runtime.runner.wait() {
+                Some(unmei_engine::runner::Wait::Choice { options }) => options.len(),
+                _ => 0,
+            };
             (
                 runtime.runner.pack().gallery_entries().len(),
                 runtime.runner.pack().timeline_entries().len(),
+                choices,
             )
         })
-        .unwrap_or((0, 0));
-    surface_ids(menu, gallery, timeline)
+        .unwrap_or((0, 0, 0));
+    surface_ids(menu, gallery, timeline, choices)
 }
 
 /// `save n` / `load n`: open the overlay when it is closed, switch to the right

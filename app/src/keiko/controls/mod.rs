@@ -3,103 +3,17 @@
 //! observation of the controls currently on screen.
 
 use bevy::prelude::*;
-use unmei_engine::keiko::CONTROL_IDS;
 use unmei_engine::save::Slot;
 
 use super::observe::Control;
 use crate::menu::{MenuAction, MenuFocus, MenuMode, MenuState, MenuView};
 use crate::settings::AudioControl;
 
-/// Every `MenuFocus` the §3.2 table names, with its id. The one map: a control
-/// added later adds a row here and an id in the engine's table.
-pub fn focus_ids() -> Vec<(MenuFocus, &'static str)> {
-    vec![
-        (MenuFocus::TitleContinue, "title.continue"),
-        (MenuFocus::TitleNewGame, "title.new-game"),
-        (MenuFocus::TitleSettings, "title.settings"),
-        (MenuFocus::TitleGallery, "title.gallery"),
-        (MenuFocus::TitleQuit, "title.quit"),
-        (MenuFocus::SaveTab, "overlay.save-tab"),
-        (MenuFocus::LoadTab, "overlay.load-tab"),
-        (MenuFocus::Card(0), "overlay.slot.1"),
-        (MenuFocus::Card(1), "overlay.slot.2"),
-        (MenuFocus::Card(2), "overlay.slot.3"),
-        (MenuFocus::Card(3), "overlay.slot.autosave"),
-        (MenuFocus::Resume, "overlay.resume"),
-        (MenuFocus::ExitToTitle, "overlay.exit-to-title"),
-        (MenuFocus::SettingsButton, "overlay.settings"),
-        (MenuFocus::GalleryButton, "overlay.gallery"),
-        (MenuFocus::TimelineButton, "overlay.timeline"),
-        (MenuFocus::LegacyCard, "overlay.legacy"),
-        (MenuFocus::LegacyTarget(0), "legacy.target.1"),
-        (MenuFocus::LegacyTarget(1), "legacy.target.2"),
-        (MenuFocus::LegacyTarget(2), "legacy.target.3"),
-        (MenuFocus::LegacyCancel, "legacy.cancel"),
-        (MenuFocus::SettingsBack, "settings.back"),
-        (MenuFocus::AudioMaster, "settings.master"),
-        (MenuFocus::AudioMusic, "settings.music"),
-        (MenuFocus::AudioSfx, "settings.sfx"),
-        (MenuFocus::AudioMute, "settings.mute"),
-        (MenuFocus::AudioReset, "settings.reset-audio"),
-        (MenuFocus::TextSpeed, "settings.text-speed"),
-        (MenuFocus::PlayAuto, "settings.auto"),
-        (MenuFocus::PlayFullscreen, "settings.fullscreen"),
-        (MenuFocus::PlayReset, "settings.reset-play"),
-        (MenuFocus::KeyRow, "settings.key"),
-        (MenuFocus::CopyKeyPath, "settings.copy-path"),
-        (MenuFocus::ClearKey, "settings.clear-key"),
-        (MenuFocus::ConfirmYes, "confirm.yes"),
-        (MenuFocus::ConfirmNo, "confirm.no"),
-        (MenuFocus::QuickSave, "play.save"),
-        (MenuFocus::QuickLoad, "play.load"),
-        (MenuFocus::QuickAuto, "play.auto"),
-        (MenuFocus::QuickSkip, "play.skip"),
-        (MenuFocus::QuickMenu, "play.menu"),
-    ]
-}
-
-/// The id a focus target carries, when the table names it.
-pub fn id_for_focus(focus: MenuFocus) -> Option<String> {
-    match focus {
-        MenuFocus::GalleryCard(index) => return Some(gallery_card_id(index)),
-        MenuFocus::TimelineCard(index) => return Some(timeline_card_id(index)),
-        _ => {}
-    }
-    focus_ids()
-        .into_iter()
-        .find(|(candidate, _)| *candidate == focus)
-        .map(|(_, id)| id.to_string())
-}
-
-/// A gallery card's id, 1-based in order.
-pub fn gallery_card_id(index: usize) -> String {
-    format!("gallery.card.{}", index + 1)
-}
-
-/// A timeline card's id, 1-based in order.
-pub fn timeline_card_id(index: usize) -> String {
-    format!("timeline.card.{}", index + 1)
-}
-
-/// The focus target an id names: the reverse map, and the indexed families.
-pub fn focus_for_id(id: &str) -> Option<MenuFocus> {
-    if let Some(index) = indexed(id, "gallery.card.") {
-        return Some(MenuFocus::GalleryCard(index));
-    }
-    if let Some(index) = indexed(id, "timeline.card.") {
-        return Some(MenuFocus::TimelineCard(index));
-    }
-    focus_ids()
-        .into_iter()
-        .find(|(_, candidate)| *candidate == id)
-        .map(|(focus, _)| focus)
-}
-
-fn indexed(id: &str, family: &str) -> Option<usize> {
-    let rest = id.strip_prefix(family)?;
-    let number: usize = rest.parse().ok()?;
-    number.checked_sub(1)
-}
+mod ids;
+pub(crate) use ids::indexed;
+pub use ids::{
+    choice_id, focus_for_id, focus_ids, gallery_card_id, id_for_focus, timeline_card_id,
+};
 
 /// The current surface's control list (spec §3.2), in walk order. The
 /// overlay's Settings, Gallery and Timeline views draw its top bar narrowed to
@@ -109,8 +23,9 @@ pub fn surface_ids(
     menu: &MenuState,
     gallery_entries: usize,
     timeline_entries: usize,
+    choices: usize,
 ) -> Vec<String> {
-    let mut ids = view_ids(menu, gallery_entries, timeline_entries);
+    let mut ids = view_ids(menu, gallery_entries, timeline_entries, choices);
     let sub_view = matches!(
         menu.view,
         MenuView::Settings | MenuView::Gallery | MenuView::Timeline
@@ -128,15 +43,15 @@ pub fn surface_ids(
 /// The focus check (spec §4.3): a message naming the focus and the surface
 /// when the surface lists controls and the focus names none of them.
 ///
-/// The play frame's list is the quick row, which is clicked rather than walked,
-/// and its focus is the menu's last one, so a closed menu is never hidden.
+/// The check runs only while a menu is open, so the play frame's own list —
+/// the quick row and, at a choice, the options — is never judged by it.
 pub fn hidden_focus(world: &World) -> Option<String> {
     let menu = world.get_resource::<MenuState>()?;
     let (gallery_entries, timeline_entries) = entry_counts(world);
     if !menu.open {
         return None;
     }
-    let ids = surface_ids(menu, gallery_entries, timeline_entries);
+    let ids = surface_ids(menu, gallery_entries, timeline_entries, choice_count(world));
     if ids.is_empty() {
         return None;
     }
@@ -166,7 +81,17 @@ pub fn current_ids(world: &World) -> Vec<String> {
         return Vec::new();
     };
     let (gallery_entries, timeline_entries) = entry_counts(world);
-    surface_ids(menu, gallery_entries, timeline_entries)
+    surface_ids(menu, gallery_entries, timeline_entries, choice_count(world))
+}
+
+fn choice_count(world: &World) -> usize {
+    world
+        .get_resource::<crate::Runtime>()
+        .and_then(|runtime| match runtime.runner.wait() {
+            Some(unmei_engine::runner::Wait::Choice { options }) => Some(options.len()),
+            _ => None,
+        })
+        .unwrap_or(0)
 }
 
 fn entry_counts(world: &World) -> (usize, usize) {
@@ -181,24 +106,32 @@ fn entry_counts(world: &World) -> (usize, usize) {
         .unwrap_or((0, 0))
 }
 
-/// A surface's own list, before the sub-views' narrowed top bar is added. The
-/// play frame's five quick-row ids are the closed menu's list: they are clicked,
-/// never walked (`docs/keiko-spec.md` §3.2).
-fn view_ids(menu: &MenuState, gallery_entries: usize, timeline_entries: usize) -> Vec<String> {
+/// A surface's own list, before the sub-views' narrowed top bar is added. For
+/// the closed menu it is the play frame's list: the options while a choice is up,
+/// then the five quick-row ids (`docs/keiko-spec.md` §3.2).
+fn view_ids(
+    menu: &MenuState,
+    gallery_entries: usize,
+    timeline_entries: usize,
+    choices: usize,
+) -> Vec<String> {
     if menu.confirm.is_some() {
         return vec!["confirm.yes".to_string(), "confirm.no".to_string()];
     }
     if !menu.open {
-        return [
-            "play.save",
-            "play.load",
-            "play.auto",
-            "play.skip",
-            "play.menu",
-        ]
-        .into_iter()
-        .map(str::to_string)
-        .collect();
+        let mut ids: Vec<String> = (0..choices).map(choice_id).collect();
+        ids.extend(
+            [
+                "play.save",
+                "play.load",
+                "play.auto",
+                "play.skip",
+                "play.menu",
+            ]
+            .into_iter()
+            .map(str::to_string),
+        );
+        return ids;
     }
     match menu.view {
         MenuView::Title => [
@@ -398,6 +331,7 @@ pub(super) fn action_for_id(id: &str) -> Option<MenuAction> {
         id if id.starts_with("timeline.card.") => {
             MenuAction::TimelineCard(indexed(id, "timeline.card.")?)
         }
+        id if id.starts_with("play.choice.") => MenuAction::Choice(indexed(id, "play.choice.")?),
         _ => return None,
     };
     Some(action)
@@ -418,7 +352,12 @@ pub fn observe_controls(world: &mut World) -> Vec<Control> {
         })
         .unwrap_or((0, 0));
 
-    let ids = surface_ids(&menu, gallery_entries, timeline_entries);
+    let ids = surface_ids(
+        &menu,
+        gallery_entries,
+        timeline_entries,
+        choice_count(world),
+    );
     let labels = labels_by_action(world);
     let focused = id_for_focus(menu.focus);
     ids.iter()
@@ -451,75 +390,4 @@ fn labels_by_action(world: &mut World) -> Vec<(MenuAction, String)> {
         .map(|(action, entity)| (action, super::labels::node_label(world, entity)))
         .filter(|(_, label)| !label.is_empty())
         .collect()
-}
-
-/// Every id in the engine's table maps to a focus target and back.
-pub fn the_table_is_one_to_one() -> Result<(), String> {
-    let mut fixed: Vec<&str> = Vec::new();
-    for (focus, id) in focus_ids() {
-        if focus_for_id(id) != Some(focus) {
-            return Err(format!("`{id}` does not map back to its focus target"));
-        }
-        fixed.push(id);
-    }
-    for id in CONTROL_IDS {
-        if id.starts_with("gallery.card.") || id.starts_with("timeline.card.") {
-            continue;
-        }
-        if !fixed.contains(id) {
-            return Err(format!("control id `{id}` has no focus target"));
-        }
-    }
-    for (focus, id) in focus_ids() {
-        if matches!(
-            focus,
-            MenuFocus::GalleryCard(_) | MenuFocus::TimelineCard(_)
-        ) {
-            continue;
-        }
-        if !CONTROL_IDS.contains(&id) {
-            return Err(format!("`{id}` is not in the engine's control table"));
-        }
-    }
-    Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use std::collections::HashSet;
-
-    use super::MenuFocus;
-
-    /// Rule 10: the id table maps every fixed control to one focus and back,
-    /// and every id is in the engine's table.
-    #[test]
-    fn the_control_id_table_is_one_to_one() {
-        super::the_table_is_one_to_one().unwrap();
-    }
-
-    /// The indexed families are bounded only by what a pack declares, so their
-    /// ids must stay distinct and round-trip past any fixed pool.
-    #[test]
-    fn indexed_control_ids_stay_distinct_and_round_trip() {
-        assert_ids_unique(40, super::gallery_card_id, MenuFocus::GalleryCard);
-        assert_ids_unique(40, super::timeline_card_id, MenuFocus::TimelineCard);
-    }
-
-    fn assert_ids_unique(
-        count: usize,
-        id_of: fn(usize) -> String,
-        focus_of: fn(usize) -> MenuFocus,
-    ) {
-        let ids: Vec<String> = (0..count).map(id_of).collect();
-        let distinct: HashSet<&str> = ids.iter().map(String::as_str).collect();
-        assert_eq!(distinct.len(), ids.len(), "duplicate ids: {ids:?}");
-
-        for (index, id) in ids.iter().enumerate() {
-            assert_eq!(
-                super::focus_for_id(id),
-                Some(focus_of(index)),
-                "{id} did not round-trip"
-            );
-        }
-    }
 }

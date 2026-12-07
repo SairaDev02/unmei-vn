@@ -54,9 +54,9 @@ pub const CONTROL_IDS: &[&str] = &[
     "confirm.no",
 ];
 
-/// The families whose ids carry a 1-based index: `gallery.card.<n>` and
-/// `timeline.card.<n>`.
-pub const INDEXED_CONTROL_FAMILIES: &[&str] = &["gallery.card", "timeline.card"];
+/// The families whose ids carry a 1-based index: `gallery.card.<n>`,
+/// `timeline.card.<n>` and `play.choice.<n>`.
+pub const INDEXED_CONTROL_FAMILIES: &[&str] = &["gallery.card", "timeline.card", "play.choice"];
 
 /// Whether `id` names a control: a fixed id, or an indexed family member with a
 /// 1-based index.

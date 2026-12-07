@@ -13,10 +13,10 @@
 
 use bevy::prelude::*;
 use bevy::ui_widgets::ScrollArea;
-use unmei_engine::ui::{Node as PluginNode, NodeKind};
 use unmei_engine::GalleryEntry;
 
 use super::super::assets::{gallery_entry_asset, AssetWatch};
+use super::super::render::numbered::numbered_item;
 use super::super::render::tree::{self, Rendered};
 use super::super::render::{Bind, Surface, UiLook, Words};
 use super::super::style::{TextFaces, CARD_BG, FAINT};
@@ -125,7 +125,7 @@ pub(in crate::presentation) fn gallery_surface(
                     index,
                     control: &control,
                 };
-                let template = numbered_item(&item.node, &control);
+                let template = numbered_item(&item.node, "gallery.card", &control);
                 let drawn =
                     surface.spawn_item(&template, grid, &card, Some(&control), item.opacity);
                 mount_card(grid, &drawn, entry, asset_server, watch.as_deref_mut());
@@ -150,40 +150,6 @@ pub(super) fn seat(commands: &mut Commands, root: Entity) {
             node.flex_grow = 1.0;
             node.min_height = Val::Px(0.0);
         });
-}
-
-/// The one card template with its placed family member numbered for this card:
-/// the format numbers `gallery.card.<n>` per item, 1-based, so entry `index`
-/// places `gallery.card.<index + 1>` (`docs/ui-plugin-format.md` § `gallery`).
-fn numbered_item(item: &PluginNode, control: &str) -> PluginNode {
-    let mut numbered = item.clone();
-    renumber(&mut numbered, control);
-    numbered
-}
-
-fn renumber(node: &mut PluginNode, control: &str) {
-    match &mut node.kind {
-        NodeKind::Box(kind) => kind
-            .children
-            .iter_mut()
-            .for_each(|child| renumber(child, control)),
-        NodeKind::Slot(kind) => {
-            if card_family_member(&kind.slot) {
-                kind.slot = control.to_string();
-            }
-            kind.children
-                .iter_mut()
-                .for_each(|child| renumber(child, control));
-        }
-        _ => {}
-    }
-}
-
-/// Whether `name` is a placed member of the `gallery.card.<n>` family, rather
-/// than one of its `gallery.card.art` and `gallery.card.label` slots.
-fn card_family_member(name: &str) -> bool {
-    name.strip_prefix("gallery.card.")
-        .is_some_and(|number| number.parse::<usize>().is_ok())
 }
 
 /// The Keiko id one card is: the family member the format numbers per item,

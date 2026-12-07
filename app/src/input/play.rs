@@ -8,7 +8,7 @@ use unmei_engine::runner::Wait;
 
 use crate::core::{ctrl_down, ctrl_just_pressed, SkipState};
 use crate::failure::{DefensiveHold, FailureRow, Failures};
-use crate::menu::{self, MenuAction, MenuMode, MenuState};
+use crate::menu::{self, MenuAction, MenuFocus, MenuMode, MenuState};
 use crate::presentation::assets::AssetWatch;
 use crate::presentation::play::{ChoiceButton, Sfx, TextReveal};
 use crate::read_log::ReadLogState;
@@ -71,7 +71,11 @@ pub(crate) fn advance_say_input(
 }
 
 /// Number keys 1–9 or clicking a choice button pick a choice. A pick plays the
-/// pack-optional `audio/sfx_select.ogg`, silence if the file is absent.
+/// pack-optional `audio/sfx_select.ogg`, silence if the file is absent. A choice
+/// takes focus on its first option, `↑`/`↓` walk the list and wrap at both ends,
+/// hovering focuses what the pointer is on, `Enter`/`Space` pick the focused
+/// option, and a press that began before the options appeared picks nothing
+/// (rule 47, Default look §2).
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn choice_input(
     keys: Res<ButtonInput<KeyCode>>,
@@ -79,6 +83,8 @@ pub(crate) fn choice_input(
     asset_server: Option<Res<AssetServer>>,
     watch: Option<ResMut<AssetWatch>>,
     sfx: Option<Res<AudioChannel<Sfx>>>,
+    mut choices: ResMut<ChoicePresses>,
+    mut menu: ResMut<MenuState>,
     mut skip: ResMut<SkipState>,
     mut runtime: ResMut<Runtime>,
     mut autosave: ResMut<PendingAutosave>,
@@ -88,10 +94,47 @@ pub(crate) fn choice_input(
     // Only a digit inside the presented options is a pick. A digit past the
     // list is ignored, so the choice wait is never handed an out-of-range index;
     // the `choose` error below is then truly defensive (row 13).
-    let option_count = match runtime.runner.wait() {
-        Some(Wait::Choice { options }) => options.len(),
-        _ => return,
+    let options: Vec<String> = match runtime.runner.wait() {
+        Some(Wait::Choice { options }) => options.iter().map(|(text, _)| text.clone()).collect(),
+        _ => {
+            choices.seen.clear();
+            return;
+        }
     };
+    let option_count = options.len();
+    let appeared = choices.seen != options;
+    choices.seen = options;
+
+    let mut hovered: Option<usize> = None;
+    let mut clicked: Option<usize> = None;
+    for (interaction, button) in &mut interactions {
+        if button.index >= option_count {
+            continue;
+        }
+        match interaction {
+            Interaction::Hovered => hovered = Some(button.index),
+            Interaction::Pressed => clicked = Some(button.index),
+            _ => {}
+        }
+    }
+
+    let current = match menu.focus {
+        MenuFocus::Choice(index) if index < option_count => Some(index),
+        _ => None,
+    };
+    let mut focus = if appeared { 0 } else { current.unwrap_or(0) };
+    if keys.just_pressed(KeyCode::ArrowDown) {
+        focus = (focus + 1) % option_count;
+    }
+    if keys.just_pressed(KeyCode::ArrowUp) {
+        focus = (focus + option_count - 1) % option_count;
+    }
+    if let Some(index) = hovered {
+        focus = index;
+    }
+    if current != Some(focus) {
+        menu.focus = MenuFocus::Choice(focus);
+    }
 
     let mut picked: Option<usize> = None;
     for (index, key) in DIGIT_KEYS.iter().enumerate().take(option_count) {
@@ -100,12 +143,14 @@ pub(crate) fn choice_input(
             break;
         }
     }
+    if picked.is_none()
+        && !appeared
+        && (keys.just_pressed(KeyCode::Enter) || keys.just_pressed(KeyCode::Space))
+    {
+        picked = Some(focus);
+    }
     if picked.is_none() {
-        for (interaction, button) in &mut interactions {
-            if *interaction == Interaction::Pressed && button.index < option_count {
-                picked = Some(button.index);
-            }
-        }
+        picked = clicked;
     }
 
     let Some(index) = picked else {
@@ -135,6 +180,7 @@ pub(crate) fn choice_input(
         // row's posture.
         failures.report_runner_call(error);
     } else {
+        choices.seen.clear();
         // A resolved player choice is an autosave write point; the follow-up
         // `run` in `drive_script` parks (and applies staging) before the write.
         autosave.arm();
@@ -144,6 +190,15 @@ pub(crate) fn choice_input(
         // A choice resolve is a read-log flush moment too.
         read_log.request_flush();
     }
+}
+
+/// The option list the pick keys last saw, so a press that began before the
+/// options appeared cannot pick (spec rule 47). A pick clears it, so a
+/// choice-wait that follows the pick at once — the same options returning from
+/// a label jump — arrives afresh and focuses its first option.
+#[derive(Resource, Default)]
+pub(crate) struct ChoicePresses {
+    seen: Vec<String>,
 }
 
 /// `Tab`'s own rule, shared by the key and the quick row's `Skip Tab` control:

@@ -295,7 +295,7 @@ fn the_walk_past_the_last_card_reaches_the_page_s_foot() {
     );
     assert_eq!(menu(&app).view, MenuView::Timeline, "the Timeline stays up");
 
-    let ids = crate::keiko::controls::surface_ids(menu(&app), 0, 1);
+    let ids = crate::keiko::controls::surface_ids(menu(&app), 0, 1, 0);
     assert_eq!(
         ids,
         vec![
