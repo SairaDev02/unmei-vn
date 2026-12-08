@@ -13,11 +13,13 @@
         "tertiary": (r: 0.1608, g: 0.7686, b: 0.8510, a: 1.0),
         "sky": (r: 0.2471, g: 0.6627, b: 0.9608, a: 1.0),
         "sky-soft": (r: 0.2471, g: 0.6627, b: 0.9608, a: 0.35),
+        "sky-clear": (r: 0.2471, g: 0.6627, b: 0.9608, a: 0.0),
         "lime-light": (r: 0.7843, g: 0.9490, b: 0.4941, a: 1.0),
         "ink": (r: 0.0510, g: 0.2000, b: 0.3294, a: 1.0),
         "mist": (r: 0.9020, g: 0.9569, b: 1.0000, a: 1.0),
         "cloud": (r: 1.0, g: 1.0, b: 1.0, a: 1.0),
         "cloud-soft": (r: 1.0, g: 1.0, b: 1.0, a: 0.85),
+        "cloud-clear": (r: 1.0, g: 1.0, b: 1.0, a: 0.0),
 
         // The roles the surface trees name.
         "ink-deep": (r: 0.0157, g: 0.1098, b: 0.2039, a: 1.0),
@@ -131,7 +133,6 @@
         "title-card-left": 76.0,
         "title-card-top": 110.0,
         "title-card-width": 470.0,
-        "title-card-height": 530.0,
         "title-card-pad-top": 40.0,
         "title-card-pad-x": 28.0,
         "title-row-width": 300.0,
@@ -191,7 +192,7 @@
             height: "{spacing.gloss-height}",
             fill: (linear: (angle_deg: 90.0, stops: [
                 (at: 0.0, color: "{colors.hairline}"),
-                (at: 1.0, color: "{colors.clear}"),
+                (at: 1.0, color: "{colors.cloud-clear}"),
             ])),
             radius: (top_left: 27.0, top_right: 27.0, bottom_right: 60.0, bottom_left: 60.0),
         ),
@@ -203,7 +204,7 @@
             height: "{spacing.gloss-box-height}",
             fill: (linear: (angle_deg: 90.0, stops: [
                 (at: 0.0, color: "{colors.hairline}"),
-                (at: 1.0, color: "{colors.clear}"),
+                (at: 1.0, color: "{colors.cloud-clear}"),
             ])),
             radius: (top_left: 27.0, top_right: 27.0, bottom_right: 60.0, bottom_left: 60.0),
         ),

@@ -1,6 +1,6 @@
-//! Rule 27: together, the three mood fixtures use every node kind, gradients,
-//! shadows, glow, a shipped OFL font, alternative numbering, copy overrides, a
-//! loop and a rotation (UI plugin spec §13, rule 27).
+//! Rule 27: together, the three mood fixtures use every node kind, gradients, a
+//! shadow and a glow, a shipped OFL font, alternative numbering, copy overrides,
+//! a loop and a rotation (UI plugin spec §13, rule 27).
 //!
 //! Each mood is loaded through the same [`ui::load_from`] a pack's `ui/` folder
 //! reaches, then walked as the renderer would: every surface, every node and
@@ -39,7 +39,7 @@ struct Uses {
     kinds: BTreeSet<&'static str>,
     linear: bool,
     radial: bool,
-    shadow: bool,
+    offset_shadow: bool,
     glow: bool,
     looped: bool,
     rotation: bool,
@@ -70,9 +70,10 @@ impl Uses {
 
     fn shadows(&mut self, shadows: &[Shadow]) {
         for shadow in shadows {
-            self.shadow = true;
-            if shadow.x == 0.0 && shadow.y == 0.0 && shadow.blur > 0.0 {
-                self.glow = true;
+            if shadow.x == 0.0 && shadow.y == 0.0 {
+                self.glow |= shadow.blur > 0.0;
+            } else {
+                self.offset_shadow = true;
             }
         }
     }
@@ -158,8 +159,8 @@ fn the_three_moods_together_cover_rule_27() {
         "a radial gradient is drawn by one of the moods"
     );
     assert!(
-        property(|uses| uses.shadow),
-        "a shadow is drawn by one of the moods"
+        property(|uses| uses.offset_shadow),
+        "a shadow with an offset is drawn by one of the moods"
     );
     assert!(
         property(|uses| uses.glow),

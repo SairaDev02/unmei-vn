@@ -36,7 +36,6 @@
             left: "{spacing.title-card-left}",
             top: "{spacing.title-card-top}",
             width: "{spacing.title-card-width}",
-            height: "{spacing.title-card-height}",
             fill: (linear: (angle_deg: 90.0, stops: [
                 (at: 0.0, color: "{colors.cloud-soft}"),
                 (at: 1.0, color: "{colors.mist}"),

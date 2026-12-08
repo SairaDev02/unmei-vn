@@ -22,7 +22,7 @@
             height: "{spacing.menu-band}",
             fill: (linear: (angle_deg: 90.0, stops: [
                 (at: 0.0, color: "{colors.sky}"),
-                (at: 1.0, color: "{colors.clear}"),
+                (at: 1.0, color: "{colors.sky-clear}"),
             ])),
         ),
         (kind: "box",

@@ -137,9 +137,8 @@
             ],
         ),
         // § Components' recipe cards: one tilt for the list's single template.
-        // The card is static: this build has no option focus for a list item to
-        // follow, so the mockup's straightened, deep-linen focused card and its
-        // rose rule are not drawn.
+        // The card follows its item control's focus (Default look §2): the
+        // mockup's straightened, deep-linen card, with the rose rule below.
         (kind: "box",
             position: "absolute",
             left: 0.0,
