@@ -739,6 +739,72 @@ fn an_offline_decide_loop_with_no_say_line_lands_on_row_13_with_one_log_line() {
     );
 }
 
+/// An offline decide loop that counts in binary over ten flags through
+/// `if`/`else`, so no landing repeats its state before the chain limit.
+fn counting_decide_loop_pack() -> tempfile::TempDir {
+    let mut src = String::from(
+        "label top\ndecide ace.greet -> reply\nlabel reply.warm\nlabel reply.cold\nlabel reply.none\n",
+    );
+    let mut state = String::from("(\n    affinity_level: \"low\",\n    met_ace: false,\n");
+    for bit in 0..10 {
+        let carry = if bit < 9 {
+            format!("jump bit{}", bit + 1)
+        } else {
+            "jump top".to_string()
+        };
+        src.push_str(&format!(
+            "label bit{bit}\nif f{bit}\nset f{bit} = false\n{carry}\nelse\nset f{bit} = true\njump top\nendif\n"
+        ));
+        state.push_str(&format!("    f{bit}: false,\n"));
+    }
+    state.push_str(")\n");
+    let pack = temp_custom_pack(&[("a", &src)], None, "a");
+    std::fs::write(pack.path().join("pack/state.ron"), state).unwrap();
+    pack
+}
+
+#[test]
+fn an_offline_decide_loop_past_the_chain_limit_lands_on_row_13_with_one_log_line() {
+    captures::install();
+    let pack = counting_decide_loop_pack();
+    let mut app = boot_app_unstarted(pack.path().join("pack"), None);
+    app.init_resource::<crate::failure::TapLog>();
+    app.update();
+    force_single_threaded(&mut app);
+    captures::take();
+
+    enter_play(&mut app);
+    for _ in 0..2 * unmei_engine::runner::DECISION_CHAIN_LIMIT {
+        app.update();
+    }
+
+    let (recorded, _) = app.world().resource::<crate::failure::TapLog>().since(0);
+    let rows: Vec<u32> = recorded
+        .iter()
+        .filter(|line| line.row == 12 || line.row == 13)
+        .map(|line| line.row)
+        .collect();
+    assert_eq!(rows, vec![13], "{recorded:?}");
+    let stopped: Vec<_> = failure_lines()
+        .into_iter()
+        .filter(|(_, _, line)| line.starts_with("the story can't continue"))
+        .collect();
+    assert_eq!(stopped.len(), 1, "{stopped:?}");
+    assert_eq!(stopped[0].0, log::Level::Error);
+    assert!(
+        stopped[0]
+            .2
+            .contains("scene `a` chains more than 32 decisions"),
+        "row 13's string with the runner's detail: {:?}",
+        stopped[0].2
+    );
+    assert!(app.world().resource::<DefensiveHold>().is_held());
+    assert_eq!(
+        app.world().resource::<Notice>().text.as_deref(),
+        Some("the story can't continue — Esc for the menu")
+    );
+}
+
 #[test]
 fn new_game_on_an_entry_scene_that_never_parks_lands_on_row_13_with_the_hold() {
     captures::install();

@@ -125,3 +125,104 @@ fn a_decision_landing_with_changed_state_is_not_a_repeat() {
         runner.resolve_decision("cold").unwrap();
     }
 }
+
+/// A decide loop that counts in binary over `flags` bool flags through
+/// `if`/`else` and `set`, so its state repeats only after `2^flags` passes.
+fn counting_decide_loop(flags: usize) -> ScriptRunner {
+    let mut src = String::from("label top\ndecide ace.greet -> reply\nlabel reply.cold\n");
+    for bit in 0..flags {
+        let carry = if bit + 1 < flags {
+            format!("jump bit{}", bit + 1)
+        } else {
+            "jump top".to_string()
+        };
+        src.push_str(&format!(
+            "label bit{bit}\nif f{bit}\nset f{bit} = false\n{carry}\nelse\nset f{bit} = true\njump top\nendif\n"
+        ));
+    }
+    let state = (0..flags)
+        .map(|bit| (format!("f{bit}"), StateValue::Bool(false)))
+        .collect();
+    ScriptRunner::new(test_pack(&[("start", &src)], state))
+}
+
+/// Park on and resolve `count` decisions in a row, failing on any other wait.
+fn resolve_decisions(runner: &mut ScriptRunner, count: usize) {
+    for n in 0..count {
+        let wait = runner
+            .run()
+            .unwrap_or_else(|e| panic!("decision {}: {e}", n + 1))
+            .wait;
+        assert!(
+            matches!(wait, Some(Wait::Decision { .. })),
+            "decision {}: {wait:?}",
+            n + 1
+        );
+        runner.resolve_decision("cold").unwrap();
+    }
+}
+
+#[test]
+fn a_decide_loop_that_changes_state_stops_at_the_decision_chain_limit() {
+    let mut runner = counting_decide_loop(10);
+    resolve_decisions(&mut runner, DECISION_CHAIN_LIMIT);
+    assert_eq!(
+        runner.run(),
+        Err(RunnerError::DecisionChain {
+            scene: "start".to_string(),
+            limit: DECISION_CHAIN_LIMIT,
+        })
+    );
+    assert_eq!(
+        runner.wait(),
+        None,
+        "the decision past the limit is never parked on"
+    );
+}
+
+#[test]
+fn a_chain_of_exactly_the_limit_runs_on_to_its_say_line() {
+    let mut src = String::new();
+    for n in 0..DECISION_CHAIN_LIMIT {
+        src.push_str(&format!("decide ace.greet -> d{n}\nlabel d{n}.cold\n"));
+    }
+    src.push_str("Narrator: Done.\n");
+    let mut runner = ScriptRunner::new(test_pack(&[("start", &src)], HashMap::new()));
+    resolve_decisions(&mut runner, DECISION_CHAIN_LIMIT);
+    let outcome = runner.run().expect("a chain at the limit is allowed");
+    assert_eq!(say_text(outcome.wait.as_ref().unwrap()).1, "Done.");
+}
+
+#[test]
+fn a_say_line_between_decisions_lets_a_loop_pass_the_limit() {
+    let src = "label top\ndecide ace.greet -> reply\nlabel reply.cold\nNarrator: Cold.\njump top\n";
+    let mut runner = ScriptRunner::new(test_pack(&[("start", src)], HashMap::new()));
+    for _ in 0..DECISION_CHAIN_LIMIT * 2 {
+        resolve_decisions(&mut runner, 1);
+        assert!(matches!(runner.run().unwrap().wait, Some(Wait::Say { .. })));
+        runner.advance_say().unwrap();
+    }
+}
+
+#[test]
+fn a_restore_starts_a_new_decision_chain() {
+    let mut runner = counting_decide_loop(10);
+    resolve_decisions(&mut runner, DECISION_CHAIN_LIMIT - 1);
+    assert!(matches!(
+        runner.run().unwrap().wait,
+        Some(Wait::Decision { .. })
+    ));
+    let (scene, pc, state, wait) = (
+        runner.scene_id().to_string(),
+        runner.pc(),
+        runner.state().clone(),
+        runner.wait().cloned(),
+    );
+    runner.restore_position(scene, pc, state, wait).unwrap();
+    runner.resolve_decision("cold").unwrap();
+    resolve_decisions(&mut runner, DECISION_CHAIN_LIMIT);
+    assert!(matches!(
+        runner.run(),
+        Err(RunnerError::DecisionChain { .. })
+    ));
+}
