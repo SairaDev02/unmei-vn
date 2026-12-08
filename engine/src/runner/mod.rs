@@ -91,7 +91,20 @@ pub enum RunnerError {
     /// save entered.
     #[error("decision landing `{label}` in scene `{scene}` repeats with unchanged state and no say-line or choice in between")]
     RepeatedDecisionLanding { scene: String, label: String },
+    /// A `decide` in `scene` would be the decision past `limit` in a row with
+    /// no say-line or `choice` in between. The runner fails before it parks,
+    /// so that decision is never asked.
+    #[error(
+        "scene `{scene}` chains more than {limit} decisions with no say-line or choice in between"
+    )]
+    DecisionChain { scene: String, limit: usize },
 }
+
+/// The most decisions [`ScriptRunner`] parks on in a row with no say-line or
+/// `choice` in between; the next `decide` fails with
+/// [`RunnerError::DecisionChain`]. A say-line, a `choice` or a restore starts
+/// a new chain.
+pub const DECISION_CHAIN_LIMIT: usize = 32;
 
 type DecisionLanding = (String, usize, HashMap<String, StateValue>);
 
@@ -104,6 +117,7 @@ pub struct ScriptRunner {
     state: HashMap<String, StateValue>,
     wait: Option<Wait>,
     decision_landings: Vec<DecisionLanding>,
+    chained_decisions: usize,
     chosen_scene: Option<String>,
 }
 
@@ -119,6 +133,7 @@ impl ScriptRunner {
             state,
             wait: None,
             decision_landings: Vec::new(),
+            chained_decisions: 0,
             chosen_scene: None,
         }
     }
@@ -163,6 +178,7 @@ impl ScriptRunner {
         self.state = state;
         self.wait = wait;
         self.decision_landings.clear();
+        self.chained_decisions = 0;
         self.chosen_scene = None;
         Ok(())
     }
@@ -173,7 +189,9 @@ impl ScriptRunner {
     ///
     /// A run that would never park fails with [`RunnerError::WaitFreeCycle`]
     /// and discards its staging; the runner is left unparked at the repeated
-    /// position, so only a restore moves it on.
+    /// position, so only a restore moves it on. A `decide` past
+    /// [`DECISION_CHAIN_LIMIT`] fails the same way with
+    /// [`RunnerError::DecisionChain`], left unparked on that `decide`.
     pub fn run(&mut self) -> Result<RunOutcome, RunnerError> {
         let mut staged = Vec::new();
         if self.wait.is_some() {
@@ -202,6 +220,7 @@ impl ScriptRunner {
             match line {
                 Line::Say { speaker, text } => {
                     self.decision_landings.clear();
+                    self.chained_decisions = 0;
                     let wait = Wait::Say {
                         speaker,
                         text: interpolate(&text, &self.state),
@@ -215,6 +234,7 @@ impl ScriptRunner {
                 }
                 Line::Choice(options) => {
                     self.decision_landings.clear();
+                    self.chained_decisions = 0;
                     let wait = Wait::Choice { options };
                     self.wait = Some(wait.clone());
                     return Ok(RunOutcome {
@@ -228,6 +248,14 @@ impl ScriptRunner {
                     question,
                     prefix,
                 } => {
+                    if self.chained_decisions == DECISION_CHAIN_LIMIT {
+                        self.pc -= 1;
+                        return Err(RunnerError::DecisionChain {
+                            scene: self.scene_id.clone(),
+                            limit: DECISION_CHAIN_LIMIT,
+                        });
+                    }
+                    self.chained_decisions += 1;
                     let wait = Wait::Decision {
                         npc_id,
                         question,
