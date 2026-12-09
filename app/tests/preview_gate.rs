@@ -427,17 +427,18 @@ fn a_plugin_that_restyles_only_play_keeps_the_reference_elsewhere() {
         })
         .collect();
     assert!(compared.len() > 10, "the comparison covers the slate");
-    for name in compared {
+    for name in &compared {
         assert!(
             plain.join(name).exists(),
             "`{name}` is a state both runs reach"
         );
-        assert_eq!(
-            frame(&restyled, name),
-            frame(&plain, name),
-            "the reference's `{name}`"
-        );
     }
+    assert_same_frames(
+        "a_plugin_that_restyles_only_play_keeps_the_reference_elsewhere",
+        &restyled,
+        &plain,
+        &compared,
+    );
     let ui = |path: &str| {
         std::fs::read(preview_fixture("play-only/ui").join(path))
             .unwrap_or_else(|error| panic!("{path}: {error}"))
@@ -510,17 +511,167 @@ fn a_pack_whose_plugin_fails_a_rule_previews_in_the_reference_look() {
             plain.join(name).exists(),
             "`{name}` is a state the plain pack reaches"
         );
-        assert_eq!(
-            std::fs::read(failed.join(name)).expect("the failed pack's frame"),
-            std::fs::read(plain.join(name)).expect("the plain pack's frame"),
-            "`{name}` draws the reference look"
-        );
     }
+    assert_same_frames(
+        "a_pack_whose_plugin_fails_a_rule_previews_in_the_reference_look",
+        &failed,
+        &plain,
+        &states,
+    );
     assert_eq!(
         written(&failed),
         written(&plain),
         "the same frames the plain pack writes"
     );
+}
+
+/// A frame comparison that fails keeps its evidence: it names how many pixels
+/// differ and where, and leaves both frames and a diff image where CI uploads
+/// them, so an intermittent mismatch can be read rather than guessed (#273).
+#[test]
+fn a_frame_mismatch_keeps_both_frames_and_names_the_differing_pixels() {
+    let dir = tempfile::tempdir().expect("a temp dir");
+    let (left, right) = (dir.path().join("left"), dir.path().join("right"));
+    for side in [&left, &right] {
+        std::fs::create_dir_all(side).expect("a folder");
+        image::RgbaImage::from_pixel(4, 3, image::Rgba([10, 20, 30, 255]))
+            .save(side.join("same.png"))
+            .expect("a frame");
+    }
+    let mut drifted = image::RgbaImage::from_pixel(4, 3, image::Rgba([10, 20, 30, 255]));
+    image::RgbaImage::from_pixel(4, 3, image::Rgba([10, 20, 30, 255]))
+        .save(left.join("drifted.png"))
+        .expect("a frame");
+    drifted.put_pixel(2, 1, image::Rgba([10, 27, 30, 255]));
+    drifted.save(right.join("drifted.png")).expect("a frame");
+
+    let test = "a_frame_mismatch_keeps_both_frames_and_names_the_differing_pixels";
+    assert_same_frames(test, &left, &right, &["same.png"]);
+    let failure = std::panic::catch_unwind(|| {
+        assert_same_frames(test, &left, &right, &["same.png", "drifted.png"]);
+    })
+    .expect_err("a drifted frame fails the comparison");
+    let message = failure
+        .downcast_ref::<String>()
+        .expect("a formatted panic message");
+
+    assert!(
+        message.contains("`drifted.png`: 1 of 12 pixels differ, first at (2, 1)"),
+        "{message}"
+    );
+    assert!(message.contains("largest channel delta 7"), "{message}");
+    assert!(!message.contains("`same.png`"), "{message}");
+    let kept = mismatch_dir(test);
+    for file in ["drifted.left.png", "drifted.right.png", "drifted.diff.png"] {
+        assert!(
+            kept.join(file).exists(),
+            "`{file}` is kept in {}",
+            kept.display()
+        );
+    }
+    assert!(
+        !kept.join("same.left.png").exists(),
+        "an equal frame is not kept"
+    );
+}
+
+/// Where a failed frame comparison leaves its evidence. The `check` workflow
+/// uploads `target/tmp/frame-mismatch/` when its test step fails.
+fn mismatch_dir(test: &str) -> PathBuf {
+    Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join("frame-mismatch")
+        .join(test)
+}
+
+/// Compare each named frame in `left` and `right` byte for byte. Every frame
+/// that differs is kept under [`mismatch_dir`] with a diff image, and the test
+/// fails once, listing each with how its pixels differ.
+fn assert_same_frames(test: &str, left: &Path, right: &Path, names: &[&str]) {
+    let kept = mismatch_dir(test);
+    if kept.exists() {
+        std::fs::remove_dir_all(&kept).expect("an earlier run's evidence is cleared");
+    }
+    let mut mismatches = Vec::new();
+    for name in names {
+        let read = |side: &Path| {
+            std::fs::read(side.join(name)).unwrap_or_else(|error| panic!("{name}: {error}"))
+        };
+        let (left_bytes, right_bytes) = (read(left), read(right));
+        if left_bytes == right_bytes {
+            continue;
+        }
+        std::fs::create_dir_all(&kept).expect("a folder for the evidence");
+        let stem = name.trim_end_matches(".png");
+        std::fs::write(kept.join(format!("{stem}.left.png")), &left_bytes).expect("kept");
+        std::fs::write(kept.join(format!("{stem}.right.png")), &right_bytes).expect("kept");
+        mismatches.push(format!(
+            "`{name}`: {}",
+            describe_difference(
+                &left_bytes,
+                &right_bytes,
+                &kept.join(format!("{stem}.diff.png"))
+            )
+        ));
+    }
+    assert!(
+        mismatches.is_empty(),
+        "{} of {} frames differ; both sides of each are kept in {}\n{}",
+        mismatches.len(),
+        names.len(),
+        kept.display(),
+        mismatches.join("\n")
+    );
+}
+
+/// How two encoded frames differ, pixel by pixel. Writes a diff image at
+/// `diff`: differing pixels in red over a dimmed copy of the left frame.
+fn describe_difference(left: &[u8], right: &[u8], diff: &Path) -> String {
+    let decode = |bytes: &[u8]| image::load_from_memory(bytes).map(|image| image.to_rgba8());
+    let (left, right) = match (decode(left), decode(right)) {
+        (Ok(left), Ok(right)) => (left, right),
+        (left, right) => {
+            return format!(
+                "a frame does not decode (left: {:?}, right: {:?})",
+                left.err(),
+                right.err()
+            )
+        }
+    };
+    if left.dimensions() != right.dimensions() {
+        return format!(
+            "sizes differ: {:?} against {:?}",
+            left.dimensions(),
+            right.dimensions()
+        );
+    }
+    let mut marked = image::RgbaImage::new(left.width(), left.height());
+    let (mut differing, mut first, mut max_delta) = (0usize, None, 0u8);
+    let (mut min_x, mut min_y, mut max_x, mut max_y) = (u32::MAX, u32::MAX, 0, 0);
+    for (x, y, pixel) in left.enumerate_pixels() {
+        let other = right.get_pixel(x, y);
+        if pixel == other {
+            let [r, g, b, _] = pixel.0;
+            let grey = ((u16::from(r) + u16::from(g) + u16::from(b)) / 6) as u8;
+            marked.put_pixel(x, y, image::Rgba([grey, grey, grey, 255]));
+            continue;
+        }
+        marked.put_pixel(x, y, image::Rgba([255, 0, 0, 255]));
+        differing += 1;
+        first.get_or_insert((x, y));
+        (min_x, min_y, max_x, max_y) = (min_x.min(x), min_y.min(y), max_x.max(x), max_y.max(y));
+        for (a, b) in pixel.0.iter().zip(other.0) {
+            max_delta = max_delta.max(a.abs_diff(b));
+        }
+    }
+    marked.save(diff).expect("the diff image");
+    match first {
+        None => "the encodings differ but every pixel is equal".to_string(),
+        Some((x, y)) => format!(
+            "{differing} of {} pixels differ, first at ({x}, {y}), \
+             within x {min_x}..={max_x} y {min_y}..={max_y}, largest channel delta {max_delta}",
+            left.width() * left.height()
+        ),
+    }
 }
 
 /// A list of names in the order [`written`] returns them.
