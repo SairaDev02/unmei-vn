@@ -573,6 +573,7 @@ fn a_frame_mismatch_keeps_both_frames_and_names_the_differing_pixels() {
         !kept.join("same.left.png").exists(),
         "an equal frame is not kept"
     );
+    std::fs::remove_dir_all(&kept).expect("this test's own evidence stays out of CI's upload");
 }
 
 /// Where a failed frame comparison leaves its evidence. The `check` workflow
