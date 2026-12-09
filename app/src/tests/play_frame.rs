@@ -706,3 +706,28 @@ fn write_plugin_with_copy_override(pack: &std::path::Path, key: &str, words: &st
     );
     std::fs::write(&path, rebuilt).unwrap();
 }
+
+/// A copy override of the deciding line reaches the drawn frame: the line is
+/// presentation copy, so a plugin's words stand in while the NPC keeps the
+/// slot's fact.
+#[test]
+fn a_copy_override_of_the_deciding_line_shows() {
+    let pack = temp_pack();
+    write_plugin_with_copy_override(
+        &pack.path().join("pack"),
+        "play.deciding",
+        "{npc} weighs her answer…",
+    );
+    let mut app = app_for_pack(pack.path().join("pack"));
+    drive_runner_to_decision(&mut app.world_mut().resource_mut::<Runtime>());
+    frame(&mut app);
+
+    let line = node_with_words(&app, "ace weighs her answer…");
+    assert!(!hidden(&app, line), "the override's words are the line");
+    assert!(
+        node_where(&app, |entity, app| text_of(app, entity)
+            == "ace is deciding…")
+        .is_none(),
+        "the table's words are not drawn"
+    );
+}

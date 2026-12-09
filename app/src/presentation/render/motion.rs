@@ -3,21 +3,27 @@
 //! (spec §6).
 //!
 //! The engine decides where a loop may sit and how fast it may flash; the
-//! renderer plays the keyframed opacity. A keyframe states what it changes and
-//! leaves the rest neutral, the keyframes are evenly spaced, and the last one
-//! closes the ring back to the first.
+//! renderer plays every keyframe property — opacity and the transform — with the
+//! loop's easing. A keyframe states what it changes and leaves the rest neutral,
+//! the keyframes are evenly spaced, and the last one closes the ring back to the
+//! first. A loop's transform composes with the node's own: the offsets add, the
+//! scales multiply and the rotations add.
 
 use bevy::prelude::*;
 use bevy::ui::BoxShadow;
 
-use unmei_engine::ui::{Easing, Motion};
+use unmei_engine::ui::{Easing, Motion, Transform};
 
-/// One node's loop and the paint it scales every frame: the node's own tone and
-/// fills, kept so each frame dims the same colours rather than compounding the
-/// last frame's.
+use super::paint;
+
+/// One node's loop, the transform it is posed from, and the paint it scales
+/// every frame: the node's own tone and fills, kept so each frame dims the same
+/// colours rather than compounding the last frame's.
 #[derive(Component, Clone, Debug)]
 pub(crate) struct UiLoop {
     motion: Motion,
+    /// The node's own transform, which each frame's loop pose composes with.
+    base: Transform,
     elapsed_ms: f32,
     text: Option<Color>,
     background: Option<Color>,
@@ -26,9 +32,11 @@ pub(crate) struct UiLoop {
 }
 
 impl UiLoop {
-    /// The loop `motion` playing on a node whose paint is these colours.
+    /// The loop `motion` playing on a node posed from `base` and painted these
+    /// colours.
     pub(super) fn new(
         motion: &Motion,
+        base: Transform,
         text: Option<Color>,
         background: Option<Color>,
         border: Option<Color>,
@@ -36,6 +44,7 @@ impl UiLoop {
     ) -> Self {
         Self {
             motion: motion.clone(),
+            base,
             elapsed_ms: 0.0,
             text,
             background,
@@ -44,21 +53,53 @@ impl UiLoop {
         }
     }
 
+    /// The two keyframes `progress` falls between, and how far across them it
+    /// is by the loop's easing. `None` when the loop holds one pose.
+    fn step(&self, progress: f32) -> Option<(usize, usize, f32)> {
+        let count = self.motion.keyframes.len();
+        (count > 1).then(|| {
+            let scaled = progress * count as f32;
+            let index = (scaled.floor() as usize).min(count - 1);
+            let along = eased(scaled - index as f32, self.motion.easing);
+            (index, (index + 1) % count, along)
+        })
+    }
+
     /// The opacity at `progress` through the period, in 0..1. Keyframes are
     /// evenly spaced and the ring closes from the last back to the first.
     fn opacity(&self, progress: f32) -> f32 {
         let frames = &self.motion.keyframes;
-        let count = frames.len();
-        match count {
-            0 => 1.0,
-            1 => frames[0].opacity,
-            _ => {
-                let scaled = progress * count as f32;
-                let index = (scaled.floor() as usize).min(count - 1);
-                let from = frames[index].opacity;
-                let to = frames[(index + 1) % count].opacity;
-                from + (to - from) * eased(scaled - index as f32, self.motion.easing)
+        let Some((from, to, along)) = self.step(progress) else {
+            return frames.first().map_or(1.0, |frame| frame.opacity);
+        };
+        frames[from].opacity + (frames[to].opacity - frames[from].opacity) * along
+    }
+
+    /// The transform the loop holds at `progress`, composed with the node's own:
+    /// offsets add, scales multiply and rotations add.
+    fn pose(&self, progress: f32) -> Transform {
+        let frames = &self.motion.keyframes;
+        let (x, y, scale, rotation_deg) = match self.step(progress) {
+            Some((from, to, along)) => {
+                let start = frames[from];
+                let end = frames[to];
+                (
+                    start.x + (end.x - start.x) * along,
+                    start.y + (end.y - start.y) * along,
+                    start.scale + (end.scale - start.scale) * along,
+                    start.rotation_deg + (end.rotation_deg - start.rotation_deg) * along,
+                )
             }
+            None => match frames.first() {
+                Some(frame) => (frame.x, frame.y, frame.scale, frame.rotation_deg),
+                None => (0.0, 0.0, 1.0, 0.0),
+            },
+        };
+        Transform {
+            x: self.base.x + x,
+            y: self.base.y + y,
+            scale: self.base.scale * scale,
+            rotation_deg: self.base.rotation_deg + rotation_deg,
         }
     }
 }
@@ -72,26 +113,30 @@ fn eased(t: f32, easing: Easing) -> f32 {
     }
 }
 
-/// Play every loop: age it by the frame's real time and write the opacity it is
-/// on, from the colours it started with.
+/// Play every loop: age it by the frame's real time and write the pose and
+/// opacity it is on, from the values it started with.
 #[allow(
     clippy::type_complexity,
-    reason = "the four components a loop dims are read as they come, each optional"
+    reason = "a loop reads its transform and the four paint components it dims as they come, each paint one optional"
 )]
 pub(crate) fn sync_loops(
     time: Res<Time>,
     mut loops: Query<(
         &mut UiLoop,
+        &mut UiTransform,
         Option<&mut TextColor>,
         Option<&mut BackgroundColor>,
         Option<&mut BorderColor>,
         Option<&mut BoxShadow>,
     )>,
 ) {
-    for (mut motion, text, background, border, shadow) in &mut loops {
+    for (mut motion, mut transform, text, background, border, shadow) in &mut loops {
         motion.elapsed_ms += time.delta_secs() * 1000.0;
         let period = motion.motion.period_ms.max(1) as f32;
-        let opacity = motion.opacity((motion.elapsed_ms % period) / period);
+        let progress = (motion.elapsed_ms % period) / period;
+        let opacity = motion.opacity(progress);
+        let pose = motion.pose(progress);
+        transform.set_if_neq(paint::transform(pose));
         if let (Some(mut tone), Some(base)) = (text, motion.text) {
             tone.0 = base.with_alpha(base.alpha() * opacity);
         }

@@ -24,6 +24,7 @@ use super::reveal::{say_parts, TextReveal, NARRATOR};
 use super::state::{AppliedUi, ChoiceButton};
 use crate::core::SkipState;
 use crate::menu::{MenuAction, MenuState};
+use crate::presentation::render::numbered::numbered_item;
 use crate::presentation::render::tree::Rendered;
 use crate::presentation::render::{Bind, ControlState, Surface, UiLook, UiStates, Words};
 use crate::presentation::style::TextFaces;
@@ -96,7 +97,11 @@ impl Bind for Frame<'_> {
         match name {
             "prose" => Some(Words::text(self.shown.prose.clone())),
             "speaker" => self.shown.speaker.clone().map(Words::text),
-            "deciding" => self.shown.deciding.clone().map(Words::text),
+            "deciding" => self
+                .shown
+                .deciding
+                .as_deref()
+                .map(|npc| Words::with("play.deciding", &[("npc", npc)])),
             "scene-end" => self.shown.scene_end.clone().map(Words::text),
             "play.save" => Some(Words::new("play.quick.save")),
             "play.load" => Some(Words::new("play.quick.load")),
@@ -144,11 +149,14 @@ impl Bind for Frame<'_> {
     }
 }
 
-/// One option's words: its number in the plugin's style and the script's own
-/// text (Default look §2).
+/// One option's words and control: its number in the plugin's style, the
+/// script's own text, and the item control the list numbers for it
+/// (Default look §2, spec rule 46).
 struct Choice<'a> {
     number: String,
     text: &'a str,
+    index: usize,
+    control: &'a str,
 }
 
 impl Bind for Choice<'_> {
@@ -158,6 +166,10 @@ impl Bind for Choice<'_> {
             "choice.text" => Some(Words::text(self.text.to_string())),
             _ => None,
         }
+    }
+
+    fn action(&self, name: &str) -> Option<MenuAction> {
+        (name == self.control).then_some(MenuAction::Choice(self.index))
     }
 }
 
@@ -251,7 +263,7 @@ pub(crate) fn read_play_frame(
                 }
             }
             Some(Wait::Decision { npc_id, .. }) => {
-                shown.deciding = Some(copy::render("play.deciding", &[("npc", npc_id)]));
+                shown.deciding = Some(npc_id.clone());
             }
             None => shown.scene_end = Some(copy::text("play.end-of-scene").to_string()),
         }
@@ -263,6 +275,10 @@ pub(crate) fn read_play_frame(
 }
 
 /// Spawn, respawn or clear the option buttons, and keep the frame's own record.
+/// A steady choice keeps the option the player walked to; the pick input alone
+/// decides where focus goes (`choice_input`). The item's numbered control
+/// covers the option, so the player's pointer reaches the control: it carries
+/// the pick as well as the focus state.
 pub(crate) fn sync_play_options(
     mut commands: Commands,
     look: Option<Res<UiLook>>,
@@ -301,14 +317,18 @@ pub(crate) fn sync_play_options(
     let mut spawned = Vec::with_capacity(options.len());
     commands.entity(list).with_children(|parent| {
         for (index, text) in options.iter().enumerate() {
+            let control = crate::keiko::controls::choice_id(index);
+            let template = numbered_item(&item.node, "play.choice", &control);
             let rendered = surface.spawn_item(
-                &item.node,
+                &template,
                 parent,
                 &Choice {
                     number: numbering.label(index + 1),
                     text,
+                    index,
+                    control: &control,
                 },
-                None,
+                Some(&control),
                 item.opacity,
             );
             if let Some(root) = rendered.root {
@@ -317,6 +337,12 @@ pub(crate) fn sync_play_options(
                     .entity(root)
                     .insert((Button, ChoiceButton { index }));
                 spawned.push(root);
+            }
+            if let Some(entity) = rendered.controls.get(&control) {
+                parent
+                    .commands()
+                    .entity(*entity)
+                    .insert(ChoiceButton { index });
             }
         }
     });

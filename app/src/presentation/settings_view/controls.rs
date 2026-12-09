@@ -13,7 +13,7 @@ use bevy::prelude::*;
 use unmei_engine::copy;
 use unmei_engine::ui::{Node as PluginNode, NodeKind};
 
-use super::super::render::tree::{slot_holder, Rendered, SlotHolder};
+use super::super::render::tree::{slot_holder, slot_style, Rendered, SlotHolder};
 use super::super::style::{TextFaces, FOCUS, PANEL_BG, TEXT};
 use crate::settings::{AudioControl, SettingsState, TrackControl};
 
@@ -172,7 +172,7 @@ pub(super) fn mount_switch(
             SettingsLabel { kind },
             Text::new(words),
             faces.mono(SETTINGS_VALUE_SIZE),
-            TextColor::from(TEXT),
+            TextColor::from(slot_tone(spawned, slot)),
             Node {
                 margin: UiRect::left(Val::Px(SETTINGS_SWITCH_GAP)),
                 ..default()
@@ -237,9 +237,21 @@ pub(super) fn mount_text_speed(
             },
             Text::new(name),
             faces.mono(SETTINGS_VALUE_SIZE),
-            TextColor::from(TEXT),
+            TextColor::from(slot_tone(spawned, "settings.text-speed")),
         ));
     });
+}
+
+/// The tone a value the app mounts takes: the tone the tree drew its control in,
+/// which is the reference look's own when the plugin names the same colour. A
+/// value beside the tree's label must follow the plugin's palette, or a light
+/// mood draws the player's value in the reference look's off-white (spec §4,
+/// "Engine text").
+fn slot_tone(spawned: &Rendered, slot: &str) -> Color {
+    slot_style(spawned, slot)
+        .and_then(|style| style.text.color)
+        .map(|tone| Color::srgba(tone.r, tone.g, tone.b, tone.a))
+        .unwrap_or(TEXT)
 }
 
 /// The track the engine fills inside one audio row: the item's one box with no

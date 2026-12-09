@@ -89,6 +89,14 @@ lent the `app/tests/preview/play-only/ui/` fixture plugin draws its own play fra
 frame matches the same pack previewed without a `ui/` (rule 18). The match is pixel for pixel, except that up to 16 pixels may differ by up to 2 levels per channel, because the software rasterizer can draw a text edge one level apart between two runs (#273). It runs inside the same existing workspace test step, so `check.yml` gains
 no job ([check and preview spec §11](check-preview-spec.md#11-the-gate-and-the-docs)).
 
+The slice-3 moods' half of rule 26, `each_mood_previews_every_reachable_state`, renders all three
+mood plugins' whole reachable slate, a legacy save beside each pack. Three full slates take minutes,
+so it is its own workflow, `.github/workflows/mood-previews.yml`, with the trigger list of the drawn
+menu walk; `check.yml`'s workspace step skips that test. The mood check (rule 26's other half) stays
+in `app/tests/check_gate.rs`, and rule 27's coverage test, `app/tests/mood_coverage.rs`, loads the
+three plugins and asserts their union draws every node kind, both gradient kinds, a shadow, a glow,
+a shipped OFL font, an alternative numbering, a copy override, a loop and a rotation.
+
 ## External Dependencies
 
 Use deterministic fakes and loopback HTTP servers for provider responses, timeouts, protocol errors, and retry scenarios.

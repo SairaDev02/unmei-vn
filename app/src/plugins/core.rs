@@ -119,7 +119,8 @@ fn init_core_state(app: &mut App) {
         .init_resource::<credentials::CopyPathLabel>()
         .init_resource::<failure::Notice>()
         .init_resource::<read_log::ReadLogState>()
-        .init_resource::<slots::PendingAutosave>();
+        .init_resource::<slots::PendingAutosave>()
+        .init_resource::<input::ChoicePresses>();
     // Each presentation owner initializes its own realization state, so a
     // headless core app keeps exactly the state its input and session
     // tests exercise.

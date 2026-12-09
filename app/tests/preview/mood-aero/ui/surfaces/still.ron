@@ -1,0 +1,46 @@
+// Unmei Aero's still view: the reference tree's structure in the mood's navy
+// text and mono legend.
+
+(
+    kind: "box",
+    direction: "column",
+    width: "fill",
+    height: "fill",
+    padding: "{spacing.page-padding}",
+    gap: "{spacing.caption-gap}",
+    align_items: "center",
+    children: [
+        (kind: "list",
+            list: "still.entry",
+            width: "fill",
+            height: "fill",
+            item: (kind: "box",
+                direction: "column",
+                width: "fill",
+                height: "fill",
+                gap: "{spacing.caption-gap}",
+                align_items: "center",
+                children: [
+                    (kind: "slot", slot: "still.art", width: "fill", height: "fill"),
+                    (kind: "box",
+                        direction: "column",
+                        width: "fill",
+                        align_items: "center",
+                        gap: "{spacing.caption-gap}",
+                        padding: (top: 16.0, right: 0.0, bottom: 0.0, left: 0.0),
+                        children: [
+                            (kind: "slot", slot: "still.label",
+                                typography: "{typography.value}",
+                                color: "{colors.dim}"),
+                        ],
+                    ),
+                ],
+            ),
+        ),
+        (kind: "text",
+            text: "still.legend",
+            typography: "{typography.legend}",
+            fill: "{colors.faint}",
+        ),
+    ],
+)

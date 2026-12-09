@@ -1,0 +1,68 @@
+name: mood previews
+
+# Rule 26's second half: both mood fixture plugins preview every reachable §12
+# state, on the software rasterizer. Two whole slates take minutes each and the
+# frames are compared by eye, so this gate runs here rather than inside
+# `check.yml`'s workspace test step, which skips the one test. The trigger list
+# mirrors `drawn-menu-walk.yml`.
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "app/**"
+      - "engine/**"
+      - "examples/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
+      - ".github/workflows/mood-previews.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "app/**"
+      - "engine/**"
+      - "examples/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
+      - ".github/workflows/mood-previews.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_INCREMENTAL: 0
+  CARGO_PROFILE_DEV_DEBUG: 0
+  CARGO_PROFILE_TEST_DEBUG: 0
+
+jobs:
+  mood-previews:
+    name: mood previews
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install Linux dependencies
+        run: >
+          sudo apt-get update && sudo apt-get install -y
+          libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev
+          libfontconfig1-dev mesa-vulkan-drivers
+
+      - name: Install pinned toolchain
+        run: rustup toolchain install --no-self-update
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: Mood preview gate
+        run: >
+          cargo test --locked -p unmei-app --test preview_gate --
+          each_mood_previews_every_reachable_state --exact

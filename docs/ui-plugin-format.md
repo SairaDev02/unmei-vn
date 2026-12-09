@@ -147,6 +147,10 @@ Any node takes `width`, `height` (a length, `auto` or `fill`), `position` (`rela
 
 A `box`, `image` or `glyph` also takes paint: `fill` (a colour, a `{colors.key}` token, or a `linear` or `radial` gradient), `border` (`width` and `color`), `radius` (a number of pixels, a `{rounded.key}` or `{spacing.key}` token, or one per corner) and `shadow` (a list of `x`, `y`, `blur`, `spread` and `color`). A `linear` gradient is `(angle_deg: 0.0, stops: [...])`, where 0 runs left to right and 90 top to bottom, and a stop is `(at: 0.0, color: ...)` with `at` from 0 to 1. A `radial` gradient is `(center: (x: 0.5, y: 0.28), stops: [...])`, where the centre is a fraction of the node's width and height — 0 its left or top edge, 1 its right or bottom edge, and the middle when `center` is absent — and the gradient reaches the node's farthest corner. A `radius` rounds the node, so a filled box that draws no border rounds the same way. A `text` or `glyph` takes `typography` and `fill`.
 
+A `loop` repeats one ornament's motion forever, from the moment its surface appears: `(period_ms: 400, easing: "ease-in-out", keyframes: [...])`. The period is at least 400 ms, and the easing is `linear` or `ease-in-out`. A keyframe takes `opacity`, `x`, `y`, `scale` and `rotation_deg`, the names a node's `transform` uses; a property it leaves out stays neutral, with opacity 1, no offset, scale 1 and no rotation. Keyframes are evenly spaced over the period, and the last one closes the ring back to the first. A loop's transform composes with the node's own: the offsets add, the scales multiply and the rotations add. The retired scalar `offset` fails with `ui.parse` at the field that names it.
+
+Only a `box`, `image` or `glyph` ornament on `title` or `play`, and the content of the two marker slots, may carry a loop. One anywhere else, or under a 400 ms period, is `ui.motion.forbidden`; a loop that flashes more than 3 times a second is `ui.motion.flash`. A loop never gates input or delays a frame.
+
 A length is a number of pixels or a `{spacing.key}` token. A colour is `(r: 0.0, g: 0.0, b: 0.0, a: 1.0)` with channels from 0 to 1, or a `{colors.key}` token. A number may be written as an integer or a float. A name the format knows is a lowercase kebab-case string, for example `"ease-in-out"`; never a RON identifier.
 
 A `slot` names engine content. Its name is one of the surface's slots, or a Keiko control id. A control may carry the four state overrides `focused`, `disabled`, `lit` and `current`, each a set of paint and text properties, and so may a `list`. Every node inside a list item may carry them too, and they follow the state of the item's control — the engine's current one, so a slot the item shows for another row still follows the focused row — and a row's label can turn white when its control is focused. A node outside a list item carries them only as a control slot or a `list`. A state that is not authored keeps the node's own paint.
@@ -210,7 +214,7 @@ One table per surface lists what a tree for that surface places. A row whose `Sh
 | `item control` | A control each item places: the engine shows the item's own and lays every control out in the template. |
 | `copy key` | A copy key the surface may show. The row gives the placeholders its text carries, and the copy table's default text. A `text` node may name the key and an override may replace its text. |
 
-Two item controls name an indexed family. `gallery.card.<n>` and `timeline.card.<n>` are declared as a family, and the template places one member, for example `gallery.card.1`: the engine numbers the member for each item, starting at 1.
+Three item controls name an indexed family. `gallery.card.<n>`, `timeline.card.<n>` and `play.choice.<n>` are declared as a family, and the template places one member, for example `gallery.card.1` or `play.choice.1`: the engine numbers the member for each item, starting at 1.
 
 ### `title`
 
@@ -337,6 +341,7 @@ The play frame: the dialogue box, the name tab, the prose, the two markers, the 
 | list | `choices` | — | — | One button per option, in script order. |
 | item slot | `choice.number` | `choices` | — | The option's number, in the manifest's numbering style. |
 | item slot | `choice.text` | `choices` | — | The option's text. |
+| item control | `play.choice.<n>` | `choices` | — | The option's control. The template places one member; the list numbers it per item, 1-based in option order. Focus follows it, so the option's own nodes take its `focused` state. |
 | copy key | `play.quick.save` | — | — | `Save` |
 | copy key | `play.quick.load` | — | — | `Load` |
 | copy key | `play.quick.auto` | — | — | `Auto A` |
@@ -606,3 +611,5 @@ The format leaves these gaps. Each is recorded here rather than built, and none 
 - **A control's ring moves the words inside it.** A state's `border` is drawn inside the node, so a focused control that draws its own label shifts it by the ring's width; a tree cannot reserve the ring at base, because a `slot` takes no base `border` and the player repaints the node's border from the tree each frame. The reference plugin's rows live with the 2px shift (`docs/title-and-menu.md` § Title layout §5).
 - **A control whose words the player draws inside it cannot ring its whole row.** A control can cover its row only when the words are a separate slot beside it, as Copy path's are; the player draws "Clear key" inside the control, so its ring frames the words and not the panel. The format has no inset for engine words inside a control, which is why this row — and every other row in the same shape — keeps the smaller ring.
 - **A state's `opacity` does not reach a text node's tone.** A `focused` or `lit` override of `opacity` dims a box's paint but not the words inside it; a tone change is the override's `color`, and the effective opacity product covers nesting, not a state.
+- **The Settings tracks are the player's.** The volume bars and the Text speed track draw in variant E's tones under every plugin, because the player mounts them rather than the tree; track paint is tracked as issue #272.
+- **A gradient blends its stops' colours as written.** Alpha interpolates, but the colour channels do not premultiply, so a fade to `(0, 0, 0, 0)` passes through grey instead of vanishing; a fade to clear needs a clear stop of the same colour, as Aero's glosses and rail band do. Premultiplied blending would be a renderer change and a separate follow-up.

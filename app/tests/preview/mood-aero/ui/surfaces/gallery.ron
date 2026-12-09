@@ -1,0 +1,65 @@
+// Unmei Aero's Gallery: the reference tree's structure in the mood's glossy
+// cards and navy text.
+
+(
+    kind: "box",
+    direction: "column",
+    width: "fill",
+    height: "fill",
+    padding: "{spacing.page-padding}",
+    gap: "{spacing.section-gap}",
+    children: [
+        (kind: "box",
+            component: "heading-row",
+            justify_content: "space-between",
+            children: [
+                (kind: "text",
+                    text: "gallery.heading",
+                    typography: "{typography.heading}",
+                    fill: "{colors.text}",
+                ),
+                (kind: "text",
+                    text: "gallery.legend",
+                    typography: "{typography.legend}",
+                    fill: "{colors.faint}",
+                ),
+            ],
+        ),
+        // The empty state is one line where the grid would be, centred in both
+        // directions (`docs/title-and-menu.md` § Gallery `### Layout` §1). The box
+        // is the tree's; the player grows it to the body's height, which the format
+        // cannot say.
+        (kind: "box",
+            direction: "column",
+            width: "fill",
+            justify_content: "center",
+            align_items: "center",
+            children: [
+                (kind: "slot", slot: "gallery.empty",
+                    typography: "{typography.label}",
+                    color: "{colors.dim}"),
+            ]),
+        (kind: "list",
+            list: "gallery.cards",
+            width: "fill",
+            item: (kind: "box",
+                component: "card",
+                width: "fill",
+                children: [
+                    (kind: "slot", slot: "gallery.card.art"),
+                    (kind: "slot", slot: "gallery.card.label",
+                        typography: "{typography.legend}",
+                        color: "{colors.dim}"),
+                    (kind: "slot", slot: "gallery.card.1",
+                        position: "absolute",
+                        left: 0.0,
+                        top: 0.0,
+                        width: "fill",
+                        height: "fill",
+                        focused: (border: (width: 2.0, color: "{colors.focus}"),
+                                  radius: "{rounded.card}")),
+                ],
+            ),
+        ),
+    ],
+)

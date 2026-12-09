@@ -60,7 +60,18 @@
       "CLAUDE.md"
     ],
     "templates": [".github/PULL_REQUEST_TEMPLATE.md"],
-    "asset_notes": ["app/assets/fonts/README.md"],
+    "asset_notes": [
+      "app/assets/fonts/README.md",
+      "app/tests/preview/mood-gothic/ui/fonts/README.md",
+      "app/tests/preview/mood-cottagecore/ui/fonts/README.md",
+      "app/tests/preview/mood-aero/ui/fonts/README.md",
+      "app/tests/preview/mood-aero/ui/ornament/README.md"
+    ],
+    "fixture_font_notes": [
+      "app/tests/preview/mood-gothic/ui/fonts/README.md",
+      "app/tests/preview/mood-cottagecore/ui/fonts/README.md",
+      "app/tests/preview/mood-aero/ui/fonts/README.md"
+    ],
     "crate_readmes": [
       "engine/README.md",
       "cli/README.md"
