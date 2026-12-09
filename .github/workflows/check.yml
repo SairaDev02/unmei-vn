@@ -407,3 +407,9 @@ jobs:
 
       - name: cargo test (except the mood preview gate)
         run: cargo test --locked --workspace -- --skip each_mood_previews_every_reachable_state
+
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: frame-mismatch-${{ github.run_attempt }}
+          path: target/tmp/frame-mismatch
