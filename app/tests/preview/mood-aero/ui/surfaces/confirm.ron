@@ -1,0 +1,51 @@
+// Unmei Aero's confirm dialog: the reference tree's structure in the mood's
+// glossy panel and jelly buttons.
+
+(
+    kind: "box",
+    component: "dimmer",
+    fill: "{colors.shade}",
+    children: [
+        (kind: "box",
+            component: "panel",
+            width: 420.0,
+            children: [
+                (kind: "slot", slot: "confirm.prompt",
+                    typography: "{typography.dialog-title}",
+                    color: "{colors.text}"),
+                (kind: "slot", slot: "confirm.detail",
+                    typography: "{typography.detail}",
+                    color: "{colors.dim}"),
+                (kind: "box",
+                    direction: "row",
+                    width: "fill",
+                    gap: 8.0,
+                    justify_content: "end",
+                    children: [
+                        (kind: "box",
+                            component: "button",
+                            children: [
+                                (kind: "slot", slot: "confirm.yes",
+                                    position: "absolute",
+                                    left: 0.0,
+                                    top: 0.0,
+                                    width: "fill",
+                                    height: "fill",
+                                    focused: (border: (width: 2.0, color: "{colors.focus}")),
+                                    lit: (fill: "{colors.danger}")),
+                                (kind: "slot", slot: "confirm.accept-label"),
+                            ],
+                        ),
+                        (kind: "box",
+                            component: "button",
+                            children: [
+                                (kind: "slot", slot: "confirm.no",
+                                    focused: (border: (width: 2.0, color: "{colors.focus}"))),
+                            ],
+                        ),
+                    ],
+                ),
+            ],
+        ),
+    ],
+)

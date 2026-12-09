@@ -842,7 +842,7 @@ fn a_rerun_overwrites_its_files_and_leaves_another_file_alone() {
 /// for the pack without a scene order.
 #[test]
 fn each_mood_previews_every_reachable_state() {
-    for mood in ["mood-gothic", "mood-cottagecore"] {
+    for mood in ["mood-gothic", "mood-cottagecore", "mood-aero"] {
         let (dir, pack) = copied_demo();
         copy_dir(&preview_fixture(&format!("{mood}/ui")), &pack.join("ui"));
         std::fs::write(dir.path().join("demo-pack.save.ron"), LEGACY_SAVE)
