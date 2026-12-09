@@ -3,7 +3,7 @@
 //!
 //! Every rendered take costs seconds, so the cases below assert what a frame is —
 //! its name, its folder and its 1280×720 size — and read pixels only where the
-//! rule is about them (rule 18's fallback, compared byte for byte).
+//! rule is about them (rule 18's fallback, compared pixel for pixel).
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -364,7 +364,8 @@ fn a_legacy_save_beside_the_pack_previews_the_import_picker() {
 /// A plugin that restyles only `play` draws its own play frames and the
 /// reference plugin's every other surface (spec §15 rule 18).
 ///
-/// The comparison is byte for byte, so a fallback that quietly drifts fails it.
+/// The comparison is pixel for pixel, past only [`NOISE_PIXELS`] of rasterizer
+/// noise, so a fallback that quietly drifts fails it.
 /// It covers every state the slate lists, so one added later is compared without
 /// editing a list here. The fixture is the reference plugin's files with one
 /// surface and two colours moved, so a reference edit that never reached the
@@ -576,6 +577,48 @@ fn a_frame_mismatch_keeps_both_frames_and_names_the_differing_pixels() {
     std::fs::remove_dir_all(&kept).expect("this test's own evidence stays out of CI's upload");
 }
 
+/// The software rasterizer can draw a glyph's antialiased edge one level apart
+/// between two runs: #273's evidence was one pixel, green 189 against 188. A
+/// comparison passes noise within [`NOISE_PIXELS`] and [`NOISE_DELTA`], and a
+/// drift past either bound still fails it.
+#[test]
+fn rasterizer_noise_passes_and_a_drift_past_the_bound_fails() {
+    let dir = tempfile::tempdir().expect("a temp dir");
+    let (left, right) = (dir.path().join("left"), dir.path().join("right"));
+    std::fs::create_dir_all(&left).expect("a folder");
+    std::fs::create_dir_all(&right).expect("a folder");
+    let base = image::RgbaImage::from_pixel(8, 4, image::Rgba([10, 20, 30, 255]));
+    let frame = |name: &str, changed: usize, delta: u8| {
+        base.save(left.join(name)).expect("a frame");
+        let mut other = base.clone();
+        for pixel in other.pixels_mut().take(changed) {
+            pixel.0[1] += delta;
+        }
+        other.save(right.join(name)).expect("a frame");
+    };
+    frame("noise.png", NOISE_PIXELS, NOISE_DELTA);
+    frame("too-deep.png", 1, NOISE_DELTA + 1);
+    frame("too-wide.png", NOISE_PIXELS + 1, 1);
+
+    let test = "rasterizer_noise_passes_and_a_drift_past_the_bound_fails";
+    assert_same_frames(test, &left, &right, &["noise.png"]);
+    for name in ["too-deep.png", "too-wide.png"] {
+        let failure = std::panic::catch_unwind(|| {
+            assert_same_frames(test, &left, &right, &[name]);
+        });
+        assert!(failure.is_err(), "`{name}` is past the bound and fails");
+    }
+    std::fs::remove_dir_all(mismatch_dir(test))
+        .expect("this test's own evidence stays out of CI's upload");
+}
+
+/// The most pixels two reference-look frames may differ in and still compare
+/// equal.
+const NOISE_PIXELS: usize = 16;
+
+/// The largest channel difference those pixels may have.
+const NOISE_DELTA: u8 = 2;
+
 /// Where a failed frame comparison leaves its evidence. The `check` workflow
 /// uploads `target/tmp/frame-mismatch/` when its test step fails.
 fn mismatch_dir(test: &str) -> PathBuf {
@@ -584,9 +627,10 @@ fn mismatch_dir(test: &str) -> PathBuf {
         .join(test)
 }
 
-/// Compare each named frame in `left` and `right` byte for byte. Every frame
-/// that differs is kept under [`mismatch_dir`] with a diff image, and the test
-/// fails once, listing each with how its pixels differ.
+/// Compare each named frame in `left` and `right` pixel for pixel, passing
+/// rasterizer noise within [`NOISE_PIXELS`] and [`NOISE_DELTA`]. Every frame
+/// past that bound is kept under [`mismatch_dir`] with a diff image, and the
+/// test fails once, listing each with how its pixels differ.
 fn assert_same_frames(test: &str, left: &Path, right: &Path, names: &[&str]) {
     let kept = mismatch_dir(test);
     if kept.exists() {
@@ -601,18 +645,27 @@ fn assert_same_frames(test: &str, left: &Path, right: &Path, names: &[&str]) {
         if left_bytes == right_bytes {
             continue;
         }
+        let difference = pixel_difference(&left_bytes, &right_bytes);
+        if difference
+            .as_ref()
+            .is_ok_and(|diff| diff.differing <= NOISE_PIXELS && diff.max_delta <= NOISE_DELTA)
+        {
+            continue;
+        }
         std::fs::create_dir_all(&kept).expect("a folder for the evidence");
         let stem = name.trim_end_matches(".png");
         std::fs::write(kept.join(format!("{stem}.left.png")), &left_bytes).expect("kept");
         std::fs::write(kept.join(format!("{stem}.right.png")), &right_bytes).expect("kept");
-        mismatches.push(format!(
-            "`{name}`: {}",
-            describe_difference(
-                &left_bytes,
-                &right_bytes,
-                &kept.join(format!("{stem}.diff.png"))
-            )
-        ));
+        let description = match difference {
+            Ok(diff) => {
+                diff.marked
+                    .save(kept.join(format!("{stem}.diff.png")))
+                    .expect("the diff image");
+                diff.describe()
+            }
+            Err(reason) => reason,
+        };
+        mismatches.push(format!("`{name}`: {description}"));
     }
     assert!(
         mismatches.is_empty(),
@@ -624,26 +677,51 @@ fn assert_same_frames(test: &str, left: &Path, right: &Path, names: &[&str]) {
     );
 }
 
-/// How two encoded frames differ, pixel by pixel. Writes a diff image at
-/// `diff`: differing pixels in red over a dimmed copy of the left frame.
-fn describe_difference(left: &[u8], right: &[u8], diff: &Path) -> String {
+/// How two same-sized frames differ, pixel by pixel.
+struct PixelDifference {
+    differing: usize,
+    total: u32,
+    first: Option<(u32, u32)>,
+    bounds: (u32, u32, u32, u32),
+    max_delta: u8,
+    /// Differing pixels in red over a dimmed copy of the left frame.
+    marked: image::RgbaImage,
+}
+
+impl PixelDifference {
+    fn describe(&self) -> String {
+        let (min_x, min_y, max_x, max_y) = self.bounds;
+        match self.first {
+            None => "the encodings differ but every pixel is equal".to_string(),
+            Some((x, y)) => format!(
+                "{} of {} pixels differ, first at ({x}, {y}), \
+                 within x {min_x}..={max_x} y {min_y}..={max_y}, largest channel delta {}",
+                self.differing, self.total, self.max_delta
+            ),
+        }
+    }
+}
+
+/// Decode two encoded frames and measure how their pixels differ, or say why
+/// they cannot be compared pixel for pixel.
+fn pixel_difference(left: &[u8], right: &[u8]) -> Result<PixelDifference, String> {
     let decode = |bytes: &[u8]| image::load_from_memory(bytes).map(|image| image.to_rgba8());
     let (left, right) = match (decode(left), decode(right)) {
         (Ok(left), Ok(right)) => (left, right),
         (left, right) => {
-            return format!(
+            return Err(format!(
                 "a frame does not decode (left: {:?}, right: {:?})",
                 left.err(),
                 right.err()
-            )
+            ))
         }
     };
     if left.dimensions() != right.dimensions() {
-        return format!(
+        return Err(format!(
             "sizes differ: {:?} against {:?}",
             left.dimensions(),
             right.dimensions()
-        );
+        ));
     }
     let mut marked = image::RgbaImage::new(left.width(), left.height());
     let (mut differing, mut first, mut max_delta) = (0usize, None, 0u8);
@@ -664,15 +742,14 @@ fn describe_difference(left: &[u8], right: &[u8], diff: &Path) -> String {
             max_delta = max_delta.max(a.abs_diff(b));
         }
     }
-    marked.save(diff).expect("the diff image");
-    match first {
-        None => "the encodings differ but every pixel is equal".to_string(),
-        Some((x, y)) => format!(
-            "{differing} of {} pixels differ, first at ({x}, {y}), \
-             within x {min_x}..={max_x} y {min_y}..={max_y}, largest channel delta {max_delta}",
-            left.width() * left.height()
-        ),
-    }
+    Ok(PixelDifference {
+        differing,
+        total: left.width() * left.height(),
+        first,
+        bounds: (min_x, min_y, max_x, max_y),
+        max_delta,
+        marked,
+    })
 }
 
 /// A list of names in the order [`written`] returns them.
