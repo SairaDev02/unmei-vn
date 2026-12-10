@@ -21,30 +21,17 @@ pub(crate) fn projection_steps() -> Vec<Step> {
                 match control_center(&snap, "New Game") {
                     Some(centre) => {
                         println!("  New Game row centre: {centre:?}");
-                        crate::harness::move_cursor(world, centre);
+                        harness.pointer_target = Some(centre);
+                        harness.pointer_press_at = None;
+                        park_cursor(world, centre);
                     }
                     None => harness
                         .report
                         .fail("the New Game row is rendered and hittable"),
                 }
             })
-            // The cursor has settled onto the row, so the press in this frame is
-            // the real hit-tested press the widget receives.
-            .at(2, |world, harness| {
-                open_drawer(world, harness);
-                world.write_message(MouseButtonInput {
-                    button: MouseButton::Left,
-                    state: ButtonState::Pressed,
-                    window: Entity::PLACEHOLDER,
-                });
-                harness.queued.push(Queued::Button(MouseButton::Left));
-            })
-            // Record the widget's own interaction on the frame the press lands.
-            .at(3, |world, harness| {
-                harness.pointer_hit =
-                    Some(new_game_interaction(world) == Some(Interaction::Pressed));
-            })
-            .at(8, close_drawer)
+            .tick(press_new_game_once_hovered)
+            .until(pointer_press_settled)
             .settle(12)
             .check(|world, harness| {
                 let title_up = {
@@ -285,4 +272,59 @@ pub(crate) fn projection_steps() -> Vec<Step> {
                 check_panel(world, harness, "overflow");
             }),
     ]
+}
+
+fn park_cursor(world: &mut World, target: Vec2) {
+    world.resource_mut::<CursorReport>().park();
+    crate::harness::move_cursor(world, target);
+}
+
+/// Press New Game's row only on a frame where the parked cursor has landed by
+/// winit's reports and the row's own `Interaction` reads `Hovered`, so the
+/// press is a real hit-tested press on the widget however long the cursor
+/// took to land (#268). A lost park parks the cursor again. Monitor opens on the
+/// press frame, the hit-test is recorded on the next frame, and Monitor closes
+/// five frames later.
+fn press_new_game_once_hovered(world: &mut World, harness: &mut Harness) {
+    let frame = harness.frame;
+    match harness.pointer_press_at {
+        None => {
+            let Some(target) = harness.pointer_target else {
+                return;
+            };
+            let park = world.resource::<CursorReport>().park_state();
+            match park {
+                Park::Lost => {
+                    println!("  winit reported the cursor left the window on step frame {frame}; parking it again");
+                    park_cursor(world, target);
+                }
+                Park::Landed if new_game_interaction(world) == Some(Interaction::Hovered) => {
+                    println!("  New Game hovered on step frame {frame}; pressing");
+                    harness.pointer_press_at = Some(frame);
+                    open_drawer(world, harness);
+                    world.write_message(MouseButtonInput {
+                        button: MouseButton::Left,
+                        state: ButtonState::Pressed,
+                        window: Entity::PLACEHOLDER,
+                    });
+                    harness.queued.push(Queued::Button(MouseButton::Left));
+                }
+                _ => {}
+            }
+        }
+        Some(pressed) if frame == pressed + 1 => {
+            harness.pointer_hit = Some(new_game_interaction(world) == Some(Interaction::Pressed));
+        }
+        Some(pressed) if frame == pressed + 6 => close_drawer(world, harness),
+        Some(_) => {}
+    }
+}
+
+/// The step may finish four frames after Monitor closed. A row that never
+/// turns `Hovered` holds the step until the walk's frame cap, and the check
+/// then fails on the missing hit-test.
+fn pointer_press_settled(_world: &mut World, harness: &mut Harness) -> bool {
+    harness
+        .pointer_press_at
+        .is_some_and(|pressed| harness.frame >= pressed + 10)
 }

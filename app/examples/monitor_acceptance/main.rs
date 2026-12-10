@@ -62,7 +62,7 @@ use unmei_app::failure::{app_log_layer, session_log_path_for, SessionLog};
 use unmei_app::{RuntimeConfig, UnmeiPlugin};
 use unmei_engine::DecisionResolver;
 
-use input::{note_foreign_input, release_button, ForeignInput};
+use input::{note_cursor_report, note_foreign_input, release_button, CursorReport, ForeignInput};
 use mode::{parsed_dev_mode, GatedResolver, Mode};
 use walk::{Harness, Queued};
 
@@ -134,7 +134,8 @@ fn main() -> AppExit {
     .add_plugins(UnmeiPlugin)
     .insert_resource(Harness::new(mode, gate, dev_mode))
     .init_resource::<ForeignInput>()
-    .add_systems(PreUpdate, note_foreign_input)
+    .init_resource::<CursorReport>()
+    .add_systems(PreUpdate, (note_foreign_input, note_cursor_report))
     .add_systems(Update, walk.after(unmei_app::RuntimeCoreSet));
     app.run()
 }

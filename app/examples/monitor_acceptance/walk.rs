@@ -110,6 +110,13 @@ pub(crate) struct Harness {
     /// underlying New Game widget's `Interaction` to `Pressed` on the press
     /// frame — the production hit-test result.
     pub(crate) pointer_hit: Option<bool>,
+    /// The physical centre of the New Game row the same-frame opening step
+    /// parks the cursor on.
+    pub(crate) pointer_target: Option<Vec2>,
+    /// The step frame on which the same-frame opening step pressed New Game,
+    /// once winit reported the cursor and the row read `Hovered`; `None`
+    /// until then.
+    pub(crate) pointer_press_at: Option<u32>,
     /// The runner's wait after a fresh advance, for the F9 load comparison.
     pub(crate) after_advance: Option<String>,
     /// Every row body read off the rendered window while the broken walk
@@ -152,6 +159,8 @@ impl Harness {
             draft_edit_before: None,
             draft_edit_restored: None,
             pointer_hit: None,
+            pointer_target: None,
+            pointer_press_at: None,
             after_advance: None,
             read_bodies: Vec::new(),
             history_mark: None,
