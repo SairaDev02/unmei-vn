@@ -24,7 +24,7 @@
   "app/examples/monitor_acceptance/plan/walk/history.rs": "0acc8fdc 2eff1695 583dc06f 678231cc 8a4df2c7 9ec458ed",
   "app/examples/monitor_acceptance/plan/walk/input.rs": "954b6f18 a2a516f0",
   "app/examples/monitor_acceptance/plan/walk/overlay.rs": "1cb07bf9 324d827b 48a751b2 b036d36f b817efb8 f1f5ebba fa8f0106",
-  "app/examples/monitor_acceptance/plan/walk/projection.rs": "0b534292 1fd6a9a5 2562c107 26a294bd 7512f9b2 85d210aa 900f9855 925d60e3 b991be98 cda5d6b6 e7f54e71",
+  "app/examples/monitor_acceptance/plan/walk/projection.rs": "1fd6a9a5 26a294bd 7512f9b2 900f9855 925d60e3 b991be98 cda5d6b6 e7f54e71",
   "app/examples/monitor_acceptance/style.rs": "54577ebb 5f13dd29 7cbcec30",
   "app/examples/monitor_smoke/probe.rs": "0a72b3f1 0df6bfe9 0e167ecd 101ee1eb 1761778e 184a2c0c 1be34224 1f7c0e90 2698606c 3c21b869 4a5fbc93 554b4ed7 5ad367d5 5c2be6d7 5df34797 6e391b74 7696abb1 8060dfb0 859df7b7 8a4aec73 8e030f14 9158653c 97d1de8c 9f9f585a a076b063 a593469a a66b0b54 a8a5aaf2 aba5d7cb b3cbf27a b6d223c9 b76c8956 c1f0f713 c9f35599 cee2d4b1 d1be131c d7f96e02 dd17da92 e82c28f0 ec2af4f4 eeaba138 f4145d91 ff921d67 fffdd627",
   "app/examples/monitor_smoke/query.rs": "2465e8f6 28e4e705 a0bd1cd2",

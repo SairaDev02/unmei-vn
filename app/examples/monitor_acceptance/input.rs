@@ -38,6 +38,71 @@ pub(crate) fn note_foreign_input(
     }
 }
 
+/// What winit has reported about the real OS cursor, for parking it on a
+/// widget. Bevy takes a parked position at once, but winit can still override
+/// it: under load Windows can answer a park with `CursorLeft`, which clears the
+/// window's cursor before a press lands (#268).
+#[derive(Resource, Default)]
+pub(crate) struct CursorReport {
+    inside: bool,
+    inside_at_park: bool,
+    since_park: Option<CursorEvent>,
+}
+
+#[derive(Clone, Copy)]
+enum CursorEvent {
+    Moved,
+    Left,
+}
+
+/// Where the last park stands, by winit's reports since it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Park {
+    Waiting,
+    Landed,
+    Lost,
+}
+
+impl CursorReport {
+    pub(crate) fn park(&mut self) {
+        self.inside_at_park = self.inside;
+        self.since_park = None;
+    }
+
+    /// winit sends `CursorLeft` only for a cursor it last saw inside the
+    /// window, so a park from outside has landed unless a report says
+    /// otherwise, while a park from inside waits for winit's verdict.
+    pub(crate) fn park_state(&self) -> Park {
+        match self.since_park {
+            Some(CursorEvent::Left) => Park::Lost,
+            Some(CursorEvent::Moved) => Park::Landed,
+            None if self.inside_at_park => Park::Waiting,
+            None => Park::Landed,
+        }
+    }
+}
+
+/// Keep winit's cursor reports, in the order winit sent them.
+pub(crate) fn note_cursor_report(
+    mut events: MessageReader<bevy::window::WindowEvent>,
+    mut report: ResMut<CursorReport>,
+) {
+    for event in events.read() {
+        match event {
+            bevy::window::WindowEvent::CursorEntered(_) => report.inside = true,
+            bevy::window::WindowEvent::CursorMoved(_) => {
+                report.inside = true;
+                report.since_park = Some(CursorEvent::Moved);
+            }
+            bevy::window::WindowEvent::CursorLeft(_) => {
+                report.inside = false;
+                report.since_park = Some(CursorEvent::Left);
+            }
+            _ => {}
+        }
+    }
+}
+
 pub(crate) fn tap_key(world: &mut World, harness: &mut Harness, code: KeyCode) {
     crate::harness::press(world, code);
     harness.queued.push(Queued::Key(code));
