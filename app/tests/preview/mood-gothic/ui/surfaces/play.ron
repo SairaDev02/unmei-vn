@@ -145,9 +145,7 @@
             ],
         ),
         // §2's options, centred: stone slabs framed in gold, the numeral on a
-        // raised tile. The slab is static: this build has no option focus for a
-        // list item to follow, so the mockup's bright-crimson focused slab and
-        // its candle glow are not drawn.
+        // raised tile.
         (kind: "box",
             position: "absolute",
             left: 0.0,
