@@ -304,10 +304,10 @@ pub(crate) fn input_steps() -> Vec<Step> {
                     .check("Esc never opened the overlay", !menu.open);
             }),
         Step::new("play: advance onto the player-choice wait")
-            .at(0, |world, harness| tap_key(world, harness, KeyCode::Space))
-            .at(8, |world, harness| tap_key(world, harness, KeyCode::Space))
-            .at(16, |world, harness| tap_key(world, harness, KeyCode::Space))
-            .at(24, |world, harness| tap_key(world, harness, KeyCode::Space))
+            .at(0, advance_unless_on_choice)
+            .at(8, advance_unless_on_choice)
+            .at(16, advance_unless_on_choice)
+            .at(24, advance_unless_on_choice)
             .settle(36)
             .check(|world, harness| {
                 let wait = wait_of(world);
@@ -349,6 +349,14 @@ pub(crate) fn input_steps() -> Vec<Step> {
                 );
             }),
     ]
+}
+
+/// Space picks a choice's focused option, so a tap that lands on the choice
+/// wait would leave it before the choice steps run (#279).
+fn advance_unless_on_choice(world: &mut World, harness: &mut Harness) {
+    if !matches!(wait_kind(world), Some(Wait::Choice { .. })) {
+        tap_key(world, harness, KeyCode::Space);
+    }
 }
 
 /// The newest line in the Monitor history, if it holds any.
