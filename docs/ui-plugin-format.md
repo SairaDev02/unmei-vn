@@ -421,6 +421,8 @@ Settings opened from the contents page: the shared Settings body.
 
 The box that holds `settings.heading` is the view's scroll viewport. The player mounts it as one, setting `width`, `flex_grow`, `min_height` and `overflow` on it in place of the authored values, so a tree must not depend on those four properties. `settings.back` stays pinned only when it sits outside that box — a sibling of the body, not a child of it — because anything inside scrolls with the rest; a tree that puts the heading directly in its root makes the root the viewport, and the back control scrolls away with it.
 
+Each track's filled part is the player's: its width is the control's value, and it draws the plugin's `colors.focus`. The empty part is the tree's box, so the plugin sizes and paints it; a box with no size leaves nothing to drag. A plugin that names no `focus` colour draws the reference plugin's.
+
 | Kind | Name | In list | Placeholders | Shows |
 | --- | --- | --- | --- | --- |
 | required slot | `settings.heading` | — | — | The view's heading. |
@@ -613,5 +615,5 @@ The format leaves these gaps. Each is recorded here rather than built, and none 
 - **A control's ring moves the words inside it.** A state's `border` is drawn inside the node, so a focused control that draws its own label shifts it by the ring's width; a tree cannot reserve the ring at base, because a `slot` takes no base `border` and the player repaints the node's border from the tree each frame. The reference plugin's rows live with the 2px shift (`docs/title-and-menu.md` § Title layout §5).
 - **A control whose words the player draws inside it cannot ring its whole row.** A control can cover its row only when the words are a separate slot beside it, as Copy path's are; the player draws "Clear key" inside the control, so its ring frames the words and not the panel. The format has no inset for engine words inside a control, which is why this row — and every other row in the same shape — keeps the smaller ring.
 - **A state's `opacity` does not reach a text node's tone.** A `focused` or `lit` override of `opacity` dims a box's paint but not the words inside it; a tone change is the override's `color`, and the effective opacity product covers nesting, not a state.
-- **The Settings tracks are the player's.** The volume bars and the Text speed track draw in variant E's tones under every plugin, because the player mounts them rather than the tree; track paint is tracked as issue #272.
+- **The format has no fill property.** A track's filled part is the player's, so a plugin cannot paint it separately; [`settings`](#settings) records what the player draws and what the tree paints. An authored fill box would add the property and change the format, which version 1 does not.
 - **A gradient blends its stops' colours as written.** Alpha interpolates, but the colour channels do not premultiply, so a fade to `(0, 0, 0, 0)` passes through grey instead of vanishing; a fade to clear needs a clear stop of the same colour, as Aero's glosses and rail band do. Premultiplied blending would be a renderer change and a separate follow-up.
