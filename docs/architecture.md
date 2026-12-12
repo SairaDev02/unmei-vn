@@ -157,6 +157,7 @@ In the Presented in column, each name is a file path in a code span, not a link.
 | [`GLOSSARY.md` § Saving](../GLOSSARY.md#saving) | sidecar, save slot, autosave, legacy save, unreadable slot | `docs/guide/play-the-demo.md`, `packaging/player-README.md` |
 | [`GLOSSARY.md` § Reading](../GLOSSARY.md#reading) | read log, visited scene, arrival status, seen skip, force skip | `packaging/player-README.md` |
 | [`GLOSSARY.md` § Pause & menu](../GLOSSARY.md#pause--menu) | menu overlay, presentation pause, input ownership, title, Gallery, Timeline | `packaging/player-README.md` |
+| [`GLOSSARY.md` § UI plugins](../GLOSSARY.md#ui-plugins) | UI plugin, reference plugin, plugin renderer, copy key | `examples/demo-pack/AGENT-GUIDE.md` |
 | [`GLOSSARY.md` § Failures](../GLOSSARY.md#failures) | Notice, silent degradation, defensive failure and the error screen, beside the dev-mode and Monitor terms | `docs/guide/troubleshooting.md` |
 | [`GLOSSARY.md` § Settings](../GLOSSARY.md#settings) | settings file, credential file, text speed, auto mode, Decisions group, key row | `packaging/player-README.md` |
 | [`GLOSSARY.md` § Authoring](../GLOSSARY.md#authoring) | draft, preparation failure, terminal mask | `packaging/author-README.md` |
@@ -164,4 +165,4 @@ In the Presented in column, each name is a file path in a code span, not a link.
 | [`GLOSSARY.md` § Distribution](../GLOSSARY.md#distribution) | release version, player archive, CLI archive, Guide, format version | `README.md`, `docs/guide/play-the-demo.md`, `packaging/player-README.md` |
 | [`GLOSSARY.md` § Testing](../GLOSSARY.md#testing) | Keiko, case, step, take, observation, stepping, exploration, finding | `docs/guide/test-your-pack.md` |
 
-*(Amended 2026-12-12, with the UI plugin build's close-out: the [UI plugin spec](ui-plugin-spec.md) row no longer reads "not built". The format and its static rules, the renderer, variant E as the reference plugin and the `--check`, `--preview` and `--export-ui` flags are built and merged to `main`, and [UI plugin spec §14](ui-plugin-spec.md#14-amendments) lists each contract the build amended.)*
+*(Amended 2026-12-12, with the UI plugin build's close-out: the [UI plugin spec](ui-plugin-spec.md) row no longer reads "not built", and the glossary's UI plugins section gains its row. The format and its static rules, the renderer, variant E as the reference plugin and the `--check`, `--preview` and `--export-ui` flags are built and merged to `main`, and [UI plugin spec §14](ui-plugin-spec.md#14-amendments) lists each contract the build amended.)*
