@@ -106,7 +106,10 @@ pub(super) const CARD_BG: Color = Color::srgb(0.12, 0.13, 0.17);
 pub(super) const PANEL_BG: Color = Color::srgb(0.10, 0.11, 0.15);
 pub(super) const BUTTON_BG: Color = Color::srgb(0.16, 0.17, 0.22);
 
-pub(crate) const FOCUS: Color = Color::srgb(0.90, 0.62, 0.36);
+/// The accent the player paints where it draws a control itself: the reference
+/// plugin's `focus` token, which is Default look's `#e69e5c`. The token is
+/// canonical, so the player's ring and the reference look's agree to the byte.
+pub(crate) const FOCUS: Color = Color::srgb(0.902, 0.62, 0.361);
 pub(super) const TEXT: Color = Color::srgb(0.90, 0.90, 0.92);
 pub(super) const FAINT: Color = Color::srgba(0.80, 0.80, 0.85, 0.35);
 

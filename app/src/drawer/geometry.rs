@@ -107,7 +107,7 @@ pub(crate) const NEWEST_WASH: Color =
 
 pub(super) const PANEL_BG: Color = Color::srgb(0.10, 0.11, 0.15);
 pub(super) const BUTTON_BG: Color = Color::srgb(0.16, 0.17, 0.22);
-pub(super) const FOCUS: Color = Color::srgb(0.90, 0.62, 0.36);
+pub(super) const FOCUS: Color = Color::srgb(0.902, 0.62, 0.361);
 pub(super) const TEXT: Color = Color::srgb(0.90, 0.90, 0.92);
 pub(super) const DIM: Color = Color::srgba(0.80, 0.80, 0.85, 0.62);
 /// The scrollbar track and thumb are part of the dev drawer, not the player

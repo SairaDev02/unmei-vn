@@ -14,7 +14,8 @@ use unmei_engine::copy;
 use unmei_engine::ui::{Node as PluginNode, NodeKind};
 
 use super::super::render::tree::{slot_holder, slot_style, Rendered, SlotHolder};
-use super::super::style::{TextFaces, FOCUS, PANEL_BG, TEXT};
+use super::super::render::UiLook;
+use super::super::style::{TextFaces, TEXT};
 use crate::settings::{AudioControl, SettingsState, TrackControl};
 
 /// One of the Settings view's live text labels: a slider's percentage, or the
@@ -77,12 +78,6 @@ fn shape_row_control(commands: &mut Commands, entity: Entity) {
         });
 }
 
-/// The stepped text-speed control's track. The audio rows' tracks are the tree's
-/// empty row boxes; the stepped row has no box of its own in the format, so the
-/// engine draws the same 220×10 the plugin's `track` component gives a slider.
-const SETTINGS_TRACK_WIDTH: f32 = 220.0;
-const SETTINGS_TRACK_HEIGHT: f32 = 10.0;
-
 /// The copy key a slider row's label draws.
 pub(super) fn audio_control_key(control: AudioControl) -> &'static str {
     match control {
@@ -116,12 +111,41 @@ pub(super) fn settings_label_text(kind: SettingsLabelKind, settings: &SettingsSt
     }
 }
 
+/// The colour a track's filled part draws: the token the plugin rings its
+/// controls with. The format has no fill property, so a fill cannot take a
+/// colour of its own (`docs/ui-plugin-format.md` § Known limits).
+fn fill(look: &UiLook) -> Option<BackgroundColor> {
+    look.color("focus").map(BackgroundColor)
+}
+
+/// The filled portion of one track: its width is the control's value on its own
+/// scale, and it draws the look's fill tone where the look names one.
+fn mount_bar(
+    parent: &mut ChildSpawnerCommands,
+    look: &UiLook,
+    control: TrackControl,
+    percent: u32,
+) {
+    let mut bar = parent.spawn((
+        SettingsBar { control },
+        Node {
+            width: Val::Percent(percent as f32),
+            height: Val::Percent(100.0),
+            ..default()
+        },
+    ));
+    if let Some(fill) = fill(look) {
+        bar.insert(fill);
+    }
+}
+
 /// Mount one audio row inside the tree's item: the track the pointer drags
 /// against, its filled portion and the live percentage label. The row's own
 /// slot, label, value and control are the tree's; only what a slot cannot carry
 /// is the app's.
 pub(super) fn mount_audio_row(
     parent: &mut ChildSpawnerCommands,
+    look: &UiLook,
     spawned: &Rendered,
     item: &PluginNode,
     control: AudioControl,
@@ -133,17 +157,7 @@ pub(super) fn mount_audio_row(
             .commands()
             .entity(track)
             .insert(SettingsTrack { control: tracked })
-            .with_children(|node| {
-                node.spawn((
-                    SettingsBar { control: tracked },
-                    Node {
-                        width: Val::Percent(percent as f32),
-                        height: Val::Percent(100.0),
-                        ..default()
-                    },
-                    BackgroundColor(FOCUS),
-                ));
-            });
+            .with_children(|node| mount_bar(node, look, tracked, percent));
     }
     if let Some(value) = spawned.slots.get("settings.audio.value").copied() {
         parent.commands().entity(value).insert(SettingsLabel {
@@ -181,11 +195,12 @@ pub(super) fn mount_switch(
     });
 }
 
-/// Mount the stepped text-speed row's track, fill and current step beside the
-/// tree's own label. The format has no property for either, so both are the
-/// app's, sized as the plugin's own `track` component sizes a slider.
+/// Mount the stepped text-speed row's fill and current step beside the tree's
+/// own label. The row's track box is the tree's, so its paint and size are the
+/// plugin's; the fill is the app's, because the format has no fill property.
 pub(super) fn mount_text_speed(
     parent: &mut ChildSpawnerCommands,
+    look: &UiLook,
     spawned: &Rendered,
     settings: Option<&SettingsState>,
     faces: &TextFaces,
@@ -211,25 +226,7 @@ pub(super) fn mount_text_speed(
         .insert(SettingsTrack {
             control: TrackControl::TextSpeed,
         })
-        .insert(Node {
-            width: Val::Px(SETTINGS_TRACK_WIDTH),
-            height: Val::Px(SETTINGS_TRACK_HEIGHT),
-            ..default()
-        })
-        .insert(BackgroundColor(PANEL_BG))
-        .with_children(|node| {
-            node.spawn((
-                SettingsBar {
-                    control: TrackControl::TextSpeed,
-                },
-                Node {
-                    width: Val::Percent(percent as f32),
-                    height: Val::Percent(100.0),
-                    ..default()
-                },
-                BackgroundColor(FOCUS),
-            ));
-        });
+        .with_children(|node| mount_bar(node, look, TrackControl::TextSpeed, percent));
     parent.commands().entity(value).with_children(|node| {
         node.spawn((
             SettingsLabel {

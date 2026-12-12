@@ -59,6 +59,20 @@ impl UiLook {
         self.own.contains(surface)
     }
 
+    /// The value of the colour token `name`: the plugin's own when it defines
+    /// one, else the reference look's (spec §11, rule 18). Engine content the
+    /// player mounts from a token takes the pack's palette, and the reference
+    /// look stands in for a plugin that names no such token. `None` means
+    /// neither look carries the token, so nothing names a colour to draw with.
+    pub(crate) fn color(&self, name: &str) -> Option<Color> {
+        self.plugin
+            .tokens
+            .colors
+            .get(name)
+            .or_else(|| self.reference.tokens.colors.get(name))
+            .map(|color| Color::srgba(color.r, color.g, color.b, color.a))
+    }
+
     /// How a choice's number displays: the plugin in force's own style (spec §5).
     pub(crate) fn numbering(&self) -> unmei_engine::ui::Numbering {
         self.plugin.manifest.numbering
