@@ -10,7 +10,7 @@ keywords:
 ---
 # Authoring profile — build-ready spec
 
-**Status (2026-12-12).** Specified, not built. This page turns the accepted [plugin family requirements](plugin-family.md#6-authoring-profile) A1–A6 into a build-ready spec. The decisions marked *decided 2026-12-12* come from the maintainer's requirements review on [issue #13](https://github.com/SairaDev02/unmei-vn/issues/13).
+**Status (2026-12-12).** Specified, not built. This page turns the accepted [plugin family requirements](plugin-family.md#6-authoring-profile) A1–A6 into a build-ready spec. The decisions marked *decided 2026-12-12* come from the maintainer's requirements review on [issue #13](https://github.com/SairaDev02/unmei-vn/issues/13). *(Amended 2026-12-13: the maintainer's review of the spec, before the build, adds `whole_words`, `in_check` and the `apostrophe` setting, lets a key name an NPC by its display name, makes the speaker match its own engine piece and records the line-length limit; each change is marked in place.)*
 
 **What this spec covers.** A pack's optional `author/` folder: the style guide and per-speaker voices sent to the authoring model on every draft, and the lint rules that reject a drafted line and warn about a hand-written one. Translation guidance (A2's last item) waits for the language-pack spec, which has a reader for it (*decided 2026-12-12*).
 
@@ -35,9 +35,10 @@ keywords:
     },
     rules: [
         (kind: "max_length", max: 160),
-        (kind: "banned", words: ["okay"], case_sensitive: false),
+        (kind: "banned", words: ["okay"], case_sensitive: false, whole_words: true),
         (kind: "speakers", allowed: ["ace"], scenes: ["first_meeting"]),
-        (kind: "punctuation", ellipsis: "three_dots", dash: "em", quotes: "straight"),
+        (kind: "punctuation", ellipsis: "three_dots", dash: "em", quotes: "curly", apostrophe: "straight"),
+        (kind: "max_length", max: 60, speakers: ["Narrator"], in_check: false),
         (kind: "pattern", regex: "!{2,}", message: "One exclamation mark at most."),
     ],
 )
@@ -51,20 +52,23 @@ A field the format does not accept, a file that is not UTF-8 and invalid RON are
 
 - **The style guide** is the Markdown file `style_guide` names inside `author/`: voice, register, tense, point of view and prose rules for the whole pack. It is sent on every draft.
 - **A voice** describes how one speaker talks. It gives exactly one of `file`, a Markdown file inside `author/`, or `text`, an inline string. Both or neither is `author.parse`. It may add `samples`, example say-line texts.
-- **The voice key** follows the speaker match that [S8](plugin-family.md#3-stage-plugin) and U7 define for the family. A say-line's speaker resolves to the NPC whose `npcs/<id>.ron` `name` equals it, else the NPC whose id equals it, ignoring case. A key applies to that line when it equals the NPC's id, ignoring case. A speaker that resolves to no NPC uses the key equal to its raw source text, ignoring case. `Narrator` and one-off speakers such as `Teacher` can therefore have a voice.
+- **The voice key** follows the **speaker match** that [S8](plugin-family.md#3-stage-plugin) and U7 define for the family. A say-line's speaker resolves to the NPC whose `npcs/<id>.ron` `name` equals it, else the NPC whose id equals it, ignoring case. A key resolves the same way: to the NPC whose id or `name` it equals, ignoring case, and otherwise it stands for the raw speaker text. A key applies to a line when both resolve to the same NPC, or, with no NPC, when the key equals the raw speaker text, ignoring case. So `ace` and `Ace Tanaka` both key the NPC `ace` whose `name` is `Ace Tanaka`, and `Narrator` and one-off speakers such as `Teacher` can have a voice. Two voice keys that resolve to the same speaker are `author.parse`. *(Amended 2026-12-13: a key may name an NPC by its display name.)*
+- **The speaker match is its own engine piece**, not part of the profile module. The profile is its first user, and the stage plugin and speaker style reuse it rather than restating S8. *(Added 2026-12-13.)*
 - **Voices leave the glossary.** `pack.glossary.md` keeps terms only. Nothing enforces that, and a pack without a profile still sends its glossary as before.
 - **An unmatched key** is a key no say-line's speaker matches in any scene: `author.voice.unmatched`, a warning (§6). The draft still sends it, so a voice may be written ahead of its scenes.
 
 ## 3. Lint rules (A5)
 
-Each rule has a `kind`, its kind's fields, and two optional filters. `speakers` limits it to lines whose speaker matches one of the listed keys, by §2's match. `scenes` limits it to the listed scene ids. A rule applies to a say-line's text, never its speaker, except the `speakers` kind. A break is one finding per rule per line.
+Each rule has a `kind`, its kind's fields, two optional filters and an optional scope. `speakers` limits it to lines whose speaker matches one of the listed keys, by §2's match. `scenes` limits it to the listed scene ids. `in_check`, default `true`, set to `false` makes the rule shape drafts only: the draft prompt and gate use it, and `--check` does not lint hand-written lines with it, though it still validates the rule (*amended 2026-12-13*). A rule applies to a say-line's text, never its speaker, except the `speakers` kind. A break is one finding per rule per line.
 
 | Kind | Fields | A line breaks it when |
 |---|---|---|
 | `max_length` | `max`, at least 1 | Its text holds more than `max` Unicode scalar values. A combining mark counts as one. |
-| `banned` | `words`, at least one entry; `case_sensitive`, default `false` | An entry occurs in the text at Unicode word boundaries: `okay` matches `Okay,` but not `okayish`. A multi-word entry is one phrase. |
+| `banned` | `words`, at least one entry; `case_sensitive`, default `false`; `whole_words`, default `true` | An entry occurs in the text. With `whole_words`, only at Unicode word boundaries: `okay` matches `Okay,` but not `okayish`. With `whole_words: false`, anywhere, as a substring. A multi-word entry is one phrase. |
 | `speakers` | `allowed`, a list of speaker keys | Its speaker is neither `Narrator` nor matched by an `allowed` key. |
-| `punctuation` | `ellipsis`, `dash`, `quotes`, at least one | It uses a form other than the one set (below). |
+| `punctuation` | `ellipsis`, `dash`, `quotes`, `apostrophe`, at least one | It uses a form other than the one set (below). |
+
+**Languages without spaces between words** (*amended 2026-12-13*). Unicode word boundaries treat a run of Chinese or Japanese characters as one word, so a banned word inside such a run never matches with `whole_words`. Such a pack sets `whole_words: false`. `max_length` counts scalar values, not display width, so a line of full-width characters fills about twice the room a line of Latin letters does; the rule is a character budget, not a fit test.
 | `pattern` | `regex`; `message`, at most 200 characters | The regex matches anywhere in the text. The `message` is the finding's message. |
 
 **Punctuation forms** (*decided 2026-12-12*). Each setting names the one allowed form and forbids the others:
@@ -73,13 +77,16 @@ Each rule has a `kind`, its kind's fields, and two optional filters. `speakers` 
 |---|---|---|
 | `ellipsis` | `three_dots`, `character` | `three_dots` forbids `…`. `character` forbids a run of three or more `.`. |
 | `dash` | `em`, `spaced_en`, `double_hyphen` | Each forbids the other two: `—`, ` – ` and `--`. |
-| `quotes` | `straight`, `curly` | `straight` forbids `“ ” ‘ ’`. `curly` forbids `"` and `'`, apostrophes included. |
+| `quotes` | `straight`, `curly` | Double quotation marks only. `straight` forbids `“ ”`. `curly` forbids `"`. |
+| `apostrophe` | `straight`, `curly` | Apostrophes, and single quotation marks, which share their characters. `straight` forbids `’ ‘`. `curly` forbids `'`. |
+
+*(Amended 2026-12-13: `quotes` covered single marks and apostrophes too, so `curly` flagged every straight-typed contraction; `apostrophe` now sets them apart.)*
 
 **Regex.** A `pattern` compiles with the `regex` crate, whose matching is linear in the text, so no pattern can hang the check (*decided 2026-12-12*). It is a direct engine dependency. A regex that fails to compile is `author.rule.invalid`; one over §7's regex caps is `author.cap`.
 
 **Invalid rules** are `author.rule.invalid`: an unknown `kind`, a field outside its kind, `max: 0`, an empty `words` or `allowed`, a `punctuation` with no setting, a `pattern` without `message`, and a `scenes` entry that names no scene in the pack. A `speakers` filter or `allowed` key that matches no speaker is no finding.
 
-**No suppression.** No comment or syntax silences a rule for one line (*decided 2026-12-12*). In the check a break is a warning and never fails the pack.
+**No suppression.** No comment or syntax silences a rule for one line (*decided 2026-12-12*). In the check a break is a warning and never fails the pack. A rule meant only to shape drafts sets `in_check: false` (*amended 2026-12-13*).
 
 ## 4. Where the profile is read (A3, A6)
 
@@ -105,7 +112,7 @@ This amends [drafting §3](author-cli-drafting.md#3-context-assembly-what-the-mo
 - **`--check` reads the profile** with §4's module after loading the pack. Its findings join the pack's, in the [check's order](check-preview-spec.md#3-loading-reports-everything-c2-first-bullet).
 - **Profile errors** fail the check with exit 1, as any error does ([check and preview §8](check-preview-spec.md#8-output-and-exit-codes-c3)).
 - **Lint runs only on a valid profile.** With any `author.*` error, no rule is evaluated and no voice is matched, so nothing is guessed.
-- **Lint judges every say-line** of every scene that parsed, Narrator's included, as a warning. Its file is the scene file and its path is `line <n>`.
+- **Lint judges every say-line** of every scene that parsed, Narrator's included, as a warning, with every rule but those set `in_check: false`. Its file is the scene file and its path is `line <n>`.
 - **Unmatched voices** are warnings on `author/profile.ron`, with the path `voices.<key>`.
 
 ## 7. Confinement and caps
@@ -166,10 +173,10 @@ In the draft gate the lint ids name rejections, not findings (§5).
 2. Each §8 error id has a fixture that `--check --format json` reports with its file, path, rule and severity, and exits 1.
 3. Each cap is tested at its limit and one over.
 4. A path with `..`, an absolute path and a symlink out of `author/` are each `author.path.escape`, before any read.
-5. A voice applies by NPC `name`, by NPC id ignoring case, and by raw speaker text for a speaker with no NPC, `Narrator` included.
+5. A voice applies by NPC `name`, by NPC id ignoring case, and by raw speaker text for a speaker with no NPC, `Narrator` included. A key naming an NPC's `name` applies to that NPC's lines, and two keys resolving to one speaker are `author.parse`. The speaker match has its own tests, apart from the profile's.
 6. An unmatched voice key is one `author.voice.unmatched` warning, and the check exits 0 on warnings alone.
-7. Each lint kind reports a hand-written break as its `author.lint.*` warning at the scene file and `line <n>`, honouring `speakers` and `scenes` filters.
-8. `max_length` counts scalar values. `banned` matches at word boundaries and ignores case unless `case_sensitive: true`. Each punctuation form forbids exactly §3's table.
+7. Each lint kind reports a hand-written break as its `author.lint.*` warning at the scene file and `line <n>`, honouring `speakers` and `scenes` filters. A rule set `in_check: false` reports nothing in the check but still rejects a drafted line.
+8. `max_length` counts scalar values. `banned` matches at word boundaries and ignores case unless `case_sensitive: true`, and with `whole_words: false` matches a substring, inside a run of Japanese text included. Each punctuation form forbids exactly §3's table, and `quotes` and `apostrophe` are judged apart.
 9. A `pattern` that fails to compile is `author.rule.invalid`, and one over the regex caps is `author.cap`. A pathological pattern over a long line finishes in linear time.
 10. With any `author.*` error, the check reports no lint and no unmatched voice.
 11. The draft prompt carries the style guide, every voice and its samples, and the rules that apply to the target scene.
