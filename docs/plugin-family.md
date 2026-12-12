@@ -105,7 +105,7 @@ These are additions to the UI plugin's interface, not a new kind.
 ## 6. Authoring profile
 
 - **A1 — Its own kind in `author/`.** `author/profile.ron` holds the pack's drafting rules, with its own format version. `pack.glossary.md` stays the home for terms and `unmei.author.ron` the home for the provider and model; neither changes.
-- **A2 — What it holds.** A style guide for the whole pack (voice, register, tense, point of view and prose rules), sent to the model on every draft; each speaker's voice, with optional sample lines; lint rules (A4); and translation guidance per language (term translations, honorifics, register), used by L10.
+- **A2 — What it holds.** A style guide for the whole pack (voice, register, tense, point of view and prose rules), sent to the model on every draft; each speaker's voice, with optional sample lines; lint rules (A4); and translation guidance per language (term translations, honorifics, register), used by L10. *(Amended 2026-12-12: the [authoring profile spec](authoring-profile-spec.md) specifies everything here but translation guidance, which moves to the language-pack spec, where L10 reads it.)*
 - **A3 — An invalid profile stops the CLI.** When the profile is invalid or at an unsupported format version, `unmei author` stops with the error and its file and path instead of drafting without the pack's rules, and `--check` reports it as an error. The player ignores `author/`. This is an exception to "falls back as a whole": that rule protects players, and here an author is present to fix the file.
 - **A4 — Lint rules: rejections when drafting, warnings when checking.** In `unmei author draft` and translation drafting, a line that breaks a lint rule is a rejection fed back for a retry, as the existing validation gate does. In `--check`, the same rules report hand-written lines as warnings, so an author's deliberate exception never fails the pack.
 - **A5 — Fixed rule kinds plus regex.** A lint rule is one of a fixed set of parameterised kinds (maximum line length, banned words or phrases, allowed speakers, punctuation style) or a regular expression, evaluated by a linear-time engine so no pattern can hang the check. A rule may be limited to some speakers or scenes.
@@ -151,6 +151,8 @@ These are not amended yet. Each spec amends its contracts in place, with a dated
 - Whether the stale-translation report is part of `--check` only or also a CLI command.
 - Where voice notes belong when the glossary already holds some (the demo glossary describes how Ace speaks); the profile is the intended home.
 - The order the kinds are specified and built in.
+
+*(Amended 2026-12-12: the [authoring profile spec](authoring-profile-spec.md) settles the profile's format, caps and lint rule kinds, and puts voice notes in the profile. The maintainer chose the authoring profile as the next kind to specify, on [issue #13](https://github.com/SairaDev02/unmei-vn/issues/13).)*
 
 ## 10. Out of scope
 
