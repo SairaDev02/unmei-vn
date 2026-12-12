@@ -176,22 +176,36 @@ A rerun overwrites the files it names and leaves every other file in `DIR` alone
 
 ### 9.2 Fixture states (C4)
 
-*Decided 2026-11-19: the preview renders today's surfaces now. The UI plugin spec replaces this table with variant E's surfaces.*
+*Decided 2026-11-19: the preview renders today's surfaces now. The UI plugin spec replaces this table with variant E's surfaces.* *(Amended 2026-12-12, with the UI plugin build's close-out: the table below is the replacement, and [`app/src/states/mod.rs`](../app/src/states/mod.rs) owns it — one entry per state, in this order, with the steps that reach it ([UI plugin spec §14](ui-plugin-spec.md#14-amendments)). The play and overlay states follow the pack's own walk along `--pick` and carry the request's `--state` overrides; the two title states raise fixed commands. The replaced table's `menu-<section>` row is now `contents-<section>`, and its nine `confirm-<kind>` kinds keep their names.)*
 
 Each state is reached by Keiko steps over the pack under preview, from a fresh take, and written as `DIR/<state>.png`:
 
 | State | Reached by |
 |---|---|
-| `title-fresh` | Boot, with no slots. |
-| `title-continue` | Boot with a save in slot 1, so `Continue` is enabled. *(Amended 2026-11-20: `Continue` is enabled by the autosave or a live session, never by a manual slot, so a fresh take reaches this state by playing to a park, pressing `Esc`, then `Tab`×5 and `Exit to title`, and confirming `Yes`.)* |
-| `say` | `new-game`, then advancing to the first say-line with a speaker, fully revealed. |
-| `narration` | The first say-line spoken by `Narrator`. |
-| `choice` | The first `choice` park. |
+| `title-fresh` | Boot with nothing to continue, so `Continue` is disabled. |
+| `title-continue` | Play to the first say-line, `Esc`, `Tab`×5, `Enter`, `Exit to title`, then `Yes`, so `Continue` is enabled. |
+| `title-settings` | The title's own Settings door, by activating `title.settings`. |
+| `say` | The first say-line a speaker other than `Narrator` says, fully revealed. |
+| `narration` | The first say-line spoken by `Narrator`, fully revealed. |
+| `choice` | The first `choice` park, its options on screen. |
 | `decision` | The first `decide` park, held pending with `decision-hold`. |
-| `scene-end` | The first scene end the default picks reach. |
-| `menu-<section>` | `menu` at the first say-line, then each overlay section: `save`, `load`, `settings`, `gallery`, `timeline`. |
-| `still` | The gallery's first card opened in the still view. |
-| `confirm-<kind>` | Each confirmation dialog: `overwrite`, `load`, `reset-audio`, `reset-play`, `new-game`, `quit`, `exit-to-title`, `clear-key`, `timeline-jump`. The Timeline's one confirm is raised by activating a card of a scene this take has read, so it needs a pack whose manifest declares a scene order. *(Amended 2026-11-20: the first list named eight kinds and `ConfirmKind` has nine.)* |
+| `scene-end` | The play surface after the script's last line, with no parked line. |
+| `contents-save` | The contents page at the first say-line, opened with `Esc`: the Save section, its first ledger row focused. |
+| `contents-load` | The contents page, `Tab`×2 then `Enter`: the Load section. |
+| `contents-timeline` | The contents page, `Tab`×3 then `Enter`: the Timeline section. |
+| `contents-gallery` | The contents page, `Tab`×4 then `Enter`: the Gallery section. |
+| `contents-settings` | The contents page, `Tab`×5 then `Enter`: the Settings section. |
+| `still` | The gallery's first card activated, so the still view is open. |
+| `legacy-picker` | The contents page's Save section, `overlay.legacy`: the one-time import dialog, which only a pack carrying an importable legacy save beside it offers. |
+| `confirm-overwrite` | `Save` on slot 1, twice. |
+| `confirm-load` | `Save` on slot 1, then `Load` on slot 1. |
+| `confirm-reset-audio` | The Settings section's `settings.reset-audio`. |
+| `confirm-reset-play` | The Settings section's `settings.reset-play`. |
+| `confirm-new-game` | The title's `New Game` row, reached through `Exit to title`. |
+| `confirm-quit` | The title's `Quit` row, reached through `Exit to title`. |
+| `confirm-exit-to-title` | The Settings section's `overlay.exit-to-title`. |
+| `confirm-clear-key` | The Settings section's `settings.clear-key`. |
+| `confirm-timeline-jump` | The Timeline's card for the entry scene, the one card a fresh take has read, so the pack must declare a scene order. |
 
 A state the pack cannot reach, such as `narration` in a pack with no narrator, or a confirm whose precondition a take cannot set up, writes no file. It is reported as a `preview.state.unreachable` warning naming the state. The preview exits 0 when only such warnings occur.
 

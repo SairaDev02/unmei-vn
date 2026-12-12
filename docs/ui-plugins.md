@@ -10,7 +10,7 @@ keywords:
 ---
 # UI plugins — requirements
 
-**Status (2026-11-15).** Requirements accepted 2026-11-15, after one requirements review. **Not specified, not built.** The build-ready spec is the next phase. *(Amended 2026-11-20: specified in the [UI plugin spec](ui-plugin-spec.md); not built.)* *(Amended 2026-11-15: the [Plugin family](plugin-family.md) requirements override R4, R9, R10, R12, R13, R19, R22, R23 and §12; each carries a dated pointer.)* Nothing here changes a contract yet: where a requirement will amend an existing contract, [Contracts this will amend](#9-contracts-this-will-amend) names it.
+**Status (2026-11-15).** Requirements accepted 2026-11-15, after one requirements review. **Built.** *(Amended 2026-11-20: specified in the [UI plugin spec](ui-plugin-spec.md).)* *(Amended 2026-12-12, with the build's close-out: built, and merged to `main`. The `ui/` folder, the format and its static rules, the plugin renderer, variant E as the reference plugin, and the `--check`, `--preview` and `--export-ui` flags all ship. [UI plugin spec §14](ui-plugin-spec.md#14-amendments) points to each contract the build amended, and [the format page](ui-plugin-format.md#10-known-limits) records the limit it leaves.)* *(Amended 2026-11-15: the [Plugin family](plugin-family.md) requirements override R4, R9, R10, R12, R13, R19, R22, R23 and §12; each carries a dated pointer.)* This page states requirements and changes no contract of its own: where a requirement amends an existing contract, [Contracts this will amend](#9-contracts-this-will-amend) names it.
 
 **What this is.** A **UI plugin** gives a content pack its own look on the title, the play frame, the Esc menu and every other player-facing surface. An author's coding agent writes it as data, checks it and previews it with the player, then installs it by copying it into the pack. Variant E, the settled [Default look](title-and-menu.md#default-look), becomes the **reference plugin**: the look a pack gets with no plugin, and the fallback when its plugin fails.
 
@@ -106,7 +106,7 @@ keywords:
 
 ## 9. Contracts this will amend
 
-These are not amended yet. The spec phase amends each one in place, with a dated pointer:
+Each is amended on its own page, in place, with a dated pointer to [UI plugin spec §14](ui-plugin-spec.md#14-amendments):
 
 - [Default look](title-and-menu.md#default-look): it stays the owner of variant E's look, but it is realised as the reference plugin (R16, R17), not as fixed code.
 - [Pack layout](content-format.md#2-pack-layout): the pack gains the optional `ui/` folder (R11).

@@ -34,6 +34,7 @@ my-pack/
 │   └── reunion.unmei
 ├── npcs/
 │   └── ace.ron
+├── ui/               # optional: the pack's one UI plugin, described by ui/plugin.ron
 └── assets/
     ├── backgrounds/  # bg <id> or title_backdrop: "<id>" -> assets/backgrounds/<id>.png
     ├── sprites/      # sprite <id> <pose> -> assets/sprites/<id>/<pose>.png
@@ -45,6 +46,8 @@ Scene id = scene filename stem. An NPC id = NPC filename stem: `npcs/ace.ron` ho
 *(Amended 2026-11-29: the stem rules.)* A stem is referenced by name, so it must fit the grammar of the line that names it. A scene stem must match `[A-Za-z0-9_.]+` to be a `jump` or choice target. An NPC stem must be snake_case, `[a-z0-9_]+`, to be named by a `decide`, `sprite` or `hide` line. The loader doesn't check stems. A scene such as `scenes/cold-open.unmei` loads, but `jump cold-open` fails to parse with a label-grammar error.
 
 *(Amended 2026-11-17: a pack may also hold an optional `tests/` folder of Keiko cases, `tests/<id>.keiko`. The player and the CLI never load it; only Keiko reads it ([Keiko spec §2](keiko-spec.md#2-the-case-file-k6k8)).)*
+
+*(Amended 2026-12-12, with the UI plugin build's close-out: a pack may also hold an optional `ui/` folder, the pack's one UI plugin, and `pack.ron` gains no field for it. The folder holds `ui/plugin.ron` and the files that manifest declares ([UI plugin format §1](ui-plugin-format.md#1-the-folder)). The player reads it once, when the pack boots: a pack with no `ui/` draws the reference look, and a `ui/` whose plugin is invalid, or has no `plugin.ron`, is dropped whole with a Notice, so the pack still plays and a failed plugin is never a pack load failure ([UI plugin spec §10](ui-plugin-spec.md#10-boot-failure-and-the-notice-r7-r14)).)*
 
 *(Amended 2026-11-19: loading still does not check that asset files exist, so play keeps its silent degradation. `unmei-play <pack> --check` reports every referenced asset that is missing or that the player cannot decode, and validates the cases in `tests/` ([check and preview spec §5, §7](check-preview-spec.md#5-assets-c2-second-bullet)).)*
 
