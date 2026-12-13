@@ -103,6 +103,14 @@ impl Expectation {
 /// silently, and words over the pack's art are §9's unknown warning. `confirm`'s
 /// own panel paints over its Yes button and its label: a dialog's dimmer excuses
 /// the page behind it, not the controls it holds.
+///
+/// The `author-*` packs are the profile's (authoring-profile spec §1, §2, §7). In
+/// `author-voice-unmatched` three voices meet three say-lines: one keys its NPC
+/// by id, one keys a speaker with no NPC by its text, and the third matches
+/// nothing, so warnings alone still exit 0. In `author-voice-escape` the first
+/// voice names a file outside `author/`, which is judged before any read, and the
+/// second is unmatched — an author error reports no unmatched voice (spec §11
+/// rule 10).
 const EXPECTATIONS: &[Expectation] = &[
     Expectation {
         pack: "demo",
@@ -242,6 +250,18 @@ const EXPECTATIONS: &[Expectation] = &[
     },
     Expectation {
         pack: "author-path-escape",
+        errors: 1,
+        warnings: 0,
+        findings: &[("author/profile.ron", "author.path.escape")],
+    },
+    Expectation {
+        pack: "author-voice-unmatched",
+        errors: 0,
+        warnings: 1,
+        findings: &[("author/profile.ron", "author.voice.unmatched")],
+    },
+    Expectation {
+        pack: "author-voice-escape",
         errors: 1,
         warnings: 0,
         findings: &[("author/profile.ron", "author.path.escape")],
@@ -656,6 +676,8 @@ fn two_runs_over_the_same_pack_give_byte_identical_json() {
         "repeated",
         "decode",
         "unreferenced",
+        "author-voice-unmatched",
+        "author-voice-escape",
         "ui-no-manifest",
         "ui-version",
         "ui-parse",

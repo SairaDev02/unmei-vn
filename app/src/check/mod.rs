@@ -17,7 +17,8 @@
 //! and never depends on whether the rest of the pack loaded (ui-plugin spec §8).
 //! The pack's authoring profile is another: it belongs to the pack's folder, so
 //! its rules run after the pack loads and report even when the pack does not
-//! (authoring-profile spec §4, §6).
+//! (authoring-profile spec §4, §6). Its voices meet the pack's say-lines only
+//! once the pack loads, which is also when an unmatched key can mean anything.
 
 mod cases;
 mod decode;
@@ -31,7 +32,8 @@ use crate::launch::Format;
 /// with at least one. A usage error returns 2 before this function runs.
 pub fn run(pack_root: &Path, format: Format) -> u8 {
     let mut findings = Vec::new();
-    findings.extend_from_slice(unmei_engine::author::load(pack_root).findings());
+    let profile = unmei_engine::author::load(pack_root);
+    findings.extend_from_slice(profile.findings());
     let mut plugin: Option<unmei_engine::ui::PluginOutcome> = None;
     let pack = match unmei_engine::load_pack(pack_root) {
         Ok(loaded) => {
@@ -45,6 +47,9 @@ pub fn run(pack_root: &Path, format: Format) -> u8 {
             None
         }
     };
+    if let (Some(profile), Some(pack)) = (profile.profile(), pack.as_ref()) {
+        findings.extend(unmei_engine::author::voice_findings(profile, pack));
+    }
     if let Some(pack) = pack.as_ref() {
         findings.extend(unmei_engine::flow::findings(pack));
         // §5: the engine lists every asset the pack's files reference and

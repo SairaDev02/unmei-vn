@@ -56,7 +56,7 @@ pub mod ui;
 
 pub use content::{
     CondOp, Condition, Criteria, Criterion, DecisionConfig, Fallback, GalleryEntry, Line, Literal,
-    Manifest, Npc, Pack, QuestionType, Scene, StateValue,
+    Manifest, Npc, Pack, QuestionType, Scene, Speakers, StateValue,
 };
 pub use decision::{
     decision_from_body, resolve_or_fallback, Decision, DecisionError, DecisionResolver, KeyCheck,
