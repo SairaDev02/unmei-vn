@@ -1,0 +1,4 @@
+(
+    name: "check author version",
+    entry: "main",
+)

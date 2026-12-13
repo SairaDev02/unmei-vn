@@ -1,0 +1,4 @@
+(
+    name: "check author path escape",
+    entry: "main",
+)

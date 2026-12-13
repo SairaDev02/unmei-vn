@@ -16,6 +16,15 @@ fn demo_pack() -> PathBuf {
         .expect("the demo pack exists")
 }
 
+/// A pack that breaks one family of rules, shared with the check gate.
+fn fixture_pack(name: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/check")
+        .join(name)
+        .canonicalize()
+        .unwrap_or_else(|error| panic!("fixture pack `{name}` exists: {error}"))
+}
+
 fn run(args: &[&str]) -> Output {
     Command::new(binary())
         .args(args)
@@ -497,4 +506,28 @@ fn the_menu_walk_finds_nothing_in_the_demo_or_any_fixture_pack() {
             stderr(&output)
         );
     }
+}
+
+/// Authoring-profile spec §11 rule 15: a pack's boot and a take never read
+/// `author/`. The check is the one mode that reports the profile, so a pack
+/// whose profile cannot be parsed still boots and plays its case.
+#[test]
+fn a_pack_whose_author_profile_is_invalid_still_boots_and_takes() {
+    let dir = tempfile::tempdir().unwrap();
+    let pack = dir.path().join("invalid-profile");
+    copy_dir(&fixture_pack("author-parse"), &pack);
+
+    let output = run(&[pack.to_str().unwrap(), "--take"]);
+    let text = stdout(&output);
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "stdout:\n{text}\nstderr:\n{}",
+        stderr(&output)
+    );
+    assert!(text.contains("PASS opening"), "{text}");
+    assert!(
+        !text.contains("author."),
+        "a take never reads the profile: {text}"
+    );
 }

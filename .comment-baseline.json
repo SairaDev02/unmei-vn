@@ -182,6 +182,8 @@
   "cli/tests/splice_test.rs": "008e9286 54017a72 659a760b cc2787e1",
   "deny.toml": "01571f73 15f78517 189ba97d 1df8e4a2 287b6d8f 2987b2bc 2aba566a 334359b9 3cfc5bba 3f7ff9d9 4436e4f6 56edb242 625fb117 636935b5 637682ba 640b4fd8 66ae2baf 68d623bf 6b782cc2 70df1580 795b3dcf 850c6fa8 8a5590c7 8cd31f2a a562b89b aec4390a b091530f b11d48ab be3b8cbd c28a1345 c4291422 c42d9f5b c4b636a8 d43c3ea7 d6209a03 e02ca030 efcfa0e1 f171cdbb f3720142 f37a665e",
   "engine/Cargo.toml": "32e8bd13 4c024214 4f1b1233 50fd8280 54fe0a39 6a447b3e 7edbe563 8535a607 947fdfac 9c055c9e b2914f93 b2d68835 bd9cac4f c2cc1551 d2f67524 df8be69c e22cd021 f00aef8d f9d6fac8",
+  "engine/src/author/mod.rs": "1e60c058 4a12ad37 82a14d33 a5b62a4e dbc5c3ab",
+  "engine/src/author/profile.rs": "1441fbcf 62b4d5dd e4f535af e89e461c fd30b706",
   "engine/src/content/decision.rs": "0c5cb29e 1c6ec719 544df98e 66b42d38 781bbe41",
   "engine/src/content/state.rs": "00dc5672 213b2822 3d959591 40c21dcc 6837abcd e1a616dc",
   "engine/src/copy/table.rs": "38bfea10 60a2cf53 7336b404 7d8ac472 8234a7f7 eedca724",

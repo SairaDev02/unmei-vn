@@ -15,6 +15,9 @@
 //! its findings into the same list and inherits the one sort and one output. A
 //! pack's UI plugin is such a family: its outcome arrives with the loaded pack
 //! and never depends on whether the rest of the pack loaded (ui-plugin spec §8).
+//! The pack's authoring profile is another: it belongs to the pack's folder, so
+//! its rules run after the pack loads and report even when the pack does not
+//! (authoring-profile spec §4, §6).
 
 mod cases;
 mod decode;
@@ -28,6 +31,7 @@ use crate::launch::Format;
 /// with at least one. A usage error returns 2 before this function runs.
 pub fn run(pack_root: &Path, format: Format) -> u8 {
     let mut findings = Vec::new();
+    findings.extend_from_slice(unmei_engine::author::load(pack_root).findings());
     let mut plugin: Option<unmei_engine::ui::PluginOutcome> = None;
     let pack = match unmei_engine::load_pack(pack_root) {
         Ok(loaded) => {

@@ -106,6 +106,18 @@ impl Folder {
         file::read_ron(self, source, path, what, findings)
     }
 
+    /// Read one file of the folder as UTF-8 text, for the files a format sends
+    /// as prose rather than parses, reporting the same two rules.
+    pub fn read_text(
+        &self,
+        source: &dyn Source,
+        path: &str,
+        what: &str,
+        findings: &mut Vec<Finding>,
+    ) -> Option<String> {
+        file::read_text(self, source, path, what, findings)
+    }
+
     /// §7's confinement over a source that did not already guarantee it at the
     /// filesystem, so a memory source's file list obeys the same rule.
     pub fn check_paths(&self, source: &dyn Source) -> Vec<Finding> {

@@ -1158,3 +1158,34 @@ fn a_preview_writes_only_the_frames_it_is_asked_for() {
         "no session log beside the pack"
     );
 }
+
+/// Authoring-profile spec §11 rule 15: `--preview` never reads `author/`. A pack
+/// whose profile cannot be parsed previews its frame, and the check is the one
+/// mode that reports the profile.
+#[test]
+fn a_pack_whose_author_profile_is_invalid_still_previews() {
+    let dir = tempfile::tempdir().expect("a temp dir");
+    let pack = dir.path().join("invalid-profile");
+    copy_dir(&fixture_pack("author-parse"), &pack);
+    let out = dir.path().join("out");
+
+    let output = run(&[
+        pack.to_str().expect("a pack path"),
+        "--preview",
+        out.to_str().expect("a folder path"),
+        "--at",
+        "main:1",
+    ]);
+    let text = stdout(&output);
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "stdout:\n{text}\nstderr:\n{}",
+        stderr(&output)
+    );
+    assert_eq!(written(&out), ["at-main-1.png"], "the pack's frame");
+    assert!(
+        !text.contains("author."),
+        "a preview never reads the profile: {text}"
+    );
+}

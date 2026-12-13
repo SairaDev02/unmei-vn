@@ -94,6 +94,11 @@ Every finding the loader, the check and the preview produce carries one id from 
 | `flow.unreachable-label` | warning | §6. |
 | `flow.no-exit` | warning | §6. |
 | `preview.state.unreachable` | warning | A preview fixture state this pack cannot reach (§9.2). |
+| `author.file.read` | error | An `author/` file that cannot be read, including an `author/` folder with no `profile.ron` ([authoring profile spec §8](authoring-profile-spec.md#8-rule-ids)). |
+| `author.parse` | error | Invalid RON, a file that is not UTF-8, or a field the profile format does not accept ([authoring profile spec §1](authoring-profile-spec.md#1-the-folder-and-the-profile-a1)). |
+| `author.version` | error | A profile `format_version` other than 1, matched exactly ([authoring profile spec §1](authoring-profile-spec.md#1-the-folder-and-the-profile-a1)). |
+| `author.path.escape` | error | A path a profile names that is not relative and confined to `author/`: it names `..`, is absolute, or is a link out of the folder ([authoring profile spec §7](authoring-profile-spec.md#7-confinement-and-caps)). |
+| `author.cap` | error | A profile cap exceeded: the files in `author/`, one file's size, the folder's total, the voices, the samples in one voice, the rules, or the entries in one `words` or `allowed` list ([authoring profile spec §7](authoring-profile-spec.md#7-confinement-and-caps)). |
 | `ui.file.read` | error | A plugin file that cannot be read, including a `ui/` folder with no `plugin.ron` ([UI plugin spec §2](ui-plugin-spec.md#2-the-plugin-folder-r11-r27-g1)). |
 | `ui.parse` | error | Invalid RON, a file that is not UTF-8, or a field the format does not accept: an unknown property, a property the node kind does not take, or a glyph over 8 characters ([UI plugin spec §8](ui-plugin-spec.md#8-findings-and-the-plugin-outcome-r14-r15-r21)). |
 | `ui.version` | error | A plugin `format_version` this build does not read, which is any value but 1 ([UI plugin spec §2](ui-plugin-spec.md#2-the-plugin-folder-r11-r27-g1)). |
@@ -113,6 +118,8 @@ Every finding the loader, the check and the preview produce carries one id from 
 | `ui.motion.flash` | error | A loop of more than 3 flashes a second, where a flash is two opposing opacity changes of at least 0.2 between consecutive keyframes ([UI plugin spec §6](ui-plugin-spec.md#6-motion-r10)). |
 | `ui.text.unstyled` | error | A text slot, control, `text` node or `glyph` whose `typography` or tone is set neither on itself nor on an enclosing `Box` ([UI plugin spec §4](ui-plugin-spec.md#4-node-kinds-r2-r4)). |
 | `ui.image.format` | error | A declared image without a `.png` name, or a `.png` whose bytes are not PNG ([UI plugin spec §11](ui-plugin-spec.md#11-the-renderer-and-the-reference-plugin-r16r20-r24-g6)). |
+
+The `author.*` ids are the authoring profile's, and each profile ticket adds its family's ids here as it builds them ([authoring profile spec §8](authoring-profile-spec.md#8-rule-ids)).
 
 The `ui.*` ids are the UI plugin's, and each plugin ticket adds its family's ids here as it builds them ([UI plugin spec §8](ui-plugin-spec.md#8-findings-and-the-plugin-outcome-r14-r15-r21)).
 
