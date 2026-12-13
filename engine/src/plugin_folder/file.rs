@@ -1,0 +1,50 @@
+//! Reading one plugin file for the hand-walked passes: its bytes, its UTF-8
+//! text and its RON value.
+//!
+//! Every plugin file that is read as RON — a manifest, a token table and a
+//! surface tree in one format, a profile in another — comes through here, so a
+//! read or syntax failure reads the same whichever file it came from. Both are
+//! file-level findings of the folder's own, never a field path.
+
+use crate::finding::Finding;
+
+use super::{Folder, Source};
+
+/// RON's own guard against a stack overflow from a deeply nested document. Its
+/// default, 128, is below what a format's depth cap may need, so a tree one node
+/// too deep would read as invalid RON instead of the cap finding the spec names.
+/// 256 parses well past every cap and still bounds an untrusted file; anything
+/// deeper is a parse finding for exceeding it.
+const RECURSION_LIMIT: usize = 256;
+
+pub(super) fn read_ron(
+    folder: &Folder,
+    source: &dyn Source,
+    path: &str,
+    what: &str,
+    findings: &mut Vec<Finding>,
+) -> Option<ron::Value> {
+    let file = source.display(path);
+    let bytes = match source.read(path) {
+        Ok(bytes) => bytes,
+        Err(reason) => {
+            findings.push(folder.read_finding(file, format!("cannot read the {what}: {reason}")));
+            return None;
+        }
+    };
+    let text = match String::from_utf8(bytes) {
+        Ok(text) => text,
+        Err(_) => {
+            findings.push(folder.parse_finding(file, format!("the {what} is not UTF-8")));
+            return None;
+        }
+    };
+    let options = ron::Options::default().with_recursion_limit(RECURSION_LIMIT);
+    match options.from_str(&text) {
+        Ok(value) => Some(value),
+        Err(error) => {
+            findings.push(folder.parse_finding(file, format!("invalid RON: {error}")));
+            None
+        }
+    }
+}

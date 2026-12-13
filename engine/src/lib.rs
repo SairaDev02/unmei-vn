@@ -46,6 +46,7 @@ pub mod keiko;
 pub mod pack;
 pub mod pack_ron;
 pub mod parser;
+pub mod plugin_folder;
 pub mod read_log;
 pub mod runner;
 pub mod save;
