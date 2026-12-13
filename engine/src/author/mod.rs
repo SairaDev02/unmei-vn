@@ -1,0 +1,170 @@
+//! The pack's authoring profile: the optional `author/` folder, the
+//! `profile.ron` it holds, the style guide that file names and the file rules
+//! that decide whether an author command or the check reads it
+//! (authoring-profile spec §1, §4, §6, §7).
+//!
+//! The module is Bevy-free, and the profile has its own entry point: the
+//! player's boot, a Keiko take and `--preview` never read `author/`, and
+//! [`crate::load_pack`] does not either. `unmei-play --check` and
+//! `unmei author draft` both call [`load`], so a rule means the same in both.
+//!
+//! The passes run in one order — §7's confinement over the source's paths, the
+//! folder's file caps, the profile and its version, its own caps, then the
+//! style guide's text — and each pass ends the profile when it found an error,
+//! so a folder that breaks a cap is never read on and a profile at a version
+//! this build does not read is never judged further.
+
+mod caps;
+mod profile;
+mod source;
+
+use std::collections::BTreeMap;
+use std::path::Path;
+
+use crate::finding::{rules, sort_findings, Finding};
+use crate::plugin_folder::{FileCaps, Folder, Rules};
+
+pub use self::caps::{
+    MAX_FILES, MAX_FILE_BYTES, MAX_LIST_ENTRIES, MAX_RULES, MAX_SAMPLES, MAX_TOTAL_BYTES,
+    MAX_VOICES,
+};
+pub use self::profile::{Profile, Rule, Voice, FORMAT_VERSION};
+pub use self::source::{MemorySource, Source};
+
+/// The folder a profile lives in, relative to the pack root: its name, the rules
+/// it reports and the file-level caps of §7.
+pub(super) const FOLDER: Folder = Folder::new(
+    "author",
+    Rules {
+        file_read: rules::AUTHOR_FILE_READ,
+        parse: rules::AUTHOR_PARSE,
+        version: rules::AUTHOR_VERSION,
+        path_escape: rules::AUTHOR_PATH_ESCAPE,
+        cap: rules::AUTHOR_CAP,
+    },
+    FileCaps {
+        files: caps::MAX_FILES,
+        file_bytes: caps::MAX_FILE_BYTES,
+        total_bytes: caps::MAX_TOTAL_BYTES,
+    },
+);
+
+/// The style guide the profile names (spec §2), read from the folder that holds
+/// it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct StyleGuide {
+    /// The pack-relative file, such as `author/style.md`.
+    pub file: String,
+    /// The Markdown an author command sends on every draft.
+    pub text: String,
+}
+
+/// A profile that passed every file rule: the style guide's text, and the voices
+/// and rules as the profile authored them. The rules that judge a voice or a
+/// lint rule's own fields belong to the tickets that evaluate them, so this
+/// outcome carries their authored shape unchanged.
+#[derive(Clone, Debug, PartialEq)]
+pub struct AuthorProfile {
+    /// The style guide's text, when the profile names one.
+    pub style_guide: Option<StyleGuide>,
+    /// Every voice, by its key.
+    pub voices: BTreeMap<String, Voice>,
+    /// Every lint rule, in the order the profile lists them.
+    pub rules: Vec<Rule>,
+}
+
+/// What a pack's `author/` folder gives its author commands and the check
+/// (spec §1, §6): no folder at all, a profile this build reads, or the findings
+/// that stopped it.
+#[derive(Clone, Debug, PartialEq)]
+pub enum ProfileOutcome {
+    /// The pack has no `author/` folder, which is not a failure.
+    Absent,
+    /// The profile passed every file rule.
+    Loaded(AuthorProfile),
+    /// The profile's findings, in the order the check reports them.
+    Failed(Vec<Finding>),
+}
+
+impl ProfileOutcome {
+    /// The profile's findings: none when it is absent or loaded. Every file rule
+    /// is an error (spec §8), so a loaded profile keeps none.
+    pub fn findings(&self) -> &[Finding] {
+        match self {
+            ProfileOutcome::Absent | ProfileOutcome::Loaded(_) => &[],
+            ProfileOutcome::Failed(findings) => findings,
+        }
+    }
+
+    /// The profile an author command reads, when it loaded.
+    pub fn profile(&self) -> Option<&AuthorProfile> {
+        match self {
+            ProfileOutcome::Loaded(profile) => Some(profile),
+            ProfileOutcome::Absent | ProfileOutcome::Failed(_) => None,
+        }
+    }
+
+    fn failed(mut findings: Vec<Finding>) -> Self {
+        sort_findings(&mut findings);
+        ProfileOutcome::Failed(findings)
+    }
+}
+
+/// Read the profile in `pack_root`'s `author/` folder (spec §1, §4).
+pub fn load(pack_root: &Path) -> ProfileOutcome {
+    match FOLDER.open(pack_root) {
+        Ok(Some(source)) => load_from(&source),
+        Ok(None) => ProfileOutcome::Absent,
+        Err(findings) => ProfileOutcome::failed(findings),
+    }
+}
+
+/// Run every file rule over one source (spec §7, §8).
+pub fn load_from(source: &dyn Source) -> ProfileOutcome {
+    // §7's confinement comes first: a path is checked before any file it names
+    // is opened, and a source still holding one that leaves the folder stops
+    // here.
+    let findings = FOLDER.check_paths(source);
+    if !findings.is_empty() {
+        return ProfileOutcome::failed(findings);
+    }
+
+    let mut findings = Vec::new();
+    caps::check_files(source, &mut findings);
+    // The passes after this one open files, and a folder over a cap is exactly
+    // what the caps say not to open.
+    if !findings.is_empty() {
+        return ProfileOutcome::failed(findings);
+    }
+
+    let Some(profile) = profile::check(source, &mut findings) else {
+        return ProfileOutcome::failed(findings);
+    };
+    if !findings.is_empty() {
+        return ProfileOutcome::failed(findings);
+    }
+
+    caps::check_profile(&profile, &source.display(profile::FILE), &mut findings);
+    if !findings.is_empty() {
+        return ProfileOutcome::failed(findings);
+    }
+
+    let style_guide = match profile.style_guide.as_deref() {
+        None => None,
+        Some(path) => {
+            let text = FOLDER.read_text(source, path, "style guide", &mut findings);
+            text.map(|text| StyleGuide {
+                file: source.display(path),
+                text,
+            })
+        }
+    };
+    if !findings.is_empty() {
+        return ProfileOutcome::failed(findings);
+    }
+    ProfileOutcome::Loaded(AuthorProfile {
+        style_guide,
+        voices: profile.voices,
+        rules: profile.rules,
+    })
+}

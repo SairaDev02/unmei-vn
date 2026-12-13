@@ -31,6 +31,7 @@
 //! - [The Guide](https://github.com/SairaDev02/unmei-vn/blob/v0.2.0/docs/guide/README.md): the task-oriented pages for
 //!   players, authors and contributors.
 
+pub mod author;
 pub mod content;
 pub mod copy;
 // The pure Decisions wire layer is used by the network client (`feature =

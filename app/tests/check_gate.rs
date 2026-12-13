@@ -223,6 +223,30 @@ const EXPECTATIONS: &[Expectation] = &[
         findings: &[],
     },
     Expectation {
+        pack: "author-no-profile",
+        errors: 1,
+        warnings: 0,
+        findings: &[("author/profile.ron", "author.file.read")],
+    },
+    Expectation {
+        pack: "author-parse",
+        errors: 1,
+        warnings: 0,
+        findings: &[("author/profile.ron", "author.parse")],
+    },
+    Expectation {
+        pack: "author-version",
+        errors: 1,
+        warnings: 0,
+        findings: &[("author/profile.ron", "author.version")],
+    },
+    Expectation {
+        pack: "author-path-escape",
+        errors: 1,
+        warnings: 0,
+        findings: &[("author/profile.ron", "author.path.escape")],
+    },
+    Expectation {
         pack: "ui-no-manifest",
         errors: 1,
         warnings: 0,

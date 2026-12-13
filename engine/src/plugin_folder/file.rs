@@ -1,10 +1,11 @@
 //! Reading one plugin file for the hand-walked passes: its bytes, its UTF-8
 //! text and its RON value.
 //!
-//! Every plugin file that is read as RON — a manifest, a token table and a
-//! surface tree in one format, a profile in another — comes through here, so a
-//! read or syntax failure reads the same whichever file it came from. Both are
-//! file-level findings of the folder's own, never a field path.
+//! Every plugin file that is read as RON or as prose — a manifest, a token
+//! table and a surface tree in one format, a profile and its style guide in
+//! another — comes through here, so a read or syntax failure reads the same
+//! whichever file it came from. Both are file-level findings of the folder's
+//! own, never a field path.
 
 use crate::finding::Finding;
 
@@ -25,6 +26,25 @@ pub(super) fn read_ron(
     findings: &mut Vec<Finding>,
 ) -> Option<ron::Value> {
     let file = source.display(path);
+    let text = read_text(folder, source, path, what, findings)?;
+    let options = ron::Options::default().with_recursion_limit(RECURSION_LIMIT);
+    match options.from_str(&text) {
+        Ok(value) => Some(value),
+        Err(error) => {
+            findings.push(folder.parse_finding(file, format!("invalid RON: {error}")));
+            None
+        }
+    }
+}
+
+pub(super) fn read_text(
+    folder: &Folder,
+    source: &dyn Source,
+    path: &str,
+    what: &str,
+    findings: &mut Vec<Finding>,
+) -> Option<String> {
+    let file = source.display(path);
     let bytes = match source.read(path) {
         Ok(bytes) => bytes,
         Err(reason) => {
@@ -32,18 +52,10 @@ pub(super) fn read_ron(
             return None;
         }
     };
-    let text = match String::from_utf8(bytes) {
-        Ok(text) => text,
+    match String::from_utf8(bytes) {
+        Ok(text) => Some(text),
         Err(_) => {
             findings.push(folder.parse_finding(file, format!("the {what} is not UTF-8")));
-            return None;
-        }
-    };
-    let options = ron::Options::default().with_recursion_limit(RECURSION_LIMIT);
-    match options.from_str(&text) {
-        Ok(value) => Some(value),
-        Err(error) => {
-            findings.push(folder.parse_finding(file, format!("invalid RON: {error}")));
             None
         }
     }

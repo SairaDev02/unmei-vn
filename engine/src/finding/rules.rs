@@ -39,6 +39,12 @@ pub const FLOW_NO_EXIT: &str = "flow.no-exit";
 
 pub const PREVIEW_STATE_UNREACHABLE: &str = "preview.state.unreachable";
 
+pub const AUTHOR_FILE_READ: &str = "author.file.read";
+pub const AUTHOR_PARSE: &str = "author.parse";
+pub const AUTHOR_VERSION: &str = "author.version";
+pub const AUTHOR_PATH_ESCAPE: &str = "author.path.escape";
+pub const AUTHOR_CAP: &str = "author.cap";
+
 pub const UI_FILE_READ: &str = "ui.file.read";
 pub const UI_PARSE: &str = "ui.parse";
 pub const UI_VERSION: &str = "ui.version";
