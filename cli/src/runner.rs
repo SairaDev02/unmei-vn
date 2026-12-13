@@ -41,6 +41,11 @@ pub enum RunnerError {
         limit = gen::RETRY_LIMIT
     )]
     DraftExhausted,
+    /// The pack's authoring profile has an error finding, so the command stopped
+    /// before any provider call (authoring-profile spec §4, §11 rule 14). The
+    /// findings themselves already printed, in the check's text form.
+    #[error("the pack's authoring profile is invalid — nothing was written")]
+    DraftProfile,
     #[error("{0}")]
     Message(String),
     #[error("splice failed: {0}")]

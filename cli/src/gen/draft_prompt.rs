@@ -2,11 +2,12 @@
 //! `LINES` schema request, and the parse of a structured reply back to
 //! say-line items.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 
 use crate::provider::{AuthorChat, Message, StructuredOutput};
 use crate::target::CheckedPack;
-use unmei_engine::{read_pack_text, KEYWORDS};
+use unmei_engine::author::{self, StyleGuide, Voice};
+use unmei_engine::{read_pack_text, Speakers, KEYWORDS};
 
 use super::draft::{DraftCapability, DraftInput};
 use super::{json_object_slice, FAILED_REPLY_MARKER};
@@ -22,6 +23,10 @@ pub struct DraftPromptData {
     /// Every `npcs/<id>.ron`, as (id, file contents), id-sorted.
     pub npc_files: Vec<(String, String)>,
     pub glossary: Option<String>,
+    /// The profile's style guide, when the pack has one (authoring-profile spec §2).
+    pub style_guide: Option<StyleGuide>,
+    /// Every voice the profile holds, by key, with its samples (spec §2).
+    pub voices: BTreeMap<String, Voice>,
     pub state: Vec<(String, String)>,
     pub brief: Option<String>,
     /// Every speaker a drafted line may use, sorted and comma-separated for a
@@ -37,6 +42,11 @@ impl DraftPromptData {
     /// checked inventory's target paths, never a raw key join. `scene_text` is
     /// passed in because the caller already reads it (it needs the original
     /// bytes to splice).
+    ///
+    /// The pack's profile joins that context through its own entry point, with
+    /// the pack's cast so §2's duplicate keys resolve. `unmei author draft` has
+    /// already stopped on any finding, so a failed profile contributes no style
+    /// guide and no voice.
     pub fn from_checked(
         checked: &CheckedPack<'_>,
         scene_id: &str,
@@ -58,6 +68,12 @@ impl DraftPromptData {
 
         let glossary = read_pack_text(&pack.root.join("pack.glossary.md")).ok();
 
+        let profile = author::load_with_cast(&pack.root, &Speakers::new(&pack.npcs));
+        let (style_guide, voices) = match profile.profile() {
+            Some(profile) => (profile.style_guide.clone(), profile.voices.clone()),
+            None => (None, BTreeMap::new()),
+        };
+
         let mut state: Vec<(String, String)> = pack
             .state
             .iter()
@@ -71,6 +87,8 @@ impl DraftPromptData {
             scene_text: scene_text.to_string(),
             npc_files,
             glossary,
+            style_guide,
+            voices,
             state,
             brief: brief.map(str::to_string),
             allowed_speakers: crate::draft::speaker_list(allowed),
@@ -109,6 +127,31 @@ pub fn assemble_draft_prompt(data: &DraftPromptData) -> Vec<Message> {
         user.push_str("Pack glossary (pack-local terms):\n");
         user.push_str(glossary);
         user.push_str("\n\n");
+    }
+
+    if let Some(style_guide) = &data.style_guide {
+        user.push_str(
+            "Style guide (the author's prose rules for this pack; follow them in every line):\n",
+        );
+        user.push_str(style_guide.text.trim_end());
+        user.push_str("\n\n");
+    }
+
+    if !data.voices.is_empty() {
+        user.push_str("Speaker voices — how each speaker talks. Match the voice of a speaker your lines use, and treat each sample as an example say-line text:\n");
+        for (key, voice) in &data.voices {
+            user.push_str(&format!(
+                "--- voice `{key}` ---\n{}\n",
+                voice.text.trim_end()
+            ));
+            if !voice.samples.is_empty() {
+                user.push_str("Samples:\n");
+                for sample in &voice.samples {
+                    user.push_str(&format!("- {sample}\n"));
+                }
+            }
+        }
+        user.push('\n');
     }
 
     user.push_str("State vocabulary (state.ron — only these keys may appear as `{key}`):\n");

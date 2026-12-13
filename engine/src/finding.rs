@@ -170,6 +170,13 @@ impl Finding {
         self.rule = rule.to_string();
         self
     }
+
+    /// The one text line a finding reports on: `severity: <display> [<rule>]`
+    /// (check-and-preview spec §8). `--check` prints it, and so does the draft's
+    /// profile report, so the two cannot spell a finding two ways.
+    pub fn text_line(&self) -> String {
+        format!("{}: {} [{}]", self.severity.as_str(), self, self.rule)
+    }
 }
 
 /// The check-and-preview spec §3 order every consumer sees: file, then line with
@@ -250,6 +257,22 @@ mod tests {
     fn a_severity_has_one_wire_spelling() {
         assert_eq!(Severity::Error.as_str(), "error");
         assert_eq!(Severity::Warning.as_str(), "warning");
+    }
+
+    /// One text line carries the severity, the display form and the rule id, so
+    /// `--check` and the draft's profile report cannot spell it two ways.
+    #[test]
+    fn a_finding_has_one_text_line() {
+        let finding = Finding::new(
+            "author/profile.ron",
+            Location::Field("format_version".to_string()),
+            rules::AUTHOR_VERSION,
+            "format_version is 2",
+        );
+        assert_eq!(
+            finding.text_line(),
+            "error: author/profile.ron: format_version: format_version is 2 [author.version]"
+        );
     }
 
     #[test]

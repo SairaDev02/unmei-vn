@@ -297,6 +297,40 @@ fn one_shot_replaces_config_and_preserves_comments() {
     unmei_engine::load_pack(&fx.pack_root).unwrap();
 }
 
+/// Rule 14: `unmei author npc` keeps the glossary only, so an invalid profile
+/// neither stops it nor reaches its prompt.
+#[test]
+fn npc_generation_ignores_an_invalid_profile() {
+    let fx = Fixture::new();
+    write_invalid_profile(&fx);
+    let endpoint = format!("http://{}", fx.addr);
+
+    run_cli(
+        &[
+            "author",
+            "npc",
+            "ace",
+            "--question",
+            "greet",
+            "--pack",
+            fx.pack_root.to_str().unwrap(),
+            "--base-url",
+            &endpoint,
+            "--model",
+            "author/m1",
+        ],
+        &[],
+    )
+    .assert()
+    .success();
+
+    let requests = fx.requests.lock().unwrap().join("\n");
+    assert!(
+        !requests.contains("author.") && !requests.contains("MARKER"),
+        "the profile reached the npc prompt: {requests}"
+    );
+}
+
 /// RED: --dry-run prints the RON but writes nothing.
 #[test]
 fn dry_run_writes_nothing() {
@@ -1224,6 +1258,20 @@ accept
     );
 }
 
+/// An `author/` folder that only its own entry point reads: the profile states a
+/// version this build does not read, and a style guide text no other pack file
+/// holds, so a reader that touches `author/` shows up in the output.
+fn write_invalid_profile(fx: &Fixture) {
+    let author = fx.pack_root.join("author");
+    std::fs::create_dir_all(&author).unwrap();
+    std::fs::write(
+        author.join("profile.ron"),
+        "(format_version: 2, style_guide: \"style.md\", voices: {})",
+    )
+    .unwrap();
+    std::fs::write(author.join("style.md"), "MARKER: no semicolons anywhere.").unwrap();
+}
+
 /// RED: `--list` prints every run's handle, span and first say-line, in scene
 /// order, and drafts nothing.
 #[test]
@@ -1254,6 +1302,45 @@ fn draft_list_prints_runs() {
             "  ask_letter  L21    Ace: A letter? Ah... you saw that.\n",
             "  silence     L28    Ace: ...Fine, don't talk. See if I care.\n",
         )
+    );
+}
+
+/// Rule 14: `--list` reads the pack and the scene but never `author/`, so an
+/// invalid profile changes neither what it prints nor how it exits.
+#[test]
+fn draft_list_ignores_an_invalid_profile() {
+    let fx = Fixture::new();
+    write_invalid_profile(&fx);
+    let out = run_cli(
+        &[
+            "author",
+            "draft",
+            "first_meeting",
+            "--list",
+            "--pack",
+            fx.pack_root.to_str().unwrap(),
+        ],
+        &[],
+    )
+    .assert()
+    .success()
+    .get_output()
+    .clone();
+
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(
+        stdout,
+        concat!(
+            "  start       L7     Narrator: Morning light. A folded letter on the ground, half under a shoe.\n",
+            "  start#2     L10    Ace: You're not from around here, are you?\n",
+            "  ask_letter  L21    Ace: A letter? Ah... you saw that.\n",
+            "  silence     L28    Ace: ...Fine, don't talk. See if I care.\n",
+        )
+    );
+    let output = format!("{stdout}{}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        !output.contains("author.") && !output.contains("MARKER"),
+        "a profile finding or its text reached the run list: {output}"
     );
 }
 
@@ -1425,6 +1512,58 @@ fn draft_dry_run_prints_and_writes_nothing() {
     assert!(stdout.contains("Ace: Who goes there?"), "{stdout}");
     let after = std::fs::read_to_string(&scene_path).unwrap();
     assert_eq!(before, after, "--dry-run must not write");
+}
+
+/// Rule 14 at the binary: an invalid profile prints its finding, writes nothing
+/// and ends the process before a request reaches the endpoint.
+#[test]
+fn draft_over_an_invalid_profile_exits_one_without_a_request() {
+    let fx = Fixture::new();
+    write_invalid_profile(&fx);
+    let endpoint = format!("http://{}", fx.addr);
+    let scene_path = fx.pack_root.join("scenes/first_meeting.unmei");
+    let before = std::fs::read(&scene_path).unwrap();
+
+    let out = run_cli(
+        &[
+            "author",
+            "draft",
+            "first_meeting",
+            "--from",
+            "start#2",
+            "--brief",
+            "Ace is guarded.",
+            "--pack",
+            fx.pack_root.to_str().unwrap(),
+            "--base-url",
+            &endpoint,
+            "--model",
+            "author/m1",
+        ],
+        &[],
+    )
+    .assert()
+    .code(1)
+    .get_output()
+    .clone();
+
+    let stderr = String::from_utf8_lossy(&out.stderr).to_string();
+    assert!(
+        stderr.contains(
+            "error: author/profile.ron: format_version: format_version is 2; this build reads version 1 [author.version]"
+        ),
+        "the finding prints in the check's text form: {stderr}"
+    );
+    assert!(stderr.contains("authoring profile"), "{stderr}");
+    assert!(
+        fx.requests.lock().unwrap().is_empty(),
+        "the endpoint received a request"
+    );
+    assert_eq!(
+        std::fs::read(&scene_path).unwrap(),
+        before,
+        "nothing written"
+    );
 }
 
 /// RED: a gate failure prints the errors, writes nothing and exits nonzero.
