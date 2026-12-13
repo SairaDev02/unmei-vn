@@ -86,7 +86,11 @@ impl Expectation {
 /// The check's whole report for each pack. A later rule family adds its fixture
 /// folder and one row here.
 ///
-/// A pack with no `ui/` is the `demo` row: no plugin, no finding. Each `ui-*`
+/// A pack with no `ui/` is the `demo` row: no plugin, no finding. The demo pack
+/// ships the authoring profile its scenes are clean under, so that row also
+/// proves a valid `author/`: a style guide, one voice keyed to its NPC and one
+/// rule of each of the five lint kinds, with no `author.*` finding from the
+/// scenes as they stand (authoring-profile spec §9, §11 rules 16 and 17). Each `ui-*`
 /// pack loads and fails one family of the plugin's folder rules (ui-plugin spec
 /// §2, §7, §15 rules 1–3); `ui-path-escape`'s two findings are a font's license
 /// text and a shipped image, each reported at `ui/plugin.ron`, and `ui-unloaded`

@@ -83,7 +83,9 @@
     "pack_content": [
       "examples/demo-pack/pack.glossary.md",
       "examples/demo-pack/assets/README.md",
-      "examples/demo-pack/AGENT-GUIDE.md"
+      "examples/demo-pack/AGENT-GUIDE.md",
+      "examples/demo-pack/author/style.md",
+      "examples/demo-pack/author/voices/ace.md"
     ]
   },
   "section_links": {

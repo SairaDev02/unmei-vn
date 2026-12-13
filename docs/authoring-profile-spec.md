@@ -10,7 +10,7 @@ keywords:
 ---
 # Authoring profile — build-ready spec
 
-**Status (2026-12-12).** Specified, not built. This page turns the accepted [plugin family requirements](plugin-family.md#6-authoring-profile) A1–A6 into a build-ready spec. The decisions marked *decided 2026-12-12* come from the maintainer's requirements review on [issue #13](https://github.com/SairaDev02/unmei-vn/issues/13). *(Amended 2026-12-13: the maintainer's review of the spec, before the build, adds `whole_words`, `in_check` and the `apostrophe` setting, lets a key name an NPC by its display name, makes the speaker match its own engine piece and records the line-length limit; each change is marked in place.)*
+**Status (2026-12-12).** **Built**, on the integration branch `spec/284-authoring-profile`: the engine module, the draft integration, the check's rules, the demo pack's profile and the amendments §10 lists. This page turns the accepted [plugin family requirements](plugin-family.md#6-authoring-profile) A1–A6 into a build-ready spec. The decisions marked *decided 2026-12-12* come from the maintainer's requirements review on [issue #13](https://github.com/SairaDev02/unmei-vn/issues/13). *(Amended 2026-12-13: the maintainer's review of the spec, before the build, adds `whole_words`, `in_check` and the `apostrophe` setting, lets a key name an NPC by its display name, makes the speaker match its own engine piece and records the line-length limit; each change is marked in place.)* *(Amended 2026-12-13, with the build: every §11 rule passes, and the pages §10 names carry their amendments.)*
 
 **What this spec covers.** A pack's optional `author/` folder: the style guide and per-speaker voices sent to the authoring model on every draft, and the lint rules that reject a drafted line and warn about a hand-written one. Translation guidance (A2's last item) waits for the language-pack spec, which has a reader for it (*decided 2026-12-12*).
 
@@ -165,7 +165,7 @@ In the draft gate the lint ids name rejections, not findings (§5).
 
 **On this page's merge**, each with a dated pointer here: [plugin family](plugin-family.md#6-authoring-profile) A2 (translation guidance moves to the language-pack spec) and §9's authoring-profile items (settled here). The [contract map](architecture.md#contract-map) gains this page's row, marked not built.
 
-**On the build's merge**, because they describe built behavior: [drafting §3 and §4](author-cli-drafting.md#3-context-assembly-what-the-model-sees) (§5); [Pack layout](content-format.md#2-pack-layout) (the optional `author/`); [check and preview §4](check-preview-spec.md#4-rule-ids-c3) (§8's ids); [Crate boundaries](architecture.md#crate-boundaries-and-invariants) (the engine module and its `regex` dependency); and the contract map's row, which drops "not built".
+**On the build's merge**, because they describe built behavior: [drafting §3 and §4](author-cli-drafting.md#3-context-assembly-what-the-model-sees) (§5); [Pack layout](content-format.md#2-pack-layout) (the optional `author/`); [check and preview §4](check-preview-spec.md#4-rule-ids-c3) (§8's ids); [Crate boundaries](architecture.md#crate-boundaries-and-invariants) (the engine module and its `regex` dependency); and the contract map's row, which drops "not built". *(Amended 2026-12-13: the build made each of these, and every page names the date it did.)*
 
 ## 11. Validation rules (the build's test list)
 

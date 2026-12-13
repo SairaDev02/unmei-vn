@@ -126,7 +126,7 @@ Every finding the loader, the check and the preview produce carries one id from 
 | `ui.text.unstyled` | error | A text slot, control, `text` node or `glyph` whose `typography` or tone is set neither on itself nor on an enclosing `Box` ([UI plugin spec §4](ui-plugin-spec.md#4-node-kinds-r2-r4)). |
 | `ui.image.format` | error | A declared image without a `.png` name, or a `.png` whose bytes are not PNG ([UI plugin spec §11](ui-plugin-spec.md#11-the-renderer-and-the-reference-plugin-r16r20-r24-g6)). |
 
-The `author.*` ids are the authoring profile's, and each profile ticket adds its family's ids here as it builds them ([authoring profile spec §8](authoring-profile-spec.md#8-rule-ids)).
+The `author.*` ids are the authoring profile's, and each profile ticket adds its family's ids here as it builds them ([authoring profile spec §8](authoring-profile-spec.md#8-rule-ids)). *(Amended 2026-12-13: every id in the group is built — the folder's, the voices' and the five lint kinds' — so this table is the set `--check` and the draft gate report ([authoring profile spec §10](authoring-profile-spec.md#10-amendments)).)*
 
 The `ui.*` ids are the UI plugin's, and each plugin ticket adds its family's ids here as it builds them ([UI plugin spec §8](ui-plugin-spec.md#8-findings-and-the-plugin-outcome-r14-r15-r21)).
 
