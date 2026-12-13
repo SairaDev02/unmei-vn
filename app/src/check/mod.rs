@@ -48,7 +48,7 @@ pub fn run(pack_root: &Path, format: Format) -> u8 {
         }
     };
     if let (Some(profile), Some(pack)) = (profile.profile(), pack.as_ref()) {
-        findings.extend(unmei_engine::author::voice_findings(profile, pack));
+        findings.extend(unmei_engine::author::findings(profile, pack));
     }
     if let Some(pack) = pack.as_ref() {
         findings.extend(unmei_engine::flow::findings(pack));

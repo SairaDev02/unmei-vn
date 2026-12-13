@@ -13,8 +13,14 @@
 //! guide's text, then each voice's — and each pass ends the profile when it found
 //! an error, so a folder that breaks a cap is never read on and a profile at a
 //! version this build does not read is never judged further.
+//!
+//! The rules stay authored until a pack is at hand, because a `scenes` filter
+//! names the pack's scenes: [`findings`] validates them against the pack and
+//! lints its say-lines, and [`Linter`] is the same judgement for the lines a
+//! draft produces.
 
 mod caps;
+mod lint;
 mod profile;
 mod source;
 mod voices;
@@ -22,13 +28,15 @@ mod voices;
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use crate::finding::{rules, sort_findings, Finding};
+use crate::content::Pack;
+use crate::finding::{rules, sort_findings, Finding, Severity};
 use crate::plugin_folder::{FileCaps, Folder, Rules};
 
 pub use self::caps::{
     MAX_FILES, MAX_FILE_BYTES, MAX_LIST_ENTRIES, MAX_RULES, MAX_SAMPLES, MAX_TOTAL_BYTES,
     MAX_VOICES,
 };
+pub use self::lint::{Break, Linter};
 pub use self::profile::{Rule, FORMAT_VERSION};
 pub use self::source::{MemorySource, Source};
 pub use self::voices::{voice_findings, Voice};
@@ -174,4 +182,21 @@ pub fn load_from(source: &dyn Source) -> ProfileOutcome {
         voices,
         rules: profile.rules,
     })
+}
+
+/// Every finding a loaded pack gives a loaded profile (spec §2, §3, §6): an
+/// invalid rule or a voice two keys name twice, else the lint of every say-line
+/// beside the voices no line matches. An `author.*` error reports alone, so no
+/// lint warning and no unmatched voice sits beside it (§11 rule 10).
+pub fn findings(profile: &AuthorProfile, pack: &Pack) -> Vec<Finding> {
+    let mut findings = voice_findings(profile, pack);
+    findings.extend(lint::findings(profile, pack));
+    if findings
+        .iter()
+        .any(|finding| finding.severity == Severity::Error)
+    {
+        findings.retain(|finding| finding.severity == Severity::Error);
+    }
+    sort_findings(&mut findings);
+    findings
 }

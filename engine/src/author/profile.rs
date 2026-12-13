@@ -64,7 +64,10 @@ pub struct Voice {
 /// RON, and a kind this build does not know reads as its authored name. The
 /// values are the spellings the profile authored: a `punctuation` setting and a
 /// `kind` are judged where they are used, so a name this build does not know is
-/// an invalid rule and never a parse failure.
+/// an invalid rule and never a parse failure. A field is `Some` exactly when the
+/// profile sets it, its booleans included, so a rule that carries another
+/// kind's field is caught however that field is set; the evaluation supplies
+/// each field's default.
 #[derive(Clone, Debug, PartialEq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Rule {
@@ -77,11 +80,11 @@ pub struct Rule {
     #[serde(default, deserialize_with = "some")]
     pub words: Option<Vec<String>>,
     /// `banned`: whether an entry matches only the spelling it is written in.
-    #[serde(default)]
-    pub case_sensitive: bool,
+    #[serde(default, deserialize_with = "some")]
+    pub case_sensitive: Option<bool>,
     /// `banned`: whether an entry matches at word boundaries only.
-    #[serde(default = "yes")]
-    pub whole_words: bool,
+    #[serde(default, deserialize_with = "some")]
+    pub whole_words: Option<bool>,
     /// `speakers`: the speaker keys a line may use.
     #[serde(default, deserialize_with = "some")]
     pub allowed: Option<Vec<String>>,

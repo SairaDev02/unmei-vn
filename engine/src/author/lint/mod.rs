@@ -1,0 +1,269 @@
+//! The profile's lint rules, validated once and evaluated against a say-line's
+//! text (authoring-profile spec §3, §6).
+//!
+//! [`validation`] judges each rule's own fields before any line is read, and any
+//! error there stops the lint, so no line is judged beside a guess (§11 rule 10).
+//! The rules that pass are evaluated by [`Linter`]: the check drives it over every
+//! say-line of every parsed scene, and `unmei author draft` calls it on the lines
+//! it drafted, where a rule set `in_check: false` still applies. A break is one
+//! finding per rule per line.
+//!
+//! The matchers live here beside the kinds' evaluation, and the forbidden
+//! punctuation forms are [`punctuation`]'s.
+
+mod punctuation;
+mod validation;
+
+use std::borrow::Cow;
+
+use crate::content::{Line, Pack, Speakers};
+use crate::finding::{rules, sort_findings, Finding};
+
+use self::punctuation::Punctuation;
+use super::profile;
+use super::{AuthorProfile, FOLDER};
+
+/// One rule a say-line breaks: the rule's finding id and the message the check
+/// reports or a draft rejection carries.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Break {
+    /// The rule's id, one of spec §8's lint ids.
+    pub rule: &'static str,
+    /// The message naming what the line does and what the rule allows.
+    pub message: String,
+}
+
+/// A profile's rules, validated once and ready to judge say-lines (spec §3).
+/// Its filters read the pack's speakers through the family's speaker match.
+pub struct Linter<'a> {
+    speakers: Speakers<'a>,
+    rules: Vec<Checked>,
+}
+
+/// One rule whose own fields are valid, with the filters that decide the lines
+/// it judges.
+struct Checked {
+    kind: Kind,
+    /// The speaker keys the rule applies to; empty means every speaker.
+    only_speakers: Vec<String>,
+    /// The scene ids the rule applies to; empty means every scene.
+    only_scenes: Vec<String>,
+    /// Whether the check lints with it; `false` shapes drafts only.
+    in_check: bool,
+}
+
+impl<'a> Linter<'a> {
+    /// Validate every rule, or the rules ready to judge a line. The errors are
+    /// `author.rule.invalid`, in the check's own order.
+    pub fn new(profile: &AuthorProfile, pack: &'a Pack) -> Result<Linter<'a>, Vec<Finding>> {
+        let file = FOLDER.display(profile::FILE);
+        let mut findings = Vec::new();
+        let mut rules = Vec::with_capacity(profile.rules.len());
+        for (index, rule) in profile.rules.iter().enumerate() {
+            let Some(kind) = validation::check(index, rule, pack, &file, &mut findings) else {
+                continue;
+            };
+            rules.push(Checked {
+                kind,
+                only_speakers: rule.speakers.clone(),
+                only_scenes: rule.scenes.clone(),
+                in_check: rule.in_check,
+            });
+        }
+        if !findings.is_empty() {
+            sort_findings(&mut findings);
+            return Err(findings);
+        }
+        Ok(Linter {
+            speakers: Speakers::new(&pack.npcs),
+            rules,
+        })
+    }
+
+    /// What one say-line breaks under every rule whose filters apply, the ones
+    /// set `in_check: false` included: the draft gate's judgement (spec §5).
+    pub fn judge(&self, scene: &str, speaker: &str, text: &str) -> Vec<Break> {
+        self.judge_where(scene, speaker, text, |_| true)
+    }
+
+    /// What one say-line breaks under the rules the check lints with, which are
+    /// every rule but those set `in_check: false` (spec §3, §6).
+    pub fn judge_in_check(&self, scene: &str, speaker: &str, text: &str) -> Vec<Break> {
+        self.judge_where(scene, speaker, text, |rule| rule.in_check)
+    }
+
+    fn judge_where(
+        &self,
+        scene: &str,
+        speaker: &str,
+        text: &str,
+        keep: impl Fn(&Checked) -> bool,
+    ) -> Vec<Break> {
+        self.rules
+            .iter()
+            .filter(|rule| keep(rule))
+            .filter(|rule| rule.applies(&self.speakers, scene, speaker))
+            .filter_map(|rule| rule.judge(&self.speakers, speaker, text))
+            .collect()
+    }
+}
+
+impl Checked {
+    /// Whether the `speakers` and `scenes` filters both take this line (spec §3).
+    fn applies(&self, speakers: &Speakers, scene: &str, speaker: &str) -> bool {
+        let in_scene =
+            self.only_scenes.is_empty() || self.only_scenes.iter().any(|id| id.as_str() == scene);
+        let by_speaker = self.only_speakers.is_empty()
+            || self
+                .only_speakers
+                .iter()
+                .any(|key| speakers.applies(key, speaker));
+        in_scene && by_speaker
+    }
+
+    /// The message a break carries, when the line breaks this rule.
+    fn judge(&self, speakers: &Speakers, speaker: &str, text: &str) -> Option<Break> {
+        let message = match &self.kind {
+            Kind::MaxLength { max } => over_length(*max, text),
+            Kind::Banned {
+                words,
+                case_sensitive,
+                whole_words,
+            } => banned(words, *case_sensitive, *whole_words, text),
+            Kind::Speakers { allowed } => speaker_not_allowed(allowed, speakers, speaker),
+            Kind::Punctuation(settings) => settings.breaks(text),
+        }?;
+        Some(Break {
+            rule: self.kind.id(),
+            message,
+        })
+    }
+}
+
+/// What one rule rejects, with its kind's fields as the evaluation reads them.
+enum Kind {
+    MaxLength {
+        max: usize,
+    },
+    Banned {
+        words: Vec<String>,
+        case_sensitive: bool,
+        whole_words: bool,
+    },
+    Speakers {
+        allowed: Vec<String>,
+    },
+    Punctuation(Punctuation),
+}
+
+impl Kind {
+    /// The lint id a break under this kind reports (spec §8).
+    fn id(&self) -> &'static str {
+        match self {
+            Kind::MaxLength { .. } => rules::AUTHOR_LINT_LENGTH,
+            Kind::Banned { .. } => rules::AUTHOR_LINT_BANNED,
+            Kind::Speakers { .. } => rules::AUTHOR_LINT_SPEAKER,
+            Kind::Punctuation(_) => rules::AUTHOR_LINT_PUNCTUATION,
+        }
+    }
+}
+
+/// The lint findings a loaded pack gives a loaded profile (spec §3, §6): an
+/// invalid rule reports alone, else every say-line of every parsed scene is
+/// linted by each rule in check whose filters apply.
+pub(super) fn findings(profile: &AuthorProfile, pack: &Pack) -> Vec<Finding> {
+    let linter = match Linter::new(profile, pack) {
+        Ok(linter) => linter,
+        Err(invalid) => return invalid,
+    };
+    let mut findings = Vec::new();
+    for (scene_id, scene) in &pack.scenes {
+        let file = format!("scenes/{scene_id}.unmei");
+        for (index, line) in scene.lines.iter().enumerate() {
+            let Line::Say { speaker, text } = line else {
+                continue;
+            };
+            for broken in linter.judge_in_check(scene_id, speaker, text) {
+                findings.push(Finding::warning_at_line(
+                    &file,
+                    scene.source_line(index),
+                    broken.rule,
+                    broken.message,
+                ));
+            }
+        }
+    }
+    sort_findings(&mut findings);
+    findings
+}
+
+/// `max_length`: the line holds more than `max` Unicode scalar values, so a
+/// combining mark counts as one (spec §3).
+fn over_length(max: usize, text: &str) -> Option<String> {
+    let count = text.chars().count();
+    (count > max)
+        .then(|| format!("the line holds {count} Unicode scalar values; the rule allows {max}"))
+}
+
+/// `banned`: the first entry the text carries, as the profile spells it.
+fn banned(words: &[String], case_sensitive: bool, whole_words: bool, text: &str) -> Option<String> {
+    words
+        .iter()
+        .find(|word| occurs(word, case_sensitive, whole_words, text))
+        .map(|word| format!("the line contains the banned entry `{word}`"))
+}
+
+/// Whether `word` occurs in `text`, at a word boundary when `whole_words` asks
+/// and ignoring case unless `case_sensitive` does. An empty entry occurs
+/// nowhere, since it would otherwise break every line.
+fn occurs(word: &str, case_sensitive: bool, whole_words: bool, text: &str) -> bool {
+    let (Some(first), Some(last)) = (word.chars().next(), word.chars().next_back()) else {
+        return false;
+    };
+    let (text, word) = if case_sensitive {
+        (Cow::Borrowed(text), Cow::Borrowed(word))
+    } else {
+        (
+            Cow::Owned(text.to_lowercase()),
+            Cow::Owned(word.to_lowercase()),
+        )
+    };
+    if !whole_words {
+        return text.contains(word.as_ref());
+    }
+    text.match_indices(word.as_ref()).any(|(offset, _)| {
+        let before = text[..offset].chars().next_back();
+        let after = text[offset + word.len()..].chars().next();
+        bounded(first, before) && bounded(last, after)
+    })
+}
+
+/// Whether the entry's edge sits on a word boundary: a word character there must
+/// face a character that is not part of a word, and the text's own edge is one.
+fn bounded(edge: char, neighbour: Option<char>) -> bool {
+    !is_word(edge) || neighbour.is_none_or(|next| !is_word(next))
+}
+
+/// Whether a character is part of a word for Unicode's word boundaries: a
+/// letter, a digit or an underscore. A run of Chinese or Japanese characters is
+/// therefore one word, which is why such a pack sets `whole_words: false`
+/// (spec §3).
+fn is_word(character: char) -> bool {
+    character.is_alphanumeric() || character == '_'
+}
+
+/// `speakers`: the line's speaker is neither `Narrator` nor one the `allowed`
+/// keys match (spec §3, §11 rule 8). `Narrator` goes through the same match,
+/// which reads it as the raw speaker text it is.
+fn speaker_not_allowed(allowed: &[String], speakers: &Speakers, speaker: &str) -> Option<String> {
+    let narrates = speakers.applies("Narrator", speaker);
+    let matches = allowed.iter().any(|key| speakers.applies(key, speaker));
+    if narrates || matches {
+        return None;
+    }
+    let names: Vec<String> = allowed.iter().map(|key| format!("`{key}`")).collect();
+    Some(format!(
+        "the line is spoken by `{speaker}`; the rule allows {}",
+        names.join(", ")
+    ))
+}
