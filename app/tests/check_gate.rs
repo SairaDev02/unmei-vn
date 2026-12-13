@@ -104,13 +104,18 @@ impl Expectation {
 /// own panel paints over its Yes button and its label: a dialog's dimmer excuses
 /// the page behind it, not the controls it holds.
 ///
-/// The `author-*` packs are the profile's (authoring-profile spec §1, §2, §7). In
-/// `author-voice-unmatched` three voices meet three say-lines: one keys its NPC
-/// by id, one keys a speaker with no NPC by its text, and the third matches
-/// nothing, so warnings alone still exit 0. In `author-voice-escape` the first
-/// voice names a file outside `author/`, which is judged before any read, and the
-/// second is unmatched — an author error reports no unmatched voice (spec §11
-/// rule 10).
+/// The `author-*` packs are the profile's (authoring-profile spec §1, §2, §3,
+/// §7). In `author-voice-unmatched` three voices meet three say-lines: one keys
+/// its NPC by id, one keys a speaker with no NPC by its text, and the third
+/// matches nothing, so warnings alone still exit 0. In `author-voice-escape` the
+/// first voice names a file outside `author/`, which is judged before any read,
+/// and the second is unmatched — an author error reports no unmatched voice
+/// (spec §11 rule 10). In `author-lint-kinds` four rules break one hand-written
+/// line each, `Narrator`'s included, and the same profile's `in_check: false`
+/// rule and its `speakers` and `scenes` filters add nothing while the
+/// `scenes`-filtered one breaks `extra`'s line and not `main`'s. In
+/// `author-rule-invalid` a `max: 0` rule reports alone, so the banned rule
+/// beside it lints none of the line that breaks it (rules 7 and 10).
 const EXPECTATIONS: &[Expectation] = &[
     Expectation {
         pack: "demo",
@@ -265,6 +270,24 @@ const EXPECTATIONS: &[Expectation] = &[
         errors: 1,
         warnings: 0,
         findings: &[("author/profile.ron", "author.path.escape")],
+    },
+    Expectation {
+        pack: "author-lint-kinds",
+        errors: 0,
+        warnings: 5,
+        findings: &[
+            ("scenes/extra.unmei", "author.lint.banned"),
+            ("scenes/main.unmei", "author.lint.length"),
+            ("scenes/main.unmei", "author.lint.banned"),
+            ("scenes/main.unmei", "author.lint.speaker"),
+            ("scenes/main.unmei", "author.lint.punctuation"),
+        ],
+    },
+    Expectation {
+        pack: "author-rule-invalid",
+        errors: 1,
+        warnings: 0,
+        findings: &[("author/profile.ron", "author.rule.invalid")],
     },
     Expectation {
         pack: "ui-no-manifest",
@@ -678,6 +701,8 @@ fn two_runs_over_the_same_pack_give_byte_identical_json() {
         "unreferenced",
         "author-voice-unmatched",
         "author-voice-escape",
+        "author-lint-kinds",
+        "author-rule-invalid",
         "ui-no-manifest",
         "ui-version",
         "ui-parse",

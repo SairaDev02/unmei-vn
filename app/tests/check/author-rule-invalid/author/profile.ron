@@ -1,0 +1,7 @@
+(
+    format_version: 1,
+    rules: [
+        (kind: "banned", words: ["okay"]),
+        (kind: "max_length", max: 0),
+    ],
+)

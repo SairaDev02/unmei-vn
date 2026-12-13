@@ -175,8 +175,8 @@ fn the_profile_carries_the_style_guide_the_voices_and_the_rules() {
     let banned = &profile.rules[1];
     assert_eq!(banned.kind, "banned");
     assert_eq!(banned.words.as_deref(), Some(&["okay".to_string()][..]));
-    assert!(!banned.case_sensitive);
-    assert!(banned.whole_words);
+    assert_eq!(banned.case_sensitive, Some(false));
+    assert_eq!(banned.whole_words, Some(true));
     let scoped = &profile.rules[4];
     assert_eq!(scoped.max, Some(60));
     assert_eq!(scoped.speakers, ["Narrator"]);
