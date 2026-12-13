@@ -201,6 +201,17 @@ impl Io {
     }
 }
 
+/// Write an `author/` folder into the fixture pack, with the profile's own entry
+/// point as its only reader: the loader never sees it, so the pack stays the one
+/// `fixture` loaded.
+fn write_profile(root: &Path, files: &[(&str, &str)]) {
+    for (relative, text) in files {
+        let path = root.join(relative);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+}
+
 fn valid_npc_reply() -> String {
     serde_json::json!({
         "GEN": {
@@ -649,6 +660,125 @@ async fn draft_dry_run_accept_writes_nothing() {
         std::fs::read(fx.root.join("scenes/first_meeting.unmei")).unwrap(),
         before,
         "--dry-run writes nothing"
+    );
+}
+
+/// Rule 14: a profile with an error finding prints its findings in the check's
+/// text form, writes nothing and asks the provider for nothing.
+#[tokio::test]
+async fn an_invalid_profile_stops_the_draft_before_any_provider_call() {
+    let fx = fixture();
+    let before = std::fs::read(fx.root.join("scenes/first_meeting.unmei")).unwrap();
+    write_profile(
+        &fx.root,
+        &[(
+            "author/profile.ron",
+            "(format_version: 2, voices: { \"ace\": (text: \"Dry.\") })",
+        )],
+    );
+    let chat = Chat::structured(vec![Ok(valid_draft_reply())]);
+    let mut io = Io::new("");
+
+    let err = runner::run_draft(draft_once(&fx, &chat), &mut io.terminal())
+        .await
+        .expect_err("an invalid profile stops the command");
+
+    assert_eq!(
+        io.err(),
+        "error: author/profile.ron: format_version: format_version is 2; this build reads version 1 [author.version]\n",
+        "the finding prints as the check displays it"
+    );
+    assert!(err.to_string().contains("authoring profile"), "{err}");
+    assert!(
+        chat.structured_prompts().is_empty() && chat.free_prompts().is_empty(),
+        "no provider request was made"
+    );
+    assert_eq!(
+        std::fs::read(fx.root.join("scenes/first_meeting.unmei")).unwrap(),
+        before,
+        "nothing was written"
+    );
+}
+
+/// The duplicate-key rule reaches the draft's own gate: two voice keys naming one
+/// speaker are `author.parse`, so the command stops as any invalid profile does
+/// (spec §2, §11 rule 14).
+#[tokio::test]
+async fn two_voice_keys_naming_one_speaker_stop_the_draft_before_any_provider_call() {
+    let fx = fixture();
+    let before = std::fs::read(fx.root.join("scenes/first_meeting.unmei")).unwrap();
+    write_profile(
+        &fx.root,
+        &[(
+            "author/profile.ron",
+            "(format_version: 1, voices: { \"ace\": (text: \"Dry.\"), \"Ace\": (text: \"Dry and clipped.\") })",
+        )],
+    );
+    let chat = Chat::structured(vec![Ok(valid_draft_reply())]);
+    let mut io = Io::new("");
+
+    runner::run_draft(draft_once(&fx, &chat), &mut io.terminal())
+        .await
+        .expect_err("two keys naming one speaker stop the command");
+
+    assert_eq!(
+        io.err(),
+        "error: author/profile.ron: voices.ace: the voice keys `Ace` and `ace` name the same speaker [author.parse]\n"
+    );
+    assert!(
+        chat.structured_prompts().is_empty() && chat.free_prompts().is_empty(),
+        "no provider request was made"
+    );
+    assert_eq!(
+        std::fs::read(fx.root.join("scenes/first_meeting.unmei")).unwrap(),
+        before,
+        "nothing was written"
+    );
+}
+
+/// Rule 11, voices half: the drafting context carries the style guide, every
+/// voice and that voice's samples, and the provider receives them.
+#[tokio::test]
+async fn the_draft_prompt_carries_the_style_guide_and_every_voice() {
+    let fx = fixture();
+    write_profile(
+        &fx.root,
+        &[
+            (
+                "author/profile.ron",
+                "(format_version: 1, style_guide: \"style.md\", voices: { \
+                 \"ace\": (file: \"voices/ace.md\", samples: [\"...Fine. Don't talk.\"]), \
+                 \"Narrator\": (text: \"Plain, present tense, no asides.\") })",
+            ),
+            ("author/style.md", "Short sentences. Never a semicolon."),
+            ("author/voices/ace.md", "Clipped and guarded."),
+        ],
+    );
+    let chat = Chat::structured(vec![Ok(valid_draft_reply())]);
+    let mut io = Io::new("\naccept\n");
+
+    runner::run_draft(draft_command(&fx, &chat, false), &mut io.terminal())
+        .await
+        .unwrap();
+
+    let prompts = chat.structured_prompts();
+    let prompt = &prompts[0];
+    assert!(
+        prompt.contains("Short sentences. Never a semicolon."),
+        "the style guide: {prompt}"
+    );
+    assert!(
+        prompt.contains("--- voice `ace` ---") && prompt.contains("Clipped and guarded."),
+        "the file voice: {prompt}"
+    );
+    assert!(
+        prompt.contains("...Fine. Don't talk."),
+        "the voice's samples: {prompt}"
+    );
+    assert!(
+        prompt.contains("--- voice `Narrator` ---")
+            && prompt.contains("Plain, present tense, no asides."),
+        "the inline voice: {prompt}"
     );
 }
 

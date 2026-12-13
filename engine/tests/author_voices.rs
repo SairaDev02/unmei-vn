@@ -8,7 +8,7 @@ use std::path::PathBuf;
 
 use unmei_engine::author::{self, AuthorProfile, MemorySource};
 use unmei_engine::finding::{rules, Finding, Severity};
-use unmei_engine::{Line, Manifest, Npc, Pack, Scene};
+use unmei_engine::{Line, Manifest, Npc, Pack, Scene, Speakers};
 
 fn reported(findings: &[Finding]) -> Vec<(&str, String, &str)> {
     findings
@@ -114,6 +114,37 @@ fn two_keys_naming_one_speaker_are_a_parse_failure() {
         "the finding names both keys: {message}"
     );
     assert_eq!(findings[0].severity, Severity::Error);
+}
+
+/// The profile's own load decides this rule too, so a command that reads the
+/// profile before any provider call never drafts over a folder the check
+/// rejects by that same rule (spec §2, §11 rules 5, 14).
+#[test]
+fn the_profiles_own_load_reports_two_keys_naming_one_speaker() {
+    let source = MemorySource::from_text(&[(
+        "profile.ron",
+        "(format_version: 1, voices: { \"ace\": (text: \"Dry.\"), \"Ace\": (text: \"Dry and clipped.\") })",
+    )]);
+    let pack = pack(&[("ace", "Ace Tanaka")], &[&["Ace Tanaka"]]);
+    let cast = Speakers::new(&pack.npcs);
+
+    let outcome = author::load_from_with_cast(&source, &cast);
+
+    assert_eq!(
+        reported(outcome.findings()),
+        [(
+            "author/profile.ron",
+            "voices.ace".to_string(),
+            rules::AUTHOR_PARSE
+        )],
+        "the load reports what the check reports: {outcome:?}"
+    );
+    assert_eq!(outcome.profile(), None, "a failed profile has none");
+    let message = &outcome.findings()[0].message;
+    assert!(
+        message.contains("`Ace`") && message.contains("`ace`"),
+        "the finding names both keys: {message}"
+    );
 }
 
 /// A key applies to a line by the NPC's name, by the NPC's id ignoring case and,

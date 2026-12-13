@@ -38,25 +38,16 @@ enum Guidance<'a> {
 /// name one speaker are the parse rule, and a key no say-line's speaker matches
 /// in any scene is one warning. An error reports alone, so nothing is guessed
 /// beside it (spec §11 rule 10).
+///
+/// [`key_collisions`] is the profile's own rule — [`super::load_with_cast`] runs
+/// it — but the profile's cast-less load cannot resolve a key that names an NPC
+/// by its display name, so the check, which holds the pack, decides it here too.
 pub fn voice_findings(profile: &AuthorProfile, pack: &Pack) -> Vec<Finding> {
     let speakers = Speakers::new(&pack.npcs);
     let file = FOLDER.display(profile::FILE);
     let keys: Vec<&String> = profile.voices.keys().collect();
 
-    let mut findings = Vec::new();
-    for (index, key) in keys.iter().enumerate() {
-        let earlier = keys[..index]
-            .iter()
-            .find(|earlier| speakers.applies(key, earlier));
-        if let Some(earlier) = earlier {
-            findings.push(Finding::new(
-                file.clone(),
-                Location::Field(format!("voices.{key}")),
-                rules::AUTHOR_PARSE,
-                format!("the voice keys `{earlier}` and `{key}` name the same speaker"),
-            ));
-        }
-    }
+    let mut findings = key_collisions(&keys, &speakers, &file);
     if !findings.is_empty() {
         return findings;
     }
@@ -81,6 +72,26 @@ pub fn voice_findings(profile: &AuthorProfile, pack: &Pack) -> Vec<Finding> {
     findings
 }
 
+/// Two voice keys that resolve to one speaker are one voice written twice
+/// (spec §2, §8), reported on the later of the two in key order.
+fn key_collisions(keys: &[&String], cast: &Speakers<'_>, file: &str) -> Vec<Finding> {
+    let mut findings = Vec::new();
+    for (index, key) in keys.iter().enumerate() {
+        let earlier = keys[..index]
+            .iter()
+            .find(|earlier| cast.applies(key, earlier));
+        if let Some(earlier) = earlier {
+            findings.push(Finding::new(
+                file,
+                Location::Field(format!("voices.{key}")),
+                rules::AUTHOR_PARSE,
+                format!("the voice keys `{earlier}` and `{key}` name the same speaker"),
+            ));
+        }
+    }
+    findings
+}
+
 /// Whether the say-line is spoken by a speaker the key names.
 fn spoken_by(speakers: &Speakers, line: &Line, key: &str) -> bool {
     match line {
@@ -89,13 +100,24 @@ fn spoken_by(speakers: &Speakers, line: &Line, key: &str) -> bool {
     }
 }
 
-/// Resolve every voice, or report the ones that fail and resolve none.
+/// Resolve every voice, or report the ones that fail and resolve none. `cast` is
+/// the pack's speaker match: §2's duplicate-key rule resolves two keys through
+/// it, so a folder read alone (`cast` is `None`) leaves that rule to its caller.
 pub(super) fn resolve(
     profile: &Profile,
     source: &dyn Source,
+    cast: Option<&Speakers<'_>>,
     findings: &mut Vec<Finding>,
 ) -> Option<BTreeMap<String, Voice>> {
     let file = source.display(profile::FILE);
+    if let Some(cast) = cast {
+        let keys: Vec<&String> = profile.voices.keys().collect();
+        findings.extend(key_collisions(&keys, cast, &file));
+        if !findings.is_empty() {
+            return None;
+        }
+    }
+
     let mut validated = Vec::with_capacity(profile.voices.len());
     for (key, voice) in &profile.voices {
         if let Some(guidance) = check(key, voice, &file, findings) {

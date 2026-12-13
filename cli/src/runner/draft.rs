@@ -4,7 +4,8 @@
 use std::collections::HashSet;
 use std::path::Path;
 
-use unmei_engine::{read_pack_text, Pack};
+use unmei_engine::author;
+use unmei_engine::{read_pack_text, Pack, Speakers};
 
 use super::{write_missing_pin_notes, RunnerError, RunnerOutcome, Terminal};
 use crate::draft;
@@ -44,6 +45,7 @@ pub async fn run_draft<C: AuthorChat>(
     let target = SceneTarget::new(command.scene_id)?;
     let checked = CheckedPack::new(command.pack)?;
     checked.require_scene(target.id())?;
+    require_a_valid_profile(&command, terminal)?;
 
     if command.interactive {
         return draft_interactive(&command, terminal).await;
@@ -55,6 +57,28 @@ pub async fn run_draft<C: AuthorChat>(
         terminal,
     )?;
     draft_one_shot(&command, terminal).await
+}
+
+/// Read the pack's authoring profile, and stop the command on any finding
+/// (authoring-profile spec §4, §11 rule 14).
+///
+/// This runs before any provider call and before the brief, so a profile the
+/// check rejects costs no request and no prompt; the findings print in the
+/// check's own text form. The profile has its own entry point, so the player's
+/// boot, a Keiko take and `--preview` never reach it.
+fn require_a_valid_profile<C: AuthorChat>(
+    command: &DraftCommand<'_, C>,
+    terminal: &mut Terminal<'_>,
+) -> Result<(), RunnerError> {
+    let cast = Speakers::new(&command.pack.npcs);
+    let outcome = author::load_with_cast(command.pack_root, &cast);
+    if outcome.findings().is_empty() {
+        return Ok(());
+    }
+    for finding in outcome.findings() {
+        writeln!(terminal.err, "{}", finding.text_line())?;
+    }
+    Err(RunnerError::DraftProfile)
 }
 
 /// One-shot drafting: generate → preview → write (or `--dry-run`), retries

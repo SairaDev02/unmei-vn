@@ -12,7 +12,9 @@
 //! folder's file caps, the profile and its version, its own caps, the style
 //! guide's text, then each voice's — and each pass ends the profile when it found
 //! an error, so a folder that breaks a cap is never read on and a profile at a
-//! version this build does not read is never judged further.
+//! version this build does not read is never judged further. §2's duplicate-key
+//! rule is the one pass that also needs the pack: [`load_with_cast`] is the entry
+//! point that has it, and [`load`] reads the folder alone.
 
 mod caps;
 mod profile;
@@ -22,6 +24,7 @@ mod voices;
 use std::collections::BTreeMap;
 use std::path::Path;
 
+use crate::content::Speakers;
 use crate::finding::{rules, sort_findings, Finding};
 use crate::plugin_folder::{FileCaps, Folder, Rules};
 
@@ -114,9 +117,23 @@ impl ProfileOutcome {
 }
 
 /// Read the profile in `pack_root`'s `author/` folder (spec §1, §4).
+///
+/// This is the folder alone: §2's duplicate-key rule needs the pack's cast to
+/// resolve two keys that name one speaker, so it is [`load_with_cast`]'s.
 pub fn load(pack_root: &Path) -> ProfileOutcome {
+    open_cast(pack_root, None)
+}
+
+/// Read the profile with the pack's cast, which completes §2's duplicate-key
+/// rule. `unmei author draft` reads the profile this way before any provider
+/// call, so a profile the check rejects never reaches a draft (spec §11 rule 14).
+pub fn load_with_cast(pack_root: &Path, cast: &Speakers<'_>) -> ProfileOutcome {
+    open_cast(pack_root, Some(cast))
+}
+
+fn open_cast(pack_root: &Path, cast: Option<&Speakers<'_>>) -> ProfileOutcome {
     match FOLDER.open(pack_root) {
-        Ok(Some(source)) => load_from(&source),
+        Ok(Some(source)) => load_from_cast(&source, cast),
         Ok(None) => ProfileOutcome::Absent,
         Err(findings) => ProfileOutcome::failed(findings),
     }
@@ -124,6 +141,15 @@ pub fn load(pack_root: &Path) -> ProfileOutcome {
 
 /// Run every file rule over one source (spec §7, §8).
 pub fn load_from(source: &dyn Source) -> ProfileOutcome {
+    load_from_cast(source, None)
+}
+
+/// [`load_from`] with the pack's cast, for a profile a caller holds in memory.
+pub fn load_from_with_cast(source: &dyn Source, cast: &Speakers<'_>) -> ProfileOutcome {
+    load_from_cast(source, Some(cast))
+}
+
+fn load_from_cast(source: &dyn Source, cast: Option<&Speakers<'_>>) -> ProfileOutcome {
     // §7's confinement comes first: a path is checked before any file it names
     // is opened, and a source still holding one that leaves the folder stops
     // here.
@@ -166,7 +192,7 @@ pub fn load_from(source: &dyn Source) -> ProfileOutcome {
         return ProfileOutcome::failed(findings);
     }
 
-    let Some(voices) = voices::resolve(&profile, source, &mut findings) else {
+    let Some(voices) = voices::resolve(&profile, source, cast, &mut findings) else {
         return ProfileOutcome::failed(findings);
     };
     ProfileOutcome::Loaded(AuthorProfile {
