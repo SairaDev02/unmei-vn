@@ -12,8 +12,8 @@ use std::collections::BTreeMap;
 
 use crate::finding::{rules, Finding, Location};
 
-use super::file::read_ron;
-use super::source::{check_relative, Source};
+use super::source::{check_relative, read_ron, Source};
+use super::FOLDER;
 
 /// The manifest's file, relative to the plugin folder.
 pub(super) const FILE: &str = "plugin.ron";
@@ -255,7 +255,7 @@ pub(super) fn check(source: &dyn Source, findings: &mut Vec<Finding>) -> Option<
         findings.push(Finding::new(
             file,
             Location::Field("format_version".to_string()),
-            rules::UI_VERSION,
+            FOLDER.rules().version,
             format!(
                 "format_version is {}; this build reads version {FORMAT_VERSION}",
                 manifest.format_version
