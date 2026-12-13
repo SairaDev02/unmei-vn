@@ -620,6 +620,68 @@ fn the_draft_seam_yields_each_break_with_its_rule_and_message() {
     );
 }
 
+/// The prompt's rules half (#293, spec §5): every rule whose `scenes` filter
+/// takes the target scene is restated as one plain instruction, the rules set
+/// `in_check: false` included, and a rule whose filter excludes the target scene
+/// is not restated there.
+#[test]
+fn the_prompt_seam_restates_each_rule_that_applies_to_the_scene() {
+    let profile = profile(
+        "(kind: \"max_length\", max: 60), \
+         (kind: \"banned\", words: [\"okay\"], speakers: [\"ace\"], in_check: false), \
+         (kind: \"pattern\", regex: \"!{2,}\", message: \"One exclamation mark at most.\"), \
+         (kind: \"max_length\", max: 20, scenes: [\"extra\"])",
+    );
+    let pack = pack_of(
+        &[("ace", "Ace Tanaka")],
+        &[
+            ("main", &[say("Narrator", "A line.")]),
+            ("extra", &[say("Narrator", "A line.")]),
+        ],
+    );
+    let linter = Linter::new(&profile, &pack).expect("the rules are valid");
+
+    assert_eq!(
+        linter.scene_rules("main"),
+        [
+            "Keep every line to at most 60 characters.",
+            "Never use any of these banned entries: `okay`. This rule applies only to lines spoken by `ace`.",
+            "Never write a line matching the pattern `!{2,}`: One exclamation mark at most.",
+        ],
+        "the target scene's rules, `in_check: false` included, in profile order"
+    );
+    assert!(
+        linter
+            .scene_rules("extra")
+            .iter()
+            .any(|text| text.contains("at most 20")),
+        "another scene's rule is restated for that scene: {:?}",
+        linter.scene_rules("extra")
+    );
+}
+
+/// The prompt's rules half names the other two kinds' demands in the same plain
+/// wording: who may speak, and the one punctuation form each setting allows
+/// (#293, spec §5).
+#[test]
+fn the_prompt_seam_restates_the_speakers_and_punctuation_kinds() {
+    let profile = profile(
+        "(kind: \"speakers\", allowed: [\"ace\", \"Teacher\"]), \
+         (kind: \"punctuation\", ellipsis: \"three_dots\", dash: \"spaced_en\", \
+          quotes: \"curly\", apostrophe: \"straight\")",
+    );
+    let pack = pack(&[("ace", "Ace Tanaka")], &[say("Narrator", "A line.")]);
+    let linter = Linter::new(&profile, &pack).expect("the rules are valid");
+
+    assert_eq!(
+        linter.scene_rules("main"),
+        [
+            "Never use a speaker other than `ace`, `Teacher`; `Narrator` may always speak.",
+            "Use exactly these forms: three full stops (`...`) for an ellipsis; a spaced en dash (` – `) for a dash; curly double quotation marks (`“ ”`) for quotations; straight apostrophes (`'`). Never use another form.",
+        ]
+    );
+}
+
 /// A `pattern` break is the rule's message itself, as one warning on the line it
 /// matches (spec §3, §11 rule 7).
 #[test]
