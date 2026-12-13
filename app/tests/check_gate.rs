@@ -115,7 +115,12 @@ impl Expectation {
 /// rule and its `speakers` and `scenes` filters add nothing while the
 /// `scenes`-filtered one breaks `extra`'s line and not `main`'s. In
 /// `author-rule-invalid` a `max: 0` rule reports alone, so the banned rule
-/// beside it lints none of the line that breaks it (rules 7 and 10).
+/// beside it lints none of the line that breaks it (rules 7 and 10). In
+/// `author-lint-pattern` four `pattern` rules meet five hand-written lines: the
+/// unfiltered one breaks `main`'s second line, the `speakers`-filtered one
+/// breaks `Teacher`'s line and not Ace's, the `scenes`-filtered one breaks
+/// `extra`'s line and not `main`'s, and the rule set `in_check: false` breaks
+/// neither (rules 7 and 9).
 const EXPECTATIONS: &[Expectation] = &[
     Expectation {
         pack: "demo",
@@ -281,6 +286,16 @@ const EXPECTATIONS: &[Expectation] = &[
             ("scenes/main.unmei", "author.lint.banned"),
             ("scenes/main.unmei", "author.lint.speaker"),
             ("scenes/main.unmei", "author.lint.punctuation"),
+        ],
+    },
+    Expectation {
+        pack: "author-lint-pattern",
+        errors: 0,
+        warnings: 3,
+        findings: &[
+            ("scenes/extra.unmei", "author.lint.pattern"),
+            ("scenes/main.unmei", "author.lint.pattern"),
+            ("scenes/main.unmei", "author.lint.pattern"),
         ],
     },
     Expectation {
@@ -702,6 +717,7 @@ fn two_runs_over_the_same_pack_give_byte_identical_json() {
         "author-voice-unmatched",
         "author-voice-escape",
         "author-lint-kinds",
+        "author-lint-pattern",
         "author-rule-invalid",
         "ui-no-manifest",
         "ui-version",

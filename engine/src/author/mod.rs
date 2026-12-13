@@ -38,7 +38,7 @@ pub use self::caps::{
     MAX_FILES, MAX_FILE_BYTES, MAX_LIST_ENTRIES, MAX_RULES, MAX_SAMPLES, MAX_TOTAL_BYTES,
     MAX_VOICES,
 };
-pub use self::lint::{Break, Linter};
+pub use self::lint::{Break, Linter, MAX_MESSAGE_CHARS, MAX_REGEX_BYTES, MAX_REGEX_CHARS};
 pub use self::profile::{Rule, FORMAT_VERSION};
 pub use self::source::{MemorySource, Source};
 pub use self::voices::{voice_findings, Voice};
