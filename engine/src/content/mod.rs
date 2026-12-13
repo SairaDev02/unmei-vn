@@ -13,10 +13,12 @@ use std::path::PathBuf;
 
 mod decision;
 mod script;
+mod speaker;
 mod state;
 
 pub use decision::{Criteria, Criterion, DecisionConfig, Fallback, QuestionType};
 pub use script::{Line, Scene};
+pub use speaker::Speakers;
 pub use state::{CondOp, Condition, Literal, StateValue};
 
 /// An NPC's structured definition (`npcs/<id>.ron`) — everything the author CLI

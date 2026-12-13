@@ -1,0 +1,7 @@
+(
+    format_version: 1,
+    voices: {
+        "ace": (file: "../ace.md"),
+        "Mira": (text: "Warm, and slow to answer."),
+    },
+)

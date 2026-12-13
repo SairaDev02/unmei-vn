@@ -9,14 +9,15 @@
 //! `unmei author draft` both call [`load`], so a rule means the same in both.
 //!
 //! The passes run in one order — §7's confinement over the source's paths, the
-//! folder's file caps, the profile and its version, its own caps, then the
-//! style guide's text — and each pass ends the profile when it found an error,
-//! so a folder that breaks a cap is never read on and a profile at a version
-//! this build does not read is never judged further.
+//! folder's file caps, the profile and its version, its own caps, the style
+//! guide's text, then each voice's — and each pass ends the profile when it found
+//! an error, so a folder that breaks a cap is never read on and a profile at a
+//! version this build does not read is never judged further.
 
 mod caps;
 mod profile;
 mod source;
+mod voices;
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -28,8 +29,9 @@ pub use self::caps::{
     MAX_FILES, MAX_FILE_BYTES, MAX_LIST_ENTRIES, MAX_RULES, MAX_SAMPLES, MAX_TOTAL_BYTES,
     MAX_VOICES,
 };
-pub use self::profile::{Profile, Rule, Voice, FORMAT_VERSION};
+pub use self::profile::{Rule, FORMAT_VERSION};
 pub use self::source::{MemorySource, Source};
+pub use self::voices::{voice_findings, Voice};
 
 /// The folder a profile lives in, relative to the pack root: its name, the rules
 /// it reports and the file-level caps of §7.
@@ -59,15 +61,16 @@ pub struct StyleGuide {
     pub text: String,
 }
 
-/// A profile that passed every file rule: the style guide's text, and the voices
-/// and rules as the profile authored them. The rules that judge a voice or a
-/// lint rule's own fields belong to the tickets that evaluate them, so this
-/// outcome carries their authored shape unchanged.
+/// A profile that passed every file rule: the style guide's text, every voice's
+/// resolved guidance, and the rules as the profile authored them. The rules that
+/// judge a lint rule's own fields belong to the tickets that evaluate them, so
+/// this outcome carries their authored shape unchanged.
 #[derive(Clone, Debug, PartialEq)]
 pub struct AuthorProfile {
     /// The style guide's text, when the profile names one.
     pub style_guide: Option<StyleGuide>,
-    /// Every voice, by its key.
+    /// Every voice's resolved guidance and samples, by the key the speaker
+    /// match resolves.
     pub voices: BTreeMap<String, Voice>,
     /// Every lint rule, in the order the profile lists them.
     pub rules: Vec<Rule>,
@@ -162,9 +165,13 @@ pub fn load_from(source: &dyn Source) -> ProfileOutcome {
     if !findings.is_empty() {
         return ProfileOutcome::failed(findings);
     }
+
+    let Some(voices) = voices::resolve(&profile, source, &mut findings) else {
+        return ProfileOutcome::failed(findings);
+    };
     ProfileOutcome::Loaded(AuthorProfile {
         style_guide,
-        voices: profile.voices,
+        voices,
         rules: profile.rules,
     })
 }

@@ -160,13 +160,16 @@ fn the_profile_carries_the_style_guide_the_voices_and_the_rules() {
     let keys: Vec<&str> = profile.voices.keys().map(String::as_str).collect();
     assert_eq!(keys, ["Teacher", "ace"]);
     let ace = &profile.voices["ace"];
-    assert_eq!(ace.file.as_deref(), Some("voices/ace.md"));
-    assert_eq!(ace.text, None);
+    assert_eq!(
+        ace.text, "Short sentences.\n",
+        "a voice's Markdown file is read"
+    );
     assert_eq!(ace.samples, ["...Fine. Don't talk."]);
     assert_eq!(
-        profile.voices["Teacher"].text.as_deref(),
-        Some("Clipped and formal. Never uses first names.")
+        profile.voices["Teacher"].text, "Clipped and formal. Never uses first names.",
+        "a voice's inline text is kept as it is written"
     );
+    assert_eq!(profile.voices["Teacher"].samples, [] as [String; 0]);
 
     assert_eq!(profile.rules.len(), 6);
     let banned = &profile.rules[1];
@@ -261,6 +264,85 @@ fn a_style_guide_that_is_not_utf8_reports_the_parse_rule() {
     assert_eq!(
         reported(outcome.findings()),
         [("author/style.md", String::new(), rules::AUTHOR_PARSE)]
+    );
+}
+
+/// A voice gives exactly one of a Markdown file inside `author/` and an inline
+/// string, and both or neither is the parse rule (spec §2, §8, §11 rule 5).
+#[test]
+fn a_voice_with_both_or_neither_of_file_and_text_is_a_parse_failure() {
+    for (name, voices) in [
+        (
+            "both",
+            "{\"ace\": (file: \"voices/ace.md\", text: \"Clipped.\")}",
+        ),
+        ("neither", "{\"ace\": (samples: [\"Fine.\"])}"),
+    ] {
+        let profile = format!("(format_version: 1, voices: {voices})");
+        let source = MemorySource::from_text(&[
+            ("profile.ron", profile.as_str()),
+            ("voices/ace.md", "Short sentences.\n"),
+        ]);
+        let outcome = author::load_from(&source);
+        assert_eq!(
+            reported(outcome.findings()),
+            [(
+                "author/profile.ron",
+                "voices.ace".to_string(),
+                rules::AUTHOR_PARSE
+            )],
+            "{name}"
+        );
+        assert!(outcome.profile().is_none(), "{name}: the profile fails");
+    }
+}
+
+/// A voice file is confined to `author/` like every other path the profile
+/// names, and it is judged before anything reads it (spec §7, §11 rule 4): the
+/// file behind an escaping path would otherwise report its own read failure.
+#[test]
+fn a_voice_file_that_leaves_the_folder_escapes() {
+    for path in ["../ace.md", "/etc/ace.md", "voices/../../ace.md"] {
+        let profile = format!("(format_version: 1, voices: {{\"ace\": (file: \"{path}\")}})");
+        let source = MemorySource::from_text(&[
+            ("profile.ron", profile.as_str()),
+            ("styles/ace.md", "Short sentences.\n"),
+        ]);
+        let outcome = author::load_from(&source);
+        assert_eq!(
+            reported(outcome.findings()),
+            [(
+                "author/profile.ron",
+                "voices.ace.file".to_string(),
+                rules::AUTHOR_PATH_ESCAPE
+            )],
+            "`{path}` escapes"
+        );
+    }
+}
+
+/// A voice file the folder does not hold cannot be read, and one that is not
+/// UTF-8 cannot be parsed (spec §2, §8).
+#[test]
+fn a_voice_file_that_cannot_be_read_or_parsed_reports_its_rule() {
+    let profile = "(format_version: 1, voices: {\"ace\": (file: \"voices/ace.md\")})";
+    let missing = MemorySource::from_text(&[("profile.ron", profile)]);
+    assert_eq!(
+        reported(author::load_from(&missing).findings()),
+        [(
+            "author/voices/ace.md",
+            String::new(),
+            rules::AUTHOR_FILE_READ
+        )]
+    );
+
+    let bytes = MemorySource::new(vec![
+        ("profile.ron".to_string(), profile.as_bytes().to_vec()),
+        ("voices/ace.md".to_string(), vec![0xff, 0xfe]),
+    ]);
+    assert_eq!(
+        reported(author::load_from(&bytes).findings()),
+        [("author/voices/ace.md", String::new(), rules::AUTHOR_PARSE)]
     );
 }
 
