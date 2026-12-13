@@ -1,0 +1,9 @@
+(
+    format_version: 1,
+    rules: [
+        (kind: "pattern", regex: "!{2,}", message: "One exclamation mark at most."),
+        (kind: "pattern", regex: "\\bvery\\b", message: "Cut the intensifier.", speakers: ["Teacher"]),
+        (kind: "pattern", regex: "\\bsorry\\b", message: "Nobody apologises in this pack.", scenes: ["extra"]),
+        (kind: "pattern", regex: "!", message: "No exclamation marks in a drafted line.", in_check: false),
+    ],
+)

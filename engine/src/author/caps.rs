@@ -91,7 +91,8 @@ pub(super) fn check_profile(profile: &Profile, file: &str, findings: &mut Vec<Fi
     }
 }
 
-fn cap(file: &str, path: impl Into<String>, message: String) -> Finding {
+/// An `author.cap` finding: the rule it names and the value the cap found.
+pub(super) fn cap(file: &str, path: impl Into<String>, message: String) -> Finding {
     Finding::new(
         file,
         Location::Field(path.into()),

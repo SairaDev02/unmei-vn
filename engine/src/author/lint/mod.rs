@@ -8,17 +8,22 @@
 //! it drafted, where a rule set `in_check: false` still applies. A break is one
 //! finding per rule per line.
 //!
-//! The matchers live here beside the kinds' evaluation, and the forbidden
-//! punctuation forms are [`punctuation`]'s.
+//! The matchers live here beside the kinds' evaluation, the forbidden
+//! punctuation forms are [`punctuation`]'s, and a `pattern` rule's compiled
+//! expression is [`pattern`]'s.
 
+mod pattern;
 mod punctuation;
 mod validation;
+
+pub use self::pattern::{MAX_MESSAGE_CHARS, MAX_REGEX_BYTES, MAX_REGEX_CHARS};
 
 use std::borrow::Cow;
 
 use crate::content::{Line, Pack, Speakers};
 use crate::finding::{rules, sort_findings, Finding};
 
+use self::pattern::Pattern;
 use self::punctuation::Punctuation;
 use super::profile;
 use super::{AuthorProfile, FOLDER};
@@ -132,6 +137,7 @@ impl Checked {
             } => banned(words, *case_sensitive, *whole_words, text),
             Kind::Speakers { allowed } => speaker_not_allowed(allowed, speakers, speaker),
             Kind::Punctuation(settings) => settings.breaks(text),
+            Kind::Pattern(pattern) => pattern.breaks(text),
         }?;
         Some(Break {
             rule: self.kind.id(),
@@ -154,6 +160,7 @@ enum Kind {
         allowed: Vec<String>,
     },
     Punctuation(Punctuation),
+    Pattern(Pattern),
 }
 
 impl Kind {
@@ -164,6 +171,7 @@ impl Kind {
             Kind::Banned { .. } => rules::AUTHOR_LINT_BANNED,
             Kind::Speakers { .. } => rules::AUTHOR_LINT_SPEAKER,
             Kind::Punctuation(_) => rules::AUTHOR_LINT_PUNCTUATION,
+            Kind::Pattern(_) => rules::AUTHOR_LINT_PATTERN,
         }
     }
 }

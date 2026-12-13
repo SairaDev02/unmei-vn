@@ -480,6 +480,16 @@ fn each_invalid_rule_is_an_author_rule_invalid_error() {
             "(kind: \"speakers\", allowed: [\"ace\"], scenes: [\"ghost\"])",
             "rules[0].scenes",
         ),
+        ("(kind: \"pattern\", regex: \"!{2,}\")", "rules[0].message"),
+        ("(kind: \"pattern\", message: \"No!\")", "rules[0].regex"),
+        (
+            "(kind: \"pattern\", regex: \"!{2,\", message: \"No!\")",
+            "rules[0].regex",
+        ),
+        (
+            "(kind: \"pattern\", regex: \"a\", message: \"No!\", allowed: [\"ace\"])",
+            "rules[0].allowed",
+        ),
     ];
     let pack = pack(&[("ace", "Ace Tanaka")], &[say("Ace Tanaka", "A line.")]);
 
@@ -607,5 +617,256 @@ fn the_draft_seam_yields_each_break_with_its_rule_and_message() {
         linter.judge_in_check("main", "Narrator", "Hello there"),
         [],
         "and not with one set `in_check: false`"
+    );
+}
+
+/// A `pattern` break is the rule's message itself, as one warning on the line it
+/// matches (spec §3, §11 rule 7).
+#[test]
+fn a_pattern_break_is_the_rules_warning_with_the_rules_message() {
+    let profile = profile(
+        "(kind: \"pattern\", regex: \"!{2,}\", message: \"One exclamation mark at most.\")",
+    );
+    let pack = pack(
+        &[],
+        &[
+            say("Narrator", "The gate is locked."),
+            say("Narrator", "Wait!! The gate is locked!"),
+        ],
+    );
+
+    let findings = author::findings(&profile, &pack);
+    assert_eq!(
+        reported(&findings),
+        [(
+            "scenes/main.unmei",
+            "line 2".to_string(),
+            rules::AUTHOR_LINT_PATTERN
+        )],
+        "`!{{2,}}` matches anywhere in the line"
+    );
+    assert_eq!(findings[0].severity, Severity::Warning);
+    assert_eq!(
+        findings[0].message, "One exclamation mark at most.",
+        "the rule's `message` is the finding's message"
+    );
+}
+
+/// A `pattern` rule honours its `speakers` and `scenes` filters and its
+/// `in_check` scope like every other kind (spec §3, §11 rule 7).
+#[test]
+fn a_pattern_rule_honours_its_filters_and_its_scope() {
+    let profile = profile(
+        "(kind: \"pattern\", regex: \"okay\", message: \"No `okay`.\", speakers: [\"Teacher\"]), \
+         (kind: \"pattern\", regex: \"sorry\", message: \"No apologies.\", scenes: [\"extra\"]), \
+         (kind: \"pattern\", regex: \"wait\", message: \"Draft only.\", in_check: false)",
+    );
+    let pack = pack_of(
+        &[("ace", "Ace Tanaka")],
+        &[
+            (
+                "main",
+                &[
+                    say("Ace Tanaka", "Well, okay then."),
+                    say("Teacher", "Well, okay then."),
+                    say("Ace Tanaka", "Sorry, no."),
+                    say("Teacher", "Wait here."),
+                ],
+            ),
+            ("extra", &[say("Ace Tanaka", "Well, sorry, no.")]),
+        ],
+    );
+
+    assert_eq!(
+        reported(&author::findings(&profile, &pack)),
+        [
+            (
+                "scenes/extra.unmei",
+                "line 1".to_string(),
+                rules::AUTHOR_LINT_PATTERN
+            ),
+            (
+                "scenes/main.unmei",
+                "line 2".to_string(),
+                rules::AUTHOR_LINT_PATTERN
+            ),
+        ],
+        "the speaker filter, the scene filter and `in_check: false` each hold"
+    );
+
+    let linter = Linter::new(&profile, &pack).expect("the rules are valid");
+    let breaks = linter.judge("main", "Teacher", "We wait here.");
+    assert_eq!(
+        breaks.len(),
+        1,
+        "a draft is shaped by every rule: {breaks:?}"
+    );
+    assert_eq!(breaks[0].rule, rules::AUTHOR_LINT_PATTERN);
+    assert_eq!(breaks[0].message, "Draft only.");
+    assert_eq!(
+        linter.judge_in_check("main", "Teacher", "We wait here."),
+        [],
+        "and the check does not lint with it"
+    );
+}
+
+/// §7's character cap on one `regex`: 256 characters pass and the 257th is
+/// `author.cap` (spec §11 rules 3 and 9).
+#[test]
+fn the_regex_character_cap_is_the_one_a_pattern_obeys() {
+    let pack = pack(&[], &[say("Narrator", "A line.")]);
+    let rule = |regex: &str| {
+        profile(&format!(
+            "(kind: \"pattern\", regex: \"{regex}\", message: \"Too long.\")"
+        ))
+    };
+
+    let at_cap = rule(&"a".repeat(author::MAX_REGEX_CHARS));
+    assert_eq!(
+        author::findings(&at_cap, &pack),
+        [],
+        "256 characters is the cap and it passes"
+    );
+
+    let findings = author::findings(&rule(&"a".repeat(author::MAX_REGEX_CHARS + 1)), &pack);
+    assert_eq!(
+        reported(&findings),
+        [(
+            "author/profile.ron",
+            "rules[0].regex".to_string(),
+            rules::AUTHOR_CAP
+        )]
+    );
+    assert_eq!(findings[0].severity, Severity::Error);
+    assert!(
+        findings[0].message.contains("256") && findings[0].message.contains("257"),
+        "the message names the cap and the value found: {}",
+        findings[0].message
+    );
+}
+
+/// §7's compiled-size cap on one `regex`: the largest repeated `\w` that
+/// compiles under 1 MiB passes, and the next one is `author.cap` (spec §11
+/// rules 3 and 9). `\w` is Unicode-aware, so each one adds roughly 50 KB to the
+/// compiled program and a 42-character pattern already exceeds the cap, well
+/// under §7's 256-character limit. The rungs are found rather than written down
+/// so a dependency bump that moves the boundary re-measures it.
+#[test]
+fn the_compiled_size_cap_is_the_one_a_pattern_obeys() {
+    let pack = pack(&[], &[say("Narrator", "-")]);
+    let rule = |repeats: usize| {
+        profile(&format!(
+            "(kind: \"pattern\", regex: \"{}\", message: \"Too big.\")",
+            "\\\\w".repeat(repeats)
+        ))
+    };
+    let findings = |repeats: usize| author::findings(&rule(repeats), &pack);
+
+    let mut largest = 1;
+    while findings(largest + 1).is_empty() && largest < 64 {
+        largest += 1;
+    }
+    assert!(
+        largest >= 2,
+        "the cap is not so small that no repeated `\\w` fits"
+    );
+    assert_eq!(
+        findings(largest),
+        [],
+        "{largest} repeated `\\w` compile under the cap and pass"
+    );
+
+    let over = findings(largest + 1);
+    assert_eq!(
+        reported(&over),
+        [(
+            "author/profile.ron",
+            "rules[0].regex".to_string(),
+            rules::AUTHOR_CAP
+        )],
+        "{count} repeated `\\w` are over the cap: {over:?}",
+        count = largest + 1
+    );
+    assert!(
+        over[0]
+            .message
+            .contains(&author::MAX_REGEX_BYTES.to_string()),
+        "the message names the cap: {}",
+        over[0].message
+    );
+}
+
+/// §3's limit on a `pattern`'s `message`: 200 characters pass and the 201st is
+/// `author.rule.invalid`, because §3 constrains the field and §8's cap id covers
+/// §7's caps alone (spec §3, §8).
+#[test]
+fn a_pattern_message_over_200_characters_is_an_invalid_rule() {
+    let pack = pack(&[], &[say("Narrator", "A line.")]);
+    let rule = |message: String| {
+        profile(&format!(
+            "(kind: \"pattern\", regex: \"zzz\", message: \"{message}\")"
+        ))
+    };
+
+    assert_eq!(
+        author::findings(&rule("m".repeat(author::MAX_MESSAGE_CHARS)), &pack),
+        [],
+        "200 characters is the limit and it passes"
+    );
+
+    let findings = author::findings(&rule("m".repeat(author::MAX_MESSAGE_CHARS + 1)), &pack);
+    assert_eq!(
+        reported(&findings),
+        [(
+            "author/profile.ron",
+            "rules[0].message".to_string(),
+            rules::AUTHOR_RULE_INVALID
+        )]
+    );
+    assert_eq!(findings[0].severity, Severity::Error);
+}
+
+/// A `regex` the crate refuses is `author.rule.invalid` carrying the crate's own
+/// reason on one line, so a finding stays one line in the check's report
+/// (spec §3, §11 rule 9).
+#[test]
+fn a_regex_that_fails_to_compile_reports_the_crates_reason_on_one_line() {
+    let profile = profile("(kind: \"pattern\", regex: \"(unclosed\", message: \"Balanced.\")");
+    let pack = pack(&[], &[say("Narrator", "A line.")]);
+
+    let findings = author::findings(&profile, &pack);
+    assert_eq!(
+        reported(&findings),
+        [(
+            "author/profile.ron",
+            "rules[0].regex".to_string(),
+            rules::AUTHOR_RULE_INVALID
+        )]
+    );
+    let message = &findings[0].message;
+    assert!(!message.contains('\n'), "one line: {message}");
+    assert!(
+        message.len() > "the regex does not compile: ".len(),
+        "the crate's reason is there: {message}"
+    );
+}
+
+/// A pattern that backtracks exponentially finishes in time linear in the line,
+/// because the `regex` crate does not backtrack (spec §3, §11 rule 9). The line
+/// is long enough that a backtracking engine could not finish it, and the
+/// ceiling is generous enough that only an unbounded search misses it.
+#[test]
+fn a_pathological_pattern_finishes_in_linear_time() {
+    let profile = profile("(kind: \"pattern\", regex: \"(a+)+b\", message: \"No run.\")");
+    let pack = pack(&[], &[say("Narrator", &"a".repeat(4000))]);
+
+    let start = std::time::Instant::now();
+    let findings = author::findings(&profile, &pack);
+    let elapsed = start.elapsed();
+
+    assert_eq!(findings, [], "`(a+)+b` does not match a run of `a`");
+    assert!(
+        elapsed < std::time::Duration::from_secs(5),
+        "a 4000-character line takes {elapsed:?}, so the search is not linear"
     );
 }

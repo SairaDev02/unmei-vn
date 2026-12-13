@@ -50,6 +50,7 @@ pub const AUTHOR_LINT_LENGTH: &str = "author.lint.length";
 pub const AUTHOR_LINT_BANNED: &str = "author.lint.banned";
 pub const AUTHOR_LINT_SPEAKER: &str = "author.lint.speaker";
 pub const AUTHOR_LINT_PUNCTUATION: &str = "author.lint.punctuation";
+pub const AUTHOR_LINT_PATTERN: &str = "author.lint.pattern";
 
 pub const UI_FILE_READ: &str = "ui.file.read";
 pub const UI_PARSE: &str = "ui.parse";

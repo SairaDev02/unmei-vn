@@ -3,14 +3,18 @@
 //!
 //! An unknown `kind`, a field outside its kind, a `max` of 0 or none, an empty
 //! `words` or `allowed`, a `punctuation` with no setting or a setting this build
-//! does not know, and a `scenes` entry that names no scene in the pack are all
-//! `author.rule.invalid`. The rule is then refused rather than evaluated, so the
-//! lint reports nothing beside a guess (spec §11 rule 10).
+//! does not know, a `pattern` without `regex` or `message` or with a `message`
+//! over its length, and a `scenes` entry that names no scene in the pack are all
+//! `author.rule.invalid`; a `regex` the crate refuses or one over §7's caps is
+//! `author.rule.invalid` and `author.cap`. The rule is then refused rather than
+//! evaluated, so the lint reports nothing beside a guess (spec §11 rule 10).
 
 use crate::content::Pack;
 use crate::finding::{rules, Finding, Location};
 
+use super::super::caps;
 use super::super::profile::Rule;
+use super::pattern::{Pattern, Refusal, MAX_MESSAGE_CHARS, MAX_REGEX_BYTES, MAX_REGEX_CHARS};
 use super::punctuation::{Dash, Ellipsis, Mark, Punctuation};
 use super::Kind;
 
@@ -29,15 +33,15 @@ pub(super) fn check(
             file,
             Some("kind"),
             format!(
-                "`{}` is not a kind this build reads; it reads `max_length`, `banned`, `speakers` and `punctuation`",
+                "`{}` is not a kind this build reads; it reads `max_length`, `banned`, `speakers`, `punctuation` and `pattern`",
                 rule.kind
             ),
             findings,
         );
         return None;
     };
-    for (field, set) in set_fields(rule) {
-        if set && !name.fields().contains(&field) {
+    for (field, takes, set) in KIND_FIELDS {
+        if set(rule) && *takes != name {
             invalid(
                 index,
                 file,
@@ -52,18 +56,20 @@ pub(super) fn check(
         KindName::Banned => banned_kind(index, rule, file, findings)?,
         KindName::Speakers => speakers_kind(index, rule, file, findings)?,
         KindName::Punctuation => punctuation_kind(index, rule, file, findings)?,
+        KindName::Pattern => pattern_kind(index, rule, file, findings)?,
     };
     check_scenes(index, rule, pack, file, findings);
     Some(kind)
 }
 
-/// The kind a rule's `kind` names, which this build reads four of (spec §3).
+/// The kind a rule's `kind` names, which this build reads five of (spec §3).
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum KindName {
     MaxLength,
     Banned,
     Speakers,
     Punctuation,
+    Pattern,
 }
 
 impl KindName {
@@ -73,38 +79,40 @@ impl KindName {
             "banned" => Some(KindName::Banned),
             "speakers" => Some(KindName::Speakers),
             "punctuation" => Some(KindName::Punctuation),
+            "pattern" => Some(KindName::Pattern),
             _ => None,
         }
     }
-
-    /// The fields this kind takes; a field outside them is an invalid rule.
-    fn fields(self) -> &'static [&'static str] {
-        match self {
-            KindName::MaxLength => &["max"],
-            KindName::Banned => &["words", "case_sensitive", "whole_words"],
-            KindName::Speakers => &["allowed"],
-            KindName::Punctuation => &["ellipsis", "dash", "quotes", "apostrophe"],
-        }
-    }
 }
 
-/// A rule's kind fields, with whether the profile set each of them. The type
-/// keeps an absent field apart from one that holds its default.
-fn set_fields(rule: &Rule) -> [(&'static str, bool); 11] {
-    [
-        ("max", rule.max.is_some()),
-        ("words", rule.words.is_some()),
-        ("case_sensitive", rule.case_sensitive.is_some()),
-        ("whole_words", rule.whole_words.is_some()),
-        ("allowed", rule.allowed.is_some()),
-        ("ellipsis", rule.ellipsis.is_some()),
-        ("dash", rule.dash.is_some()),
-        ("quotes", rule.quotes.is_some()),
-        ("apostrophe", rule.apostrophe.is_some()),
-        ("regex", rule.regex.is_some()),
-        ("message", rule.message.is_some()),
-    ]
-}
+/// Every field a rule may set: its name, the kind that takes it, and how the
+/// profile records whether the rule set it. One table, so a kind's fields and the
+/// rule's own `Option` fields cannot drift apart.
+type Field = (&'static str, KindName, fn(&Rule) -> bool);
+
+const KIND_FIELDS: &[Field] = &[
+    ("max", KindName::MaxLength, |rule| rule.max.is_some()),
+    ("words", KindName::Banned, |rule| rule.words.is_some()),
+    ("case_sensitive", KindName::Banned, |rule| {
+        rule.case_sensitive.is_some()
+    }),
+    ("whole_words", KindName::Banned, |rule| {
+        rule.whole_words.is_some()
+    }),
+    ("allowed", KindName::Speakers, |rule| rule.allowed.is_some()),
+    ("ellipsis", KindName::Punctuation, |rule| {
+        rule.ellipsis.is_some()
+    }),
+    ("dash", KindName::Punctuation, |rule| rule.dash.is_some()),
+    ("quotes", KindName::Punctuation, |rule| {
+        rule.quotes.is_some()
+    }),
+    ("apostrophe", KindName::Punctuation, |rule| {
+        rule.apostrophe.is_some()
+    }),
+    ("regex", KindName::Pattern, |rule| rule.regex.is_some()),
+    ("message", KindName::Pattern, |rule| rule.message.is_some()),
+];
 
 fn max_length_kind(
     index: usize,
@@ -226,6 +234,76 @@ fn punctuation_kind(
         quotes,
         apostrophe,
     }))
+}
+
+/// A `pattern` rule: both fields are required, the `message` is at most §3's
+/// length, and the `regex` passes §7's two caps before it is compiled (spec §3,
+/// §7).
+fn pattern_kind(
+    index: usize,
+    rule: &Rule,
+    file: &str,
+    findings: &mut Vec<Finding>,
+) -> Option<Kind> {
+    let (regex, message) = match (rule.regex.as_deref(), rule.message.as_deref()) {
+        (Some(regex), Some(message)) => (regex, message),
+        (regex, message) => {
+            for (field, set) in [("regex", regex.is_some()), ("message", message.is_some())] {
+                if !set {
+                    invalid(
+                        index,
+                        file,
+                        Some(field),
+                        format!("a `pattern` rule needs `{field}`"),
+                        findings,
+                    );
+                }
+            }
+            return None;
+        }
+    };
+    let held = message.chars().count();
+    if held > MAX_MESSAGE_CHARS {
+        invalid(
+            index,
+            file,
+            Some("message"),
+            format!(
+                "the message holds {held} characters; a `pattern` message holds at most {MAX_MESSAGE_CHARS}"
+            ),
+            findings,
+        );
+        return None;
+    }
+    match Pattern::new(regex, message) {
+        Ok(pattern) => Some(Kind::Pattern(pattern)),
+        Err(Refusal::TooManyChars { found }) => {
+            findings.push(caps::cap(
+                file,
+                format!("rules[{index}].regex"),
+                format!("the regex holds {found} characters; the cap is {MAX_REGEX_CHARS}"),
+            ));
+            None
+        }
+        Err(Refusal::OverSizeCap) => {
+            findings.push(caps::cap(
+                file,
+                format!("rules[{index}].regex"),
+                format!("the regex's compiled program exceeds the cap of {MAX_REGEX_BYTES} bytes"),
+            ));
+            None
+        }
+        Err(Refusal::Syntax(reason)) => {
+            invalid(
+                index,
+                file,
+                Some("regex"),
+                format!("the regex does not compile: {reason}"),
+                findings,
+            );
+            None
+        }
+    }
 }
 
 /// A `words` or `allowed` list, which spec §3 rejects empty and the profile may
