@@ -1,0 +1,24 @@
+// author/profile.ron — the pack's authoring profile: the style guide sent on
+// every draft, Ace's voice, and one lint rule of each kind. `unmei-play
+// examples/demo-pack --check` lints the scenes with these rules and reports a
+// break as a warning.
+(
+    format_version: 1,
+    style_guide: "style.md",
+    voices: {
+        "ace": (
+            file: "voices/ace.md",
+            samples: [
+                "...Fine, don't talk. See if I care.",
+                "Oh. It's you.",
+            ],
+        ),
+    },
+    rules: [
+        (kind: "max_length", max: 80),
+        (kind: "banned", words: ["okay", "gonna"]),
+        (kind: "speakers", allowed: ["ace"]),
+        (kind: "punctuation", ellipsis: "three_dots", dash: "em", quotes: "straight", apostrophe: "straight"),
+        (kind: "pattern", regex: "!{2,}", message: "One exclamation mark at most."),
+    ],
+)
