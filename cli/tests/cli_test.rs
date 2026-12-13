@@ -1610,6 +1610,74 @@ fn draft_gate_failure_writes_nothing() {
     assert_eq!(before, after, "a gate failure must not write");
 }
 
+/// Rule 12 at the binary: a drafted line that breaks a profile rule is a
+/// correction like a layer-1 failure, and three of them exhaust the command —
+/// exit 1, the last raw reply and every correction on stderr, three requests
+/// and nothing written.
+#[test]
+fn draft_rule_break_exhausts_with_exit_one_and_writes_nothing() {
+    let fx = Fixture::new();
+    let author = fx.pack_root.join("author");
+    std::fs::create_dir_all(&author).unwrap();
+    std::fs::write(
+        author.join("profile.ron"),
+        "(format_version: 1, rules: [(kind: \"max_length\", max: 10)])",
+    )
+    .unwrap();
+    let endpoint = format!("http://{}", fx.addr);
+    let scene_path = fx.pack_root.join("scenes/first_meeting.unmei");
+    let before = std::fs::read_to_string(&scene_path).unwrap();
+    for text in ["First replay", "Second replayed", "Third replayed"] {
+        fx.push(&format!("Ace: {text}\n"));
+    }
+
+    let out = run_cli(
+        &[
+            "author",
+            "draft",
+            "first_meeting",
+            "--from",
+            "start#2",
+            "--brief",
+            "Ace is guarded.",
+            "--pack",
+            fx.pack_root.to_str().unwrap(),
+            "--base-url",
+            &endpoint,
+            "--model",
+            "author/m1",
+        ],
+        &[],
+    )
+    .assert()
+    .code(1)
+    .get_output()
+    .clone();
+
+    let stderr = String::from_utf8_lossy(&out.stderr).to_string();
+    assert!(
+        stderr.contains("--- best model output ---") && stderr.contains("Third replayed"),
+        "the last raw reply prints: {stderr}"
+    );
+    assert_eq!(
+        stderr.matches("breaks `author.lint.length`").count(),
+        3,
+        "every attempt's correction prints: {stderr}"
+    );
+    let requests = fx.requests.lock().unwrap();
+    assert_eq!(requests.len(), 3, "three attempts, no more");
+    assert!(
+        requests[0].contains("Keep every line to at most 10 characters."),
+        "the first prompt restates the rule: {}",
+        requests[0]
+    );
+    assert_eq!(
+        std::fs::read_to_string(&scene_path).unwrap(),
+        before,
+        "nothing written"
+    );
+}
+
 /// RED (contract §7): an endpoint that lacks structured-output support is
 /// retried in free text automatically, and the run still lands.
 #[test]

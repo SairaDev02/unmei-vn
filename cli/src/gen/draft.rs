@@ -3,7 +3,8 @@
 
 use std::collections::HashSet;
 
-use unmei_engine::Pack;
+use unmei_engine::author::{self, Linter};
+use unmei_engine::{Pack, Speakers};
 
 use crate::provider::{
     AuthorChat, Message, ProviderError, StructuredOutput, StructuredUnsupported,
@@ -148,9 +149,11 @@ impl Default for DraftSession {
 
 /// One complete drafting attempt (contract §3/§4/§5/§7): ask for JSON-schema
 /// output first, fall back to free text within the same attempt when the
-/// endpoint cannot honour it, run the reply through the layer-1 gate, splice
-/// the run and re-parse the whole scene through the shared loader (layer 2).
-/// It never writes an author's file.
+/// endpoint cannot honour it, run the reply through the layer-1 gate, judge the
+/// say-lines it produced against the profile's rules (authoring-profile spec §5,
+/// where a break rejects the attempt as a layer-1 failure does), splice the run
+/// and re-parse the whole scene through the shared loader (layer 2). It never
+/// writes an author's file.
 ///
 /// The session's structured/free-text mode is the one piece of state that
 /// survives across attempts *and* interactive regenerations: it starts
@@ -169,6 +172,9 @@ struct DraftAttempt<'a, C: AuthorChat> {
     capability: &'a mut DraftCapability,
     feedback: Option<&'a str>,
     last_draft: Option<&'a str>,
+    /// The profile's rules, built once per regeneration; `None` on a pack
+    /// without `author/`, which gates exactly as it did before the profile.
+    rules: Option<&'a Linter<'a>>,
 }
 
 impl<C: AuthorChat> DraftAttempt<'_, C> {
@@ -244,6 +250,16 @@ impl<C: AuthorChat> Attempt for DraftAttempt<'_, C> {
 
         Ok(match outcome {
             Ok(lines) => {
+                if let Some(rules) = self.rules {
+                    let breaks = drafted_breaks(rules, self.input.scene_id, &lines);
+                    if !breaks.is_empty() {
+                        return Ok(AttemptReport {
+                            raw,
+                            outcome: ReportOutcome::Rejected(breaks),
+                        });
+                    }
+                }
+
                 // Layer 2 (contract §4): splice the run and re-parse the whole
                 // scene through the shared loader; its file+line diagnostics
                 // are corrections like layer 1's.
@@ -296,6 +312,7 @@ pub async fn draft_with_session<C: AuthorChat>(
     let raw_target = SceneTarget::new(input.scene_id)?;
     let checked = CheckedPack::new(input.pack)?;
     let target = checked.require_scene(raw_target.id())?.clone();
+    let rules = draft_rules(input);
 
     let outcome = {
         let DraftSession {
@@ -311,6 +328,7 @@ pub async fn draft_with_session<C: AuthorChat>(
             capability,
             feedback: feedback.as_deref(),
             last_draft: last_draft.as_deref(),
+            rules: rules.as_ref(),
         };
         retry::drive(&mut attempt, retry).await
     };
@@ -344,6 +362,42 @@ pub async fn draft_with_session<C: AuthorChat>(
             errors,
         }),
     }
+}
+
+/// The profile's rules ready to judge a drafted line (spec §5), built once per
+/// regeneration so every attempt of it judges by the same compiled rules. A pack
+/// without `author/` has none, so the gate is the gate it had before the profile;
+/// a profile with an error finding is the runner's to refuse before a prompt is
+/// built, and an invalid rule refuses the whole lint rather than judging beside a
+/// guess (spec §11 rule 10).
+fn draft_rules<'a, C: AuthorChat>(input: &DraftInput<'a, C>) -> Option<Linter<'a>> {
+    let cast = Speakers::new(&input.pack.npcs);
+    let outcome = author::load_with_cast(&input.pack.root, &cast);
+    Linter::new(outcome.profile()?, input.pack).ok()
+}
+
+/// The lint step's corrections (spec §5): each break names the rule, the
+/// say-line's 1-based position in this reply and the rule's message. One line
+/// breaking two rules is two corrections, as a break is one finding per rule per
+/// line.
+fn drafted_breaks(rules: &Linter<'_>, scene: &str, lines: &[crate::draft::SayLine]) -> Vec<String> {
+    lines
+        .iter()
+        .enumerate()
+        .flat_map(|(index, line)| {
+            rules
+                .judge(scene, &line.speaker, &line.text)
+                .into_iter()
+                .map(move |broken| {
+                    format!(
+                        "say-line {} of your reply breaks `{}` — {}",
+                        index + 1,
+                        broken.rule,
+                        broken.message
+                    )
+                })
+        })
+        .collect()
 }
 
 /// Draft one run in a fresh session — the one-shot `author draft --from` path

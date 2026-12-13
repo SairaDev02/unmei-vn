@@ -787,6 +787,352 @@ async fn the_draft_prompt_carries_the_style_guide_and_every_voice() {
 const DEMO_RUN: &str = "Narrator: Morning light. A folded letter on the ground, half under a shoe.";
 const DRAFTED_RUN: &str = "Ace: Who goes there?";
 
+/// One structured reply carrying a single say-line.
+fn lines_reply(speaker: &str, text: &str) -> String {
+    serde_json::json!({ "LINES": [{ "speaker": speaker, "text": text }] }).to_string()
+}
+
+/// Rule 12: a drafted line that breaks a rule is one correction naming the rule
+/// id, the say-line's number in the reply and the rule's message, and it spends
+/// one attempt; the prompt states the rule up front.
+#[tokio::test]
+async fn a_rule_breaking_drafted_line_spends_an_attempt_and_names_the_rule() {
+    const LONG: &str = "Who goes there, stranger?";
+    const SHORT: &str = "Who?";
+    let fx = fixture();
+    write_profile(
+        &fx.root,
+        &[(
+            "author/profile.ron",
+            "(format_version: 1, rules: [(kind: \"max_length\", max: 10)])",
+        )],
+    );
+    let chat = Chat::structured(vec![
+        Ok(lines_reply("Narrator", LONG)),
+        Ok(lines_reply("Narrator", SHORT)),
+    ]);
+    let mut io = Io::new("");
+
+    let outcome = runner::run_draft(draft_once(&fx, &chat), &mut io.terminal())
+        .await
+        .expect("the second draft passes the gate");
+
+    assert_eq!(outcome, RunnerOutcome::Completed, "{}", io.err());
+    let prompts = chat.structured_prompts();
+    assert_eq!(
+        prompts.len(),
+        2,
+        "the lint rejection spends one attempt and the next one lands"
+    );
+    assert!(
+        prompts[0].contains("Keep every line to at most 10 characters."),
+        "the prompt restates the rule before the gate catches a break: {}",
+        prompts[0]
+    );
+    let count = LONG.chars().count();
+    assert!(
+        prompts[1].contains(&format!(
+            "1. say-line 1 of your reply breaks `author.lint.length` — \
+             the line holds {count} Unicode scalar values; the rule allows 10"
+        )),
+        "the correction names the rule, the line and the message: {}",
+        prompts[1]
+    );
+    assert_eq!(
+        std::fs::read_to_string(&fx.scene_path).unwrap(),
+        fx.scene_text
+            .replace(DEMO_RUN, &format!("Narrator: {SHORT}")),
+        "the accepted run is the only change"
+    );
+}
+
+/// Rule 12, second half: a hand-written line outside the run never blocks a
+/// draft, however many rules it breaks. Every other say-line in the demo scene is
+/// longer than this rule's 20 characters; the drafted run fits.
+#[tokio::test]
+async fn a_hand_written_break_outside_the_run_does_not_block_the_draft() {
+    let fx = fixture();
+    write_profile(
+        &fx.root,
+        &[(
+            "author/profile.ron",
+            "(format_version: 1, rules: [(kind: \"max_length\", max: 20)])",
+        )],
+    );
+    let chat = Chat::structured(vec![Ok(valid_draft_reply())]);
+    let mut io = Io::new("");
+
+    let outcome = runner::run_draft(draft_once(&fx, &chat), &mut io.terminal())
+        .await
+        .expect("the scene's own long lines are not the drafted run's");
+
+    assert_eq!(outcome, RunnerOutcome::Completed, "{}", io.err());
+    assert_eq!(
+        chat.structured_prompts().len(),
+        1,
+        "no attempt was spent on a line the model did not write"
+    );
+    assert!(
+        io.err().is_empty(),
+        "no correction was printed: {}",
+        io.err()
+    );
+    assert_eq!(
+        std::fs::read_to_string(&fx.scene_path).unwrap(),
+        fx.scene_text.replace(DEMO_RUN, DRAFTED_RUN)
+    );
+}
+
+/// Rule 13: a `speakers` rule rejects a speaker drafting's own latitude allows,
+/// because it is a say-line already in the scene and an NPC id.
+#[tokio::test]
+async fn a_speakers_rule_rejects_a_drafted_speaker_the_scene_allows() {
+    let fx = fixture();
+    write_profile(
+        &fx.root,
+        &[(
+            "author/profile.ron",
+            "(format_version: 1, rules: [(kind: \"speakers\", allowed: [\"Narrator\"])])",
+        )],
+    );
+    let chat = Chat::structured(vec![
+        Ok(lines_reply("Ace", "Who goes there?")),
+        Ok(lines_reply("Narrator", "Who goes there?")),
+    ]);
+    let mut io = Io::new("");
+
+    let outcome = runner::run_draft(draft_once(&fx, &chat), &mut io.terminal())
+        .await
+        .expect("the narrator line passes both the latitude and the rule");
+
+    assert_eq!(outcome, RunnerOutcome::Completed, "{}", io.err());
+    let prompts = chat.structured_prompts();
+    assert_eq!(prompts.len(), 2, "the rule's break is one correction");
+    assert!(
+        prompts[1].contains("breaks `author.lint.speaker` — the line is spoken by `Ace`; the rule allows `Narrator`"),
+        "the rule narrows the latitude layer 1 allows: {}",
+        prompts[1]
+    );
+}
+
+/// Rule 7: a rule set `in_check: false` shapes drafts only, so it is restated in
+/// the prompt and still rejects a drafted line.
+#[tokio::test]
+async fn an_out_of_check_rule_still_rejects_a_drafted_line_and_is_restated() {
+    let fx = fixture();
+    write_profile(
+        &fx.root,
+        &[(
+            "author/profile.ron",
+            "(format_version: 1, rules: [(kind: \"banned\", words: [\"okay\"], in_check: false)])",
+        )],
+    );
+    let chat = Chat::structured(vec![
+        Ok(lines_reply("Narrator", "Okay then.")),
+        Ok(lines_reply("Narrator", "Fine then.")),
+    ]);
+    let mut io = Io::new("");
+
+    let outcome = runner::run_draft(draft_once(&fx, &chat), &mut io.terminal())
+        .await
+        .expect("the second line is inside the rule");
+
+    assert_eq!(outcome, RunnerOutcome::Completed, "{}", io.err());
+    let prompts = chat.structured_prompts();
+    assert_eq!(prompts.len(), 2, "an out-of-check rule still rejects");
+    assert!(
+        prompts[0].contains("Never use any of these banned entries: `okay`."),
+        "the prompt restates a rule the check ignores: {}",
+        prompts[0]
+    );
+    assert!(
+        prompts[1]
+            .contains("breaks `author.lint.banned` — the line contains the banned entry `okay`"),
+        "the correction names the out-of-check rule: {}",
+        prompts[1]
+    );
+}
+
+/// Rule 11, rules half: the prompt carries the rules that apply to the target
+/// scene, and not a rule whose `scenes` filter excludes it.
+#[tokio::test]
+async fn the_prompt_carries_the_rules_for_the_target_scene_only() {
+    let fx = fixture();
+    write_profile(
+        &fx.root,
+        &[(
+            "author/profile.ron",
+            "(format_version: 1, rules: [ \
+             (kind: \"max_length\", max: 160), \
+             (kind: \"banned\", words: [\"zyzzyva\"], scenes: [\"reunion\"])])",
+        )],
+    );
+    let chat = Chat::structured(vec![Ok(valid_draft_reply())]);
+    let mut io = Io::new("");
+
+    runner::run_draft(draft_once(&fx, &chat), &mut io.terminal())
+        .await
+        .unwrap();
+
+    let prompts = chat.structured_prompts();
+    let prompt = &prompts[0];
+    assert!(
+        prompt.contains("Keep every line to at most 160 characters."),
+        "the rule that applies to every scene: {prompt}"
+    );
+    assert!(
+        !prompt.contains("zyzzyva"),
+        "another scene's rule is not restated for this one: {prompt}"
+    );
+}
+
+/// Rule 12 through exhaustion: three lint rejections print the last raw reply
+/// and every correction, write nothing and fail, exactly as today's exhaustion
+/// does.
+#[tokio::test]
+async fn three_lint_rejections_exhaust_the_attempts_and_write_nothing() {
+    let fx = fixture();
+    let before = std::fs::read(fx.root.join("scenes/first_meeting.unmei")).unwrap();
+    write_profile(
+        &fx.root,
+        &[(
+            "author/profile.ron",
+            "(format_version: 1, rules: [(kind: \"max_length\", max: 5)])",
+        )],
+    );
+    let raws = [
+        lines_reply("Narrator", "First replay"),
+        lines_reply("Narrator", "Second replay"),
+        lines_reply("Narrator", "Third replay"),
+    ];
+    let chat = Chat::structured(raws.iter().map(|raw| Ok(raw.clone())).collect());
+    let mut io = Io::new("");
+
+    let error = runner::run_draft(draft_once(&fx, &chat), &mut io.terminal())
+        .await
+        .expect_err("three lint rejections exhaust the attempts");
+
+    assert!(
+        matches!(error, RunnerError::DraftExhausted),
+        "the same exhaustion as a layer-1 or layer-2 rejection: {error:?}"
+    );
+    assert_eq!(chat.structured_prompts().len(), 3, "three attempts");
+    let err = io.err();
+    assert!(
+        err.contains("--- best model output ---") && err.contains(raws[2].trim_end()),
+        "the last raw reply prints: {err}"
+    );
+    assert_eq!(
+        err.matches("breaks `author.lint.length`").count(),
+        3,
+        "every attempt's correction prints: {err}"
+    );
+    assert_eq!(
+        std::fs::read(fx.root.join("scenes/first_meeting.unmei")).unwrap(),
+        before,
+        "nothing was written"
+    );
+}
+
+/// Interactive mode runs the same gate on every regeneration: a rejected
+/// regeneration spends its own attempts, and the accepted draft is the only one
+/// the session can write.
+#[tokio::test]
+async fn interactive_regeneration_runs_the_lint_gate_again() {
+    const LONG: &str = "Who goes there, stranger?";
+    const SHORT: &str = "Who?";
+    let fx = fixture();
+    write_profile(
+        &fx.root,
+        &[(
+            "author/profile.ron",
+            "(format_version: 1, rules: [(kind: \"max_length\", max: 10)])",
+        )],
+    );
+    let chat = Chat::structured(vec![
+        Ok(lines_reply("Narrator", LONG)),
+        Ok(lines_reply("Narrator", SHORT)),
+        Ok(lines_reply("Narrator", LONG)),
+        Ok(lines_reply("Narrator", SHORT)),
+    ]);
+    let mut io = Io::new("\nmake it punchier\naccept\n");
+
+    runner::run_draft(draft_command(&fx, &chat, false), &mut io.terminal())
+        .await
+        .unwrap();
+
+    let prompts = chat.structured_prompts();
+    assert_eq!(prompts.len(), 4, "two rejections then two accepted drafts");
+    assert!(
+        prompts[1].contains("breaks `author.lint.length`"),
+        "the first regeneration's second attempt saw the lint correction: {}",
+        prompts[1]
+    );
+    assert!(
+        !prompts[2].contains("Your reply was rejected") && prompts[2].contains("make it punchier"),
+        "a landed draft clears the corrections before the feedback turn: {}",
+        prompts[2]
+    );
+    assert!(
+        prompts[3].contains("breaks `author.lint.length`"),
+        "the feedback regeneration is gated again: {}",
+        prompts[3]
+    );
+    assert_eq!(
+        io.out()
+            .matches("--- draft of `start` in first_meeting ---")
+            .count(),
+        2,
+        "one preview per accepted draft: {}",
+        io.out()
+    );
+    assert_eq!(
+        std::fs::read_to_string(&fx.scene_path).unwrap(),
+        fx.scene_text
+            .replace(DEMO_RUN, &format!("Narrator: {SHORT}"))
+    );
+}
+
+/// A rule the lint refuses is a profile error, so the command stops with its
+/// findings before any provider call rather than drafting without rules.
+#[tokio::test]
+async fn an_invalid_rule_stops_the_draft_before_any_provider_call() {
+    let fx = fixture();
+    let before = std::fs::read(fx.root.join("scenes/first_meeting.unmei")).unwrap();
+    write_profile(
+        &fx.root,
+        &[(
+            "author/profile.ron",
+            "(format_version: 1, rules: [(kind: \"max_length\", max: 0)])",
+        )],
+    );
+    let chat = Chat::structured(vec![Ok(valid_draft_reply())]);
+    let mut io = Io::new("");
+
+    let error = runner::run_draft(draft_once(&fx, &chat), &mut io.terminal())
+        .await
+        .expect_err("an invalid rule stops the command");
+
+    assert!(
+        error.to_string().contains("authoring profile"),
+        "the profile refusal: {error}"
+    );
+    assert!(
+        io.err().contains("rules[0].max") && io.err().contains("[author.rule.invalid]"),
+        "the finding prints as the check displays it: {}",
+        io.err()
+    );
+    assert!(
+        chat.structured_prompts().is_empty() && chat.free_prompts().is_empty(),
+        "no provider request was made"
+    );
+    assert_eq!(
+        std::fs::read(fx.root.join("scenes/first_meeting.unmei")).unwrap(),
+        before,
+        "nothing was written"
+    );
+}
+
 /// One accepted one-shot draft for `scene_id` over the real attempt, staging,
 /// loader and atomic writer: the exact `scenes/<id>.unmei` on this host's
 /// filesystem receives the drafted run, the loader round-trips that stem to the

@@ -53,6 +53,16 @@ impl Pattern {
     pub(super) fn breaks(&self, text: &str) -> Option<String> {
         self.regex.is_match(text).then(|| self.message.clone())
     }
+
+    /// The same rule as a prompt states it (spec §5): the expression, and the
+    /// message the author wrote as the rule's instruction.
+    pub(super) fn instruction(&self) -> String {
+        format!(
+            "Never write a line matching the pattern `{}`: {}",
+            self.regex.as_str(),
+            self.message
+        )
+    }
 }
 
 /// What keeps a `pattern` out of the lint: §7's two caps on its `regex`, apart

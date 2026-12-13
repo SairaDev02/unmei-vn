@@ -111,19 +111,49 @@ impl<'a> Linter<'a> {
             .filter_map(|rule| rule.judge(&self.speakers, speaker, text))
             .collect()
     }
+
+    /// Every rule whose `scenes` filter takes `scene`, restated as one plain
+    /// instruction a drafting prompt can carry (spec §5). The rules set
+    /// `in_check: false` are included, because they shape drafts; a rule whose
+    /// `speakers` filter is set says so in its own instruction.
+    pub fn scene_rules(&self, scene: &str) -> Vec<String> {
+        self.rules
+            .iter()
+            .filter(|rule| rule.in_scene(scene))
+            .map(Checked::instruction)
+            .collect()
+    }
 }
 
 impl Checked {
+    /// Whether the `scenes` filter takes this scene; empty means every scene
+    /// (spec §3).
+    fn in_scene(&self, scene: &str) -> bool {
+        self.only_scenes.is_empty() || self.only_scenes.iter().any(|id| id.as_str() == scene)
+    }
+
+    /// This rule as the plain instruction a drafting prompt states (spec §5),
+    /// with the `speakers` filter named for the model that cannot know which
+    /// speaker it will write.
+    fn instruction(&self) -> String {
+        let mut text = self.kind.instruction();
+        if !self.only_speakers.is_empty() {
+            text.push_str(&format!(
+                " This rule applies only to lines spoken by {}.",
+                quoted_keys(&self.only_speakers)
+            ));
+        }
+        text
+    }
+
     /// Whether the `speakers` and `scenes` filters both take this line (spec §3).
     fn applies(&self, speakers: &Speakers, scene: &str, speaker: &str) -> bool {
-        let in_scene =
-            self.only_scenes.is_empty() || self.only_scenes.iter().any(|id| id.as_str() == scene);
         let by_speaker = self.only_speakers.is_empty()
             || self
                 .only_speakers
                 .iter()
                 .any(|key| speakers.applies(key, speaker));
-        in_scene && by_speaker
+        self.in_scene(scene) && by_speaker
     }
 
     /// The message a break carries, when the line breaks this rule.
@@ -174,6 +204,33 @@ impl Kind {
             Kind::Pattern(_) => rules::AUTHOR_LINT_PATTERN,
         }
     }
+
+    /// This kind's demand as one plain instruction (spec §5), in the wording a
+    /// drafting prompt restates a rule in.
+    fn instruction(&self) -> String {
+        match self {
+            Kind::MaxLength { max } => format!("Keep every line to at most {max} characters."),
+            Kind::Banned {
+                words,
+                case_sensitive,
+                whole_words,
+            } => banned_instruction(words, *case_sensitive, *whole_words),
+            Kind::Speakers { allowed } => format!(
+                "Never use a speaker other than {}; `Narrator` may always speak.",
+                quoted_keys(allowed)
+            ),
+            Kind::Punctuation(settings) => settings.instruction(),
+            Kind::Pattern(pattern) => pattern.instruction(),
+        }
+    }
+}
+
+/// A rule's keys as an instruction names them: `` `ace`, `Teacher` ``.
+fn quoted_keys(keys: &[String]) -> String {
+    keys.iter()
+        .map(|key| format!("`{key}`"))
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 /// The lint findings a loaded pack gives a loaded profile (spec §3, §6): an
@@ -219,6 +276,22 @@ fn banned(words: &[String], case_sensitive: bool, whole_words: bool, text: &str)
         .iter()
         .find(|word| occurs(word, case_sensitive, whole_words, text))
         .map(|word| format!("the line contains the banned entry `{word}`"))
+}
+
+/// The same rule as a prompt states it (spec §5). Only the settings that move
+/// off the default need saying; the default already forbids nothing more.
+fn banned_instruction(words: &[String], case_sensitive: bool, whole_words: bool) -> String {
+    let mut text = format!(
+        "Never use any of these banned entries: {}.",
+        quoted_keys(words)
+    );
+    if !whole_words {
+        text.push_str(" An entry counts inside a longer word too.");
+    }
+    if case_sensitive {
+        text.push_str(" Only the spelling as written counts.");
+    }
+    text
 }
 
 /// Whether `word` occurs in `text`, at a word boundary when `whole_words` asks
@@ -269,9 +342,8 @@ fn speaker_not_allowed(allowed: &[String], speakers: &Speakers, speaker: &str) -
     if narrates || matches {
         return None;
     }
-    let names: Vec<String> = allowed.iter().map(|key| format!("`{key}`")).collect();
     Some(format!(
         "the line is spoken by `{speaker}`; the rule allows {}",
-        names.join(", ")
+        quoted_keys(allowed)
     ))
 }

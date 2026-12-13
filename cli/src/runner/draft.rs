@@ -4,7 +4,7 @@
 use std::collections::HashSet;
 use std::path::Path;
 
-use unmei_engine::author;
+use unmei_engine::author::{self, Linter};
 use unmei_engine::{read_pack_text, Pack, Speakers};
 
 use super::{write_missing_pin_notes, RunnerError, RunnerOutcome, Terminal};
@@ -65,17 +65,23 @@ pub async fn run_draft<C: AuthorChat>(
 /// This runs before any provider call and before the brief, so a profile the
 /// check rejects costs no request and no prompt; the findings print in the
 /// check's own text form. The profile has its own entry point, so the player's
-/// boot, a Keiko take and `--preview` never reach it.
+/// boot, a Keiko take and `--preview` never reach it. Its rules are judged here
+/// too: the draft gate and the prompt are shaped by them, so an invalid rule is
+/// a profile error that stops the command rather than a rule silently ignored.
 fn require_a_valid_profile<C: AuthorChat>(
     command: &DraftCommand<'_, C>,
     terminal: &mut Terminal<'_>,
 ) -> Result<(), RunnerError> {
     let cast = Speakers::new(&command.pack.npcs);
     let outcome = author::load_with_cast(command.pack_root, &cast);
-    if outcome.findings().is_empty() {
+    let invalid = match outcome.profile() {
+        Some(profile) => Linter::new(profile, command.pack).err().unwrap_or_default(),
+        None => outcome.findings().to_vec(),
+    };
+    if invalid.is_empty() {
         return Ok(());
     }
-    for finding in outcome.findings() {
+    for finding in &invalid {
         writeln!(terminal.err, "{}", finding.text_line())?;
     }
     Err(RunnerError::DraftProfile)

@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, HashSet};
 
 use crate::provider::{AuthorChat, Message, StructuredOutput};
 use crate::target::CheckedPack;
-use unmei_engine::author::{self, StyleGuide, Voice};
+use unmei_engine::author::{self, Linter, StyleGuide, Voice};
 use unmei_engine::{read_pack_text, Speakers, KEYWORDS};
 
 use super::draft::{DraftCapability, DraftInput};
@@ -27,6 +27,9 @@ pub struct DraftPromptData {
     pub style_guide: Option<StyleGuide>,
     /// Every voice the profile holds, by key, with its samples (spec §2).
     pub voices: BTreeMap<String, Voice>,
+    /// The rules that apply to the target scene, each restated as one plain
+    /// instruction (spec §5).
+    pub rules: Vec<String>,
     pub state: Vec<(String, String)>,
     pub brief: Option<String>,
     /// Every speaker a drafted line may use, sorted and comma-separated for a
@@ -46,7 +49,8 @@ impl DraftPromptData {
     /// The pack's profile joins that context through its own entry point, with
     /// the pack's cast so §2's duplicate keys resolve. `unmei author draft` has
     /// already stopped on any finding, so a failed profile contributes no style
-    /// guide and no voice.
+    /// guide, no voice and no rule: an invalid rule refuses the whole lint rather
+    /// than restating one beside a guess (spec §11 rule 10).
     pub fn from_checked(
         checked: &CheckedPack<'_>,
         scene_id: &str,
@@ -69,9 +73,15 @@ impl DraftPromptData {
         let glossary = read_pack_text(&pack.root.join("pack.glossary.md")).ok();
 
         let profile = author::load_with_cast(&pack.root, &Speakers::new(&pack.npcs));
-        let (style_guide, voices) = match profile.profile() {
-            Some(profile) => (profile.style_guide.clone(), profile.voices.clone()),
-            None => (None, BTreeMap::new()),
+        let (style_guide, voices, rules) = match profile.profile() {
+            Some(profile) => (
+                profile.style_guide.clone(),
+                profile.voices.clone(),
+                Linter::new(profile, pack)
+                    .map(|linter| linter.scene_rules(scene_id))
+                    .unwrap_or_default(),
+            ),
+            None => (None, BTreeMap::new(), Vec::new()),
         };
 
         let mut state: Vec<(String, String)> = pack
@@ -89,6 +99,7 @@ impl DraftPromptData {
             glossary,
             style_guide,
             voices,
+            rules,
             state,
             brief: brief.map(str::to_string),
             allowed_speakers: crate::draft::speaker_list(allowed),
@@ -150,6 +161,14 @@ pub fn assemble_draft_prompt(data: &DraftPromptData) -> Vec<Message> {
                     user.push_str(&format!("- {sample}\n"));
                 }
             }
+        }
+        user.push('\n');
+    }
+
+    if !data.rules.is_empty() {
+        user.push_str("Lint rules for this scene — the gate rejects a line that breaks one, so keep every line inside them:\n");
+        for rule in &data.rules {
+            user.push_str(&format!("- {rule}\n"));
         }
         user.push('\n');
     }

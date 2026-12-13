@@ -41,6 +41,28 @@ impl Punctuation {
         }
         None
     }
+
+    /// The same rule as a prompt states it (spec §5): each setting names the one
+    /// form it allows.
+    pub(super) fn instruction(&self) -> String {
+        let mut forms: Vec<&str> = Vec::new();
+        if let Some(ellipsis) = self.ellipsis {
+            forms.push(ellipsis.allows());
+        }
+        if let Some(dash) = self.dash {
+            forms.push(dash.allows());
+        }
+        if let Some(quotes) = self.quotes {
+            forms.push(quotes.quotation_marks());
+        }
+        if let Some(apostrophe) = self.apostrophe {
+            forms.push(apostrophe.apostrophes());
+        }
+        format!(
+            "Use exactly these forms: {}. Never use another form.",
+            forms.join("; ")
+        )
+    }
 }
 
 fn break_message(setting: &str, allows: &str, form: &str) -> String {
@@ -59,6 +81,14 @@ impl Ellipsis {
         match self {
             Ellipsis::ThreeDots => "three_dots",
             Ellipsis::Character => "character",
+        }
+    }
+
+    /// The form this setting allows, as a prompt states it (spec §5).
+    fn allows(self) -> &'static str {
+        match self {
+            Ellipsis::ThreeDots => "three full stops (`...`) for an ellipsis",
+            Ellipsis::Character => "the `…` character for an ellipsis",
         }
     }
 
@@ -95,6 +125,15 @@ impl Dash {
         }
     }
 
+    /// The form this setting allows, as a prompt states it (spec §5).
+    fn allows(self) -> &'static str {
+        match self {
+            Dash::Em => "an em dash (`—`) for a dash",
+            Dash::SpacedEn => "a spaced en dash (` – `) for a dash",
+            Dash::DoubleHyphen => "two hyphens (`--`) for a dash",
+        }
+    }
+
     /// The first of the other two forms the text uses (spec §3).
     fn forbidden(self, text: &str) -> Option<&'static str> {
         DASH_FORMS
@@ -124,6 +163,22 @@ impl Mark {
         match self {
             Mark::Straight => "straight",
             Mark::Curly => "curly",
+        }
+    }
+
+    /// This setting's double quotation marks, as a prompt states them (spec §5).
+    fn quotation_marks(self) -> &'static str {
+        match self {
+            Mark::Straight => "straight double quotation marks (`\"`) for quotations",
+            Mark::Curly => "curly double quotation marks (`“ ”`) for quotations",
+        }
+    }
+
+    /// This setting's apostrophes, as a prompt states them (spec §5).
+    fn apostrophes(self) -> &'static str {
+        match self {
+            Mark::Straight => "straight apostrophes (`'`)",
+            Mark::Curly => "curly apostrophes (`’ ‘`)",
         }
     }
 }
