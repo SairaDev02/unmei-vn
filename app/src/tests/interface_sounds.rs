@@ -117,6 +117,8 @@ fn at_choice(app: &mut App) {
     take_interface_events(app);
     sound_requests(app);
     app.update();
+    take_interface_events(app);
+    sound_requests(app);
 }
 
 #[test]
