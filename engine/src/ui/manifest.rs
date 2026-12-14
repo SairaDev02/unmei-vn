@@ -4,9 +4,10 @@
 //! The manifest is the plugin's entry point — the file that says which format
 //! version the folder is written in — so its rules decide whether the rest of
 //! the folder is read at all. Every path it names is confinement-checked here,
-//! before a rule or the renderer opens one. Its fonts, images and copy overrides
-//! are typed here and judged by the passes that own them; `numbering` is judged
-//! here, because it is a value of this file and not a file of its own.
+//! before a rule or the renderer opens one. Its fonts, images, copy overrides and
+//! interface sounds are typed here and judged by the passes that own them;
+//! `numbering` is judged here, because it is a value of this file and not a file
+//! of its own.
 
 use std::collections::BTreeMap;
 
@@ -42,6 +43,10 @@ pub struct Manifest {
     /// Copy-key overrides: the plugin's words for a key the copy table owns.
     #[serde(default)]
     pub copy: BTreeMap<String, String>,
+    /// The interface sounds: the file inside `ui/` that plays for one event the
+    /// plugin sounds its own way (sounds and speaker style spec §2).
+    #[serde(default)]
+    pub sounds: BTreeMap<String, String>,
 }
 
 /// How a choice's number displays (spec §5). The keys stay `1`–`9`.
@@ -315,8 +320,12 @@ fn confine_named_paths(manifest: &Manifest, file: &str, findings: &mut Vec<Findi
         .iter()
         .enumerate()
         .map(|(index, image)| (format!("images[{index}].file"), image.file.as_str()));
+    let sound_paths = manifest
+        .sounds
+        .iter()
+        .map(|(event, file)| (format!("sounds[\"{event}\"]"), file.as_str()));
 
-    for (path, named) in font_paths.chain(image_paths) {
+    for (path, named) in font_paths.chain(image_paths).chain(sound_paths) {
         if let Err(reason) = check_relative(named) {
             findings.push(Finding::new(
                 file,

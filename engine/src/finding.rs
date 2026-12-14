@@ -473,5 +473,7 @@ mod tests {
         assert_eq!(rules::UI_MOTION_FLASH, "ui.motion.flash");
         assert_eq!(rules::UI_TEXT_UNSTYLED, "ui.text.unstyled");
         assert_eq!(rules::UI_IMAGE_FORMAT, "ui.image.format");
+        assert_eq!(rules::UI_SOUND_UNKNOWN, "ui.sound.unknown");
+        assert_eq!(rules::UI_SOUND_FORMAT, "ui.sound.format");
     }
 }
