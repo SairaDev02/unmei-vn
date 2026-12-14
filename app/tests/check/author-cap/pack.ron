@@ -1,0 +1,4 @@
+(
+    name: "check author cap",
+    entry: "main",
+)

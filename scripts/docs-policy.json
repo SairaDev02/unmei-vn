@@ -65,7 +65,9 @@
       "app/tests/preview/mood-gothic/ui/fonts/README.md",
       "app/tests/preview/mood-cottagecore/ui/fonts/README.md",
       "app/tests/preview/mood-aero/ui/fonts/README.md",
-      "app/tests/preview/mood-aero/ui/ornament/README.md"
+      "app/tests/preview/mood-aero/ui/ornament/README.md",
+    "app/tests/check/author-parse/author/style.md",
+    "app/tests/check/author-version/author/style.md"
     ],
     "fixture_font_notes": [
       "app/tests/preview/mood-gothic/ui/fonts/README.md",
