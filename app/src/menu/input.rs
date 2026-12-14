@@ -10,6 +10,7 @@ use bevy::text::EditableText;
 
 use crate::core::{DecisionChannel, KeyCheckChannel, PendingKeyCheck};
 use crate::credentials::{ClipboardPort, CopyPathLabel, CredentialsState, KeyField};
+use crate::interface::{InterfaceEvent, InterfaceFrame};
 use crate::session::SessionInput;
 use crate::settings::SettingsState;
 use crate::RuntimeConfig;
@@ -38,11 +39,26 @@ pub(crate) struct KeyRowInput<'w, 's> {
     pub(super) copy_label: ResMut<'w, CopyPathLabel>,
 }
 
+/// Send the most specific interface event one activation fires, and mark the
+/// frame activated so the focus it moved to is not a second event.
+fn announce(
+    frame: &mut InterfaceFrame,
+    interface: &mut MessageWriter<InterfaceEvent>,
+    action: MenuAction,
+) {
+    let Some(event) = action.interface_event() else {
+        return;
+    };
+    frame.activated();
+    interface.write(event);
+}
+
 /// Read the pointer and the keyboard into one action, then apply it.
 ///
 /// `Esc` is handled first so its four moments always win a frame; a click and an
 /// activation key funnel through the same [`apply`], so the two input paths
 /// cannot drift.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn menu_input(
     keys: Res<ButtonInput<KeyCode>>,
     mut interactions: Query<(&Interaction, &MenuAction), Changed<Interaction>>,
@@ -50,6 +66,8 @@ pub(crate) fn menu_input(
     mut session: SessionInput,
     mut settings: ResMut<SettingsState>,
     mut exit: MessageWriter<AppExit>,
+    mut interface: MessageWriter<InterfaceEvent>,
+    mut frame: ResMut<InterfaceFrame>,
     mut key: KeyRowInput,
 ) {
     let was_open = menu.open;
@@ -124,14 +142,17 @@ pub(crate) fn menu_input(
                 .then(|| action_for_focus(menu.focus))
         });
         if let Some(action) = activated {
-            apply(
+            announce(&mut frame, &mut interface, action);
+            if let Some(completed) = apply(
                 action,
                 &mut menu,
                 &mut session,
                 &mut settings,
                 &mut exit,
                 &mut key,
-            );
+            ) {
+                interface.write(completed);
+            }
         }
         // Leaving the title's Settings (Esc or the back control) flushes a
         // dirty settings file, exactly as the overlay's door does.
@@ -232,14 +253,17 @@ pub(crate) fn menu_input(
         });
 
         if let Some(action) = activated {
-            apply(
+            announce(&mut frame, &mut interface, action);
+            if let Some(completed) = apply(
                 action,
                 &mut menu,
                 &mut session,
                 &mut settings,
                 &mut exit,
                 &mut key,
-            );
+            ) {
+                interface.write(completed);
+            }
         }
     }
 

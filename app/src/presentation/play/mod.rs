@@ -12,6 +12,7 @@
 mod chrome;
 mod error_screen;
 mod frame;
+mod interface;
 mod reveal;
 mod state;
 mod sync;
@@ -28,6 +29,7 @@ pub(crate) use chrome::{setup_ui, sync_notice};
 pub(crate) use error_screen::draw_error_screen;
 pub(crate) use frame::PlayFrame;
 pub(crate) use frame::{read_play_frame, spawn_play_frame, sync_play_frame, sync_play_options};
+pub(crate) use interface::play_interface_sound;
 pub(crate) use reveal::TextReveal;
 pub(crate) use state::{request_replay, AppliedAudio, AppliedUi, AppliedVisuals, AppliedVolume};
 pub(crate) use state::{Bgm, ChoiceButton, Sfx};
@@ -78,6 +80,7 @@ pub(crate) fn register(app: &mut App) {
                 sync_staging_visuals,
                 sync_audio_volume,
                 sync_audio,
+                play_interface_sound,
                 report_silent_degradations,
                 advance_reveal,
             )

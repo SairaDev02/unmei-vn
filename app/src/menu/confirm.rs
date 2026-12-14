@@ -6,6 +6,7 @@ use unmei_engine::save::SlotStatus;
 
 use crate::core::{DecisionChannel, PendingKeyCheck};
 use crate::credentials::{self, CredentialsState, KeyRow};
+use crate::interface::InterfaceEvent;
 use crate::session::{RestartOutcome, SessionInput};
 use crate::settings::SettingsState;
 use crate::RuntimeConfig;
@@ -25,13 +26,11 @@ pub(super) fn accept_confirm(
     runtime_config: &mut RuntimeConfig,
     decision_channel: &mut DecisionChannel,
     pending_key_check: &mut PendingKeyCheck,
-) {
-    let Some(confirm) = menu.confirm.take() else {
-        return;
-    };
+) -> Option<InterfaceEvent> {
+    let confirm = menu.confirm.take()?;
     match confirm {
-        ConfirmKind::Overwrite(slot) => save_slot(menu, session, slot),
-        ConfirmKind::Load(slot) => load_slot(menu, session, slot),
+        ConfirmKind::Overwrite(slot) => return save_slot(menu, session, slot),
+        ConfirmKind::Load(slot) => return load_slot(menu, session, slot),
         ConfirmKind::ResetAudio => {
             settings.reset_audio();
             menu.focus = MenuFocus::AudioReset;
@@ -79,35 +78,36 @@ pub(super) fn accept_confirm(
             // scene order. A defensive miss is the existing no-op, and only a
             // `Restarted` outcome closes the Timeline.
             menu.focus = confirm_focus(ConfirmKind::TimelineJump(index));
-            let Some(scene_id) = session.pack().timeline_entries().get(index).cloned() else {
-                return;
-            };
+            let scene_id = session.pack().timeline_entries().get(index).cloned()?;
             let outcome = session.transitions().restart_scene(&scene_id);
             if outcome == RestartOutcome::Restarted {
                 close(menu);
             }
         }
     }
+    None
 }
 
-pub(super) fn activate_card(index: usize, menu: &mut MenuState, session: &mut SessionInput) {
-    let Some(info) = menu.slots.get(index) else {
-        return;
-    };
+pub(super) fn activate_card(
+    index: usize,
+    menu: &mut MenuState,
+    session: &mut SessionInput,
+) -> Option<InterfaceEvent> {
+    let info = menu.slots.get(index)?;
     let action = card_action(info, menu.mode);
     match (action.action, &info.status) {
         // Save-over-empty is immediate: no second prompt.
-        (Some(SlotAction::Write), SlotStatus::Empty) => {
-            save_slot(menu, session, info.slot);
-        }
+        (Some(SlotAction::Write), SlotStatus::Empty) => save_slot(menu, session, info.slot),
         (Some(SlotAction::Write), _) => {
             menu.confirm = Some(ConfirmKind::Overwrite(info.slot));
             menu.focus = MenuFocus::ConfirmYes;
+            None
         }
         (Some(SlotAction::Load), _) => {
             menu.confirm = Some(ConfirmKind::Load(info.slot));
             menu.focus = MenuFocus::ConfirmYes;
+            None
         }
-        (None, _) => {}
+        (None, _) => None,
     }
 }

@@ -56,10 +56,37 @@ pub(super) fn boot_app_unstarted_dev(
         .init_resource::<ButtonInput<KeyCode>>()
         .init_resource::<ButtonInput<MouseButton>>()
         .insert_resource(RuntimeConfig::new(pack_root, decisions).with_dev_mode(dev_mode))
-        .add_plugins(RuntimeCorePlugin);
+        .add_plugins(RuntimeCorePlugin)
+        .init_resource::<SentInterfaceEvents>()
+        .add_systems(Last, record_interface_events);
     attach_text_faces(&mut app);
     crate::presentation::render::register(&mut app);
     app
+}
+
+/// The interface events the app has sent since the last [`take_interface_events`].
+///
+/// A per-frame drain is the only reading of the double-buffered queue that
+/// answers "what did this activation send": a queue total would repeat the
+/// previous frame's events (`docs/ui-sounds-speaker-style-spec.md` §14 rule 2).
+#[derive(Resource, Default)]
+pub(super) struct SentInterfaceEvents(pub(super) Vec<InterfaceEvent>);
+
+fn record_interface_events(
+    mut events: MessageReader<InterfaceEvent>,
+    mut sent: ResMut<SentInterfaceEvents>,
+) {
+    sent.0.extend(events.read().copied());
+}
+
+/// The interface events sent since the last take, in send order.
+///
+/// `Last` is run first so a test that drove [`tick_update`] or [`step_input`]
+/// (neither runs `Last`) still sees the frame's messages rather than a later
+/// frame's.
+pub(super) fn take_interface_events(app: &mut App) -> Vec<InterfaceEvent> {
+    app.world_mut().run_schedule(Last);
+    std::mem::take(&mut app.world_mut().resource_mut::<SentInterfaceEvents>().0)
 }
 
 pub(super) fn boot_app(pack_root: PathBuf, decisions: Option<Arc<dyn DecisionResolver>>) -> App {

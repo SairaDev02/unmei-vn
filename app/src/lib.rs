@@ -36,6 +36,7 @@ pub mod drawer;
 pub mod export_ui;
 pub mod failure;
 mod input;
+mod interface;
 pub mod keiko;
 pub mod launch;
 pub mod layout;
@@ -60,6 +61,7 @@ pub use core::{
     PendingKeyCheck, ResolverBuilder,
 };
 pub use failure::DefensiveHold;
+pub(crate) use interface::InterfaceEvent;
 #[cfg(test)]
 pub(crate) use plugins::register_ownership_gated_presentation;
 
