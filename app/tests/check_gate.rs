@@ -92,9 +92,17 @@ impl Expectation {
 /// rule of each of the five lint kinds, with no `author.*` finding from the
 /// scenes as they stand (authoring-profile spec §9, §11 rules 16 and 17). Each `ui-*`
 /// pack loads and fails one family of the plugin's folder rules (ui-plugin spec
-/// §2, §7, §15 rules 1–3); `ui-path-escape`'s two findings are a font's license
-/// text and a shipped image, each reported at `ui/plugin.ron`, and `ui-unloaded`
-/// still reports its plugin, which needs nothing from the failed load (§8).
+/// §2, §7, §15 rules 1–3); `ui-path-escape`'s three findings are a font's license
+/// text, a shipped image and a sound, each reported at `ui/plugin.ron`, and
+/// `ui-unloaded` still reports its plugin, which needs nothing from the failed
+/// load (§8).
+///
+/// The sound packs are the `sounds` map's (sounds and speaker style spec §2, §3,
+/// §11). `ui-sound-unknown` names `pick.choice`, which is no interface event, and
+/// ships no file behind its key: an entry whose key names no event is judged once,
+/// at the manifest field, so a second finding here would mean the key rule stopped
+/// standing alone. In `ui-sound-format` the `.ogg` file behind `choice.pick` holds
+/// prose rather than an Ogg Vorbis stream, so the format finding names the file.
 ///
 /// `layout-rules` is §9 at the binary, one acceptance case per node:
 /// `title.new-game` sits 1300 px in (rule 14's own case, through the title's row
@@ -348,12 +356,25 @@ const EXPECTATIONS: &[Expectation] = &[
     },
     Expectation {
         pack: "ui-path-escape",
-        errors: 2,
+        errors: 3,
         warnings: 0,
         findings: &[
             ("ui/plugin.ron", "ui.path.escape"),
             ("ui/plugin.ron", "ui.path.escape"),
+            ("ui/plugin.ron", "ui.path.escape"),
         ],
+    },
+    Expectation {
+        pack: "ui-sound-unknown",
+        errors: 1,
+        warnings: 0,
+        findings: &[("ui/plugin.ron", "ui.sound.unknown")],
+    },
+    Expectation {
+        pack: "ui-sound-format",
+        errors: 1,
+        warnings: 0,
+        findings: &[("ui/sfx/pick.ogg", "ui.sound.format")],
     },
     Expectation {
         pack: "layout-rules",
@@ -748,6 +769,8 @@ fn two_runs_over_the_same_pack_give_byte_identical_json() {
         "ui-version",
         "ui-parse",
         "ui-path-escape",
+        "ui-sound-unknown",
+        "ui-sound-format",
         "ui-unloaded",
     ] {
         let pack = pack(name);

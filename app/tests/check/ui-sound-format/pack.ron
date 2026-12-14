@@ -1,0 +1,4 @@
+(
+    name: "check ui: sound format",
+    entry: "main",
+)
