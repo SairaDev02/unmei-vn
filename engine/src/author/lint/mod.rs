@@ -359,8 +359,11 @@ fn is_word(character: char) -> bool {
         || is_combining_mark(character)
 }
 
-/// Whether the character is one of Unicode's combining marks, which modify the
-/// character before them rather than standing as a word of their own.
+/// Whether the character is a combining mark, which modifies the character
+/// before it rather than standing as a word of its own. The blocks are the ones
+/// a Latin-script pack meets; a script whose marks fall outside them (Devanagari,
+/// Hebrew, Arabic) reads each mark as a boundary, so such a pack sets
+/// `whole_words: false` as it does for a script without spaces.
 fn is_combining_mark(character: char) -> bool {
     matches!(
         character as u32,

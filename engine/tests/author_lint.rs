@@ -260,6 +260,13 @@ fn a_contraction_and_a_combining_mark_continue_their_word() {
         "a contraction and a combined letter are words of their own"
     );
 
+    let curly = pack(&[], &[say("Narrator", "Don\u{2019}t stop.")]);
+    assert_eq!(
+        author::findings(&profile, &curly),
+        [],
+        "a curly apostrophe continues its word too"
+    );
+
     let plain = pack(&[], &[say("Narrator", "Don and cafe are words.")]);
     assert_eq!(
         reported(&author::findings(&profile, &plain)).len(),

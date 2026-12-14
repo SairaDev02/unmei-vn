@@ -127,7 +127,9 @@ impl Expectation {
 /// the `scenes`-filtered one breaks `extra`'s other line and not `main`'s, and the
 /// rule set `in_check: false` breaks neither (rules 7 and 9). Where a family's
 /// rows sit: `author-cap` is §7's caps, reported before any rule is read, so its
-/// one finding is the cap alone.
+/// one finding is the cap alone, and `author-unloaded` is a pack whose manifest
+/// does not decode beside a profile at the wrong format version: the profile's
+/// finding still reports (spec §6).
 const EXPECTATIONS: &[Expectation] = &[
     Expectation {
         pack: "demo",
@@ -310,6 +312,15 @@ const EXPECTATIONS: &[Expectation] = &[
         errors: 1,
         warnings: 0,
         findings: &[("author/profile.ron", "author.cap")],
+    },
+    Expectation {
+        pack: "author-unloaded",
+        errors: 2,
+        warnings: 0,
+        findings: &[
+            ("author/profile.ron", "author.version"),
+            ("pack.ron", "pack.file.ron"),
+        ],
     },
     Expectation {
         pack: "author-rule-invalid",
@@ -732,6 +743,7 @@ fn two_runs_over_the_same_pack_give_byte_identical_json() {
         "author-lint-kinds",
         "author-lint-pattern",
         "author-rule-invalid",
+        "author-unloaded",
         "ui-no-manifest",
         "ui-version",
         "ui-parse",

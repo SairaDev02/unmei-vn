@@ -118,7 +118,7 @@ This amends [drafting §3](author-cli-drafting.md#3-context-assembly-what-the-mo
 ## 7. Confinement and caps
 
 - **Confinement.** Every path the profile names is relative, contains no `..` and resolves inside `author/` after symlinks are followed. The `author/` folder itself must resolve inside the pack. A path that fails is `author.path.escape`, checked before any read, as [UI plugin spec §7](ui-plugin-spec.md#7-confinement-and-caps-r13) does for `ui/`.
-- **Caps.** Each is an error, `author.cap`, naming the cap and the value found. The folder walk stops past the file cap. Raising a cap is additive; lowering one bumps the format version.
+- **Caps.** Each is an error, `author.cap`, naming the cap and the value found. The folder walk stops past the file cap. Raising a cap is additive; lowering one bumps the format version. *(Amended 2026-12-14: the compiled-size cap names the cap and its limit, because the crate reports the limit it enforced rather than the size the program reached; the other seven caps name the value found.)*
 
   | Cap | Limit |
   |---|---|

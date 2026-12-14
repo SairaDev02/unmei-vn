@@ -100,7 +100,7 @@ impl Folder {
             Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
             Err(error) => Err(vec![self.read_finding(
                 self.display(""),
-                format!("cannot read the plugin folder: {error}"),
+                format!("cannot read the folder: {error}"),
             )]),
             Ok(_) => DirSource::open(self, &folder).map(Some),
         }

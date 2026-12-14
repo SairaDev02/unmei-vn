@@ -65,9 +65,7 @@
       "app/tests/preview/mood-gothic/ui/fonts/README.md",
       "app/tests/preview/mood-cottagecore/ui/fonts/README.md",
       "app/tests/preview/mood-aero/ui/fonts/README.md",
-      "app/tests/preview/mood-aero/ui/ornament/README.md",
-    "app/tests/check/author-parse/author/style.md",
-    "app/tests/check/author-version/author/style.md"
+      "app/tests/preview/mood-aero/ui/ornament/README.md"
     ],
     "fixture_font_notes": [
       "app/tests/preview/mood-gothic/ui/fonts/README.md",
@@ -87,7 +85,10 @@
       "examples/demo-pack/assets/README.md",
       "examples/demo-pack/AGENT-GUIDE.md",
       "examples/demo-pack/author/style.md",
-      "examples/demo-pack/author/voices/ace.md"
+      "examples/demo-pack/author/voices/ace.md",
+      "app/tests/check/author-parse/author/style.md",
+      "app/tests/check/author-unloaded/author/style.md",
+      "app/tests/check/author-version/author/style.md"
     ]
   },
   "section_links": {
