@@ -3,8 +3,8 @@
 
 use std::collections::HashSet;
 
-use unmei_engine::author::{self, Linter};
-use unmei_engine::{Pack, Speakers};
+use unmei_engine::author::{AuthorProfile, Linter};
+use unmei_engine::Pack;
 
 use crate::provider::{
     AuthorChat, Message, ProviderError, StructuredOutput, StructuredUnsupported,
@@ -17,6 +17,10 @@ use super::draft_prompt::{draft_prompt, draft_structured_schema, parse_structure
 /// Everything one drafting generation needs (contract §3).
 pub struct DraftInput<'a, C: AuthorChat> {
     pub pack: &'a Pack,
+    /// The pack's validated profile, which shapes the prompt and judges the
+    /// drafted lines (authoring-profile spec §2, §5); `None` on a pack without
+    /// `author/`.
+    pub profile: Option<&'a AuthorProfile>,
     pub scene_id: &'a str,
     /// The run region to draft and splice (already resolved by the caller).
     pub run: &'a crate::draft::Run,
@@ -312,7 +316,9 @@ pub async fn draft_with_session<C: AuthorChat>(
     let raw_target = SceneTarget::new(input.scene_id)?;
     let checked = CheckedPack::new(input.pack)?;
     let target = checked.require_scene(raw_target.id())?.clone();
-    let rules = draft_rules(input);
+    let rules = input
+        .profile
+        .map(|profile| Linter::new(profile, input.pack));
 
     let outcome = {
         let DraftSession {
@@ -362,18 +368,6 @@ pub async fn draft_with_session<C: AuthorChat>(
             errors,
         }),
     }
-}
-
-/// The profile's rules ready to judge a drafted line (spec §5), built once per
-/// regeneration so every attempt of it judges by the same compiled rules. A pack
-/// without `author/` has none, so the gate is the gate it had before the profile;
-/// a profile with an error finding is the runner's to refuse before a prompt is
-/// built, and an invalid rule refuses the whole lint rather than judging beside a
-/// guess (spec §11 rule 10).
-fn draft_rules<'a, C: AuthorChat>(input: &DraftInput<'a, C>) -> Option<Linter<'a>> {
-    let cast = Speakers::new(&input.pack.npcs);
-    let outcome = author::load_with_cast(&input.pack.root, &cast);
-    Linter::new(outcome.profile()?, input.pack).ok()
 }
 
 /// The lint step's corrections (spec §5): each break names the rule, the

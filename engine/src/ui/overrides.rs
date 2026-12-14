@@ -13,11 +13,11 @@ use crate::finding::{rules, Finding, Location};
 
 use super::caps::MAX_COPY_CHARS;
 use super::manifest::{self, Manifest};
-use super::source::display;
+use super::FOLDER;
 
 /// Judge every override the manifest holds.
 pub(super) fn check(manifest: &Manifest, findings: &mut Vec<Finding>) {
-    let file = display(manifest::FILE);
+    let file = FOLDER.display(manifest::FILE);
     for (id, text) in &manifest.copy {
         let path = format!("copy[\"{id}\"]");
         let Some(key) = copy::key(id) else {

@@ -44,7 +44,7 @@ fn load(tokens: &str, surfaces: &[(&str, &str)]) -> PluginOutcome {
     for (id, text) in surfaces {
         files.push((format!("surfaces/{id}.ron"), text.as_bytes().to_vec()));
     }
-    ui::load_from(&ui::MemorySource::new(files))
+    ui::load_from(&ui::MemorySource::new(&ui::FOLDER, files))
 }
 
 fn reported(outcome: &PluginOutcome) -> Vec<(String, String, String)> {

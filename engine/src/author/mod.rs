@@ -10,21 +10,23 @@
 //!
 //! The passes run in one order — §7's confinement over the source's paths, the
 //! folder's file caps, the profile and its version, its own caps, the style
-//! guide's text, then each voice's — and each pass ends the profile when it found
-//! an error, so a folder that breaks a cap is never read on and a profile at a
-//! version this build does not read is never judged further. §2's duplicate-key
-//! rule is the one pass that also needs the pack: [`load_with_cast`] is the entry
-//! point that has it, and [`load`] reads the folder alone.
+//! guide's text, then its rules and its voices together — and each pass ends the
+//! profile when it found an error, so a folder that breaks a cap is never read on
+//! and a profile at a version this build does not read is never judged further.
+//! The rules and the voices are the profile file's own content, so each reports
+//! beside the other and an author fixes every error in one pass. A profile whose
+//! rule is invalid is a failed outcome rather than a loaded one, so no caller can
+//! draft over a rule the check rejects.
 //!
-//! The rules stay authored until a pack is at hand, because a `scenes` filter
-//! names the pack's scenes: [`findings`] validates them against the pack and
-//! lints its say-lines, and [`Linter`] is the same judgement for the lines a
-//! draft produces.
+//! What the profile needs from the pack — §2's speaker match for a voice key,
+//! its duplicate-key rule, and the scene ids §3's `scenes` filters name —
+//! reaches the load as one optional pack. [`findings`] then judges a loaded
+//! pack's say-lines with the rules that load accepted, and [`Linter`] is the same
+//! judgement for the lines a draft produces.
 
 mod caps;
 mod lint;
 mod profile;
-mod source;
 mod voices;
 
 use std::collections::BTreeMap;
@@ -40,12 +42,12 @@ pub use self::caps::{
 };
 pub use self::lint::{Break, Linter, MAX_MESSAGE_CHARS, MAX_REGEX_BYTES, MAX_REGEX_CHARS};
 pub use self::profile::{Rule, FORMAT_VERSION};
-pub use self::source::{MemorySource, Source};
 pub use self::voices::{voice_findings, Voice};
+pub use crate::plugin_folder::{MemorySource, Source};
 
 /// The folder a profile lives in, relative to the pack root: its name, the rules
 /// it reports and the file-level caps of §7.
-pub(super) const FOLDER: Folder = Folder::new(
+pub const FOLDER: Folder = Folder::new(
     "author",
     Rules {
         file_read: rules::AUTHOR_FILE_READ,
@@ -71,10 +73,12 @@ pub struct StyleGuide {
     pub text: String,
 }
 
-/// A profile that passed every file rule: the style guide's text, every voice's
-/// resolved guidance, and the rules as the profile authored them. The rules that
-/// judge a lint rule's own fields belong to the tickets that evaluate them, so
-/// this outcome carries their authored shape unchanged.
+/// A profile that passed every file rule and every rule's own fields: the style
+/// guide's text, every voice's resolved guidance, and both shapes of its rules.
+/// `rules` is the source — the fields exactly as the profile authored them, which
+/// the caps and the prompt read — and `validated` is the compiled result the lint
+/// evaluates, built once when the profile loaded so no later caller can refuse a
+/// rule or read a rule's fields twice.
 #[derive(Clone, Debug, PartialEq)]
 pub struct AuthorProfile {
     /// The style guide's text, when the profile names one.
@@ -84,6 +88,8 @@ pub struct AuthorProfile {
     pub voices: BTreeMap<String, Voice>,
     /// Every lint rule, in the order the profile lists them.
     pub rules: Vec<Rule>,
+    /// The same rules compiled for the lint, validated when the profile loaded.
+    validated: Vec<lint::ValidatedRule>,
 }
 
 /// What a pack's `author/` folder gives its author commands and the check
@@ -125,38 +131,23 @@ impl ProfileOutcome {
 
 /// Read the profile in `pack_root`'s `author/` folder (spec §1, §4).
 ///
-/// This is the folder alone: §2's duplicate-key rule needs the pack's cast to
-/// resolve two keys that name one speaker, so it is [`load_with_cast`]'s.
-pub fn load(pack_root: &Path) -> ProfileOutcome {
-    open_cast(pack_root, None)
-}
-
-/// Read the profile with the pack's cast, which completes §2's duplicate-key
-/// rule. `unmei author draft` reads the profile this way before any provider
-/// call, so a profile the check rejects never reaches a draft (spec §11 rule 14).
-pub fn load_with_cast(pack_root: &Path, cast: &Speakers<'_>) -> ProfileOutcome {
-    open_cast(pack_root, Some(cast))
-}
-
-fn open_cast(pack_root: &Path, cast: Option<&Speakers<'_>>) -> ProfileOutcome {
+/// `pack` is what the profile needs from the pack: §2's speaker match for a
+/// voice key, that match's duplicate-key rule, and the scene ids §3's `scenes`
+/// filters name. A caller that could not load the pack passes `None`; the
+/// folder's own rules still run, and the checks that need a pack are not judged.
+pub fn load(pack_root: &Path, pack: Option<&Pack>) -> ProfileOutcome {
     match FOLDER.open(pack_root) {
-        Ok(Some(source)) => load_from_cast(&source, cast),
+        Ok(Some(source)) => load_from(&source, pack),
         Ok(None) => ProfileOutcome::Absent,
         Err(findings) => ProfileOutcome::failed(findings),
     }
 }
 
-/// Run every file rule over one source (spec §7, §8).
-pub fn load_from(source: &dyn Source) -> ProfileOutcome {
-    load_from_cast(source, None)
-}
-
-/// [`load_from`] with the pack's cast, for a profile a caller holds in memory.
-pub fn load_from_with_cast(source: &dyn Source, cast: &Speakers<'_>) -> ProfileOutcome {
-    load_from_cast(source, Some(cast))
-}
-
-fn load_from_cast(source: &dyn Source, cast: Option<&Speakers<'_>>) -> ProfileOutcome {
+/// Run every file rule and every rule's own fields over one source (spec §7,
+/// §8), for a profile a caller holds in memory or has just walked. The rules and
+/// the voices are the profile file's own content, so each reports beside the
+/// other and an author fixes every error in one pass.
+pub fn load_from(source: &dyn Source, pack: Option<&Pack>) -> ProfileOutcome {
     // §7's confinement comes first: a path is checked before any file it names
     // is opened, and a source still holding one that leaves the folder stops
     // here.
@@ -180,7 +171,8 @@ fn load_from_cast(source: &dyn Source, cast: Option<&Speakers<'_>>) -> ProfileOu
         return ProfileOutcome::failed(findings);
     }
 
-    caps::check_profile(&profile, &source.display(profile::FILE), &mut findings);
+    let file = source.display(profile::FILE);
+    caps::check_profile(&profile, &file, &mut findings);
     if !findings.is_empty() {
         return ProfileOutcome::failed(findings);
     }
@@ -199,20 +191,26 @@ fn load_from_cast(source: &dyn Source, cast: Option<&Speakers<'_>>) -> ProfileOu
         return ProfileOutcome::failed(findings);
     }
 
-    let Some(voices) = voices::resolve(&profile, source, cast, &mut findings) else {
+    let validated = lint::validate(&profile, pack, &file, &mut findings);
+    let cast = pack.map(|pack| Speakers::new(&pack.npcs));
+    let mut voice_findings = Vec::new();
+    let voices = voices::resolve(&profile, source, cast.as_ref(), &mut voice_findings);
+    findings.append(&mut voice_findings);
+    let (Some(validated), Some(voices)) = (validated, voices) else {
         return ProfileOutcome::failed(findings);
     };
     ProfileOutcome::Loaded(AuthorProfile {
         style_guide,
         voices,
         rules: profile.rules,
+        validated,
     })
 }
 
-/// Every finding a loaded pack gives a loaded profile (spec §2, §3, §6): an
-/// invalid rule or a voice two keys name twice, else the lint of every say-line
-/// beside the voices no line matches. An `author.*` error reports alone, so no
-/// lint warning and no unmatched voice sits beside it (§11 rule 10).
+/// Every finding a loaded pack gives a loaded profile (spec §2, §3, §6): a voice
+/// two keys name twice, else the lint of every say-line beside the voices no
+/// line matches. An `author.*` error reports alone, so no lint warning and no
+/// unmatched voice sits beside it (§11 rule 10).
 pub fn findings(profile: &AuthorProfile, pack: &Pack) -> Vec<Finding> {
     let mut findings = voice_findings(profile, pack);
     findings.extend(lint::findings(profile, pack));

@@ -47,7 +47,7 @@ fn load(files: &[(&str, &[u8])]) -> PluginOutcome {
         .iter()
         .map(|(path, bytes)| ((*path).to_string(), bytes.to_vec()))
         .collect();
-    ui::load_from(&ui::MemorySource::new(files))
+    ui::load_from(&ui::MemorySource::new(&ui::FOLDER, files))
 }
 
 /// `(file, path, rule)` for each finding: the shape rule 12 fixes.

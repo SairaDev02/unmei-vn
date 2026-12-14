@@ -960,6 +960,7 @@ fn draft_prompt_carries_scene_cast_state_glossary_and_brief() {
     let checked = unmei::target::CheckedPack::new(&pack).unwrap();
     let data = unmei::gen::DraftPromptData::from_checked(
         &checked,
+        None,
         "first_meeting",
         "start#2",
         &text,
@@ -1007,6 +1008,7 @@ async fn draft_once_returns_gated_say_lines() {
     let chat = FakeChat::ok(&["Ace: Who goes there?\nNarrator: A pause."]);
     let run = demo_run(&scene, "start#2");
     let input = unmei::gen::DraftInput {
+        profile: None,
         pack: &pack,
         scene_id: "first_meeting",
         run: &run,
@@ -1034,6 +1036,7 @@ async fn draft_once_rejects_commands_and_unknown_speakers() {
     let command = FakeChat::always("sprite ace happy\nAce: Hi\n");
     let run = demo_run(&scene, "start#2");
     let input = unmei::gen::DraftInput {
+        profile: None,
         pack: &pack,
         scene_id: "first_meeting",
         run: &run,
@@ -1053,6 +1056,7 @@ async fn draft_once_rejects_commands_and_unknown_speakers() {
     let stranger = FakeChat::always("Bob: Who goes there?\n");
     let run = demo_run(&scene, "start#2");
     let input = unmei::gen::DraftInput {
+        profile: None,
         pack: &pack,
         scene_id: "first_meeting",
         run: &run,
@@ -1083,6 +1087,7 @@ async fn draft_once_propagates_provider_errors() {
     }
     let run = demo_run(&scene, "start#2");
     let input = unmei::gen::DraftInput {
+        profile: None,
         pack: &pack,
         scene_id: "first_meeting",
         run: &run,
@@ -1194,6 +1199,7 @@ async fn draft_structured_reply_is_reserialised_safely() {
     let chat = StructuredFake::new(vec![Ok(reply.to_string())], &[]);
     let run = demo_run(&scene, "start#2");
     let input = unmei::gen::DraftInput {
+        profile: None,
         pack: &pack,
         scene_id: "first_meeting",
         run: &run,
@@ -1222,6 +1228,7 @@ async fn draft_structured_newline_is_a_correction() {
     let chat = StructuredFake::new(vec![Ok(bad.to_string()), Ok(good.to_string())], &[]);
     let run = demo_run(&scene, "start#2");
     let input = unmei::gen::DraftInput {
+        profile: None,
         pack: &pack,
         scene_id: "first_meeting",
         run: &run,
@@ -1256,6 +1263,7 @@ async fn draft_falls_back_to_free_text_when_structured_unsupported() {
     );
     let run = demo_run(&scene, "start#2");
     let input = unmei::gen::DraftInput {
+        profile: None,
         pack: &pack,
         scene_id: "first_meeting",
         run: &run,
@@ -1378,6 +1386,7 @@ async fn draft_retries_validation_failures_up_to_three() {
     );
     let run = demo_run(&scene, "start#2");
     let input = unmei::gen::DraftInput {
+        profile: None,
         pack: &pack,
         scene_id: "first_meeting",
         run: &run,
@@ -1419,6 +1428,7 @@ async fn draft_provider_error_surfaces_immediately() {
     let chat = StructuredFake::new(vec![Err(ProviderError::Status { status: 500 })], &[]);
     let run = demo_run(&scene, "start#2");
     let input = unmei::gen::DraftInput {
+        profile: None,
         pack: &pack,
         scene_id: "first_meeting",
         run: &run,
@@ -1446,6 +1456,7 @@ fn draft_prompt_asks_for_lines_json_when_structured() {
     let checked = unmei::target::CheckedPack::new(&pack).unwrap();
     let mut data = unmei::gen::DraftPromptData::from_checked(
         &checked,
+        None,
         "first_meeting",
         "start#2",
         &text,
@@ -1474,6 +1485,7 @@ async fn draft_retries_layer_2_loader_failures() {
     let chat = StructuredFake::new(vec![Ok(broken.to_string()), Ok(good.to_string())], &[]);
     let run = demo_run(&scene, "start#2");
     let input = unmei::gen::DraftInput {
+        profile: None,
         pack: &pack,
         scene_id: "first_meeting",
         run: &run,
@@ -1507,6 +1519,7 @@ fn draft_input<'a, C: AuthorChat>(
     chat: &'a C,
 ) -> unmei::gen::DraftInput<'a, C> {
     unmei::gen::DraftInput {
+        profile: None,
         pack,
         scene_id: "first_meeting",
         run,
@@ -1781,6 +1794,7 @@ async fn draft_once_refuses_an_unsafe_scene_target_before_provider() {
     let chat = StructuredFake::new(vec![Ok(reply.to_string())], &[]);
     let run = demo_run(&scene, "start#2");
     let input = unmei::gen::DraftInput {
+        profile: None,
         pack: &pack,
         scene_id: "../evil",
         run: &run,
@@ -1852,6 +1866,7 @@ async fn draft_session_refusal_preserves_corrections_feedback_and_structured_pro
     session.set_feedback(Some(feedback.to_string()));
 
     let absent = unmei::gen::DraftInput {
+        profile: None,
         scene_id: "no_such_scene",
         ..input
     };
@@ -1965,6 +1980,7 @@ async fn draft_session_refusal_preserves_the_plain_capability_and_remembered_dra
     session.set_feedback(Some(feedback.to_string()));
 
     let absent = unmei::gen::DraftInput {
+        profile: None,
         scene_id: "no_such_scene",
         ..input
     };
@@ -2100,6 +2116,7 @@ fn prompt_texts(root: &Path) -> (String, String) {
     let checked = unmei::target::CheckedPack::new(&loaded.pack).unwrap();
     let data = unmei::gen::DraftPromptData::from_checked(
         &checked,
+        None,
         "first_meeting",
         "start#2",
         &text,

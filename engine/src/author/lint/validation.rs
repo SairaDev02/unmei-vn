@@ -3,11 +3,12 @@
 //!
 //! An unknown `kind`, a field outside its kind, a `max` of 0 or none, an empty
 //! `words` or `allowed`, a `punctuation` with no setting or a setting this build
-//! does not know, a `pattern` without `regex` or `message` or with a `message`
-//! over its length, and a `scenes` entry that names no scene in the pack are all
-//! `author.rule.invalid`; a `regex` the crate refuses or one over §7's caps is
-//! `author.rule.invalid` and `author.cap`. The rule is then refused rather than
-//! evaluated, so the lint reports nothing beside a guess (spec §11 rule 10).
+//! does not know, a `pattern` without `regex` or `message`, with an empty one of
+//! the two or with a `message` over its length, and a `scenes` entry that names
+//! no scene in the pack are all `author.rule.invalid`; a `regex` the crate
+//! refuses or one over §7's caps is `author.rule.invalid` and `author.cap`. The
+//! rule is then refused rather than evaluated, so the lint reports nothing
+//! beside a guess (spec §11 rule 10).
 
 use crate::content::Pack;
 use crate::finding::{rules, Finding, Location};
@@ -19,11 +20,13 @@ use super::punctuation::{Dash, Ellipsis, Mark, Punctuation};
 use super::Kind;
 
 /// Judge one rule's own fields, returning the kind ready to evaluate or the
-/// findings that make the rule invalid.
+/// findings that make the rule invalid. `pack` is `None` when the caller holds
+/// no loaded pack, and then a `scenes` entry has no scene list to be judged
+/// against.
 pub(super) fn check(
     index: usize,
     rule: &Rule,
-    pack: &Pack,
+    pack: Option<&Pack>,
     file: &str,
     findings: &mut Vec<Finding>,
 ) -> Option<Kind> {
@@ -236,9 +239,9 @@ fn punctuation_kind(
     }))
 }
 
-/// A `pattern` rule: both fields are required, the `message` is at most §3's
-/// length, and the `regex` passes §7's two caps before it is compiled (spec §3,
-/// §7).
+/// A `pattern` rule: both fields are required and each holds text, the `message`
+/// is at most §3's length, and the `regex` passes §7's two caps before it is
+/// compiled (spec §3, §7).
 fn pattern_kind(
     index: usize,
     rule: &Rule,
@@ -262,21 +265,40 @@ fn pattern_kind(
             return None;
         }
     };
-    let held = message.chars().count();
-    if held > MAX_MESSAGE_CHARS {
-        invalid(
-            index,
-            file,
-            Some("message"),
-            format!(
-                "the message holds {held} characters; a `pattern` message holds at most {MAX_MESSAGE_CHARS}"
-            ),
-            findings,
-        );
-        return None;
-    }
     match Pattern::new(regex, message) {
         Ok(pattern) => Some(Kind::Pattern(pattern)),
+        Err(Refusal::EmptyRegex) => {
+            invalid(
+                index,
+                file,
+                Some("regex"),
+                "the `regex` is empty, so it would match every line".to_string(),
+                findings,
+            );
+            None
+        }
+        Err(Refusal::EmptyMessage) => {
+            invalid(
+                index,
+                file,
+                Some("message"),
+                "the `message` is blank; it is what a break reports".to_string(),
+                findings,
+            );
+            None
+        }
+        Err(Refusal::MessageTooLong { found }) => {
+            invalid(
+                index,
+                file,
+                Some("message"),
+                format!(
+                    "the message holds {found} characters; a `pattern` message holds at most {MAX_MESSAGE_CHARS}"
+                ),
+                findings,
+            );
+            None
+        }
         Err(Refusal::TooManyChars { found }) => {
             findings.push(caps::cap(
                 file,
@@ -289,7 +311,9 @@ fn pattern_kind(
             findings.push(caps::cap(
                 file,
                 format!("rules[{index}].regex"),
-                format!("the regex's compiled program exceeds the cap of {MAX_REGEX_BYTES} bytes"),
+                format!(
+                    "the regex's compiled program exceeds the cap of {MAX_REGEX_BYTES} bytes; the `regex` crate reports the cap, not the size reached"
+                ),
             ));
             None
         }
@@ -378,7 +402,16 @@ fn form<T: Copy>(
 
 /// A `scenes` entry that names no scene in the pack is invalid; a `speakers` key
 /// that matches no speaker is no finding (spec §3).
-fn check_scenes(index: usize, rule: &Rule, pack: &Pack, file: &str, findings: &mut Vec<Finding>) {
+fn check_scenes(
+    index: usize,
+    rule: &Rule,
+    pack: Option<&Pack>,
+    file: &str,
+    findings: &mut Vec<Finding>,
+) {
+    let Some(pack) = pack else {
+        return;
+    };
     for scene in &rule.scenes {
         if !pack.scenes.contains_key(scene) {
             invalid(

@@ -10,6 +10,10 @@ use unmei_engine::author::{self, MemorySource, ProfileOutcome};
 use unmei_engine::finding::rules;
 use unmei_engine::{load_pack, Finding};
 
+mod support;
+
+use support::reported;
+
 /// The spec's own example profile, which carries every part of the format: a
 /// style guide, a voice named by a file and one named by inline text, and one
 /// rule of each kind, with filters and a scope.
@@ -33,19 +37,6 @@ const PROFILE: &str = r#"(
 fn write(path: &Path, bytes: &[u8]) {
     fs::create_dir_all(path.parent().expect("a parent")).expect("the parent");
     fs::write(path, bytes).expect("the file");
-}
-
-fn reported(findings: &[Finding]) -> Vec<(&str, String, &str)> {
-    findings
-        .iter()
-        .map(|finding| {
-            (
-                finding.file.as_str(),
-                finding.path.to_string(),
-                finding.rule.as_str(),
-            )
-        })
-        .collect()
 }
 
 fn messages(findings: &[Finding]) -> String {
@@ -96,8 +87,13 @@ fn rules_of(count: usize) -> String {
 /// A profile with one `banned` rule whose `list` holds `count` words.
 fn banned(count: usize, list: &str) -> String {
     let entries: Vec<String> = (0..count).map(|index| format!("\"w{index}\"")).collect();
+    let kind = if list == "words" {
+        "banned"
+    } else {
+        "speakers"
+    };
     format!(
-        "(format_version: 1, rules: [(kind: \"banned\", {list}: [{}])])",
+        "(format_version: 1, rules: [(kind: \"{kind}\", {list}: [{}])])",
         entries.join(", ")
     )
 }
@@ -122,7 +118,7 @@ fn a_pack_without_an_author_folder_is_absent() {
         b"(name: \"none\", entry: \"main\")",
     );
 
-    let outcome = author::load(pack.path());
+    let outcome = author::load(pack.path(), None);
     assert!(
         matches!(outcome, ProfileOutcome::Absent),
         "a pack without `author/` has no profile: {outcome:?}"
@@ -146,7 +142,7 @@ fn the_profile_carries_the_style_guide_the_voices_and_the_rules() {
         b"Short sentences.\n",
     );
 
-    let outcome = author::load(pack.path());
+    let outcome = author::load(pack.path(), None);
     assert_eq!(reported(outcome.findings()), [], "{outcome:?}");
     let profile = outcome.profile().expect("the profile loads");
 
@@ -197,7 +193,7 @@ fn a_folder_with_no_profile_reports_the_read_rule() {
     let pack = tempfile::tempdir().expect("a temp dir");
     write(&pack.path().join("author/style.md"), b"Plain.");
 
-    let outcome = author::load(pack.path());
+    let outcome = author::load(pack.path(), None);
     assert_eq!(
         reported(outcome.findings()),
         [("author/profile.ron", String::new(), rules::AUTHOR_FILE_READ)]
@@ -215,7 +211,7 @@ fn a_style_guide_that_is_not_there_reports_the_read_rule() {
         b"(format_version: 1, style_guide: \"style.md\")",
     );
 
-    let outcome = author::load(pack.path());
+    let outcome = author::load(pack.path(), None);
     assert_eq!(
         reported(outcome.findings()),
         [("author/style.md", String::new(), rules::AUTHOR_FILE_READ)]
@@ -239,8 +235,8 @@ fn a_profile_the_format_does_not_accept_reports_the_parse_rule() {
             b"(format_version: 1, rules: [(kind: \"max_length\", max: 1, tone: \"dry\")])".to_vec()
         }),
     ] {
-        let source = MemorySource::new(vec![("profile.ron".to_string(), bytes)]);
-        let outcome = author::load_from(&source);
+        let source = MemorySource::new(&author::FOLDER, vec![("profile.ron".to_string(), bytes)]);
+        let outcome = author::load_from(&source, None);
         assert_eq!(
             reported(outcome.findings()),
             [("author/profile.ron", String::new(), rules::AUTHOR_PARSE)],
@@ -253,14 +249,17 @@ fn a_profile_the_format_does_not_accept_reports_the_parse_rule() {
 /// named.
 #[test]
 fn a_style_guide_that_is_not_utf8_reports_the_parse_rule() {
-    let source = MemorySource::new(vec![
-        (
-            "profile.ron".to_string(),
-            b"(format_version: 1, style_guide: \"style.md\")".to_vec(),
-        ),
-        ("style.md".to_string(), vec![0xff, 0xfe]),
-    ]);
-    let outcome = author::load_from(&source);
+    let source = MemorySource::new(
+        &author::FOLDER,
+        vec![
+            (
+                "profile.ron".to_string(),
+                b"(format_version: 1, style_guide: \"style.md\")".to_vec(),
+            ),
+            ("style.md".to_string(), vec![0xff, 0xfe]),
+        ],
+    );
+    let outcome = author::load_from(&source, None);
     assert_eq!(
         reported(outcome.findings()),
         [("author/style.md", String::new(), rules::AUTHOR_PARSE)]
@@ -279,11 +278,14 @@ fn a_voice_with_both_or_neither_of_file_and_text_is_a_parse_failure() {
         ("neither", "{\"ace\": (samples: [\"Fine.\"])}"),
     ] {
         let profile = format!("(format_version: 1, voices: {voices})");
-        let source = MemorySource::from_text(&[
-            ("profile.ron", profile.as_str()),
-            ("voices/ace.md", "Short sentences.\n"),
-        ]);
-        let outcome = author::load_from(&source);
+        let source = MemorySource::from_text(
+            &author::FOLDER,
+            &[
+                ("profile.ron", profile.as_str()),
+                ("voices/ace.md", "Short sentences.\n"),
+            ],
+        );
+        let outcome = author::load_from(&source, None);
         assert_eq!(
             reported(outcome.findings()),
             [(
@@ -304,11 +306,14 @@ fn a_voice_with_both_or_neither_of_file_and_text_is_a_parse_failure() {
 fn a_voice_file_that_leaves_the_folder_escapes() {
     for path in ["../ace.md", "/etc/ace.md", "voices/../../ace.md"] {
         let profile = format!("(format_version: 1, voices: {{\"ace\": (file: \"{path}\")}})");
-        let source = MemorySource::from_text(&[
-            ("profile.ron", profile.as_str()),
-            ("styles/ace.md", "Short sentences.\n"),
-        ]);
-        let outcome = author::load_from(&source);
+        let source = MemorySource::from_text(
+            &author::FOLDER,
+            &[
+                ("profile.ron", profile.as_str()),
+                ("styles/ace.md", "Short sentences.\n"),
+            ],
+        );
+        let outcome = author::load_from(&source, None);
         assert_eq!(
             reported(outcome.findings()),
             [(
@@ -326,9 +331,9 @@ fn a_voice_file_that_leaves_the_folder_escapes() {
 #[test]
 fn a_voice_file_that_cannot_be_read_or_parsed_reports_its_rule() {
     let profile = "(format_version: 1, voices: {\"ace\": (file: \"voices/ace.md\")})";
-    let missing = MemorySource::from_text(&[("profile.ron", profile)]);
+    let missing = MemorySource::from_text(&author::FOLDER, &[("profile.ron", profile)]);
     assert_eq!(
-        reported(author::load_from(&missing).findings()),
+        reported(author::load_from(&missing, None).findings()),
         [(
             "author/voices/ace.md",
             String::new(),
@@ -336,12 +341,15 @@ fn a_voice_file_that_cannot_be_read_or_parsed_reports_its_rule() {
         )]
     );
 
-    let bytes = MemorySource::new(vec![
-        ("profile.ron".to_string(), profile.as_bytes().to_vec()),
-        ("voices/ace.md".to_string(), vec![0xff, 0xfe]),
-    ]);
+    let bytes = MemorySource::new(
+        &author::FOLDER,
+        vec![
+            ("profile.ron".to_string(), profile.as_bytes().to_vec()),
+            ("voices/ace.md".to_string(), vec![0xff, 0xfe]),
+        ],
+    );
     assert_eq!(
-        reported(author::load_from(&bytes).findings()),
+        reported(author::load_from(&bytes, None).findings()),
         [("author/voices/ace.md", String::new(), rules::AUTHOR_PARSE)]
     );
 }
@@ -351,9 +359,11 @@ fn a_voice_file_that_cannot_be_read_or_parsed_reports_its_rule() {
 fn a_version_this_build_does_not_read_reports_the_version_rule() {
     for version in [0, 2] {
         let profile = format!("(format_version: {version})");
-        let source =
-            MemorySource::from_text(&[("profile.ron", profile.as_str()), ("style.md", "Plain.")]);
-        let outcome = author::load_from(&source);
+        let source = MemorySource::from_text(
+            &author::FOLDER,
+            &[("profile.ron", profile.as_str()), ("style.md", "Plain.")],
+        );
+        let outcome = author::load_from(&source, None);
         assert_eq!(
             reported(outcome.findings()),
             [(
@@ -377,9 +387,11 @@ fn a_version_this_build_does_not_read_reports_the_version_rule() {
 fn a_style_guide_that_leaves_the_folder_escapes() {
     for path in ["../style.md", "/etc/style.md", "notes/../../style.md"] {
         let profile = format!("(format_version: 1, style_guide: \"{path}\")");
-        let source =
-            MemorySource::from_text(&[("profile.ron", profile.as_str()), ("style.md", "Plain.")]);
-        let outcome = author::load_from(&source);
+        let source = MemorySource::from_text(
+            &author::FOLDER,
+            &[("profile.ron", profile.as_str()), ("style.md", "Plain.")],
+        );
+        let outcome = author::load_from(&source, None);
         assert_eq!(
             reported(outcome.findings()),
             [(
@@ -408,7 +420,7 @@ fn a_link_out_of_the_folder_escapes() {
         return;
     }
 
-    let outcome = author::load(pack.path());
+    let outcome = author::load(pack.path(), None);
     assert_eq!(
         reported(outcome.findings()),
         [("author/style.md", String::new(), rules::AUTHOR_PATH_ESCAPE)]
@@ -419,11 +431,21 @@ fn a_link_out_of_the_folder_escapes() {
 /// found (spec §11 rule 3).
 #[test]
 fn the_voice_cap_is_the_one_the_profile_obeys() {
-    let at_cap = MemorySource::from_text(&[("profile.ron", voices(author::MAX_VOICES).as_str())]);
-    assert_eq!(author::load_from(&at_cap).findings(), [], "128 is the cap");
+    let at_cap = MemorySource::from_text(
+        &author::FOLDER,
+        &[("profile.ron", voices(author::MAX_VOICES).as_str())],
+    );
+    assert_eq!(
+        author::load_from(&at_cap, None).findings(),
+        [],
+        "128 is the cap"
+    );
 
-    let over = MemorySource::from_text(&[("profile.ron", voices(author::MAX_VOICES + 1).as_str())]);
-    let outcome = author::load_from(&over);
+    let over = MemorySource::from_text(
+        &author::FOLDER,
+        &[("profile.ron", voices(author::MAX_VOICES + 1).as_str())],
+    );
+    let outcome = author::load_from(&over, None);
     assert_eq!(
         reported(outcome.findings()),
         [(
@@ -447,12 +469,21 @@ fn the_sample_cap_is_the_one_a_voice_obeys() {
             samples.join(", ")
         )
     };
-    let at_cap = MemorySource::from_text(&[("profile.ron", profile(author::MAX_SAMPLES).as_str())]);
-    assert_eq!(author::load_from(&at_cap).findings(), [], "16 is the cap");
+    let at_cap = MemorySource::from_text(
+        &author::FOLDER,
+        &[("profile.ron", profile(author::MAX_SAMPLES).as_str())],
+    );
+    assert_eq!(
+        author::load_from(&at_cap, None).findings(),
+        [],
+        "16 is the cap"
+    );
 
-    let over =
-        MemorySource::from_text(&[("profile.ron", profile(author::MAX_SAMPLES + 1).as_str())]);
-    let outcome = author::load_from(&over);
+    let over = MemorySource::from_text(
+        &author::FOLDER,
+        &[("profile.ron", profile(author::MAX_SAMPLES + 1).as_str())],
+    );
+    let outcome = author::load_from(&over, None);
     assert_eq!(
         reported(outcome.findings()),
         [(
@@ -471,12 +502,21 @@ fn the_sample_cap_is_the_one_a_voice_obeys() {
 /// §7's rule cap counts the profile's rules.
 #[test]
 fn the_rule_cap_is_the_one_the_profile_obeys() {
-    let at_cap = MemorySource::from_text(&[("profile.ron", rules_of(author::MAX_RULES).as_str())]);
-    assert_eq!(author::load_from(&at_cap).findings(), [], "128 is the cap");
+    let at_cap = MemorySource::from_text(
+        &author::FOLDER,
+        &[("profile.ron", rules_of(author::MAX_RULES).as_str())],
+    );
+    assert_eq!(
+        author::load_from(&at_cap, None).findings(),
+        [],
+        "128 is the cap"
+    );
 
-    let over =
-        MemorySource::from_text(&[("profile.ron", rules_of(author::MAX_RULES + 1).as_str())]);
-    let outcome = author::load_from(&over);
+    let over = MemorySource::from_text(
+        &author::FOLDER,
+        &[("profile.ron", rules_of(author::MAX_RULES + 1).as_str())],
+    );
+    let outcome = author::load_from(&over, None);
     assert_eq!(
         reported(outcome.findings()),
         [("author/profile.ron", "rules".to_string(), rules::AUTHOR_CAP)]
@@ -492,21 +532,27 @@ fn the_rule_cap_is_the_one_the_profile_obeys() {
 #[test]
 fn the_list_cap_is_the_one_a_words_or_allowed_list_obeys() {
     for list in ["words", "allowed"] {
-        let at_cap = MemorySource::from_text(&[(
-            "profile.ron",
-            banned(author::MAX_LIST_ENTRIES, list).as_str(),
-        )]);
+        let at_cap = MemorySource::from_text(
+            &author::FOLDER,
+            &[(
+                "profile.ron",
+                banned(author::MAX_LIST_ENTRIES, list).as_str(),
+            )],
+        );
         assert_eq!(
-            author::load_from(&at_cap).findings(),
+            author::load_from(&at_cap, None).findings(),
             [],
             "{list}: 512 is the cap"
         );
 
-        let over = MemorySource::from_text(&[(
-            "profile.ron",
-            banned(author::MAX_LIST_ENTRIES + 1, list).as_str(),
-        )]);
-        let outcome = author::load_from(&over);
+        let over = MemorySource::from_text(
+            &author::FOLDER,
+            &[(
+                "profile.ron",
+                banned(author::MAX_LIST_ENTRIES + 1, list).as_str(),
+            )],
+        );
+        let outcome = author::load_from(&over, None);
         assert_eq!(
             reported(outcome.findings()),
             [(
@@ -527,32 +573,35 @@ fn the_list_cap_is_the_one_a_words_or_allowed_list_obeys() {
 /// §7's file caps are the author folder's: its count, one file and all of them.
 #[test]
 fn the_file_caps_are_the_author_folders() {
-    let at_cap = MemorySource::new(files_of(author::MAX_FILES));
+    let at_cap = MemorySource::new(&author::FOLDER, files_of(author::MAX_FILES));
     assert_eq!(
-        author::load_from(&at_cap).findings(),
+        author::load_from(&at_cap, None).findings(),
         [],
         "64 files is the cap"
     );
-    let over = MemorySource::new(files_of(author::MAX_FILES + 1));
-    let outcome = author::load_from(&over);
+    let over = MemorySource::new(&author::FOLDER, files_of(author::MAX_FILES + 1));
+    let outcome = author::load_from(&over, None);
     assert_eq!(
         reported(outcome.findings()),
         [("author/", String::new(), rules::AUTHOR_CAP)]
     );
 
     let file = |size: usize| {
-        MemorySource::new(vec![
-            ("profile.ron".to_string(), b"(format_version: 1)".to_vec()),
-            ("big.md".to_string(), vec![b'.'; size]),
-        ])
+        MemorySource::new(
+            &author::FOLDER,
+            vec![
+                ("profile.ron".to_string(), b"(format_version: 1)".to_vec()),
+                ("big.md".to_string(), vec![b'.'; size]),
+            ],
+        )
     };
     let at_cap = author::MAX_FILE_BYTES as usize;
     assert_eq!(
-        author::load_from(&file(at_cap)).findings(),
+        author::load_from(&file(at_cap), None).findings(),
         [],
         "256 KiB is the cap for one file"
     );
-    let outcome = author::load_from(&file(at_cap + 1));
+    let outcome = author::load_from(&file(at_cap + 1), None);
     assert_eq!(
         reported(outcome.findings()),
         [("author/big.md", String::new(), rules::AUTHOR_CAP)]
@@ -568,15 +617,15 @@ fn the_file_caps_are_the_author_folders() {
             ("d.bin".to_string(), vec![b'.'; room]),
         ];
         files.retain(|(_, bytes)| !bytes.is_empty());
-        MemorySource::new(files)
+        MemorySource::new(&author::FOLDER, files)
     };
     let room = author::MAX_TOTAL_BYTES as usize - profile.len() - 3 * at_cap;
     assert_eq!(
-        author::load_from(&every_file(room)).findings(),
+        author::load_from(&every_file(room), None).findings(),
         [],
         "1 MiB is the cap for every file"
     );
-    let outcome = author::load_from(&every_file(room + 1));
+    let outcome = author::load_from(&every_file(room + 1), None);
     assert_eq!(
         reported(outcome.findings()),
         [("author/", String::new(), rules::AUTHOR_CAP)]

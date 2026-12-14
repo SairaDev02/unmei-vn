@@ -41,7 +41,7 @@ fn typography(face: &str, weight: u16) -> String {
 }
 
 fn load(files: &[(&str, &str)]) -> PluginOutcome {
-    ui::load_from(&ui::MemorySource::from_text(files))
+    ui::load_from(&ui::MemorySource::from_text(&ui::FOLDER, files))
 }
 
 /// `(file, path, rule)` for each finding: the shape rule 12 fixes.

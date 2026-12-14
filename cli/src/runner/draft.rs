@@ -4,8 +4,8 @@
 use std::collections::HashSet;
 use std::path::Path;
 
-use unmei_engine::author::{self, Linter};
-use unmei_engine::{read_pack_text, Pack, Speakers};
+use unmei_engine::author::{self, AuthorProfile};
+use unmei_engine::{read_pack_text, Pack};
 
 use super::{write_missing_pin_notes, RunnerError, RunnerOutcome, Terminal};
 use crate::draft;
@@ -45,10 +45,10 @@ pub async fn run_draft<C: AuthorChat>(
     let target = SceneTarget::new(command.scene_id)?;
     let checked = CheckedPack::new(command.pack)?;
     checked.require_scene(target.id())?;
-    require_a_valid_profile(&command, terminal)?;
+    let profile = require_a_valid_profile(&command, terminal)?;
 
     if command.interactive {
-        return draft_interactive(&command, terminal).await;
+        return draft_interactive(&command, profile.as_ref(), terminal).await;
     }
     warn_if_unsteered(
         command.pack_root,
@@ -56,7 +56,7 @@ pub async fn run_draft<C: AuthorChat>(
         "the draft proceeds from scene and cast context alone; add a brief for intent",
         terminal,
     )?;
-    draft_one_shot(&command, terminal).await
+    draft_one_shot(&command, profile.as_ref(), terminal).await
 }
 
 /// Read the pack's authoring profile, and stop the command on any finding
@@ -65,23 +65,19 @@ pub async fn run_draft<C: AuthorChat>(
 /// This runs before any provider call and before the brief, so a profile the
 /// check rejects costs no request and no prompt; the findings print in the
 /// check's own text form. The profile has its own entry point, so the player's
-/// boot, a Keiko take and `--preview` never reach it. Its rules are judged here
-/// too: the draft gate and the prompt are shaped by them, so an invalid rule is
-/// a profile error that stops the command rather than a rule silently ignored.
+/// boot, a Keiko take and `--preview` never reach it. Its rules are judged by
+/// that load, so an invalid rule is a profile error that stops the command
+/// rather than a rule silently ignored, and the profile every later step reads
+/// is the one this check accepted.
 fn require_a_valid_profile<C: AuthorChat>(
     command: &DraftCommand<'_, C>,
     terminal: &mut Terminal<'_>,
-) -> Result<(), RunnerError> {
-    let cast = Speakers::new(&command.pack.npcs);
-    let outcome = author::load_with_cast(command.pack_root, &cast);
-    let invalid = match outcome.profile() {
-        Some(profile) => Linter::new(profile, command.pack).err().unwrap_or_default(),
-        None => outcome.findings().to_vec(),
-    };
-    if invalid.is_empty() {
-        return Ok(());
+) -> Result<Option<AuthorProfile>, RunnerError> {
+    let outcome = author::load(command.pack_root, Some(command.pack));
+    if outcome.findings().is_empty() {
+        return Ok(outcome.profile().cloned());
     }
-    for finding in &invalid {
+    for finding in outcome.findings() {
         writeln!(terminal.err, "{}", finding.text_line())?;
     }
     Err(RunnerError::DraftProfile)
@@ -91,11 +87,12 @@ fn require_a_valid_profile<C: AuthorChat>(
 /// inside the driver; exhaustion prints the full history and writes nothing.
 async fn draft_one_shot<C: AuthorChat>(
     command: &DraftCommand<'_, C>,
+    profile: Option<&AuthorProfile>,
     terminal: &mut Terminal<'_>,
 ) -> Result<RunnerOutcome, RunnerError> {
     let mut session = gen::DraftSession::new();
-    let outcome = match gen::draft_with_session(&input(command, command.brief), &mut session).await
-    {
+    let prompt = input(command, profile, command.brief);
+    let outcome = match gen::draft_with_session(&prompt, &mut session).await {
         Ok(outcome) => outcome,
         Err(gen::DraftError::AttemptsExhausted {
             raw_outputs,
@@ -148,6 +145,7 @@ fn write_if_unchanged<C: AuthorChat>(
 /// validated candidate exists.
 async fn draft_interactive<C: AuthorChat>(
     command: &DraftCommand<'_, C>,
+    profile: Option<&AuthorProfile>,
     terminal: &mut Terminal<'_>,
 ) -> Result<RunnerOutcome, RunnerError> {
     let brief = match command.brief.filter(|b| !b.trim().is_empty()) {
@@ -194,7 +192,8 @@ async fn draft_interactive<C: AuthorChat>(
     let mut session = gen::DraftSession::new();
     let mut noted = false;
     loop {
-        match gen::draft_with_session(&input(command, brief.as_deref()), &mut session).await {
+        let prompt = input(command, profile, brief.as_deref());
+        match gen::draft_with_session(&prompt, &mut session).await {
             Ok(outcome) => {
                 if !noted {
                     write_missing_pin_notes(command.pack, terminal.err)?;

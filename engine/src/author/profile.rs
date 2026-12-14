@@ -137,13 +137,7 @@ where
 /// read. `None` means the profile failed, so the folder is never read on.
 pub(super) fn check(source: &dyn Source, findings: &mut Vec<Finding>) -> Option<Profile> {
     let file = source.display(FILE);
-    if !source.paths().iter().any(|path| path == FILE) {
-        findings.push(Finding::new(
-            file,
-            Location::File,
-            rules::AUTHOR_FILE_READ,
-            "the author folder has no profile.ron",
-        ));
+    if !FOLDER.require(source, FILE, findings) {
         return None;
     }
     // A missing file is the folder's own message above; every other read or
