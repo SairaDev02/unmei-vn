@@ -218,7 +218,7 @@ fn mute_preserves_the_stored_levels_and_reset_touches_only_audio() {
     let dir = temp_pack();
     let mut state = SettingsState::new(dir.path().join("pack"), Settings::default());
     state.set_fraction(AudioControl::Master, 0.5);
-    state.settings.play.text_speed = 0.04;
+    state.settings.play.text_speed = Some(0.04);
 
     state.toggle_mute();
     assert!(state.muted());
@@ -228,7 +228,8 @@ fn mute_preserves_the_stored_levels_and_reset_touches_only_audio() {
     assert!(!state.muted());
     assert_eq!(state.percent(AudioControl::Master), 100);
     assert_eq!(
-        state.settings.play.text_speed, 0.04,
+        state.settings.play.text_speed,
+        Some(0.04),
         "reset never reaches into play"
     );
 }
@@ -246,13 +247,13 @@ fn out_of_range_and_non_finite_text_speed_clamp_to_the_ladder_ends() {
         std::fs::write(settings_path_for(&pack), bytes).unwrap();
 
         let loaded = load(&pack);
-        assert_eq!(loaded.settings.play.text_speed, expected, "{bytes}");
+        assert_eq!(loaded.settings.play.text_speed, Some(expected), "{bytes}");
         assert!(loaded.warning.is_none(), "a parseable value does not warn");
     }
 }
 
 #[test]
-fn a_play_section_with_only_auto_keeps_siblings_and_the_next_write_emits_all() {
+fn a_play_section_with_only_auto_keeps_siblings_and_the_next_write_emits_them() {
     let dir = temp_pack();
     let pack = dir.path().join("pack");
     std::fs::write(settings_path_for(&pack), "(play: (auto: true))").unwrap();
@@ -260,16 +261,20 @@ fn a_play_section_with_only_auto_keeps_siblings_and_the_next_write_emits_all() {
     let loaded = load(&pack);
     assert!(loaded.settings.play.auto);
     assert_eq!(
-        loaded.settings.play.text_speed, 0.0,
-        "missing key -> default"
+        loaded.settings.play.text_speed, None,
+        "missing key -> never set"
     );
     assert!(!loaded.settings.play.fullscreen);
 
     save(&pack, &loaded.settings).unwrap();
     let text = std::fs::read_to_string(settings_path_for(&pack)).unwrap();
-    for key in ["text_speed", "auto", "fullscreen"] {
+    for key in ["auto", "fullscreen"] {
         assert!(text.contains(key), "the rewrite emits {key}: {text}");
     }
+    assert!(
+        !text.contains("text_speed"),
+        "a pace never set stays absent: {text}"
+    );
 }
 
 #[test]
@@ -334,8 +339,121 @@ fn text_speed_round_trips_through_the_play_section() {
     let text = std::fs::read_to_string(settings_path_for(&pack)).unwrap();
     assert!(text.contains("text_speed: 0.04"), "{text}");
     let reloaded = load(&pack).settings;
-    assert_eq!(reloaded.play.text_speed, 0.04);
+    assert_eq!(reloaded.play.text_speed, Some(0.04));
     assert_eq!(reloaded.audio, AudioSettings::default());
+}
+
+#[test]
+fn a_missing_text_speed_key_means_never_set_and_setting_instant_writes_it() {
+    let dir = temp_pack();
+    let pack = dir.path().join("pack");
+    let mut state = SettingsState::new(pack.clone(), Settings::default());
+    state.set_fraction(AudioControl::Master, 0.5);
+    save(&pack, &state.settings).unwrap();
+
+    let text = std::fs::read_to_string(settings_path_for(&pack)).unwrap();
+    assert!(
+        !text.contains("text_speed"),
+        "a pace never set writes no key: {text}"
+    );
+    assert_eq!(load(&pack).settings.play.text_speed, None);
+
+    state.set_text_speed_fraction(0.0);
+    assert_eq!(
+        state.text_speed(),
+        0.0,
+        "Instant is a choice, not a default"
+    );
+    assert!(state.dirty);
+    save(&pack, &state.settings).unwrap();
+
+    let text = std::fs::read_to_string(settings_path_for(&pack)).unwrap();
+    assert!(text.contains("text_speed: 0.0"), "{text}");
+    assert_eq!(
+        load(&pack).settings.play.text_speed,
+        Some(0.0),
+        "Instant reads back as set"
+    );
+}
+
+#[test]
+fn a_pre_change_file_loads_unchanged_and_counts_as_never_set() {
+    let dir = temp_pack();
+    let pack = dir.path().join("pack");
+    let bytes = "(audio: (master: 0.5, music: 1.0, sfx: 1.0, muted: false), \
+                 play: (auto: true, fullscreen: false))";
+    std::fs::write(settings_path_for(&pack), bytes).unwrap();
+
+    let loaded = load(&pack);
+    assert!(loaded.warning.is_none(), "an older file still parses");
+    assert_eq!(loaded.settings.audio.master, 0.5);
+    assert!(loaded.settings.play.auto);
+    assert_eq!(
+        loaded.settings.play.text_speed, None,
+        "a file without the key is never set"
+    );
+    assert_eq!(
+        std::fs::read_to_string(settings_path_for(&pack)).unwrap(),
+        bytes,
+        "loading writes nothing"
+    );
+}
+
+#[test]
+fn a_play_section_that_holds_text_speed_counts_as_set() {
+    for (bytes, expected) in [
+        ("(play: (text_speed: 0.0))", Some(0.0)),
+        ("(play: (text_speed: 0.04))", Some(0.04)),
+    ] {
+        let dir = temp_pack();
+        let pack = dir.path().join("pack");
+        std::fs::write(settings_path_for(&pack), bytes).unwrap();
+
+        let loaded = load(&pack);
+        assert_eq!(loaded.settings.play.text_speed, expected, "{bytes}");
+    }
+}
+
+#[test]
+fn the_manifest_steps_map_onto_the_stored_ladder() {
+    for (index, authored) in unmei_engine::ui::TextSpeed::STEPS.iter().enumerate() {
+        let step = unmei_engine::ui::TextSpeed::parse(authored).expect("a documented step");
+        assert_eq!(
+            ladder_value(step),
+            TEXT_SPEED_LADDER[index].1,
+            "`{authored}` is the ladder's own step, in its order"
+        );
+        assert_eq!(
+            TEXT_SPEED_LADDER[index].0.to_lowercase(),
+            *authored,
+            "the ladder names the step the manifest names"
+        );
+    }
+}
+
+#[test]
+fn a_suggestion_fills_a_pace_the_player_has_never_set() {
+    let dir = temp_pack();
+    let mut state = SettingsState::new(dir.path().join("pack"), Settings::default())
+        .with_suggested_text_speed(Some(ladder_value(unmei_engine::ui::TextSpeed::Slow)));
+    assert_eq!(
+        state.text_speed(),
+        0.04,
+        "an unset pace takes the suggestion"
+    );
+    assert_eq!(state.text_speed_name(), "Slow", "and the row shows it");
+
+    state.set_text_speed_fraction(0.0);
+    assert_eq!(state.text_speed(), 0.0, "the player's Instant wins");
+    state.step_text_speed(1);
+    assert_eq!(state.text_speed(), 0.012, "and so does every later choice");
+
+    state.reset_play();
+    assert_eq!(
+        state.text_speed(),
+        0.04,
+        "a reset pace is never set, so the suggestion returns"
+    );
 }
 
 #[test]
@@ -391,7 +509,7 @@ fn reset_play_touches_only_play() {
     let dir = temp_pack();
     let mut state = SettingsState::new(dir.path().join("pack"), Settings::default());
     state.set_fraction(AudioControl::Master, 0.5);
-    state.settings.play.text_speed = 0.04;
+    state.settings.play.text_speed = Some(0.04);
     state.settings.play.auto = true;
     state.settings.play.fullscreen = true;
 

@@ -293,7 +293,10 @@ fn the_text_speed_control_walks_the_named_ladder_and_persists_on_leave() {
         "no write while the view is open"
     );
     press_and_update(&mut app, KeyCode::Escape); // leave -> flush
-    assert_eq!(settings::load(&pack_root).settings.play.text_speed, 0.04);
+    assert_eq!(
+        settings::load(&pack_root).settings.play.text_speed,
+        Some(0.04)
+    );
 }
 
 const TEXT_SPEED_TRACK_CENTRE: Vec2 = Vec2::new(640.0, 400.0);
@@ -403,7 +406,10 @@ fn a_press_on_the_text_speed_track_lands_on_the_step_under_the_pointer() {
         "no write while the view is open"
     );
     tap_key(&mut app, KeyCode::Escape);
-    assert_eq!(settings::load(&pack_root).settings.play.text_speed, 0.08);
+    assert_eq!(
+        settings::load(&pack_root).settings.play.text_speed,
+        Some(0.08)
+    );
 }
 
 #[test]

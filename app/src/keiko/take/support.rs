@@ -101,7 +101,7 @@ pub(super) fn apply_setting(
         "audio.music" => settings.audio.music = value.parse().map_err(|_| invalid())?,
         "audio.sfx" => settings.audio.sfx = value.parse().map_err(|_| invalid())?,
         "audio.muted" => settings.audio.muted = value.parse().map_err(|_| invalid())?,
-        "play.text_speed" => settings.play.text_speed = value.parse().map_err(|_| invalid())?,
+        "play.text_speed" => settings.play.text_speed = Some(value.parse().map_err(|_| invalid())?),
         "play.auto" => settings.play.auto = value.parse().map_err(|_| invalid())?,
         "play.fullscreen" => settings.play.fullscreen = value.parse().map_err(|_| invalid())?,
         other => return Err(format!("unknown settings key `{other}`")),

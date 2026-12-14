@@ -822,13 +822,14 @@ pub(super) fn advance_time(app: &mut App, seconds: f32) {
         .expect("advance_reveal runs");
 }
 
-/// Set the stored reveal pace directly (persistence is exercised separately).
+/// Set the player's stored reveal pace directly (persistence is exercised
+/// separately).
 pub(super) fn set_text_speed(app: &mut App, text_speed: f32) {
     app.world_mut()
         .resource_mut::<SettingsState>()
         .settings
         .play
-        .text_speed = text_speed;
+        .text_speed = Some(text_speed);
 }
 
 /// The parked wait, cloned for comparison.

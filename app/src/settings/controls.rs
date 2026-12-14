@@ -2,6 +2,7 @@
 //! and the amplitude/speed arithmetic the menu and presentation read.
 
 use unmei_engine::copy;
+use unmei_engine::ui::TextSpeed;
 
 use super::state::SettingsState;
 
@@ -90,8 +91,23 @@ pub(super) fn normalise_text_speed(value: f32) -> f32 {
     if value.is_finite() {
         value.clamp(0.0, MAX_TEXT_SPEED)
     } else {
-        super::PlaySettings::default().text_speed
+        0.0
     }
+}
+
+/// The stored pace behind one of the manifest's five steps: the ladder's own
+/// value for that step, in the ladder's order (sounds and speaker style spec
+/// §8). The manifest names the step, so the player's file keeps storing the
+/// physical pace.
+pub fn ladder_value(step: TextSpeed) -> f32 {
+    let index = match step {
+        TextSpeed::Instant => 0,
+        TextSpeed::Fast => 1,
+        TextSpeed::Normal => 2,
+        TextSpeed::Slow => 3,
+        TextSpeed::Slowest => 4,
+    };
+    TEXT_SPEED_LADDER[index].1
 }
 
 /// The effective channel amplitude: master scales each channel, and mute forces
@@ -104,8 +120,9 @@ pub fn effective_amplitude(master: f32, channel: f32, muted: bool) -> f32 {
     }
 }
 
-/// The reveal pace in effect: the stored `play.text_speed`, or Instant when no
-/// [`SettingsState`] exists (a headless host that never installed one).
+/// The reveal pace in effect: the player's own stored value, otherwise the
+/// plugin's suggestion, otherwise Instant when no [`SettingsState`] exists (a
+/// headless host that never installed one).
 pub fn effective_text_speed(settings: Option<&SettingsState>) -> f32 {
     settings.map(SettingsState::text_speed).unwrap_or(0.0)
 }
