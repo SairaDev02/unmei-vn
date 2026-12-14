@@ -338,7 +338,7 @@ An unreachable state stays a `preview.state.unreachable` warning. A pack whose p
 
 ## 16. Out of scope
 
-- Interface sounds and per-speaker style (plugin family U1–U7). They add to this format later.
+- Interface sounds and per-speaker style (plugin family U1–U7). They add to this format later. *(Amended 2026-12-14: specified in the [UI sounds and speaker style spec](ui-sounds-speaker-style-spec.md), not built.)*
 - The Backlog surface and its `Log` control. They come as an optional surface and the `play.log` id when the Backlog is built.
 - The stage plugin, stage motion, the Reduce motion setting (S7) and keyframe strips in the preview. The stage spec decides whether Reduce motion also holds UI loops.
 - Language packs. The copy table is their interface side, but no language is chosen or loaded here.
