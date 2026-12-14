@@ -13,9 +13,12 @@
 //! written; a malformed one is *all* defaults plus a warning (row 19) with the
 //! bytes left untouched; out-of-range amplitudes clamp into `0.0..=1.0`, an
 //! out-of-range `text_speed` clamps into `0.0..=0.08`, and non-finite ones take
-//! the field default. The startup read is done by `main` before the app exists —
-//! the loaded values ride in on [`StartupSettings`] and `play.fullscreen`
-//! decides the window's created mode — so a `SettingsState` always has a value.
+//! the field default. A `text_speed` key is present exactly when the player
+//! chose a pace, Instant included, so its absence is the one state a plugin's
+//! suggested speed may fill. The startup read is done by `main` before the app
+//! exists — the loaded values ride in on [`StartupSettings`] and
+//! `play.fullscreen` decides the window's created mode — so a `SettingsState`
+//! always has a value.
 //!
 //! This module owns the types, the path, load/save, the [`SettingsState`]
 //! resource the menu mutates, the `play.fullscreen` → window-mode mapping, and
@@ -40,8 +43,8 @@ mod window;
 mod tests;
 
 pub use controls::{
-    amplitude_to_decibels, effective_amplitude, effective_text_speed, AudioControl, TrackControl,
-    MAX_TEXT_SPEED, SILENCE_DECIBELS, TEXT_SPEED_LADDER,
+    amplitude_to_decibels, effective_amplitude, effective_text_speed, ladder_value, AudioControl,
+    TrackControl, MAX_TEXT_SPEED, SILENCE_DECIBELS, TEXT_SPEED_LADDER,
 };
 pub use file::{
     load, save, setting_keys, settings_path_for, AudioSettings, LoadedSettings, PlaySettings,

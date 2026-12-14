@@ -458,7 +458,7 @@ fn play_reset_confirms_once_resets_only_play_and_persists_on_leave() {
     seeded.audio.music = 0.5;
     seeded.audio.sfx = 0.5;
     seeded.audio.muted = true;
-    seeded.play.text_speed = 0.04;
+    seeded.play.text_speed = Some(0.04);
     seeded.play.auto = true;
     seeded.play.fullscreen = true;
     settings::save(&pack_root, &seeded).unwrap();
@@ -476,7 +476,7 @@ fn play_reset_confirms_once_resets_only_play_and_persists_on_leave() {
     let state = app.world().resource::<SettingsState>();
     assert!(state.auto());
     assert!(state.fullscreen());
-    assert_eq!(state.settings.play.text_speed, 0.04);
+    assert_eq!(state.settings.play.text_speed, Some(0.04));
 
     press_and_update(&mut app, KeyCode::Enter);
     press_and_update(&mut app, KeyCode::Enter);
@@ -664,4 +664,96 @@ fn a_malformed_settings_file_is_defaults_warns_row_19_and_keeps_the_bytes() {
     let records = failure_lines();
     assert_eq!(records.len(), 1, "{records:?}");
     assert_eq!(records[0].0, log::Level::Warn);
+}
+
+/// A plugin in the pack's `ui/` suggesting one ladder step for text speed.
+fn plugin_suggesting(pack_root: &Path, step: &str) {
+    let ui = pack_root.join("ui");
+    std::fs::create_dir_all(&ui).unwrap();
+    std::fs::write(
+        ui.join("plugin.ron"),
+        format!("(format_version: 1, name: \"Test\", text_speed: \"{step}\")"),
+    )
+    .unwrap();
+}
+
+#[test]
+fn a_plugin_text_speed_applies_only_to_a_player_who_never_set_one() {
+    let pack = temp_pack();
+    let pack_root = pack.path().join("pack");
+    plugin_suggesting(&pack_root, "slow");
+
+    let mut app = app_for_pack(pack_root.clone());
+    assert_eq!(
+        app.world().resource::<SettingsState>().text_speed(),
+        0.04,
+        "a pace never set takes the plugin's Slow"
+    );
+    assert!(
+        !settings_path(&app).exists(),
+        "a suggestion is not the player's choice, so nothing is written"
+    );
+
+    open_settings(&mut app);
+    focus_down(&mut app, 5);
+    assert_eq!(menu(&app).focus, MenuFocus::TextSpeed);
+    assert_eq!(
+        settings_switch_text(&mut app, SettingsLabelKind::TextSpeed),
+        "Slow",
+        "the row opens on the suggested step"
+    );
+    for _ in 0..3 {
+        press_and_update(&mut app, KeyCode::ArrowLeft);
+    }
+    assert_eq!(
+        settings_switch_text(&mut app, SettingsLabelKind::TextSpeed),
+        "Instant"
+    );
+    press_and_update(&mut app, KeyCode::Escape);
+
+    let written = std::fs::read_to_string(settings_path(&app)).unwrap();
+    assert!(
+        written.contains("text_speed: 0.0"),
+        "choosing Instant writes the key: {written}"
+    );
+    assert_eq!(
+        settings::load(&pack_root).settings.play.text_speed,
+        Some(0.0)
+    );
+
+    let fresh = app_for_pack(pack_root);
+    assert_eq!(
+        fresh.world().resource::<SettingsState>().text_speed(),
+        0.0,
+        "the next boot keeps the player's Instant under the same suggestion"
+    );
+}
+
+#[test]
+fn a_stored_text_speed_outranks_the_plugins_suggestion() {
+    for (stored, expected) in [("0.0", 0.0), ("0.02", 0.02)] {
+        let pack = temp_pack();
+        let pack_root = pack.path().join("pack");
+        plugin_suggesting(&pack_root, "slowest");
+        std::fs::write(
+            settings::settings_path_for(&pack_root),
+            format!("(play: (text_speed: {stored}))"),
+        )
+        .unwrap();
+
+        let app = app_for_pack(pack_root);
+        assert!(
+            app.world()
+                .resource::<crate::core::PackPlugin>()
+                .0
+                .plugin()
+                .is_some(),
+            "the plugin that suggests a step loaded"
+        );
+        assert_eq!(
+            app.world().resource::<SettingsState>().text_speed(),
+            expected,
+            "a stored {stored} wins, Instant included"
+        );
+    }
 }

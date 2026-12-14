@@ -68,6 +68,8 @@ Each cap is an error whose limit is inclusive, so a value at the limit passes:
 | `fonts` | no | A list of shipped faces: `family`, `weight`, `file`, `license` and `license_file`. |
 | `images` | no | A list of shipped PNG art files, each `(file: "…")`. |
 | `copy` | no | Copy-key overrides. Section 6 lists the rules. |
+| `sounds` | no | The interface sound for each event the plugin names: a key per interface event, an `.ogg` file inside `ui/` as its value. |
+| `text_speed` | no | The ladder step a player who has never set a text speed starts at: `instant`, `fast`, `normal`, `slow` or `slowest`. Any other value is `ui.parse`. |
 
 The engine embeds five faces, and a pack addresses them by family and weight with no file of its own: `IBM Plex Sans` at 400, 600 and 700, and `Fira Mono` at 400 and 500. Any other face belongs to a font file the plugin ships and declares, and an undeclared or unlicensed face is `ui.font.unknown` or `ui.font.license`.
 
@@ -230,6 +232,8 @@ Every finding carries one of these ids and the plugin file, plus the RON field p
 | `ui.motion.flash` | More than 3 flashes a second. |
 | `ui.text.unstyled` | A text slot, control, `text` node or `glyph` whose `typography` or tone is set neither on itself nor on an enclosing `box`. |
 | `ui.image.format` | A declared image without a `.png` name, or a `.png` whose bytes are not PNG. |
+| `ui.sound.unknown` | A `sounds` key that names no interface event. |
+| `ui.sound.format` | A declared sound or blip without a `.ogg` name, or a `.ogg` whose bytes are not Ogg Vorbis. |
 | `ui.speaker.invalid` | A `speakers` `pace` outside 0.5 to 2.0, and two keys that name one speaker. |
 | `ui.speaker.unmatched` | A `speakers` key no say-line's speaker matches in any scene. |
 | `ui.speaker.no_tab` | A `name_color`, `name_face` or `tab` on the `Narrator` entry, which has no name tab. |

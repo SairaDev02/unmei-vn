@@ -221,7 +221,7 @@
   "engine/src/save/tests/resume.rs": "06292bc7 0bd1b52a 34bc3c07 73efc55d 7dd9001b 899f93cf 91fe88e9 97c9bc8e 9a1bdea3 afb5d4e3 c000a99a df9e8ad7 e02d5a26 ea5864ee f38f8941 fd2210b5",
   "engine/src/save/tests/slots.rs": "69f0a359 72fb9068 805a028d 8e9942e8 9e5425be b94686c3",
   "engine/src/sidecar.rs": "18f24738 21588e72 89c8547a 89dfc26b e54b52a1 ff21baed",
-  "engine/src/ui/manifest.rs": "1441fbcf 50ff7942 6b81fec1 8c525dd7 b77ece59 e4f535af e89e461c",
+  "engine/src/ui/manifest.rs": "1441fbcf 50ff7942 5de71bcf 719f6577 8c525dd7 e4f535af e89e461c",
   "engine/src/ui/mod.rs": "4a12ad37 82a14d33 8e81341b 91a98efc a5b62a4e bdb0180b dbc5c3ab",
   "engine/src/ui/motion.rs": "2619de6d 4e2d3c29",
   "engine/src/ui/paint.rs": "34514b0d fab78117",

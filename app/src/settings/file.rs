@@ -22,14 +22,15 @@ pub struct Settings {
 
 impl Settings {
     /// Clamp every stored amplitude and the reveal pace, and replace
-    /// non-finite ones with the field default. Applied on load only; the menu
-    /// writes already-clamped values.
+    /// non-finite ones with the field default. A pace the player has never set
+    /// stays unset. Applied on load only; the menu writes already-clamped
+    /// values.
     fn normalise(&mut self) {
         let default = AudioSettings::default();
         self.audio.master = normalise_amplitude(self.audio.master, default.master);
         self.audio.music = normalise_amplitude(self.audio.music, default.music);
         self.audio.sfx = normalise_amplitude(self.audio.sfx, default.sfx);
-        self.play.text_speed = normalise_text_speed(self.play.text_speed);
+        self.play.text_speed = self.play.text_speed.map(normalise_text_speed);
     }
 }
 
@@ -76,23 +77,44 @@ impl AudioSettings {
 
 /// The player-comfort section: the reveal pace, auto mode and fullscreen, stored
 /// as physical values (`text_speed` in seconds per character, `0.0` = Instant).
-/// Read at startup; the `play` key is skipped while every field holds its
-/// default, so the first non-default comfort value starts emitting it.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+/// A missing `text_speed` key means the player has never set a pace — the one
+/// state a plugin's suggestion may fill — so the field is present exactly when
+/// they chose one, Instant included. Read at startup; the `play` key is skipped
+/// while every field holds its default, so the first non-default comfort value
+/// starts emitting it.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct PlaySettings {
-    pub text_speed: f32,
+    #[serde(
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "some",
+        serialize_with = "bare"
+    )]
+    pub text_speed: Option<f32>,
     pub auto: bool,
     pub fullscreen: bool,
 }
 
-impl Default for PlaySettings {
-    fn default() -> Self {
-        PlaySettings {
-            text_speed: 0.0,
-            auto: false,
-            fullscreen: false,
-        }
+/// Read the pace the key holds directly, so the file authors `text_speed: 0.04`
+/// rather than RON's own `Some(0.04)` wrapper.
+fn some<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    T::deserialize(deserializer).map(Some)
+}
+
+/// Write the pace bare, matching [`some`]'s read. `skip_serializing_if` keeps a
+/// never-set pace out of the file entirely.
+fn bare<S, T>(value: &Option<T>, serializer: S) -> Result<S::Ok, S::Error>
+where
+    S: serde::Serializer,
+    T: Serialize,
+{
+    match value {
+        Some(value) => value.serialize(serializer),
+        None => serializer.serialize_none(),
     }
 }
 
