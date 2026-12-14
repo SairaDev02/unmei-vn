@@ -17,8 +17,9 @@ use crate::presentation::play::{
 
 /// A sound file's bytes as the plugin's own check reads them: an Ogg capture
 /// pattern and a whole Vorbis identification header as the first page's only
-/// packet. It names a sound the check accepts and no decoder can play, which is
-/// the one fixture a test can write without shipping audio (spec §3, §14 rule 1).
+/// packet (spec §3). These tests read requests rather than playback, so the file
+/// only has to be one the check accepts — the one fixture a test can write
+/// without shipping audio, which the repository holds none of.
 const IDENTIFICATION_HEADER: [u8; 58] = {
     let mut bytes = [0_u8; 58];
     bytes[0] = b'O';
@@ -93,13 +94,18 @@ fn pack_with_plugin(pack: &tempfile::TempDir, sounds: &[(&str, &str)]) -> PathBu
     root
 }
 
-/// A play app over a pack carrying the plugin `sounds`, with the look and the
-/// sounds resolved before it is driven.
-fn sounds_app(pack: &tempfile::TempDir, sounds: &[(&str, &str)]) -> App {
-    let mut app = app_for_pack(pack_with_plugin(pack, sounds)).with_interface_sounds();
+/// A play app over a pack root that already holds its plugin, with the look and
+/// the sounds resolved before the test drives it.
+fn sounds_app_at(root: PathBuf) -> App {
+    let mut app = app_for_pack(root).with_interface_sounds();
     app.update();
     app.update();
     app
+}
+
+/// [`sounds_app_at`] over a pack whose plugin declares `sounds`.
+fn sounds_app(pack: &tempfile::TempDir, sounds: &[(&str, &str)]) -> App {
+    sounds_app_at(pack_with_plugin(pack, sounds))
 }
 
 /// The sound requests issued since the last take, in order.
@@ -268,9 +274,7 @@ fn a_plugin_with_no_sounds_sounds_as_today() {
         "(\n    format_version: 1,\n    name: \"Plain\",\n)\n",
     )
     .unwrap();
-    let mut app = app_for_pack(root).with_interface_sounds();
-    app.update();
-    app.update();
+    let mut app = sounds_app_at(root);
     at_choice(&mut app);
 
     press_and_update(&mut app, KeyCode::ArrowDown);
@@ -291,9 +295,7 @@ fn a_skip_advance_asks_for_no_sound() {
     let pack = temp_pack();
     let root = pack.path().join("pack");
     write_plugin_with_sounds(&root, &[("line.advance", "sfx/advance.ogg")]);
-    let mut app = app_for_pack(root).with_interface_sounds();
-    app.update();
-    app.update();
+    let mut app = sounds_app_at(root);
     let start = wait(&app);
     assert!(start.is_some());
     sound_requests(&mut app);
