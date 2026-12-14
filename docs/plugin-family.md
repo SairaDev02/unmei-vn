@@ -154,6 +154,8 @@ These are not amended yet. Each spec amends its contracts in place, with a dated
 
 *(Amended 2026-12-12: the [authoring profile spec](authoring-profile-spec.md) settles the profile's format, caps and lint rule kinds, and puts voice notes in the profile. The maintainer chose the authoring profile as the next kind to specify, on [issue #13](https://github.com/SairaDev02/unmei-vn/issues/13).)*
 
+*(Amended 2026-12-14: the [UI sounds and speaker style spec](ui-sounds-speaker-style-spec.md) settles U5–U7's open points: a slow speaker delays auto through its reveal only, the default text speed stays Instant while a plugin may suggest one, and blips need no change to it. The maintainer chose UI sounds and speaker style as the next kind, on [issue #13](https://github.com/SairaDev02/unmei-vn/issues/13).)*
+
 ## 10. Out of scope
 
 Everything UI §12 excludes, apart from localisation (§7); DSL macros and custom commands; decision-provider plugins; importers; translating NPC decision configs; a player-level choice of stage or UI plugin; video or animated preview output.

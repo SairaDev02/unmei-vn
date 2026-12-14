@@ -60,6 +60,7 @@ Generated discovery index. Edit a document's frontmatter, then run
 - [UI plugin format reference](ui-plugin-format.md) — The UI plugin format and every surface's interface — the slots, controls, lists and copy keys a tree places, with the placeholders an override keeps. (`presentation-surface`, `content-pack`, `pack-validation`)
 - [UI plugins — build-ready spec](ui-plugin-spec.md) — The build-ready spec for UI plugins and variant E as the reference plugin, covering the plugin folder, node kinds, surfaces, motion, caps, rules and preview. (`presentation-surface`, `content-pack`, `pack-validation`, `failure-posture`, `diagnostics`, `agent-tooling`)
 - [UI plugins — requirements for a pack's own look](ui-plugins.md) — The accepted requirements for UI plugins — declarative per-pack looks an author's agent writes, checks and previews, with variant E as the reference plugin. (`presentation-surface`, `content-pack`, `pack-validation`, `failure-posture`, `prototype`)
+- [UI sounds and speaker style — build-ready spec](ui-sounds-speaker-style-spec.md) — The build-ready spec for a UI plugin's interface sounds and per-speaker style, covering sound events, speakers, pace, voice blips and the check. (`presentation-surface`, `audio`, `pack-validation`, `settings-file`, `text-skip`)
 
 ## Child directories
 
