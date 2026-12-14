@@ -9,7 +9,7 @@ use crate::failure::Failures;
 use crate::presentation::play::TextReveal;
 use crate::read_log::ReadLogState;
 use crate::settings::{self, SettingsState};
-use crate::Runtime;
+use crate::{InterfaceEvent, Runtime};
 
 /// How long a fully revealed say-line dwells before auto mode advances it.
 pub(crate) const AUTO_DWELL_SECONDS: f32 = 2.0;
@@ -75,6 +75,7 @@ pub(crate) fn auto_dwell(
     mut read_log: ResMut<ReadLogState>,
     mut runtime: ResMut<Runtime>,
     mut auto: ResMut<AutoDwell>,
+    mut interface: MessageWriter<InterfaceEvent>,
     mut failures: Failures,
 ) {
     if skip.is_on() {
@@ -130,5 +131,7 @@ pub(crate) fn auto_dwell(
     if let Err(error) = runtime.runner.advance_say() {
         // Row 13 — defensive: the wait check above makes it unreachable.
         failures.report_runner_call(error);
+    } else {
+        interface.write(InterfaceEvent::LineAdvance);
     }
 }

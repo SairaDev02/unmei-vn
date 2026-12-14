@@ -4,9 +4,9 @@
 use bevy::prelude::*;
 
 use crate::{
-    core, credentials, dev_mode_enabled, dev_mode_is_on, drawer, failure, input, menu, monitor,
-    presentation, read_log, settings, slots, DefensiveHold, HeldDecision, PendingDecision, Runtime,
-    RuntimeConfig, RuntimeCorePlugin,
+    core, credentials, dev_mode_enabled, dev_mode_is_on, drawer, failure, input, interface, menu,
+    monitor, presentation, read_log, settings, slots, DefensiveHold, HeldDecision, InterfaceEvent,
+    PendingDecision, Runtime, RuntimeConfig, RuntimeCorePlugin,
 };
 
 impl Plugin for RuntimeCorePlugin {
@@ -120,7 +120,9 @@ fn init_core_state(app: &mut App) {
         .init_resource::<failure::Notice>()
         .init_resource::<read_log::ReadLogState>()
         .init_resource::<slots::PendingAutosave>()
-        .init_resource::<input::ChoicePresses>();
+        .init_resource::<input::ChoicePresses>()
+        .init_resource::<interface::InterfaceFrame>()
+        .add_message::<InterfaceEvent>();
     // Each presentation owner initializes its own realization state, so a
     // headless core app keeps exactly the state its input and session
     // tests exercise.
@@ -272,6 +274,7 @@ fn register_frame_schedules(app: &mut App) {
                 // Last in the chain: the runner has parked and staging
                 // matches the screen before the autosave captures.
                 slots::write_pending_autosave,
+                interface::announce_surface_changes,
             )
                 .chain()
                 .in_set(crate::RuntimeCoreSet)

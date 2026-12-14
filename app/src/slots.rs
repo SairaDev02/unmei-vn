@@ -25,7 +25,7 @@ use unmei_engine::save::{self, SaveError, SaveFile, Slot};
 use unmei_engine::{RunOutcome, ScriptRunner, StagingState};
 
 use crate::failure::{Failure, FailureRow, Failures};
-use crate::Runtime;
+use crate::{InterfaceEvent, Runtime};
 
 /// Set in the frame an autosave-worthy event happens, consumed by
 /// [`write_pending_autosave`].
@@ -92,10 +92,12 @@ pub fn write_manual(
 ///
 /// The flag is disarmed *before* the write, so one event is one attempt whether
 /// it lands or not. A failed write notices `couldn't autosave` (row 15) at each
-/// event; a successful one says nothing.
+/// event and stays silent as an interface event; a successful one sends
+/// [`InterfaceEvent::SaveDone`].
 pub fn write_pending_autosave(
     runtime: Res<Runtime>,
     mut pending: ResMut<PendingAutosave>,
+    mut interface: MessageWriter<InterfaceEvent>,
     mut failures: Failures,
 ) {
     if !pending.0 {
@@ -109,5 +111,7 @@ pub fn write_pending_autosave(
             FailureRow::Autosave,
             format!("`{}`: {error}", path.display()),
         ));
+    } else {
+        interface.write(InterfaceEvent::SaveDone);
     }
 }

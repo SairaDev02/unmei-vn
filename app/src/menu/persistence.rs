@@ -4,6 +4,7 @@
 use unmei_engine::save::{self, Slot};
 
 use crate::failure::{Failure, FailureRow};
+use crate::interface::InterfaceEvent;
 use crate::session::{LoadOrigin, LoadOutcome, ReadOutcome, SessionInput};
 use crate::settings::{self, SettingsState};
 use crate::slots;
@@ -16,27 +17,48 @@ use super::transition::{close, confirm_focus, enter_play};
 /// capture stays a dedicated owner: this borrows the runner and staging
 /// read-only through the session bridge and never touches the replacement
 /// recipes.
-pub(super) fn save_slot(menu: &mut MenuState, session: &mut SessionInput, slot: Slot) {
+pub(super) fn save_slot(
+    menu: &mut MenuState,
+    session: &mut SessionInput,
+    slot: Slot,
+) -> Option<InterfaceEvent> {
     let path = save::save_path_for(session.pack(), slot);
-    match slots::write_manual(session.runner(), session.staging(), slot) {
-        Ok(()) => menu.refresh(session.pack()),
+    let written = match slots::write_manual(session.runner(), session.staging(), slot) {
+        Ok(()) => {
+            menu.refresh(session.pack());
+            true
+        }
         Err(error) => {
             session.failures().report(Failure::new(
                 FailureRow::ManualSave,
                 format!("`{}`: {error}", path.display()),
             ));
+            false
         }
-    }
+    };
     menu.focus = confirm_focus(ConfirmKind::Overwrite(slot));
+    written.then_some(InterfaceEvent::SaveDone)
 }
 
 /// The single overlay load path: read the slot, then complete the overlay's
 /// own surface. Only a successful restoration closes the overlay.
-pub(super) fn load_slot(menu: &mut MenuState, session: &mut SessionInput, slot: Slot) {
+pub(super) fn load_slot(
+    menu: &mut MenuState,
+    session: &mut SessionInput,
+    slot: Slot,
+) -> Option<InterfaceEvent> {
     let read = session.transitions().read(slot, LoadOrigin::Menu);
-    if complete_load(menu, session, read, LoadSurface::Overlay) != LoadOutcome::Loaded {
+    let outcome = complete_load(menu, session, read, LoadSurface::Overlay);
+    if outcome != LoadOutcome::Loaded {
         menu.focus = confirm_focus(ConfirmKind::Load(slot));
     }
+    load_event(outcome)
+}
+
+/// The interface event a load's outcome is: a completion reports `load.done`,
+/// and a missing or refused slot stays silent (spec §1).
+pub(super) fn load_event(outcome: LoadOutcome) -> Option<InterfaceEvent> {
+    (outcome == LoadOutcome::Loaded).then_some(InterfaceEvent::LoadDone)
 }
 
 /// Which menu surface a load completion belongs to. The overlay closes on

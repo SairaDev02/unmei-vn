@@ -65,6 +65,7 @@ mod failure_posture;
 mod gallery;
 mod gallery_tree;
 mod input_ownership;
+mod interface_events;
 mod key_row;
 mod legacy_picker_tree;
 mod monitor_drawer;

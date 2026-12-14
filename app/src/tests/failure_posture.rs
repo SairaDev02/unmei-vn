@@ -1,4 +1,5 @@
 use super::*;
+use crate::presentation::play::play_interface_sound;
 
 #[test]
 fn an_active_notice_does_not_consume_input() {
@@ -508,7 +509,10 @@ fn a_missing_choice_sound_reports_row_6_once() {
         .insert_resource(AudioChannel::<Sfx>::default())
         .insert_resource(RuntimeConfig::new(pack_root, None).with_dev_mode(true))
         .add_plugins(RuntimeCorePlugin)
-        .add_systems(Update, report_silent_degradations);
+        .add_systems(
+            Update,
+            (play_interface_sound, report_silent_degradations).chain(),
+        );
     force_single_threaded(&mut app);
     app.update(); // load the pack, then show the title
     enter_play(&mut app);

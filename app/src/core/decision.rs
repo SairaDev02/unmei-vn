@@ -13,6 +13,7 @@ use crate::failure::{Failure, FailureOutlets, FailureRow, Failures};
 use crate::menu::MenuState;
 use crate::read_log::ReadLogState;
 use crate::slots::PendingAutosave;
+use crate::InterfaceEvent;
 use crate::Runtime;
 
 /// A decision request in flight. Dropping it cancels the task (a load mid-flight
@@ -57,6 +58,7 @@ pub(crate) fn poll_decision(
     mut held: ResMut<HeldDecision>,
     mut autosave: ResMut<PendingAutosave>,
     mut read_log: ResMut<ReadLogState>,
+    mut interface: MessageWriter<InterfaceEvent>,
     mut failures: Failures,
     menu: Res<MenuState>,
 ) {
@@ -81,6 +83,7 @@ pub(crate) fn poll_decision(
         &mut autosave,
         &mut read_log,
         &mut failures.outlets(),
+        &mut interface,
     );
 }
 
@@ -92,6 +95,7 @@ pub(super) fn apply_resolution(
     autosave: &mut PendingAutosave,
     read_log: &mut ReadLogState,
     failures: &mut FailureOutlets,
+    interface: &mut MessageWriter<InterfaceEvent>,
 ) {
     log_resolution(resolved, failures);
     match runtime.runner.resolve_decision(&resolved.action) {
@@ -110,6 +114,7 @@ pub(super) fn apply_resolution(
             if resolved.fallback_reason.is_none() {
                 autosave.arm();
             }
+            interface.write(InterfaceEvent::DecisionResolve);
         }
         Err(error @ RunnerError::RepeatedDecisionLanding { .. }) => {
             failures.report_runner_call(error);
