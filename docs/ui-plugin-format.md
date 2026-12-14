@@ -21,9 +21,9 @@ A plugin lives in `ui/`, beside the pack's `pack.ron`.
 | Path | Required | Holds |
 | --- | --- | --- |
 | `ui/plugin.ron` | yes | The manifest: the format version and the plugin's declarations. |
-| `ui/tokens.ron` | no | The five token groups. A plugin without it has no tokens. |
+| `ui/tokens.ron` | no | The six token groups. A plugin without it has no tokens. |
 | `ui/surfaces/<id>.ron` | no | One surface's node tree. A surface without a tree keeps the reference look. |
-| `ui/<any other file>` | no | Font files and the PNG images the manifest declares. |
+| `ui/<any other file>` | no | Font files and the PNG images, sounds and blips the manifest declares. |
 
 The ten surface ids are `title`, `title-settings`, `play`, `contents`, `settings`, `gallery`, `still`, `timeline`, `legacy-picker` and `confirm`. A tree file for any other id is `ui.surface.unknown`.
 
