@@ -16,7 +16,7 @@ use super::FOLDER;
 /// The interface events a `sounds` key may name, in the order the spec's table
 /// lists them (spec §1). This is the one list the key rule, its message and the
 /// player's own lookup read.
-const EVENTS: [&str; 11] = [
+pub const EVENTS: [&str; 11] = [
     "choice.pick",
     "focus.move",
     "control.press",

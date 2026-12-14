@@ -28,7 +28,7 @@ use crate::menu::{ConfirmKind, MenuAction, MenuFocus, MenuOrigin, MenuState, Men
 /// One interface event (spec §1). Each is sent once at its site; an activation
 /// fires the most specific one, and [`InterfaceEvent::ControlPress`] only when
 /// none of the others names it.
-#[derive(Message, Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Message, Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum InterfaceEvent {
     /// A choice option was picked, by key or pointer.
     ChoicePick,
@@ -52,6 +52,41 @@ pub(crate) enum InterfaceEvent {
     SaveDone,
     /// A load completed. A failed load sends nothing.
     LoadDone,
+}
+
+impl InterfaceEvent {
+    /// Every event, in the order spec §1's table lists them.
+    pub(crate) const ALL: [InterfaceEvent; 11] = [
+        InterfaceEvent::ChoicePick,
+        InterfaceEvent::FocusMove,
+        InterfaceEvent::ControlPress,
+        InterfaceEvent::MenuOpen,
+        InterfaceEvent::MenuClose,
+        InterfaceEvent::MenuBack,
+        InterfaceEvent::ConfirmShow,
+        InterfaceEvent::LineAdvance,
+        InterfaceEvent::DecisionResolve,
+        InterfaceEvent::SaveDone,
+        InterfaceEvent::LoadDone,
+    ];
+
+    /// The event's `sounds` key: the name the plugin's manifest writes and the
+    /// engine's own [`EVENTS`](unmei_engine::ui::EVENTS) list holds.
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            InterfaceEvent::ChoicePick => "choice.pick",
+            InterfaceEvent::FocusMove => "focus.move",
+            InterfaceEvent::ControlPress => "control.press",
+            InterfaceEvent::MenuOpen => "menu.open",
+            InterfaceEvent::MenuClose => "menu.close",
+            InterfaceEvent::MenuBack => "menu.back",
+            InterfaceEvent::ConfirmShow => "confirm.show",
+            InterfaceEvent::LineAdvance => "line.advance",
+            InterfaceEvent::DecisionResolve => "decision.resolve",
+            InterfaceEvent::SaveDone => "save.done",
+            InterfaceEvent::LoadDone => "load.done",
+        }
+    }
 }
 
 impl MenuAction {

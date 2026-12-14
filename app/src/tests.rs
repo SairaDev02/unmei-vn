@@ -66,6 +66,7 @@ mod gallery;
 mod gallery_tree;
 mod input_ownership;
 mod interface_events;
+mod interface_sounds;
 mod key_row;
 mod legacy_picker_tree;
 mod monitor_drawer;
