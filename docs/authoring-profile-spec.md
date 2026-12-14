@@ -71,6 +71,8 @@ Each rule has a `kind`, its kind's fields, two optional filters and an optional 
 
 **Languages without spaces between words** (*amended 2026-12-13*). Unicode word boundaries treat a run of Chinese or Japanese characters as one word, so a banned word inside such a run never matches with `whole_words`. Such a pack sets `whole_words: false`. `max_length` counts scalar values, not display width, so a line of full-width characters fills about twice the room a line of Latin letters does; the rule is a character budget, not a fit test.
 
+**What the boundary is** (*amended 2026-12-14*). The build treats letters, digits, `_`, an apostrophe and a combining mark as one word's characters, so a contraction and a composed letter stay whole. A mark outside the Latin blocks — Devanagari, Hebrew, Arabic — reads as a boundary, and an apostrophe after a word ends it, so `okay'` does not match `okay`. A pack that depends on either sets `whole_words: false`.
+
 **Punctuation forms** (*decided 2026-12-12*). Each setting names the one allowed form and forbids the others:
 
 | Setting | Forms | What each form forbids |

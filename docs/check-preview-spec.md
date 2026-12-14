@@ -95,7 +95,7 @@ Every finding the loader, the check and the preview produce carries one id from 
 | `flow.no-exit` | warning | §6. |
 | `preview.state.unreachable` | warning | A preview fixture state this pack cannot reach (§9.2). |
 | `author.file.read` | error | An `author/` file that cannot be read, including an `author/` folder with no `profile.ron` ([authoring profile spec §8](authoring-profile-spec.md#8-rule-ids)). |
-| `author.parse` | error | Invalid RON, a file that is not UTF-8, or a field the profile format does not accept ([authoring profile spec §1](authoring-profile-spec.md#1-the-folder-and-the-profile-a1)). |
+| `author.parse` | error | Invalid RON, a file that is not UTF-8, a field the profile format does not accept, or a voice giving both or neither of `file` and `text` ([authoring profile spec §1](authoring-profile-spec.md#1-the-folder-and-the-profile-a1), [§2](authoring-profile-spec.md#2-the-style-guide-and-voices-a2)). |
 | `author.version` | error | A profile `format_version` other than 1, matched exactly ([authoring profile spec §1](authoring-profile-spec.md#1-the-folder-and-the-profile-a1)). |
 | `author.path.escape` | error | A path a profile names that is not relative and confined to `author/`: it names `..`, is absolute, or is a link out of the folder ([authoring profile spec §7](authoring-profile-spec.md#7-confinement-and-caps)). |
 | `author.cap` | error | A profile cap exceeded: the files in `author/`, one file's size, the folder's total, the voices, the samples in one voice, the rules, the entries in one `words` or `allowed` list, or one `regex`'s characters or compiled size ([authoring profile spec §7](authoring-profile-spec.md#7-confinement-and-caps)). |
