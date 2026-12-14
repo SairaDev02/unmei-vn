@@ -81,6 +81,9 @@ pub const UI_TEXT_SIZE: &str = "ui.text.size";
 pub const UI_IMAGE_FORMAT: &str = "ui.image.format";
 pub const UI_SOUND_UNKNOWN: &str = "ui.sound.unknown";
 pub const UI_SOUND_FORMAT: &str = "ui.sound.format";
+pub const UI_SPEAKER_INVALID: &str = "ui.speaker.invalid";
+pub const UI_SPEAKER_UNMATCHED: &str = "ui.speaker.unmatched";
+pub const UI_SPEAKER_NO_TAB: &str = "ui.speaker.no_tab";
 
 /// The finding rule a failure row the pack causes is filed under.
 pub fn log_row(row: u32) -> String {

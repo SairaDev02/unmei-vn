@@ -38,6 +38,9 @@ pub const MAX_DEPTH: usize = 32;
 /// Characters in one copy override, the smallest of the caps.
 pub const MAX_COPY_CHARS: usize = 512;
 
+/// Entries in one `speakers` map (sounds and speaker style spec §4, §9).
+pub const MAX_SPEAKERS: usize = 128;
+
 pub(super) fn check(source: &dyn Source, findings: &mut Vec<Finding>) {
     FOLDER.check_caps(source, findings, image_side);
 }

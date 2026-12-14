@@ -1,0 +1,4 @@
+(
+    name: "check ui: speaker token",
+    entry: "main",
+)

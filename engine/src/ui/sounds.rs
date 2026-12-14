@@ -58,7 +58,7 @@ pub(super) fn check(source: &dyn Source, manifest: &Manifest, findings: &mut Vec
             findings.push(unknown_event(event));
             continue;
         }
-        check_file(source, file, findings);
+        check_file(source, file, "sound", findings);
     }
 }
 
@@ -84,15 +84,17 @@ fn is_vorbis(bytes: &[u8]) -> bool {
     })
 }
 
-/// One declared sound: the `.ogg` name the format authors, then the header the
-/// player's decoder reads. A file the folder does not hold is unreadable, which
-/// is the folder's rule rather than this one, as it is for an image.
-fn check_file(source: &dyn Source, file: &str, findings: &mut Vec<Finding>) {
+/// One declared sound or blip: the `.ogg` name the format authors, then the
+/// header the player's decoder reads. A file the folder does not hold is
+/// unreadable, which is the folder's rule rather than this one, as it is for an
+/// image. `kind` names the file in the messages, because a sound and a speaker's
+/// blip are judged by this one check (sounds and speaker style spec §4, §9).
+pub(super) fn check_file(source: &dyn Source, file: &str, kind: &str, findings: &mut Vec<Finding>) {
     if !is_ogg(file) {
         findings.push(format_finding(
             source,
             file,
-            format!("`{file}` is not a sound file; every interface sound is `.ogg`"),
+            format!("`{file}` is not an Ogg file; a {kind} is `.ogg`"),
         ));
         return;
     }
@@ -103,7 +105,7 @@ fn check_file(source: &dyn Source, file: &str, findings: &mut Vec<Finding>) {
                 source.display(file),
                 Location::File,
                 FOLDER.rules().file_read,
-                format!("cannot read the sound: {reason}"),
+                format!("cannot read the {kind}: {reason}"),
             ));
             return;
         }

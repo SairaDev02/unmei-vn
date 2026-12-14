@@ -1,4 +1,4 @@
-//! `ui/tokens.ron`: the five token groups, `{group.name}` resolution, and the
+//! `ui/tokens.ron`: the six token groups, `{group.name}` resolution, and the
 //! rules an unknown reference or a reference cycle breaks (spec §3).
 //!
 //! A colour and a typography token are literal. Rounded and spacing values may
@@ -13,6 +13,7 @@ use std::collections::BTreeMap;
 use crate::finding::{rules, Finding};
 
 use super::source::Source;
+use super::speakers::{self, SpeakerStyle};
 use super::style::Component;
 use super::value::{self, Fields, Report};
 use super::FOLDER;
@@ -54,6 +55,9 @@ pub struct Tokens {
     pub spacing: BTreeMap<String, f32>,
     /// A component is its parent's properties with its own laid over them.
     pub components: BTreeMap<String, Component>,
+    /// One style per speaker, keyed by what the engine's speaker match resolves
+    /// (sounds and speaker style spec §4).
+    pub speakers: BTreeMap<String, SpeakerStyle>,
 }
 
 /// Read `ui/tokens.ron`. `None` means the file failed and its findings were
@@ -107,6 +111,16 @@ fn parse(value: ron::Value, report: &mut Report) -> Option<Tokens> {
         if let Some(value) = component_group {
             match components(value, &tokens, report) {
                 Some(value) => tokens.components = value,
+                None => ok = false,
+            }
+        }
+    }
+
+    let speaker_group = fields.take("speakers");
+    if ok {
+        if let Some(value) = speaker_group {
+            match speakers::parse(value, "speakers", &tokens, report) {
+                Some(value) => tokens.speakers = value,
                 None => ok = false,
             }
         }
@@ -280,7 +294,7 @@ fn typography_token(value: ron::Value, path: &str, report: &mut Report) -> Optio
 }
 
 /// One token group, as the name/value pairs authored in it.
-fn token_map(
+pub(super) fn token_map(
     value: ron::Value,
     group: &str,
     report: &mut Report,

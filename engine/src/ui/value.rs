@@ -49,6 +49,19 @@ impl<'a> Report<'a> {
         ));
     }
 
+    /// A warning at a field path: a real finding that keeps the plugin loaded, so
+    /// a style written ahead of its scenes never changes a player's look (sounds
+    /// and speaker style spec §10).
+    pub(super) fn warn(&mut self, path: &str, rule: &str, message: impl Into<String>) {
+        let location = if path.is_empty() {
+            Location::File
+        } else {
+            Location::Field(path.to_string())
+        };
+        self.findings
+            .push(Finding::warning(self.file, location, rule, message));
+    }
+
     /// A reference that is written as one but names no token the group holds.
     pub(super) fn unknown_token(&mut self, path: &str, reference: &str, expected: &str) {
         self.rule(
