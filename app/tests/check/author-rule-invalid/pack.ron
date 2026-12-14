@@ -1,0 +1,4 @@
+(
+    name: "check author rule invalid",
+    entry: "main",
+)

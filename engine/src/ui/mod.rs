@@ -21,7 +21,6 @@
 //! whole tree.
 
 mod caps;
-mod file;
 mod fonts;
 mod images;
 mod interface;
@@ -40,10 +39,10 @@ mod tokens;
 mod value;
 
 use std::collections::BTreeMap;
-use std::io;
 use std::path::Path;
 
-use crate::finding::{rules, sort_findings, Finding, Location};
+use crate::finding::{rules, sort_findings, Finding};
+use crate::plugin_folder::{FileCaps, Folder, Rules};
 
 pub use self::caps::{
     MAX_COPY_CHARS, MAX_DEPTH, MAX_FILES, MAX_FILE_BYTES, MAX_IMAGE_SIDE, MAX_NODES,
@@ -60,18 +59,32 @@ pub use self::node::{
 pub use self::paint::{
     Border, Center, Fill, GradientStop, Paint, Radius, Shadow, StateOverrides, Transform,
 };
-pub use self::source::{DirSource, MemorySource, Source};
+pub use self::source::{DirSource, Source};
 pub use self::style::{
     AlignItems, Component, Dimension, Direction, JustifyContent, Offsets, Padding, Position, Style,
     TextStyle,
 };
 pub use self::surface::{ORNAMENT_SLOTS, SURFACE_IDS};
 pub use self::tokens::{Color, Tokens, Typography};
+pub use crate::plugin_folder::MemorySource;
 
-use self::source::display;
-
-/// The folder a plugin lives in, relative to the pack root.
-const FOLDER: &str = "ui";
+/// The folder a plugin lives in, relative to the pack root: its name, the rules
+/// it reports and the file-level caps of §7.
+pub const FOLDER: Folder = Folder::new(
+    "ui",
+    Rules {
+        file_read: rules::UI_FILE_READ,
+        parse: rules::UI_PARSE,
+        version: rules::UI_VERSION,
+        path_escape: rules::UI_PATH_ESCAPE,
+        cap: rules::UI_CAP,
+    },
+    FileCaps {
+        files: caps::MAX_FILES,
+        file_bytes: caps::MAX_FILE_BYTES,
+        total_bytes: caps::MAX_TOTAL_BYTES,
+    },
+);
 
 /// A plugin that passed every static rule: the manifest this build reads, its
 /// resolved tokens and the surface trees it restyles. A surface the plugin has
@@ -129,19 +142,10 @@ impl PluginOutcome {
 
 /// Read the plugin in `pack_root`'s `ui/` folder (spec §2).
 pub fn load(pack_root: &Path) -> PluginOutcome {
-    let folder = pack_root.join(FOLDER);
-    match std::fs::metadata(&folder) {
-        Err(error) if error.kind() == io::ErrorKind::NotFound => PluginOutcome::Absent,
-        Err(error) => PluginOutcome::failed(vec![Finding::new(
-            display(""),
-            Location::File,
-            rules::UI_FILE_READ,
-            format!("cannot read the plugin folder: {error}"),
-        )]),
-        Ok(_) => match DirSource::open(&folder) {
-            Ok(source) => load_from(&source),
-            Err(findings) => PluginOutcome::failed(findings),
-        },
+    match FOLDER.open(pack_root) {
+        Ok(Some(source)) => load_from(&source),
+        Ok(None) => PluginOutcome::Absent,
+        Err(findings) => PluginOutcome::failed(findings),
     }
 }
 
@@ -150,7 +154,7 @@ pub fn load_from(source: &dyn Source) -> PluginOutcome {
     // §7's confinement comes first: a path is checked before any file it names
     // is opened, and a source still holding one that leaves the folder stops
     // here.
-    let findings = source::check_paths(source);
+    let findings = FOLDER.check_paths(source);
     if !findings.is_empty() {
         return PluginOutcome::failed(findings);
     }

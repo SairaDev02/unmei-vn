@@ -10,7 +10,7 @@ keywords:
 ---
 # Authoring profile — build-ready spec
 
-**Status (2026-12-12).** Specified, not built. This page turns the accepted [plugin family requirements](plugin-family.md#6-authoring-profile) A1–A6 into a build-ready spec. The decisions marked *decided 2026-12-12* come from the maintainer's requirements review on [issue #13](https://github.com/SairaDev02/unmei-vn/issues/13). *(Amended 2026-12-13: the maintainer's review of the spec, before the build, adds `whole_words`, `in_check` and the `apostrophe` setting, lets a key name an NPC by its display name, makes the speaker match its own engine piece and records the line-length limit; each change is marked in place.)*
+**Status (2026-12-12).** **Built** (2026-12-13): the engine module, the draft integration, the check's rules, the demo pack's profile and the amendments §10 lists all ship, and every §11 rule passes. This page turns the accepted [plugin family requirements](plugin-family.md#6-authoring-profile) A1–A6 into a build-ready spec. The decisions marked *decided 2026-12-12* come from the maintainer's requirements review on [issue #13](https://github.com/SairaDev02/unmei-vn/issues/13). *(Amended 2026-12-13: the maintainer's review of the spec, before the build, adds `whole_words`, `in_check` and the `apostrophe` setting, lets a key name an NPC by its display name, makes the speaker match its own engine piece and records the line-length limit; each change is marked in place.)* *(Amended 2026-12-13, with the build: every §11 rule passes, and the pages §10 names carry their amendments.)*
 
 **What this spec covers.** A pack's optional `author/` folder: the style guide and per-speaker voices sent to the authoring model on every draft, and the lint rules that reject a drafted line and warn about a hand-written one. Translation guidance (A2's last item) waits for the language-pack spec, which has a reader for it (*decided 2026-12-12*).
 
@@ -67,9 +67,11 @@ Each rule has a `kind`, its kind's fields, two optional filters and an optional 
 | `banned` | `words`, at least one entry; `case_sensitive`, default `false`; `whole_words`, default `true` | An entry occurs in the text. With `whole_words`, only at Unicode word boundaries: `okay` matches `Okay,` but not `okayish`. With `whole_words: false`, anywhere, as a substring. A multi-word entry is one phrase. |
 | `speakers` | `allowed`, a list of speaker keys | Its speaker is neither `Narrator` nor matched by an `allowed` key. |
 | `punctuation` | `ellipsis`, `dash`, `quotes`, `apostrophe`, at least one | It uses a form other than the one set (below). |
+| `pattern` | `regex`; `message`, at most 200 characters | The regex matches anywhere in the text. The `message` is the finding's message. |
 
 **Languages without spaces between words** (*amended 2026-12-13*). Unicode word boundaries treat a run of Chinese or Japanese characters as one word, so a banned word inside such a run never matches with `whole_words`. Such a pack sets `whole_words: false`. `max_length` counts scalar values, not display width, so a line of full-width characters fills about twice the room a line of Latin letters does; the rule is a character budget, not a fit test.
-| `pattern` | `regex`; `message`, at most 200 characters | The regex matches anywhere in the text. The `message` is the finding's message. |
+
+**What the boundary is** (*amended 2026-12-14*). The build treats letters, digits, `_`, an apostrophe and a combining mark as one word's characters, so a contraction and a composed letter stay whole. A mark outside the Latin blocks — Devanagari, Hebrew, Arabic — reads as a boundary, and an apostrophe after a word ends it, so `okay'` does not match `okay`. A pack that depends on either sets `whole_words: false`.
 
 **Punctuation forms** (*decided 2026-12-12*). Each setting names the one allowed form and forbids the others:
 
@@ -84,7 +86,7 @@ Each rule has a `kind`, its kind's fields, two optional filters and an optional 
 
 **Regex.** A `pattern` compiles with the `regex` crate, whose matching is linear in the text, so no pattern can hang the check (*decided 2026-12-12*). It is a direct engine dependency. A regex that fails to compile is `author.rule.invalid`; one over §7's regex caps is `author.cap`.
 
-**Invalid rules** are `author.rule.invalid`: an unknown `kind`, a field outside its kind, `max: 0`, an empty `words` or `allowed`, a `punctuation` with no setting, a `pattern` without `message`, and a `scenes` entry that names no scene in the pack. A `speakers` filter or `allowed` key that matches no speaker is no finding.
+**Invalid rules** are `author.rule.invalid`: an unknown `kind`, a field outside its kind, `max: 0`, an empty `words` or `allowed`, a `punctuation` with no setting, a `pattern` without `regex` or `message`, with an empty `regex` or a blank `message`, and a `scenes` entry that names no scene in the pack. A `speakers` filter or `allowed` key that matches no speaker is no finding. A profile whose rule is invalid fails to load, so no command drafts over it.
 
 **No suppression.** No comment or syntax silences a rule for one line (*decided 2026-12-12*). In the check a break is a warning and never fails the pack. A rule meant only to shape drafts sets `in_check: false` (*amended 2026-12-13*).
 
@@ -118,7 +120,7 @@ This amends [drafting §3](author-cli-drafting.md#3-context-assembly-what-the-mo
 ## 7. Confinement and caps
 
 - **Confinement.** Every path the profile names is relative, contains no `..` and resolves inside `author/` after symlinks are followed. The `author/` folder itself must resolve inside the pack. A path that fails is `author.path.escape`, checked before any read, as [UI plugin spec §7](ui-plugin-spec.md#7-confinement-and-caps-r13) does for `ui/`.
-- **Caps.** Each is an error, `author.cap`, naming the cap and the value found. The folder walk stops past the file cap. Raising a cap is additive; lowering one bumps the format version.
+- **Caps.** Each is an error, `author.cap`, naming the cap and the value found. The folder walk stops past the file cap. Raising a cap is additive; lowering one bumps the format version. *(Amended 2026-12-14: the compiled-size cap names the cap and its limit, because the crate reports the limit it enforced rather than the size the program reached; the other seven caps name the value found.)*
 
   | Cap | Limit |
   |---|---|
@@ -165,7 +167,7 @@ In the draft gate the lint ids name rejections, not findings (§5).
 
 **On this page's merge**, each with a dated pointer here: [plugin family](plugin-family.md#6-authoring-profile) A2 (translation guidance moves to the language-pack spec) and §9's authoring-profile items (settled here). The [contract map](architecture.md#contract-map) gains this page's row, marked not built.
 
-**On the build's merge**, because they describe built behavior: [drafting §3 and §4](author-cli-drafting.md#3-context-assembly-what-the-model-sees) (§5); [Pack layout](content-format.md#2-pack-layout) (the optional `author/`); [check and preview §4](check-preview-spec.md#4-rule-ids-c3) (§8's ids); [Crate boundaries](architecture.md#crate-boundaries-and-invariants) (the engine module and its `regex` dependency); and the contract map's row, which drops "not built".
+**On the build's merge**, because they describe built behavior: [drafting §3 and §4](author-cli-drafting.md#3-context-assembly-what-the-model-sees) (§5); [Pack layout](content-format.md#2-pack-layout) (the optional `author/`); [check and preview §4](check-preview-spec.md#4-rule-ids-c3) (§8's ids); [Crate boundaries](architecture.md#crate-boundaries-and-invariants) (the engine module and its `regex` dependency); and the contract map's row, which drops "not built". *(Amended 2026-12-13: the build made each of these, and every page names the date it did.)*
 
 ## 11. Validation rules (the build's test list)
 

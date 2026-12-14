@@ -17,8 +17,40 @@ overview, which [the Guide's home page](https://github.com/SairaDev02/unmei-vn/b
 | `assets/sprites/<npc>/<pose>.png` | A sprite pose, referenced as `sprite <npc> <pose>` | Replace the file; keep the name |
 | `assets/audio/<id>.ogg` | Music and sound, referenced as `play <id>` and `stop <id>` | Replace the file; keep the name |
 | `pack.glossary.md` | Optional pack-local terms, which the CLI sends to the model | Yes |
+| `author/profile.ron` | Optional authoring profile: the style guide, the voices and the lint rules | Yes |
+| `author/style.md`, `author/voices/<key>.md` | The prose the profile names: one style guide and one file per voice | Yes |
 | `tests/<id>.keiko` | One Keiko case of steps and assertions, run offline by `unmei-play --take` | Yes |
 | `AGENT-GUIDE.md` | This file: notes for an agent, never loaded as content | No |
+
+## Write the authoring profile
+
+`author/` is optional. It holds the guidance a draft sends to the model and the rules that lint a
+say-line. A pack without it drafts and checks with no profile at all, and `pack.ron` gains no field.
+The format is in
+[the authoring profile spec](https://github.com/SairaDev02/unmei-vn/blob/v@@VERSION@@/docs/authoring-profile-spec.md).
+
+- **One manifest.** `author/profile.ron` states `format_version: 1`, names the style guide, keys
+each voice and lists the rules. Every field but the format version is optional, and a field the
+format does not take is a parse error.
+- **One style guide.** The file `style_guide` names, `author/style.md` in this pack, carries the
+voice, register and prose rules for the whole pack. `unmei author draft` sends it on every run.
+- **One file per voice.** A voice describes how one speaker talks. Its key is the NPC id or the
+NPC's display name, ignoring case, and for a speaker with no NPC it is the speaker text itself, so
+`ace` keys Ace in this pack. Each voice gives exactly one of `file` and `text`, and may add
+`samples`, example say-lines. A key that no say-line matches is a warning, so a voice may be written
+before its scenes are.
+- **Rules of five kinds.** `max_length`, `banned`, `speakers`, `punctuation` and `pattern`. A rule
+may add a `speakers` filter and a `scenes` filter, and a rule set `in_check: false` shapes drafts
+without linting hand-written lines. `Narrator` is always an allowed speaker.
+- **A break is a warning.** `unmei-play <pack-dir> --check` lints every say-line with these rules
+and reports a break as `author.lint.length`, `author.lint.banned`, `author.lint.speaker`,
+`author.lint.punctuation` or `author.lint.pattern`, at the scene file and its line. Warnings alone
+leave the exit code at `0`. An invalid profile is an error that fails the check, and
+`unmei author draft` prints its findings and writes nothing until it is fixed.
+
+This pack's profile is a working example: one rule of each kind, all of them satisfied by the
+scenes as they stand, and Ace's voice written out in `author/voices/ace.md`. Her entry in
+`pack.glossary.md` holds the term alone, because a speaking style belongs with the voice.
 
 ## Never touch
 
@@ -36,11 +68,12 @@ overview, which [the Guide's home page](https://github.com/SairaDev02/unmei-vn/b
   unmei author draft <scene> --list --pack <pack-dir>
   ```
 
-- **Check the whole pack.** `unmei-play <pack-dir> --check` reports every load finding and every
-  Keiko case finding in one run, one `<severity>: file:line: message [rule]` line each, then a
-  summary. It runs no take, opens no window and never reads or writes the pack's sidecars or the
-  user's key. Exit `0` means no error finding, `1` an error finding and `2` a usage error. Add
-  `--format json` for one machine-readable document with each finding's severity and rule id.
+- **Check the whole pack.** `unmei-play <pack-dir> --check` reports every load finding, every
+  authoring-profile finding and every Keiko case finding in one run, one
+  `<severity>: file:line: message [rule]` line each, then a summary. It runs no take, opens no
+  window and never reads or writes the pack's sidecars or the user's key. Exit `0` means no error
+  finding, `1` an error finding and `2` a usage error. Add `--format json` for one machine-readable
+  document with each finding's severity and rule id.
 
 - **Play the pack.** `unmei-play <pack-dir>` lists every load error on screen and in
   `<pack-dir>.log`, so a broken file is reported with its own `file:line`. A pack that loads plays,

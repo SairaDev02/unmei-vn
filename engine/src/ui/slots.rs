@@ -20,8 +20,8 @@ use crate::finding::{rules, Finding, Location};
 
 use super::interface::{self, ListSpec, SurfaceSpec};
 use super::node::{Node, NodeKind};
-use super::source::display;
 use super::surface::ORNAMENT_SLOTS;
+use super::FOLDER;
 
 /// Judge every tree the plugin holds against its surface's table.
 pub(super) fn check(surfaces: &BTreeMap<String, Node>, findings: &mut Vec<Finding>) {
@@ -32,7 +32,7 @@ pub(super) fn check(surfaces: &BTreeMap<String, Node>, findings: &mut Vec<Findin
             // plugin.
             continue;
         };
-        let file = display(&format!("surfaces/{id}.ron"));
+        let file = FOLDER.display(&format!("surfaces/{id}.ron"));
         let mut placed = Placed::default();
         walk(spec, tree, "root", &mut placed, &file, findings);
         missing(spec, &placed, &file, findings);

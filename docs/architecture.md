@@ -16,7 +16,7 @@ This page routes you to the code you are about to change. It shows which crate o
 
 ## Crate boundaries and invariants
 
-The root [`Cargo.toml`](../Cargo.toml) lists three workspace members: `engine`, `cli` and `app`. The player and the CLI both build on the engine. The engine builds on no other member. This section owns each crate's role, package name, binary name and boundary. Other pages link here instead of restating them. *(Amended 2026-12-12, with the UI plugin build's close-out: the engine's plugin module, the player's renderer and `--export-ui` are named below, per [UI plugin spec §14](ui-plugin-spec.md#14-amendments).)*
+The root [`Cargo.toml`](../Cargo.toml) lists three workspace members: `engine`, `cli` and `app`. The player and the CLI both build on the engine. The engine builds on no other member. This section owns each crate's role, package name, binary name and boundary. Other pages link here instead of restating them. *(Amended 2026-12-12, with the UI plugin build's close-out: the engine's plugin module, the player's renderer and `--export-ui` are named below, per [UI plugin spec §14](ui-plugin-spec.md#14-amendments).)* *(Amended 2026-12-13: the engine's authoring-profile module, the plugin-folder reader it shares with the `ui/` folder, the speaker match and the `regex` dependency are named below, per [authoring profile spec §10](authoring-profile-spec.md#10-amendments).)*
 
 ### `engine/` — package `unmei-engine`, no binary
 
@@ -28,11 +28,15 @@ The root [`Cargo.toml`](../Cargo.toml) lists three workspace members: `engine`, 
   - the read log;
   - the Decisions wire layer (`engine/src/decision/`);
   - the Keiko case parser and its static checks ([`engine/src/keiko/`](../engine/src/keiko/)), which stay free of Bevy so the player's Keiko modes and a later pack check run the same case rules ([Keiko spec §2, §11](keiko-spec.md#11-check-and-packaging));
-  - the UI plugin format and every rule that needs no layout, which keeps the check and the boot accepting exactly the same plugin: structure, references, slots and copy keys, versions, confinement, caps and font licences ([`engine/src/ui/`](../engine/src/ui/), [UI plugin spec §11](ui-plugin-spec.md#11-the-renderer-and-the-reference-plugin-r16r20-r24-g6)).
+  - the UI plugin format and every rule that needs no layout, which keeps the check and the boot accepting exactly the same plugin: structure, references, slots and copy keys, versions, confinement, caps and font licences ([`engine/src/ui/`](../engine/src/ui/), [UI plugin spec §11](ui-plugin-spec.md#11-the-renderer-and-the-reference-plugin-r16r20-r24-g6));
+  - the pack's authoring profile: the optional `author/` folder, the style guide and the voices a draft sends, and the lint rules the check reports, all of it Bevy-free so `unmei author draft` and `unmei-play --check` judge a rule the same way ([`engine/src/author/`](../engine/src/author/), [authoring profile spec §4](authoring-profile-spec.md#4-where-the-profile-is-read-a3-a6));
+  - the file rules a pack's plugin folders share, so the `ui/` and `author/` folders have one confinement check, one cap check and one RON reader ([`engine/src/plugin_folder/`](../engine/src/plugin_folder/));
+  - the speaker match that resolves a say-line's speaker and a voice's key to one speaker ([`engine/src/content/speaker.rs`](../engine/src/content/speaker.rs), [authoring profile spec §2](authoring-profile-spec.md#2-the-style-guide-and-voices-a2)).
 - **No binary.** The manifest declares no `[[bin]]`, so the crate ships no executable ([`engine/Cargo.toml`](../engine/Cargo.toml)).
 - **Boundary: stays free of Bevy and of rendering, windowing and audio.** The CLI is a terminal program, and the player and the CLI must run the same pack rules. So Bevy, rendering, windowing and audio code cannot leak into the crate that carries those rules ([`engine/src/lib.rs`](../engine/src/lib.rs)).
 - **Enforcement.** CI checks the boundary before `fmt`, Clippy and the tests. The `check` job in [`.github/workflows/check.yml`](../.github/workflows/check.yml) runs [`scripts/check-invariants.py`](../scripts/check-invariants.py). The script rejects any Bevy package in the engine's resolved dependency graph, in every feature and target selection. To run it locally, follow [`CONTRIBUTING.md` § Local repository invariant checks](../CONTRIBUTING.md#local-repository-invariant-checks).
 - **Feature `network`.** It is off by default. It adds the NanoGPT Decisions client ([`engine/Cargo.toml`](../engine/Cargo.toml)). The CLI and the player both enable it ([`cli/Cargo.toml`](../cli/Cargo.toml), [`app/Cargo.toml`](../app/Cargo.toml)).
+- **Dependency `regex`.** A `pattern` lint rule compiles with the `regex` crate, so the crate is a direct dependency of the engine and not of a feature. Its matching is linear in the text, so no pattern can hang the check ([`engine/Cargo.toml`](../engine/Cargo.toml), [authoring profile spec §3](authoring-profile-spec.md#3-lint-rules-a5)).
 
 ### `cli/` — package `unmei`, binary `unmei`
 
@@ -136,7 +140,7 @@ In the Presented in column, each name is a file path in a code span, not a link.
 | [`keiko-spec.md`](keiko-spec.md) | the Keiko modes, the case format and steps, takes, observations, decisions, fixtures and faults, stepping, exploration, output and the release run | `docs/guide/test-your-pack.md` |
 | [`check-preview-spec.md`](check-preview-spec.md) | `--check` and `--preview`: the finding and its rule ids, all-at-once loading, the asset and flow rules, the case rules, the output and exit codes, and the preview's frames | `docs/guide/write-your-first-pack.md`, `docs/guide/test-your-pack.md` |
 | [`ui-plugin-spec.md`](ui-plugin-spec.md) | UI plugins: the `ui/` folder, tokens, node kinds, surfaces and copy keys, motion, caps, the `ui.*` rules, the plugin outcome, the boot fallback, `--export-ui` and variant E as the reference plugin | — |
-| [`authoring-profile-spec.md`](authoring-profile-spec.md) | the authoring profile (not built): the `author/` folder, the style guide and voices, the lint rules, the draft gate's lint step and the `author.*` rules | — |
+| [`authoring-profile-spec.md`](authoring-profile-spec.md) | the authoring profile: the `author/` folder, the style guide and voices, the lint rules, the draft gate's lint step and the `author.*` rules | `examples/demo-pack/AGENT-GUIDE.md` |
 | [ADR 0001 — RON for the pack's structured content](adr/0001-ron-for-structured-content.md) | RON is the pack format; LLM-facing JSON is converted at the CLI boundary | — |
 | [ADR 0002 — Line-oriented dialogue DSL without conditionals](adr/0002-line-oriented-dsl-without-conditionals.md) | no indent stack; conditionals excluded there and added by ADR 0004 | — |
 | [ADR 0003 — Decision points: judgment in data, flow in script](adr/0003-decision-points-judgment-in-data-flow-in-script.md) | the config in the NPC file, one `decide` line in the scene | — |
@@ -161,9 +165,11 @@ In the Presented in column, each name is a file path in a code span, not a link.
 | [`GLOSSARY.md` § UI plugins](../GLOSSARY.md#ui-plugins) | UI plugin, reference plugin, plugin renderer, copy key | `examples/demo-pack/AGENT-GUIDE.md` |
 | [`GLOSSARY.md` § Failures](../GLOSSARY.md#failures) | Notice, silent degradation, defensive failure and the error screen, beside the dev-mode and Monitor terms | `docs/guide/troubleshooting.md` |
 | [`GLOSSARY.md` § Settings](../GLOSSARY.md#settings) | settings file, credential file, text speed, auto mode, Decisions group, key row | `packaging/player-README.md` |
-| [`GLOSSARY.md` § Authoring](../GLOSSARY.md#authoring) | draft, preparation failure, terminal mask | `packaging/author-README.md` |
+| [`GLOSSARY.md` § Authoring](../GLOSSARY.md#authoring) | draft, preparation failure, terminal mask, authoring profile, voice, lint rule | `packaging/author-README.md`, `examples/demo-pack/AGENT-GUIDE.md` |
 | [`GLOSSARY.md` § Decisions](../GLOSSARY.md#decisions) | NPC, question type, legend, action, decision point, landing key, criterion, fallback, resolver, model pin | `docs/guide/live-decisions.md`, `packaging/author-README.md` |
 | [`GLOSSARY.md` § Distribution](../GLOSSARY.md#distribution) | release version, player archive, CLI archive, Guide, format version | `README.md`, `docs/guide/play-the-demo.md`, `packaging/player-README.md` |
 | [`GLOSSARY.md` § Testing](../GLOSSARY.md#testing) | Keiko, case, step, take, observation, stepping, exploration, finding | `docs/guide/test-your-pack.md` |
 
 *(Amended 2026-12-12, with the UI plugin build's close-out: the [UI plugin spec](ui-plugin-spec.md) row no longer reads "not built", and the glossary's UI plugins section gains its row. The format and its static rules, the renderer, variant E as the reference plugin and the `--check`, `--preview` and `--export-ui` flags are built and merged to `main`, and [UI plugin spec §14](ui-plugin-spec.md#14-amendments) lists each contract the build amended.)*
+
+*(Amended 2026-12-13: the [authoring profile spec](authoring-profile-spec.md) row no longer reads "not built", and the glossary's Authoring section gains authoring profile, voice and lint rule. The `author/` folder, the style guide and the voices, the five lint kinds and the `author.*` findings are built, and the demo pack ships a profile of its own. [Authoring profile spec §10](authoring-profile-spec.md#10-amendments) lists each contract the build amended.)*

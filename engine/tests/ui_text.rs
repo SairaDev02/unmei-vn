@@ -40,7 +40,7 @@ fn load(tree: &str) -> PluginOutcome {
         ("tokens.ron".to_string(), TOKENS.as_bytes().to_vec()),
         ("surfaces/still.ron".to_string(), tree.as_bytes().to_vec()),
     ];
-    ui::load_from(&ui::MemorySource::new(files))
+    ui::load_from(&ui::MemorySource::new(&ui::FOLDER, files))
 }
 
 fn reported(outcome: &PluginOutcome) -> Vec<(String, String, String)> {

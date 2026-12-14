@@ -75,5 +75,5 @@ pub const FILES: &[(&str, &str)] = &[
 /// The reference plugin as the engine's in-memory source, ready for
 /// [`unmei_engine::ui::load_from`].
 pub fn source() -> MemorySource {
-    MemorySource::from_text(FILES)
+    MemorySource::from_text(&unmei_engine::ui::FOLDER, FILES)
 }

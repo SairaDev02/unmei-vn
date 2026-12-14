@@ -12,10 +12,10 @@ use std::collections::BTreeMap;
 
 use crate::finding::{rules, Finding};
 
-use super::file;
 use super::source::Source;
 use super::style::Component;
 use super::value::{self, Fields, Report};
+use super::FOLDER;
 
 /// The token file, relative to the plugin folder.
 pub(super) const FILE: &str = "tokens.ron";
@@ -62,7 +62,7 @@ pub(super) fn check(source: &dyn Source, findings: &mut Vec<Finding>) -> Option<
     if !source.paths().iter().any(|path| path == FILE) {
         return Some(Tokens::default());
     }
-    let value = file::read_ron(source, FILE, "token file", findings)?;
+    let value = FOLDER.read_ron(source, FILE, "token file", findings)?;
     let file = source.display(FILE);
     let mut report = Report::new(&file, findings);
     parse(value, &mut report)

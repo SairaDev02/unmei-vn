@@ -39,6 +39,19 @@ pub const FLOW_NO_EXIT: &str = "flow.no-exit";
 
 pub const PREVIEW_STATE_UNREACHABLE: &str = "preview.state.unreachable";
 
+pub const AUTHOR_FILE_READ: &str = "author.file.read";
+pub const AUTHOR_PARSE: &str = "author.parse";
+pub const AUTHOR_VERSION: &str = "author.version";
+pub const AUTHOR_PATH_ESCAPE: &str = "author.path.escape";
+pub const AUTHOR_CAP: &str = "author.cap";
+pub const AUTHOR_RULE_INVALID: &str = "author.rule.invalid";
+pub const AUTHOR_VOICE_UNMATCHED: &str = "author.voice.unmatched";
+pub const AUTHOR_LINT_LENGTH: &str = "author.lint.length";
+pub const AUTHOR_LINT_BANNED: &str = "author.lint.banned";
+pub const AUTHOR_LINT_SPEAKER: &str = "author.lint.speaker";
+pub const AUTHOR_LINT_PUNCTUATION: &str = "author.lint.punctuation";
+pub const AUTHOR_LINT_PATTERN: &str = "author.lint.pattern";
+
 pub const UI_FILE_READ: &str = "ui.file.read";
 pub const UI_PARSE: &str = "ui.parse";
 pub const UI_VERSION: &str = "ui.version";

@@ -39,7 +39,7 @@ fn load(manifest: &str, surfaces: &[(String, String)]) -> PluginOutcome {
     for (id, tree) in surfaces {
         files.push((format!("surfaces/{id}.ron"), tree.as_bytes().to_vec()));
     }
-    ui::load_from(&ui::MemorySource::new(files))
+    ui::load_from(&ui::MemorySource::new(&ui::FOLDER, files))
 }
 
 /// One surface's tree, named `ui/surfaces/<id>.ron` in its findings.

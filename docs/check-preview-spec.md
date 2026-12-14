@@ -94,6 +94,18 @@ Every finding the loader, the check and the preview produce carries one id from 
 | `flow.unreachable-label` | warning | §6. |
 | `flow.no-exit` | warning | §6. |
 | `preview.state.unreachable` | warning | A preview fixture state this pack cannot reach (§9.2). |
+| `author.file.read` | error | An `author/` file that cannot be read, including an `author/` folder with no `profile.ron` ([authoring profile spec §8](authoring-profile-spec.md#8-rule-ids)). |
+| `author.parse` | error | Invalid RON, a file that is not UTF-8, a field the profile format does not accept, or a voice giving both or neither of `file` and `text` ([authoring profile spec §1](authoring-profile-spec.md#1-the-folder-and-the-profile-a1), [§2](authoring-profile-spec.md#2-the-style-guide-and-voices-a2)). |
+| `author.version` | error | A profile `format_version` other than 1, matched exactly ([authoring profile spec §1](authoring-profile-spec.md#1-the-folder-and-the-profile-a1)). |
+| `author.path.escape` | error | A path a profile names that is not relative and confined to `author/`: it names `..`, is absolute, or is a link out of the folder ([authoring profile spec §7](authoring-profile-spec.md#7-confinement-and-caps)). |
+| `author.cap` | error | A profile cap exceeded: the files in `author/`, one file's size, the folder's total, the voices, the samples in one voice, the rules, the entries in one `words` or `allowed` list, or one `regex`'s characters or compiled size ([authoring profile spec §7](authoring-profile-spec.md#7-confinement-and-caps)). |
+| `author.rule.invalid` | error | A lint rule this build cannot evaluate: an unknown `kind`, a field outside its kind, a `max` of 0 or none, an empty `words` or `allowed`, a `punctuation` with no setting or a setting that names no form, a `pattern` without `regex` or `message`, one whose `regex` does not compile or whose `message` holds more than 200 characters, or a `scenes` entry that names no scene in the pack ([authoring profile spec §3](authoring-profile-spec.md#3-lint-rules-a5)). |
+| `author.voice.unmatched` | warning | A voice key that no say-line's speaker matches in any scene ([authoring profile spec §2](authoring-profile-spec.md#2-the-style-guide-and-voices-a2)). |
+| `author.lint.length` | warning | A say-line holding more Unicode scalar values than a `max_length` rule allows ([authoring profile spec §3](authoring-profile-spec.md#3-lint-rules-a5)). |
+| `author.lint.banned` | warning | A say-line carrying a `banned` rule's entry ([authoring profile spec §3](authoring-profile-spec.md#3-lint-rules-a5)). |
+| `author.lint.speaker` | warning | A say-line whose speaker a `speakers` rule neither allows nor exempts as `Narrator` ([authoring profile spec §3](authoring-profile-spec.md#3-lint-rules-a5)). |
+| `author.lint.punctuation` | warning | A say-line using a punctuation form its rule forbids ([authoring profile spec §3](authoring-profile-spec.md#3-lint-rules-a5)). |
+| `author.lint.pattern` | warning | A say-line matching a `pattern` rule's expression, reported with the rule's `message` ([authoring profile spec §3](authoring-profile-spec.md#3-lint-rules-a5)). |
 | `ui.file.read` | error | A plugin file that cannot be read, including a `ui/` folder with no `plugin.ron` ([UI plugin spec §2](ui-plugin-spec.md#2-the-plugin-folder-r11-r27-g1)). |
 | `ui.parse` | error | Invalid RON, a file that is not UTF-8, or a field the format does not accept: an unknown property, a property the node kind does not take, or a glyph over 8 characters ([UI plugin spec §8](ui-plugin-spec.md#8-findings-and-the-plugin-outcome-r14-r15-r21)). |
 | `ui.version` | error | A plugin `format_version` this build does not read, which is any value but 1 ([UI plugin spec §2](ui-plugin-spec.md#2-the-plugin-folder-r11-r27-g1)). |
@@ -113,6 +125,8 @@ Every finding the loader, the check and the preview produce carries one id from 
 | `ui.motion.flash` | error | A loop of more than 3 flashes a second, where a flash is two opposing opacity changes of at least 0.2 between consecutive keyframes ([UI plugin spec §6](ui-plugin-spec.md#6-motion-r10)). |
 | `ui.text.unstyled` | error | A text slot, control, `text` node or `glyph` whose `typography` or tone is set neither on itself nor on an enclosing `Box` ([UI plugin spec §4](ui-plugin-spec.md#4-node-kinds-r2-r4)). |
 | `ui.image.format` | error | A declared image without a `.png` name, or a `.png` whose bytes are not PNG ([UI plugin spec §11](ui-plugin-spec.md#11-the-renderer-and-the-reference-plugin-r16r20-r24-g6)). |
+
+The `author.*` ids are the authoring profile's, and each profile ticket adds its family's ids here as it builds them ([authoring profile spec §8](authoring-profile-spec.md#8-rule-ids)). *(Amended 2026-12-13: every id in the group is built — the folder's, the voices' and the five lint kinds' — so this table is the set `--check` and the draft gate report ([authoring profile spec §10](authoring-profile-spec.md#10-amendments)).)*
 
 The `ui.*` ids are the UI plugin's, and each plugin ticket adds its family's ids here as it builds them ([UI plugin spec §8](ui-plugin-spec.md#8-findings-and-the-plugin-outcome-r14-r15-r21)).
 

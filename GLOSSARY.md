@@ -260,9 +260,21 @@ _Avoid_: key field, api field
 
 ### Authoring
 
+**Authoring profile**:
+The optional `author/` folder of a content pack: a style guide, the voices that tell the authoring model how each speaker talks, and the lint rules that judge a say-line. A pack without the folder drafts and checks with no profile at all, and `pack.ron` gains no field for one. The engine reads the profile, so a draft and the check judge a rule the same way.
+_Avoid_: style config, prompt config, author settings
+
 **Draft**:
 To generate one run's prose lines with the authoring model, offline in the CLI. v1 drafts prose only — never control flow, never commands.
 _Avoid_: generate (reserved for decision configs), write, compose
+
+**Lint rule**:
+One entry in the authoring profile's rules, of one of five kinds: a length limit, a list of banned words, the speakers a pack allows, the punctuation forms a line may use, or a pattern a line may not match. A `speakers` rule always allows `Narrator`, whatever its `allowed` list holds. A say-line breaks a lint rule. In the check a break is a warning, and in a draft it is a rejection that spends one attempt; a rule the profile sets `in_check: false` shapes drafts only.
+_Avoid_: style rule, prose check, linter (in prose; the engine's type that evaluates the rules is `Linter`)
+
+**Speaker match**:
+The engine's resolution of a say-line's speaker and of a voice's key to one speaker: an NPC whose `npcs/<id>.ron` `name` equals the text, else the NPC whose id equals it, ignoring case, and otherwise the raw text itself. A key applies to a line when both resolve to the same NPC, or, with no NPC, when the key equals the raw speaker text, ignoring case. The authoring profile is its first user; the stage plugin and speaker style reuse it rather than restating it.
+_Avoid_: speaker filter, name resolution
 
 **Preparation failure**:
 A staged-validation failure before the candidate is loader-validated — the temporary directory, a transplant source read, the staged read/parse, serialization, or the write. The command stops terminally (exit 1, no retry, no correction, no further attempt, no interactive feedback prompt), distinct from a loader **content rejection**, which is correction material. It governs NPC decision generation; the Scene-drafting path's I/O-as-corrections classification is a separate, still-open policy.
@@ -271,6 +283,10 @@ _Avoid_: staging error, validation error (that is the loader's content verdict)
 **Terminal mask**:
 The author CLI's replacement of every exact occurrence of a non-empty `UNMEI_API_KEY` or `NANOGPT_API_KEY` value with the fixed `[redacted]` marker on stdout/stderr for the whole command — argument/help rendering, final errors, `--list`, previews, dry runs, exhaustion reports, interactive prompts and dependency logging. It is a literal match, not a secret scanner, and it does not touch generated files, provider prompts or correction payloads; a masked preview does not make a pack safe to share.
 _Avoid_: redaction filter (implies content awareness), safe-output guarantee
+
+**Voice**:
+How one speaker of a content pack talks, held by the authoring profile as a Markdown file or an inline string and sent with every draft. A voice is keyed by its speaker: an NPC's id or display name, ignoring case, or the speaker text itself for a speaker with no NPC. Two keys that name one speaker are the parse rule, and a key no say-line matches is a warning.
+_Avoid_: persona, character sheet, tone
 
 ### Decisions
 

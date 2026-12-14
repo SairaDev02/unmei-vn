@@ -15,6 +15,11 @@
 //! its findings into the same list and inherits the one sort and one output. A
 //! pack's UI plugin is such a family: its outcome arrives with the loaded pack
 //! and never depends on whether the rest of the pack loaded (ui-plugin spec §8).
+//! The pack's authoring profile is another: §6 reads it with the engine module
+//! after `load_pack`, so its rules are judged against the pack's own scenes and
+//! speakers, and its voices meet the pack's say-lines. A pack that fails to load
+//! still reports the profile's own file findings, because those need nothing from
+//! the pack.
 
 mod cases;
 mod decode;
@@ -41,6 +46,11 @@ pub fn run(pack_root: &Path, format: Format) -> u8 {
             None
         }
     };
+    let profile = unmei_engine::author::load(pack_root, pack.as_ref());
+    findings.extend_from_slice(profile.findings());
+    if let (Some(profile), Some(pack)) = (profile.profile(), pack.as_ref()) {
+        findings.extend(unmei_engine::author::findings(profile, pack));
+    }
     if let Some(pack) = pack.as_ref() {
         findings.extend(unmei_engine::flow::findings(pack));
         // §5: the engine lists every asset the pack's files reference and

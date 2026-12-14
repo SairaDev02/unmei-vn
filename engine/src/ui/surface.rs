@@ -13,7 +13,6 @@ use std::collections::BTreeMap;
 
 use crate::finding::{rules, Finding, Location};
 
-use super::file;
 use super::motion;
 use super::node::{self, Node};
 use super::source::Source;
@@ -93,6 +92,6 @@ fn read(
     tokens: &Tokens,
     findings: &mut Vec<Finding>,
 ) -> Option<Node> {
-    let value = file::read_ron(source, path, "surface tree", findings)?;
+    let value = super::FOLDER.read_ron(source, path, "surface tree", findings)?;
     node::parse_tree(value, tokens, file, findings)
 }

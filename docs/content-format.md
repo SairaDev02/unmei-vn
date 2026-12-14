@@ -28,6 +28,7 @@ my-pack/
 ├── pack.ron          # manifest: name + entry scene (+ optional tagline, title_backdrop, scenes)
 ├── state.ron         # declared initial state
 ├── pack.glossary.md  # optional: pack-local term list for the author CLI
+├── author/           # optional: the pack's authoring profile, described by author/profile.ron
 ├── AGENT-GUIDE.md    # optional: notes for an AI agent editing the pack; never loaded
 ├── scenes/
 │   ├── first_meeting.unmei
@@ -50,6 +51,8 @@ Scene id = scene filename stem. An NPC id = NPC filename stem: `npcs/ace.ron` ho
 *(Amended 2026-12-12, with the UI plugin build's close-out: a pack may also hold an optional `ui/` folder, the pack's one UI plugin, and `pack.ron` gains no field for it. The folder holds `ui/plugin.ron` and the files that manifest declares ([UI plugin format §1](ui-plugin-format.md#1-the-folder)). The player reads it once, when the pack boots: a pack with no `ui/` draws the reference look, and a `ui/` whose plugin is invalid, or has no `plugin.ron`, is dropped whole with a Notice, so the pack still plays and a failed plugin is never a pack load failure ([UI plugin spec §10](ui-plugin-spec.md#10-boot-failure-and-the-notice-r7-r14)).)*
 
 *(Amended 2026-11-19: loading still does not check that asset files exist, so play keeps its silent degradation. `unmei-play <pack> --check` reports every referenced asset that is missing or that the player cannot decode, and validates the cases in `tests/` ([check and preview spec §5, §7](check-preview-spec.md#5-assets-c2-second-bullet)).)*
+
+*(Amended 2026-12-13: a pack may also hold an optional `author/` folder, its authoring profile, and `pack.ron` gains no field for it. `author/profile.ron` names the style guide, keys the voices and lists the lint rules; an `author/` folder with no `profile.ron` fails the profile rather than the pack ([authoring profile spec §1](authoring-profile-spec.md#1-the-folder-and-the-profile-a1)). No loader reads the folder: `unmei author draft` and the check do, and the player's boot, a Keiko take and `--preview` never do ([authoring profile spec §4](authoring-profile-spec.md#4-where-the-profile-is-read-a3-a6)).)*
 
 `AGENT-GUIDE.md` is optional documentation, like this page is for an author: no loader reads it, so it adds no content and changes no validation. The demo pack ships one for an AI coding agent working on a pack.
 

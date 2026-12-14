@@ -31,6 +31,7 @@
 //! - [The Guide](https://github.com/SairaDev02/unmei-vn/blob/v0.2.0/docs/guide/README.md): the task-oriented pages for
 //!   players, authors and contributors.
 
+pub mod author;
 pub mod content;
 pub mod copy;
 // The pure Decisions wire layer is used by the network client (`feature =
@@ -46,6 +47,7 @@ pub mod keiko;
 pub mod pack;
 pub mod pack_ron;
 pub mod parser;
+pub mod plugin_folder;
 pub mod read_log;
 pub mod runner;
 pub mod save;
@@ -54,7 +56,7 @@ pub mod ui;
 
 pub use content::{
     CondOp, Condition, Criteria, Criterion, DecisionConfig, Fallback, GalleryEntry, Line, Literal,
-    Manifest, Npc, Pack, QuestionType, Scene, StateValue,
+    Manifest, Npc, Pack, QuestionType, Scene, Speakers, StateValue,
 };
 pub use decision::{
     decision_from_body, resolve_or_fallback, Decision, DecisionError, DecisionResolver, KeyCheck,

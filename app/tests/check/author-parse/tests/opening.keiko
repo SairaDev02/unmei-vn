@@ -1,0 +1,8 @@
+keiko 1
+
+new-game
+expect scene main
+expect speaker "Narrator"
+expect revealed
+advance
+expect speaker "Ace"

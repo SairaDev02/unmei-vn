@@ -86,7 +86,11 @@ impl Expectation {
 /// The check's whole report for each pack. A later rule family adds its fixture
 /// folder and one row here.
 ///
-/// A pack with no `ui/` is the `demo` row: no plugin, no finding. Each `ui-*`
+/// A pack with no `ui/` is the `demo` row: no plugin, no finding. The demo pack
+/// ships the authoring profile its scenes are clean under, so that row also
+/// proves a valid `author/`: a style guide, one voice keyed to its NPC and one
+/// rule of each of the five lint kinds, with no `author.*` finding from the
+/// scenes as they stand (authoring-profile spec §9, §11 rules 16 and 17). Each `ui-*`
 /// pack loads and fails one family of the plugin's folder rules (ui-plugin spec
 /// §2, §7, §15 rules 1–3); `ui-path-escape`'s two findings are a font's license
 /// text and a shipped image, each reported at `ui/plugin.ron`, and `ui-unloaded`
@@ -103,6 +107,29 @@ impl Expectation {
 /// silently, and words over the pack's art are §9's unknown warning. `confirm`'s
 /// own panel paints over its Yes button and its label: a dialog's dimmer excuses
 /// the page behind it, not the controls it holds.
+///
+/// The `author-*` packs are the profile's (authoring-profile spec §1, §2, §3,
+/// §7). In `author-voice-unmatched` three voices meet three say-lines: one keys
+/// its NPC by id, one keys a speaker with no NPC by its text, and the third
+/// matches nothing, so warnings alone still exit 0. In `author-voice-escape` the
+/// first voice names a file outside `author/`, which is judged before any read,
+/// and the second is unmatched — an author error reports no unmatched voice
+/// (spec §11 rule 10). In `author-lint-kinds` four rules break one hand-written
+/// line each, `Narrator`'s included, and the same profile's `in_check: false`
+/// rule and its `speakers` and `scenes` filters add nothing while the
+/// `scenes`-filtered one breaks `extra`'s line and not `main`'s. In
+/// `author-rule-invalid` a `max: 0` rule reports alone, so the banned rule
+/// beside it lints none of the line that breaks it (rules 7 and 10). In
+/// `author-lint-pattern` four `pattern` rules meet five hand-written lines: the
+/// unfiltered one breaks `main`'s second line, the `speakers`-filtered one breaks
+/// `extra`'s `Teacher` line while `main`'s Ace line carries `very` and stays
+/// clean — so the row distinguishes the filter applied from the filter inverted —
+/// the `scenes`-filtered one breaks `extra`'s other line and not `main`'s, and the
+/// rule set `in_check: false` breaks neither (rules 7 and 9). Where a family's
+/// rows sit: `author-cap` is §7's caps, reported before any rule is read, so its
+/// one finding is the cap alone, and `author-unloaded` is a pack whose manifest
+/// does not decode beside a profile at the wrong format version: the profile's
+/// finding still reports (spec §6).
 const EXPECTATIONS: &[Expectation] = &[
     Expectation {
         pack: "demo",
@@ -221,6 +248,85 @@ const EXPECTATIONS: &[Expectation] = &[
         errors: 0,
         warnings: 0,
         findings: &[],
+    },
+    Expectation {
+        pack: "author-no-profile",
+        errors: 1,
+        warnings: 0,
+        findings: &[("author/profile.ron", "author.file.read")],
+    },
+    Expectation {
+        pack: "author-parse",
+        errors: 1,
+        warnings: 0,
+        findings: &[("author/profile.ron", "author.parse")],
+    },
+    Expectation {
+        pack: "author-version",
+        errors: 1,
+        warnings: 0,
+        findings: &[("author/profile.ron", "author.version")],
+    },
+    Expectation {
+        pack: "author-path-escape",
+        errors: 1,
+        warnings: 0,
+        findings: &[("author/profile.ron", "author.path.escape")],
+    },
+    Expectation {
+        pack: "author-voice-unmatched",
+        errors: 0,
+        warnings: 1,
+        findings: &[("author/profile.ron", "author.voice.unmatched")],
+    },
+    Expectation {
+        pack: "author-voice-escape",
+        errors: 1,
+        warnings: 0,
+        findings: &[("author/profile.ron", "author.path.escape")],
+    },
+    Expectation {
+        pack: "author-lint-kinds",
+        errors: 0,
+        warnings: 5,
+        findings: &[
+            ("scenes/extra.unmei", "author.lint.banned"),
+            ("scenes/main.unmei", "author.lint.length"),
+            ("scenes/main.unmei", "author.lint.banned"),
+            ("scenes/main.unmei", "author.lint.speaker"),
+            ("scenes/main.unmei", "author.lint.punctuation"),
+        ],
+    },
+    Expectation {
+        pack: "author-lint-pattern",
+        errors: 0,
+        warnings: 3,
+        findings: &[
+            ("scenes/extra.unmei", "author.lint.pattern"),
+            ("scenes/extra.unmei", "author.lint.pattern"),
+            ("scenes/main.unmei", "author.lint.pattern"),
+        ],
+    },
+    Expectation {
+        pack: "author-cap",
+        errors: 1,
+        warnings: 0,
+        findings: &[("author/profile.ron", "author.cap")],
+    },
+    Expectation {
+        pack: "author-unloaded",
+        errors: 2,
+        warnings: 0,
+        findings: &[
+            ("author/profile.ron", "author.version"),
+            ("pack.ron", "pack.file.ron"),
+        ],
+    },
+    Expectation {
+        pack: "author-rule-invalid",
+        errors: 1,
+        warnings: 0,
+        findings: &[("author/profile.ron", "author.rule.invalid")],
     },
     Expectation {
         pack: "ui-no-manifest",
@@ -632,6 +738,12 @@ fn two_runs_over_the_same_pack_give_byte_identical_json() {
         "repeated",
         "decode",
         "unreferenced",
+        "author-voice-unmatched",
+        "author-voice-escape",
+        "author-lint-kinds",
+        "author-lint-pattern",
+        "author-rule-invalid",
+        "author-unloaded",
         "ui-no-manifest",
         "ui-version",
         "ui-parse",

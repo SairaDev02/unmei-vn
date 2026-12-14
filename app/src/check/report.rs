@@ -32,14 +32,10 @@ pub fn print(findings: &mut [Finding], format: Format, label: &str) -> (usize, u
     (errors, warnings)
 }
 
-/// One text line: `<severity>: <display> [<rule>]`.
+/// One text line: `<severity>: <display> [<rule>]`, spelled by the engine so the
+/// check and the author CLI's own finding reports cannot drift apart.
 pub fn text_line(finding: &Finding) -> String {
-    format!(
-        "{}: {} [{}]",
-        finding.severity.as_str(),
-        finding,
-        finding.rule
-    )
+    finding.text_line()
 }
 
 /// The text form's closing line.

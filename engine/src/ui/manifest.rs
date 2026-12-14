@@ -12,8 +12,8 @@ use std::collections::BTreeMap;
 
 use crate::finding::{rules, Finding, Location};
 
-use super::file::read_ron;
 use super::source::{check_relative, Source};
+use super::FOLDER;
 
 /// The manifest's file, relative to the plugin folder.
 pub(super) const FILE: &str = "plugin.ron";
@@ -216,18 +216,12 @@ pub struct ImageDecl {
 /// read. `None` means the manifest failed, so the folder is never read on.
 pub(super) fn check(source: &dyn Source, findings: &mut Vec<Finding>) -> Option<Manifest> {
     let file = source.display(FILE);
-    if !source.paths().iter().any(|path| path == FILE) {
-        findings.push(Finding::new(
-            file,
-            Location::File,
-            rules::UI_FILE_READ,
-            "the plugin folder has no plugin.ron",
-        ));
+    if !FOLDER.require(source, FILE, findings) {
         return None;
     }
     // A missing file is the folder's own message above; every other read or
     // parse failure is the reader's, exactly as it is for the other files.
-    let value = read_ron(source, FILE, "plugin manifest", findings)?;
+    let value = FOLDER.read_ron(source, FILE, "plugin manifest", findings)?;
 
     // `numbering` is one of five authored strings, and the typed parse can only
     // report a style it does not know at the file. The raw value is read first
@@ -255,7 +249,7 @@ pub(super) fn check(source: &dyn Source, findings: &mut Vec<Finding>) -> Option<
         findings.push(Finding::new(
             file,
             Location::Field("format_version".to_string()),
-            rules::UI_VERSION,
+            FOLDER.rules().version,
             format!(
                 "format_version is {}; this build reads version {FORMAT_VERSION}",
                 manifest.format_version
