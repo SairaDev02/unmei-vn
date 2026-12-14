@@ -41,4 +41,6 @@ Delegate when the work splits into independent parts, such as parallel reads, a 
 
 Make the delegated task self-contained. Name the outcome, the constraints and where the result goes, because the delegate cannot see your conversation. Give a delegate that only checks or researches a read-only tool set, so it reports findings instead of patching what it checks.
 
+Give each worktree its own cargo target directory, even when its builds never overlap another's. Worktrees of this repository share a layout, so in a shared directory one worktree's build can link a workspace crate compiled from another worktree's source. Tests then fail against code you never wrote. To avoid a cold build, copy a warm target directory, then run `cargo clean -p unmei-engine -p unmei -p unmei-app` in the new worktree before its first build. The copy keeps the dependencies and rebuilds only the workspace crates.
+
 Read the delegate's report and inspect the artifacts it points to before you trust it. A delegate's completion is not verification. Report the delegation, and the verification you performed, in your end-of-task report ([closing-comment.md § The reply report](closing-comment.md#the-reply-report)).
