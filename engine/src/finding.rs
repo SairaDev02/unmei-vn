@@ -475,5 +475,8 @@ mod tests {
         assert_eq!(rules::UI_IMAGE_FORMAT, "ui.image.format");
         assert_eq!(rules::UI_SOUND_UNKNOWN, "ui.sound.unknown");
         assert_eq!(rules::UI_SOUND_FORMAT, "ui.sound.format");
+        assert_eq!(rules::UI_SPEAKER_INVALID, "ui.speaker.invalid");
+        assert_eq!(rules::UI_SPEAKER_UNMATCHED, "ui.speaker.unmatched");
+        assert_eq!(rules::UI_SPEAKER_NO_TAB, "ui.speaker.no_tab");
     }
 }

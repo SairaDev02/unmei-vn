@@ -1,0 +1,12 @@
+(
+    colors: {
+        "ink": (r: 0.06, g: 0.06, b: 0.08, a: 1.0),
+        "accent": (r: 0.9, g: 0.7, b: 0.4, a: 1.0),
+    },
+    components: {
+        "name-tab": (fill: "{colors.accent}", radius: 8.0),
+    },
+    speakers: {
+        "Narrator": (tab: "name-tab", prose_color: "{colors.ink}"),
+    },
+)

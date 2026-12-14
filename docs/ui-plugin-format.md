@@ -42,6 +42,7 @@ Each cap is an error whose limit is inclusive, so a value at the limit passes:
 | Nodes in one surface tree | 2000 |
 | Depth of one surface tree | 32, the root counted as 1 |
 | One copy override | 512 characters |
+| Entries in `speakers` | 128 |
 
 ## 2. The manifest
 
@@ -86,7 +87,7 @@ The field is optional and defaults to `"arabic"`. Any other value, and a value t
 
 ## 4. Tokens
 
-`ui/tokens.ron` holds five groups, each optional: `colors`, `typography`, `rounded`, `spacing` and `components`.
+`ui/tokens.ron` holds six groups, each optional: `colors`, `typography`, `rounded`, `spacing`, `components` and `speakers`.
 
 ```ron
 (
@@ -111,6 +112,37 @@ The field is optional and defaults to `"arabic"`. Any other value, and a value t
 A `{group.name}` reference resolves inside `colors`, `typography`, `rounded` and `spacing`. A reference that names no token is `ui.token.unknown`, and one that closes a chain back onto itself is `ui.token.cycle`.
 
 A `colors` or `typography` token is a literal. A `typography` token is a `face`, a `weight`, a `size_px` and a `line_height_px`, and may add `tracking_px`: the space in pixels added after each letter, 0 when absent and negative to tighten. A `rounded` or `spacing` value may name another token in its own group. A component is a set of node properties; `component: "panel"` applies it, the node's own properties override it, and a component may name another component. A `{components.x}` value reference is `ui.token.unknown`, because a component is named by the `component` property.
+
+### Speaker styles
+
+A `speakers` entry restyles one speaker's name and prose. Its key is matched the way every speaker key is: an NPC's id, else its `name`, else the raw speaker text, ignoring case, so `Narrator` and a one-off `Teacher` each name themselves. Every field is optional, and an unset one keeps the slot's own token.
+
+```ron
+speakers: {
+    "ace": (
+        name_color: "{colors.accent}",
+        name_face: "{typography.speaker}",
+        tab: "name-tab-ace",
+        prose_color: "{colors.ink}",
+        prose_face: "{typography.prose}",
+        pace: 1.5,
+        blip: "sfx/blip-ace.ogg",
+    ),
+    "Narrator": (prose_face: "{typography.prose}", pace: 1.2),
+},
+```
+
+| Field | Takes | Restyles |
+| --- | --- | --- |
+| `name_color` | a `{colors.name}` token | The `speaker` slot's colour. |
+| `name_face` | a `{typography.name}` token | The `speaker` slot's typography. |
+| `tab` | a `components` token name | The name tab's fill, border, radius and image, in place of `name-tab`. |
+| `prose_color` | a `{colors.name}` token | The `prose` slot's colour. |
+| `prose_face` | a `{typography.name}` token | The `prose` slot's typography. |
+| `pace` | a number from 0.5 to 2.0 | The time per character, multiplied by it: 2.0 reveals at half speed, 0.5 at twice it, and the default is 1.0. |
+| `blip` | an `.ogg` file inside `ui/` | The sound a revealed character plays, under the same format, confinement and caps as a sound. |
+
+A reference that names no token is `ui.token.unknown`, `tab` naming no component included. A `pace` outside 0.5 to 2.0, and two keys that name one speaker, are `ui.speaker.invalid`. `Narrator` has no name tab, so a `name_color`, `name_face` or `tab` on it is the warning `ui.speaker.no_tab` and has no effect. A key no say-line's speaker matches in any scene is the warning `ui.speaker.unmatched`, and its style stays live, so it may be written ahead of its scenes. More than 128 entries is `ui.cap`. Both warnings leave the plugin loaded.
 
 ## 5. Node trees
 
@@ -198,6 +230,9 @@ Every finding carries one of these ids and the plugin file, plus the RON field p
 | `ui.motion.flash` | More than 3 flashes a second. |
 | `ui.text.unstyled` | A text slot, control, `text` node or `glyph` whose `typography` or tone is set neither on itself nor on an enclosing `box`. |
 | `ui.image.format` | A declared image without a `.png` name, or a `.png` whose bytes are not PNG. |
+| `ui.speaker.invalid` | A `speakers` `pace` outside 0.5 to 2.0, and two keys that name one speaker. |
+| `ui.speaker.unmatched` | A `speakers` key no say-line's speaker matches in any scene. |
+| `ui.speaker.no_tab` | A `name_color`, `name_face` or `tab` on the `Narrator` entry, which has no name tab. |
 
 ## 8. The interface, surface by surface
 

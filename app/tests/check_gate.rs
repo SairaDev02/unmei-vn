@@ -104,6 +104,19 @@ impl Expectation {
 /// standing alone. In `ui-sound-format` the `.ogg` file behind `choice.pick` holds
 /// prose rather than an Ogg Vorbis stream, so the format finding names the file.
 ///
+/// The speaker packs are the `speakers` map's (sounds and speaker style spec §4,
+/// §5, §9, §10, §11). `ui-speaker-ok` is the pass half: one key per match — an
+/// NPC's id, its `name`, and the raw speaker text `Teacher` and `Narrator` — with
+/// a `pace` at each end of the range and a real Ogg Vorbis blip, and no finding.
+/// `ui-speaker-invalid` writes one speaker twice and `ui-speaker-pace` puts a
+/// `pace` outside 0.5–2.0 on each side, so each reports alone and fails the
+/// plugin. `ui-speaker-token` gives a name colour no token holds and a name tab
+/// no component holds; `ui-speaker-blip`'s `.ogg` holds prose, so its format
+/// finding names the file. `ui-speaker-cap` is the 129th entry. The two warnings
+/// are the pairs that must exit 0 with the plugin loaded: `ui-speaker-no-tab`
+/// gives the narrator a name tab — a style with no name at all — and
+/// `ui-speaker-unmatched` styles an NPC no say-line speaks.
+///
 /// `layout-rules` is §9 at the binary, one acceptance case per node:
 /// `title.new-game` sits 1300 px in (rule 14's own case, through the title's row
 /// list), `title.gallery` has no area, `title.tagline` is 11 px,
@@ -375,6 +388,60 @@ const EXPECTATIONS: &[Expectation] = &[
         errors: 1,
         warnings: 0,
         findings: &[("ui/sfx/pick.ogg", "ui.sound.format")],
+    },
+    Expectation {
+        pack: "ui-speaker-ok",
+        errors: 0,
+        warnings: 0,
+        findings: &[],
+    },
+    Expectation {
+        pack: "ui-speaker-invalid",
+        errors: 1,
+        warnings: 0,
+        findings: &[("ui/tokens.ron", "ui.speaker.invalid")],
+    },
+    Expectation {
+        pack: "ui-speaker-pace",
+        errors: 2,
+        warnings: 0,
+        findings: &[
+            ("ui/tokens.ron", "ui.speaker.invalid"),
+            ("ui/tokens.ron", "ui.speaker.invalid"),
+        ],
+    },
+    Expectation {
+        pack: "ui-speaker-token",
+        errors: 2,
+        warnings: 0,
+        findings: &[
+            ("ui/tokens.ron", "ui.token.unknown"),
+            ("ui/tokens.ron", "ui.token.unknown"),
+        ],
+    },
+    Expectation {
+        pack: "ui-speaker-blip",
+        errors: 1,
+        warnings: 0,
+        findings: &[("ui/sfx/blip.ogg", "ui.sound.format")],
+    },
+    Expectation {
+        pack: "ui-speaker-cap",
+        errors: 1,
+        warnings: 0,
+        findings: &[("ui/tokens.ron", "ui.cap")],
+    },
+    Expectation {
+        pack: "ui-speaker-no-tab",
+        errors: 0,
+        warnings: 1,
+        findings: &[("ui/tokens.ron", "ui.speaker.no_tab")],
+    },
+    Expectation {
+        pack: "ui-speaker-unmatched",
+        errors: 0,
+        warnings: 1,
+        findings: &[("ui/tokens.ron", "ui.speaker.unmatched")],
     },
     Expectation {
         pack: "layout-rules",
@@ -771,6 +838,14 @@ fn two_runs_over_the_same_pack_give_byte_identical_json() {
         "ui-path-escape",
         "ui-sound-unknown",
         "ui-sound-format",
+        "ui-speaker-ok",
+        "ui-speaker-invalid",
+        "ui-speaker-pace",
+        "ui-speaker-token",
+        "ui-speaker-blip",
+        "ui-speaker-cap",
+        "ui-speaker-no-tab",
+        "ui-speaker-unmatched",
         "ui-unloaded",
     ] {
         let pack = pack(name);

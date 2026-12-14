@@ -1,0 +1,6 @@
+(
+    speakers: {
+        "ace": (pace: 0.49),
+        "Mira Voss": (pace: 2.01),
+    },
+)

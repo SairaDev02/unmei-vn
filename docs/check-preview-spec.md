@@ -125,6 +125,9 @@ Every finding the loader, the check and the preview produce carries one id from 
 | `ui.motion.flash` | error | A loop of more than 3 flashes a second, where a flash is two opposing opacity changes of at least 0.2 between consecutive keyframes ([UI plugin spec §6](ui-plugin-spec.md#6-motion-r10)). |
 | `ui.text.unstyled` | error | A text slot, control, `text` node or `glyph` whose `typography` or tone is set neither on itself nor on an enclosing `Box` ([UI plugin spec §4](ui-plugin-spec.md#4-node-kinds-r2-r4)). |
 | `ui.image.format` | error | A declared image without a `.png` name, or a `.png` whose bytes are not PNG ([UI plugin spec §11](ui-plugin-spec.md#11-the-renderer-and-the-reference-plugin-r16r20-r24-g6)). |
+| `ui.speaker.invalid` | error | A `speakers` entry's `pace` outside 0.5 to 2.0, or two keys that resolve to one speaker ([sounds and speaker style spec §4](ui-sounds-speaker-style-spec.md#4-per-speaker-style-u5-u7), [§5](ui-sounds-speaker-style-spec.md#5-pace-u6)). |
+| `ui.speaker.unmatched` | warning | A `speakers` key no say-line's speaker matches in any scene ([sounds and speaker style spec §4](ui-sounds-speaker-style-spec.md#4-per-speaker-style-u5-u7)). |
+| `ui.speaker.no_tab` | warning | A name-tab field on the `Narrator` entry, which has no name tab ([sounds and speaker style spec §4](ui-sounds-speaker-style-spec.md#4-per-speaker-style-u5-u7)). |
 
 The `author.*` ids are the authoring profile's, and each profile ticket adds its family's ids here as it builds them ([authoring profile spec §8](authoring-profile-spec.md#8-rule-ids)). *(Amended 2026-12-13: every id in the group is built — the folder's, the voices' and the five lint kinds' — so this table is the set `--check` and the draft gate report ([authoring profile spec §10](authoring-profile-spec.md#10-amendments)).)*
 
