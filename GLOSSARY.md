@@ -269,8 +269,12 @@ To generate one run's prose lines with the authoring model, offline in the CLI. 
 _Avoid_: generate (reserved for decision configs), write, compose
 
 **Lint rule**:
-One entry in the authoring profile's rules, of one of five kinds: a length limit, a list of banned words, the speakers a pack allows, the punctuation forms a line may use, or a pattern a line may not match. A say-line breaks a lint rule. In the check a break is a warning, and in a draft it is a rejection that spends one attempt; a rule the profile sets `in_check: false` shapes drafts only.
-_Avoid_: style rule, prose check, linter
+One entry in the authoring profile's rules, of one of five kinds: a length limit, a list of banned words, the speakers a pack allows, the punctuation forms a line may use, or a pattern a line may not match. A `speakers` rule always allows `Narrator`, whatever its `allowed` list holds. A say-line breaks a lint rule. In the check a break is a warning, and in a draft it is a rejection that spends one attempt; a rule the profile sets `in_check: false` shapes drafts only.
+_Avoid_: style rule, prose check, linter (in prose; the engine's type that evaluates the rules is `Linter`)
+
+**Speaker match**:
+The engine's resolution of a say-line's speaker and of a voice's key to one speaker: an NPC whose `npcs/<id>.ron` `name` equals the text, else the NPC whose id equals it, ignoring case, and otherwise the raw text itself. A key applies to a line when both resolve to the same NPC, or, with no NPC, when the key equals the raw speaker text, ignoring case. The authoring profile is its first user; the stage plugin and speaker style reuse it rather than restating it.
+_Avoid_: speaker filter, name resolution
 
 **Preparation failure**:
 A staged-validation failure before the candidate is loader-validated — the temporary directory, a transplant source read, the staged read/parse, serialization, or the write. The command stops terminally (exit 1, no retry, no correction, no further attempt, no interactive feedback prompt), distinct from a loader **content rejection**, which is correction material. It governs NPC decision generation; the Scene-drafting path's I/O-as-corrections classification is a separate, still-open policy.

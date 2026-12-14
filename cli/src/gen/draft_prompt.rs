@@ -6,8 +6,8 @@ use std::collections::{BTreeMap, HashSet};
 
 use crate::provider::{AuthorChat, Message, StructuredOutput};
 use crate::target::CheckedPack;
-use unmei_engine::author::{self, Linter, StyleGuide, Voice};
-use unmei_engine::{read_pack_text, Speakers, KEYWORDS};
+use unmei_engine::author::{AuthorProfile, Linter, StyleGuide, Voice};
+use unmei_engine::{read_pack_text, KEYWORDS};
 
 use super::draft::{DraftCapability, DraftInput};
 use super::{json_object_slice, FAILED_REPLY_MARKER};
@@ -46,13 +46,13 @@ impl DraftPromptData {
     /// passed in because the caller already reads it (it needs the original
     /// bytes to splice).
     ///
-    /// The pack's profile joins that context through its own entry point, with
-    /// the pack's cast so §2's duplicate keys resolve. `unmei author draft` has
-    /// already stopped on any finding, so a failed profile contributes no style
-    /// guide, no voice and no rule: an invalid rule refuses the whole lint rather
-    /// than restating one beside a guess (spec §11 rule 10).
+    /// The profile joins that context as the one the runner validated before any
+    /// prompt was built (spec §11 rule 14), so a pack without `author/`
+    /// contributes no style guide, no voice and no rule, and nothing is read or
+    /// validated twice.
     pub fn from_checked(
         checked: &CheckedPack<'_>,
+        profile: Option<&AuthorProfile>,
         scene_id: &str,
         run_handle: &str,
         scene_text: &str,
@@ -72,14 +72,11 @@ impl DraftPromptData {
 
         let glossary = read_pack_text(&pack.root.join("pack.glossary.md")).ok();
 
-        let profile = author::load_with_cast(&pack.root, &Speakers::new(&pack.npcs));
-        let (style_guide, voices, rules) = match profile.profile() {
+        let (style_guide, voices, rules) = match profile {
             Some(profile) => (
                 profile.style_guide.clone(),
                 profile.voices.clone(),
-                Linter::new(profile, pack)
-                    .map(|linter| linter.scene_rules(scene_id))
-                    .unwrap_or_default(),
+                Linter::new(profile, pack).scene_rules(scene_id),
             ),
             None => (None, BTreeMap::new(), Vec::new()),
         };
@@ -294,6 +291,7 @@ pub(super) fn draft_prompt<C: AuthorChat>(
     let structured = capability.structured.is_some();
     let mut data = DraftPromptData::from_checked(
         checked,
+        input.profile,
         input.scene_id,
         &input.run.handle,
         input.scene_text,

@@ -73,6 +73,18 @@ impl Folder {
         self.caps
     }
 
+    /// Whether the folder lists `path`, which is how a format asks for the file
+    /// that says which version the folder is written in. A folder without it
+    /// reports `file_read` at the path, and the format reads no further.
+    pub fn require(&self, source: &dyn Source, path: &str, findings: &mut Vec<Finding>) -> bool {
+        if source.paths().iter().any(|listed| listed == path) {
+            return true;
+        }
+        findings
+            .push(self.read_finding(self.display(path), format!("the folder holds no `{path}`")));
+        false
+    }
+
     /// The pack-relative name of a file in the folder, or of the folder itself
     /// for the empty path: `ui/surfaces/play.ron`, `ui/`.
     pub fn display(&self, path: &str) -> String {

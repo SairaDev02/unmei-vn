@@ -11,8 +11,8 @@
 use crate::finding::{rules, Finding, Location};
 
 use super::profile::Profile;
-use super::source::Source;
 use super::FOLDER;
+use crate::plugin_folder::Source;
 
 /// Files in the author folder.
 pub const MAX_FILES: usize = 64;

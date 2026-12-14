@@ -25,10 +25,12 @@ pub struct Terminal<'a> {
 /// interactive session may have collected or edited it after resolution.
 pub(crate) fn input<'a, 'b, C: AuthorChat>(
     command: &'b DraftCommand<'a, C>,
+    profile: Option<&'b unmei_engine::author::AuthorProfile>,
     brief: Option<&'b str>,
 ) -> gen::DraftInput<'b, C> {
     gen::DraftInput {
         pack: command.pack,
+        profile,
         scene_id: command.scene_id,
         run: command.run,
         scene_text: command.scene_text,

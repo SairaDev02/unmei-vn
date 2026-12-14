@@ -16,7 +16,7 @@ use crate::finding::{rules, Finding, Location};
 
 use super::interface;
 use super::node::{Node, NodeKind};
-use super::source::display;
+use super::FOLDER;
 
 /// What a text show is missing, in the words the finding uses.
 #[derive(Clone, Copy)]
@@ -29,7 +29,7 @@ enum Missing {
 /// Judge every tree's text shows.
 pub(super) fn check(surfaces: &BTreeMap<String, Node>, findings: &mut Vec<Finding>) {
     for (id, tree) in surfaces {
-        let file = display(&format!("surfaces/{id}.ron"));
+        let file = FOLDER.display(&format!("surfaces/{id}.ron"));
         walk(tree, "root", &file, findings);
     }
 }

@@ -39,9 +39,11 @@ enum Guidance<'a> {
 /// in any scene is one warning. An error reports alone, so nothing is guessed
 /// beside it (spec §11 rule 10).
 ///
-/// [`key_collisions`] is the profile's own rule — [`super::load_with_cast`] runs
-/// it — but the profile's cast-less load cannot resolve a key that names an NPC
-/// by its display name, so the check, which holds the pack, decides it here too.
+/// [`key_collisions`] is the profile's own rule, which [`super::load`] runs
+/// whenever it is given the pack, so a profile that reaches here has already
+/// passed it. A load without a pack passes `None` and cannot resolve a key that
+/// names an NPC by its display name, so the check, which holds the pack,
+/// decides it here too.
 pub fn voice_findings(profile: &AuthorProfile, pack: &Pack) -> Vec<Finding> {
     let speakers = Speakers::new(&pack.npcs);
     let file = FOLDER.display(profile::FILE);

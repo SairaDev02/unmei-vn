@@ -445,11 +445,12 @@ fn the_image_cap_passes_at_the_limit_and_fails_one_pixel_over() {
 /// a memory source accepts and rejects exactly what a folder does.
 #[test]
 fn a_memory_source_runs_the_same_rules() {
-    let clean = ui::MemorySource::from_text(&[("plugin.ron", MANIFEST)]);
+    let clean = ui::MemorySource::from_text(&ui::FOLDER, &[("plugin.ron", MANIFEST)]);
     assert_eq!(reported(&ui::load_from(&clean)), []);
     assert!(ui::load_from(&clean).plugin().is_some());
 
-    let bad_version = ui::MemorySource::from_text(&[("plugin.ron", "(format_version: 2)")]);
+    let bad_version =
+        ui::MemorySource::from_text(&ui::FOLDER, &[("plugin.ron", "(format_version: 2)")]);
     assert_eq!(
         reported(&ui::load_from(&bad_version)),
         [("ui/plugin.ron", "format_version".to_string(), "ui.version")]
@@ -460,7 +461,7 @@ fn a_memory_source_runs_the_same_rules() {
 /// confinement is a rule of the pass, not a promise of one source.
 #[test]
 fn a_memory_source_path_outside_the_root_escapes() {
-    let source = ui::MemorySource::from_text(&[("../plugin.ron", MANIFEST)]);
+    let source = ui::MemorySource::from_text(&ui::FOLDER, &[("../plugin.ron", MANIFEST)]);
     assert_eq!(
         reported(&ui::load_from(&source)),
         [("ui/../plugin.ron", String::new(), "ui.path.escape")]

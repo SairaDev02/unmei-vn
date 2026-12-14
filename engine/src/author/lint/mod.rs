@@ -1,12 +1,12 @@
 //! The profile's lint rules, validated once and evaluated against a say-line's
 //! text (authoring-profile spec §3, §6).
 //!
-//! [`validation`] judges each rule's own fields before any line is read, and any
-//! error there stops the lint, so no line is judged beside a guess (§11 rule 10).
-//! The rules that pass are evaluated by [`Linter`]: the check drives it over every
-//! say-line of every parsed scene, and `unmei author draft` calls it on the lines
-//! it drafted, where a rule set `in_check: false` still applies. A break is one
-//! finding per rule per line.
+//! [`validate`] judges each rule's own fields before any line is read, as part of
+//! the profile's own load, and an error there fails the profile, so no line is
+//! judged beside a guess (§11 rule 10). The rules that pass are evaluated by
+//! [`Linter`]: the check drives it over every say-line of every parsed scene, and
+//! `unmei author draft` calls it on the lines it drafted, where a rule set
+//! `in_check: false` still applies. A break is one finding per rule per line.
 //!
 //! The matchers live here beside the kinds' evaluation, the forbidden
 //! punctuation forms are [`punctuation`]'s, and a `pattern` rule's compiled
@@ -25,8 +25,8 @@ use crate::finding::{rules, sort_findings, Finding};
 
 use self::pattern::Pattern;
 use self::punctuation::Punctuation;
-use super::profile;
-use super::{AuthorProfile, FOLDER};
+use super::profile::Profile;
+use super::AuthorProfile;
 
 /// One rule a say-line breaks: the rule's finding id and the message the check
 /// reports or a draft rejection carries.
@@ -38,16 +38,18 @@ pub struct Break {
     pub message: String,
 }
 
-/// A profile's rules, validated once and ready to judge say-lines (spec §3).
-/// Its filters read the pack's speakers through the family's speaker match.
+/// A profile's rules, validated before the profile loaded and ready to judge
+/// say-lines (spec §3). Its filters read the pack's speakers through the
+/// family's speaker match.
 pub struct Linter<'a> {
     speakers: Speakers<'a>,
-    rules: Vec<Checked>,
+    rules: &'a [ValidatedRule],
 }
 
 /// One rule whose own fields are valid, with the filters that decide the lines
 /// it judges.
-struct Checked {
+#[derive(Clone, Debug)]
+pub(super) struct ValidatedRule {
     kind: Kind,
     /// The speaker keys the rule applies to; empty means every speaker.
     only_speakers: Vec<String>,
@@ -57,32 +59,24 @@ struct Checked {
     in_check: bool,
 }
 
+impl PartialEq for ValidatedRule {
+    fn eq(&self, other: &ValidatedRule) -> bool {
+        self.kind == other.kind
+            && self.only_speakers == other.only_speakers
+            && self.only_scenes == other.only_scenes
+            && self.in_check == other.in_check
+    }
+}
+
 impl<'a> Linter<'a> {
-    /// Validate every rule, or the rules ready to judge a line. The errors are
-    /// `author.rule.invalid`, in the check's own order.
-    pub fn new(profile: &AuthorProfile, pack: &'a Pack) -> Result<Linter<'a>, Vec<Finding>> {
-        let file = FOLDER.display(profile::FILE);
-        let mut findings = Vec::new();
-        let mut rules = Vec::with_capacity(profile.rules.len());
-        for (index, rule) in profile.rules.iter().enumerate() {
-            let Some(kind) = validation::check(index, rule, pack, &file, &mut findings) else {
-                continue;
-            };
-            rules.push(Checked {
-                kind,
-                only_speakers: rule.speakers.clone(),
-                only_scenes: rule.scenes.clone(),
-                in_check: rule.in_check,
-            });
-        }
-        if !findings.is_empty() {
-            sort_findings(&mut findings);
-            return Err(findings);
-        }
-        Ok(Linter {
+    /// The rules a validated profile carries, ready to judge a line of `pack`.
+    /// Every rule was judged when the profile loaded (spec §3), so nothing here
+    /// can refuse one.
+    pub fn new(profile: &'a AuthorProfile, pack: &'a Pack) -> Linter<'a> {
+        Linter {
             speakers: Speakers::new(&pack.npcs),
-            rules,
-        })
+            rules: &profile.validated,
+        }
     }
 
     /// What one say-line breaks under every rule whose filters apply, the ones
@@ -102,7 +96,7 @@ impl<'a> Linter<'a> {
         scene: &str,
         speaker: &str,
         text: &str,
-        keep: impl Fn(&Checked) -> bool,
+        keep: impl Fn(&ValidatedRule) -> bool,
     ) -> Vec<Break> {
         self.rules
             .iter()
@@ -120,12 +114,12 @@ impl<'a> Linter<'a> {
         self.rules
             .iter()
             .filter(|rule| rule.in_scene(scene))
-            .map(Checked::instruction)
+            .map(ValidatedRule::instruction)
             .collect()
     }
 }
 
-impl Checked {
+impl ValidatedRule {
     /// Whether the `scenes` filter takes this scene; empty means every scene
     /// (spec §3).
     fn in_scene(&self, scene: &str) -> bool {
@@ -177,6 +171,7 @@ impl Checked {
 }
 
 /// What one rule rejects, with its kind's fields as the evaluation reads them.
+#[derive(Clone, Debug, PartialEq)]
 enum Kind {
     MaxLength {
         max: usize,
@@ -233,14 +228,40 @@ fn quoted_keys(keys: &[String]) -> String {
         .join(", ")
 }
 
-/// The lint findings a loaded pack gives a loaded profile (spec §3, §6): an
-/// invalid rule reports alone, else every say-line of every parsed scene is
-/// linted by each rule in check whose filters apply.
+/// Judge every rule of a profile whose other rules passed, returning them ready
+/// to judge a line or the findings that make the profile fail. `pack` is `None`
+/// when the caller holds no loaded pack; §3's `scenes` entries are then not
+/// judged, and no line is linted either.
+pub(super) fn validate(
+    profile: &Profile,
+    pack: Option<&Pack>,
+    file: &str,
+    findings: &mut Vec<Finding>,
+) -> Option<Vec<ValidatedRule>> {
+    let mut rules = Vec::with_capacity(profile.rules.len());
+    for (index, rule) in profile.rules.iter().enumerate() {
+        let Some(kind) = validation::check(index, rule, pack, file, findings) else {
+            continue;
+        };
+        rules.push(ValidatedRule {
+            kind,
+            only_speakers: rule.speakers.clone(),
+            only_scenes: rule.scenes.clone(),
+            in_check: rule.in_check,
+        });
+    }
+    if !findings.is_empty() {
+        sort_findings(findings);
+        return None;
+    }
+    Some(rules)
+}
+
+/// The lint findings a loaded pack gives a loaded profile (spec §3, §6): every
+/// say-line of every parsed scene is linted by each rule in check whose filters
+/// apply.
 pub(super) fn findings(profile: &AuthorProfile, pack: &Pack) -> Vec<Finding> {
-    let linter = match Linter::new(profile, pack) {
-        Ok(linter) => linter,
-        Err(invalid) => return invalid,
-    };
+    let linter = Linter::new(profile, pack);
     let mut findings = Vec::new();
     for (scene_id, scene) in &pack.scenes {
         let file = format!("scenes/{scene_id}.unmei");
@@ -326,11 +347,25 @@ fn bounded(edge: char, neighbour: Option<char>) -> bool {
 }
 
 /// Whether a character is part of a word for Unicode's word boundaries: a
-/// letter, a digit or an underscore. A run of Chinese or Japanese characters is
-/// therefore one word, which is why such a pack sets `whole_words: false`
-/// (spec §3).
+/// letter, a digit or an underscore, an apostrophe inside a contraction, or a
+/// combining mark that continues the letter before it. A contraction is
+/// therefore one word, so a banned `don` does not match `don't`, and a letter
+/// with a combining mark is one word too (spec §3). A run of Chinese or Japanese
+/// characters is also one word, which is why such a pack sets
+/// `whole_words: false`.
 fn is_word(character: char) -> bool {
-    character.is_alphanumeric() || character == '_'
+    character.is_alphanumeric()
+        || matches!(character, '_' | '\'' | '\u{2019}')
+        || is_combining_mark(character)
+}
+
+/// Whether the character is one of Unicode's combining marks, which modify the
+/// character before them rather than standing as a word of their own.
+fn is_combining_mark(character: char) -> bool {
+    matches!(
+        character as u32,
+        0x0300..=0x036F | 0x1AB0..=0x1AFF | 0x1DC0..=0x1DFF | 0x20D0..=0x20FF | 0xFE20..=0xFE2F
+    )
 }
 
 /// `speakers`: the line's speaker is neither `Narrator` nor one the `allowed`

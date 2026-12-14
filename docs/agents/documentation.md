@@ -29,6 +29,7 @@ Prefer the installed crate source when a symbol or behavior stays ambiguous. Bev
 ## Content format, serialization and saves (`engine/`)
 
 - **RON 0.10.1**, the version the workspace crates use: [API](https://docs.rs/ron/0.10.1/ron/). The lockfile also holds a newer RON that only Bevy uses.
+- **regex 1.13.1**, the version the lockfile holds: [API](https://docs.rs/regex/1.13.1/regex/). A `pattern` lint rule compiles with it, and its linear-time matching is why it is a direct engine dependency ([authoring profile spec §3](../authoring-profile-spec.md#3-lint-rules-a5)); `Error::CompiledTooBig` carries the size limit, not the size the program reached.
 - [Serde](https://serde.rs/)
 - Unmei contracts: [`docs/content-format.md`](../content-format.md), [ADR 0001](../adr/0001-ron-for-structured-content.md), [ADR 0006](../adr/0006-save-slots-on-disk-format-and-version-policy.md) and [ADR 0007](../adr/0007-settings-file-beside-the-pack.md).
 

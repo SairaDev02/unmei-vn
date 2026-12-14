@@ -11,6 +11,10 @@ use unmei_engine::author::{self, AuthorProfile, Linter, MemorySource};
 use unmei_engine::finding::{rules, Finding, Severity};
 use unmei_engine::{Line, Manifest, Npc, Pack, Scene};
 
+mod support;
+
+use support::reported;
+
 /// One say-line.
 fn say(speaker: &str, text: &str) -> Line {
     Line::Say {
@@ -66,8 +70,8 @@ fn pack(npcs: &[(&str, &str)], lines: &[Line]) -> Pack {
 
 /// The profile `ron` writes, which every file rule accepts.
 fn loaded(ron: &str) -> AuthorProfile {
-    let source = MemorySource::from_text(&[("profile.ron", ron)]);
-    let outcome = author::load_from(&source);
+    let source = MemorySource::from_text(&author::FOLDER, &[("profile.ron", ron)]);
+    let outcome = author::load_from(&source, None);
     assert_eq!(outcome.findings(), [], "{outcome:?}");
     outcome.profile().expect("the profile loads").clone()
 }
@@ -77,17 +81,22 @@ fn profile(rules: &str) -> AuthorProfile {
     loaded(&format!("(format_version: 1, rules: [{rules}])"))
 }
 
-fn reported(findings: &[Finding]) -> Vec<(&str, String, &str)> {
-    findings
-        .iter()
-        .map(|finding| {
-            (
-                finding.file.as_str(),
-                finding.path.to_string(),
-                finding.rule.as_str(),
-            )
-        })
-        .collect()
+/// A profile holding `rules` loaded against `pack`, so a `scenes` filter is
+/// judged against the pack's own scene ids (spec §3).
+fn profile_in(rules: &str, pack: &Pack) -> AuthorProfile {
+    let ron = format!("(format_version: 1, rules: [{rules}])");
+    let source = MemorySource::from_text(&author::FOLDER, &[("profile.ron", ron.as_str())]);
+    let outcome = author::load_from(&source, Some(pack));
+    assert_eq!(outcome.findings(), [], "{outcome:?}");
+    outcome.profile().expect("the profile loads").clone()
+}
+
+/// The findings `ron` gives the profile's own load against `pack` (spec §3): a
+/// rule whose own fields are invalid fails the profile, so no caller drafts over
+/// a rule the check would reject.
+fn refused(ron: &str, pack: &Pack) -> Vec<Finding> {
+    let source = MemorySource::from_text(&author::FOLDER, &[("profile.ron", ron)]);
+    author::load_from(&source, Some(pack)).findings().to_vec()
 }
 
 /// A breaking say-line is each kind's `author.lint.*` warning, at the scene file
@@ -194,7 +203,6 @@ fn a_rule_judges_only_the_speakers_its_filter_lists() {
 /// A `scenes` filter limits a rule to the listed scene ids (spec §3).
 #[test]
 fn a_rule_judges_only_the_scenes_its_filter_lists() {
-    let profile = profile("(kind: \"max_length\", max: 5, scenes: [\"extra\"])");
     let pack = pack_of(
         &[],
         &[
@@ -202,6 +210,7 @@ fn a_rule_judges_only_the_scenes_its_filter_lists() {
             ("extra", &[say("Narrator", "Far too long")]),
         ],
     );
+    let profile = profile_in("(kind: \"max_length\", max: 5, scenes: [\"extra\"])", &pack);
 
     assert_eq!(
         reported(&author::findings(&profile, &pack)),
@@ -221,8 +230,10 @@ fn a_rule_out_of_check_lints_nothing_and_is_still_validated() {
     let shapes_drafts = profile("(kind: \"max_length\", max: 5, in_check: false)");
     assert_eq!(author::findings(&shapes_drafts, &pack), []);
 
-    let broken = profile("(kind: \"max_length\", max: 0, in_check: false)");
-    let findings = author::findings(&broken, &pack);
+    let findings = refused(
+        "(format_version: 1, rules: [(kind: \"max_length\", max: 0, in_check: false)])",
+        &pack,
+    );
     assert_eq!(
         reported(&findings),
         [(
@@ -232,6 +243,29 @@ fn a_rule_out_of_check_lints_nothing_and_is_still_validated() {
         )]
     );
     assert_eq!(findings[0].severity, Severity::Error);
+}
+
+/// A contraction and a combined letter are one word each, so a banned entry
+/// matches neither: `don` is not in `don't`, and `cafe` is not in the `café` a
+/// text spells with a combining mark (spec §3, §11 rule 8).
+#[test]
+fn a_contraction_and_a_combining_mark_continue_their_word() {
+    let profile =
+        profile("(kind: \"banned\", words: [\"don\"]), (kind: \"banned\", words: [\"cafe\"])");
+
+    let joined = pack(&[], &[say("Narrator", "Don't stop at the cafe\u{0301}.")]);
+    assert_eq!(
+        author::findings(&profile, &joined),
+        [],
+        "a contraction and a combined letter are words of their own"
+    );
+
+    let plain = pack(&[], &[say("Narrator", "Don and cafe are words.")]);
+    assert_eq!(
+        reported(&author::findings(&profile, &plain)).len(),
+        2,
+        "the entries still match the plain words"
+    );
 }
 
 /// `max_length` counts Unicode scalar values, so a combining mark counts as one
@@ -448,7 +482,8 @@ fn a_speakers_rule_always_allows_narrator() {
 }
 
 /// Every invalid rule spec §3 lists is `author.rule.invalid`, an error naming
-/// where in the profile it sits, and the draft seam refuses the same rules.
+/// where in the profile it sits, and the profile's own load refuses it, so no
+/// caller drafts over one.
 #[test]
 fn each_invalid_rule_is_an_author_rule_invalid_error() {
     let cases: &[(&str, &str)] = &[
@@ -490,12 +525,23 @@ fn each_invalid_rule_is_an_author_rule_invalid_error() {
             "(kind: \"pattern\", regex: \"a\", message: \"No!\", allowed: [\"ace\"])",
             "rules[0].allowed",
         ),
+        (
+            "(kind: \"pattern\", regex: \"\", message: \"No!\")",
+            "rules[0].regex",
+        ),
+        (
+            "(kind: \"pattern\", regex: \"!\", message: \"\")",
+            "rules[0].message",
+        ),
+        (
+            "(kind: \"pattern\", regex: \"!\", message: \"   \")",
+            "rules[0].message",
+        ),
     ];
     let pack = pack(&[("ace", "Ace Tanaka")], &[say("Ace Tanaka", "A line.")]);
 
     for (rule, path) in cases {
-        let profile = profile(rule);
-        let findings = author::findings(&profile, &pack);
+        let findings = refused(&format!("(format_version: 1, rules: [{rule}])"), &pack);
         assert_eq!(
             reported(&findings),
             [(
@@ -506,11 +552,6 @@ fn each_invalid_rule_is_an_author_rule_invalid_error() {
             "`{rule}`"
         );
         assert_eq!(findings[0].severity, Severity::Error, "`{rule}`");
-
-        let Err(refused) = Linter::new(&profile, &pack) else {
-            panic!("`{rule}` must not reach a say-line")
-        };
-        assert_eq!(reported(&refused), reported(&findings), "`{rule}`");
     }
 }
 
@@ -519,14 +560,13 @@ fn each_invalid_rule_is_an_author_rule_invalid_error() {
 /// (spec §6, §11 rule 10).
 #[test]
 fn an_author_error_reports_alone_with_no_lint_and_no_unmatched_voice() {
-    let profile = loaded(
+    let pack = pack(&[], &[say("Narrator", "Far too long")]);
+    let findings = refused(
         "(format_version: 1, \
          voices: { \"ghost\": (text: \"Quiet.\") }, \
          rules: [(kind: \"max_length\", max: 5), (kind: \"max_length\", max: 0)])",
+        &pack,
     );
-    let pack = pack(&[], &[say("Narrator", "Far too long")]);
-
-    let findings = author::findings(&profile, &pack);
     assert_eq!(
         reported(&findings),
         [(
@@ -541,18 +581,18 @@ fn an_author_error_reports_alone_with_no_lint_and_no_unmatched_voice() {
 /// the author fixes every error in one pass (spec §11 rule 10).
 #[test]
 fn every_author_error_reports_together_and_no_warning_does() {
-    let profile = loaded(
-        "(format_version: 1, \
-         voices: { \"Ace Tanaka\": (text: \"Clipped.\"), \"ace\": (text: \"Dry.\"), \"ghost\": (text: \"Quiet.\") }, \
-         rules: [(kind: \"max_length\", max: 0)])",
-    );
     let pack = pack(
         &[("ace", "Ace Tanaka")],
         &[say("Ace Tanaka", "Far too long")],
     );
 
     assert_eq!(
-        reported(&author::findings(&profile, &pack)),
+        reported(&refused(
+            "(format_version: 1, \
+         voices: { \"Ace Tanaka\": (text: \"Clipped.\"), \"ace\": (text: \"Dry.\"), \"ghost\": (text: \"Quiet.\") }, \
+         rules: [(kind: \"max_length\", max: 0)])",
+            &pack,
+        )),
         [
             (
                 "author/profile.ron",
@@ -573,10 +613,6 @@ fn every_author_error_reports_together_and_no_warning_does() {
 /// rejection can carry both (spec §3, §5; #293).
 #[test]
 fn the_draft_seam_yields_each_break_with_its_rule_and_message() {
-    let profile = profile(
-        "(kind: \"max_length\", max: 5, in_check: false), \
-         (kind: \"banned\", words: [\"okay\"], scenes: [\"extra\"])",
-    );
     let pack = pack_of(
         &[],
         &[
@@ -584,7 +620,12 @@ fn the_draft_seam_yields_each_break_with_its_rule_and_message() {
             ("extra", &[say("Narrator", "A line.")]),
         ],
     );
-    let linter = Linter::new(&profile, &pack).expect("the rules are valid");
+    let profile = profile_in(
+        "(kind: \"max_length\", max: 5, in_check: false), \
+         (kind: \"banned\", words: [\"okay\"], scenes: [\"extra\"])",
+        &pack,
+    );
+    let linter = Linter::new(&profile, &pack);
 
     let breaks = linter.judge("main", "Narrator", "Hello there");
     assert_eq!(
@@ -626,12 +667,6 @@ fn the_draft_seam_yields_each_break_with_its_rule_and_message() {
 /// is not restated there.
 #[test]
 fn the_prompt_seam_restates_each_rule_that_applies_to_the_scene() {
-    let profile = profile(
-        "(kind: \"max_length\", max: 60), \
-         (kind: \"banned\", words: [\"okay\"], speakers: [\"ace\"], in_check: false), \
-         (kind: \"pattern\", regex: \"!{2,}\", message: \"One exclamation mark at most.\"), \
-         (kind: \"max_length\", max: 20, scenes: [\"extra\"])",
-    );
     let pack = pack_of(
         &[("ace", "Ace Tanaka")],
         &[
@@ -639,7 +674,14 @@ fn the_prompt_seam_restates_each_rule_that_applies_to_the_scene() {
             ("extra", &[say("Narrator", "A line.")]),
         ],
     );
-    let linter = Linter::new(&profile, &pack).expect("the rules are valid");
+    let profile = profile_in(
+        "(kind: \"max_length\", max: 60), \
+         (kind: \"banned\", words: [\"okay\"], speakers: [\"ace\"], in_check: false), \
+         (kind: \"pattern\", regex: \"!{2,}\", message: \"One exclamation mark at most.\"), \
+         (kind: \"max_length\", max: 20, scenes: [\"extra\"])",
+        &pack,
+    );
+    let linter = Linter::new(&profile, &pack);
 
     assert_eq!(
         linter.scene_rules("main"),
@@ -671,7 +713,7 @@ fn the_prompt_seam_restates_the_speakers_and_punctuation_kinds() {
           quotes: \"curly\", apostrophe: \"straight\")",
     );
     let pack = pack(&[("ace", "Ace Tanaka")], &[say("Narrator", "A line.")]);
-    let linter = Linter::new(&profile, &pack).expect("the rules are valid");
+    let linter = Linter::new(&profile, &pack);
 
     assert_eq!(
         linter.scene_rules("main"),
@@ -718,11 +760,6 @@ fn a_pattern_break_is_the_rules_warning_with_the_rules_message() {
 /// `in_check` scope like every other kind (spec §3, §11 rule 7).
 #[test]
 fn a_pattern_rule_honours_its_filters_and_its_scope() {
-    let profile = profile(
-        "(kind: \"pattern\", regex: \"okay\", message: \"No `okay`.\", speakers: [\"Teacher\"]), \
-         (kind: \"pattern\", regex: \"sorry\", message: \"No apologies.\", scenes: [\"extra\"]), \
-         (kind: \"pattern\", regex: \"wait\", message: \"Draft only.\", in_check: false)",
-    );
     let pack = pack_of(
         &[("ace", "Ace Tanaka")],
         &[
@@ -737,6 +774,12 @@ fn a_pattern_rule_honours_its_filters_and_its_scope() {
             ),
             ("extra", &[say("Ace Tanaka", "Well, sorry, no.")]),
         ],
+    );
+    let profile = profile_in(
+        "(kind: \"pattern\", regex: \"okay\", message: \"No `okay`.\", speakers: [\"Teacher\"]), \
+         (kind: \"pattern\", regex: \"sorry\", message: \"No apologies.\", scenes: [\"extra\"]), \
+         (kind: \"pattern\", regex: \"wait\", message: \"Draft only.\", in_check: false)",
+        &pack,
     );
 
     assert_eq!(
@@ -756,7 +799,7 @@ fn a_pattern_rule_honours_its_filters_and_its_scope() {
         "the speaker filter, the scene filter and `in_check: false` each hold"
     );
 
-    let linter = Linter::new(&profile, &pack).expect("the rules are valid");
+    let linter = Linter::new(&profile, &pack);
     let breaks = linter.judge("main", "Teacher", "We wait here.");
     assert_eq!(
         breaks.len(),
@@ -790,7 +833,11 @@ fn the_regex_character_cap_is_the_one_a_pattern_obeys() {
         "256 characters is the cap and it passes"
     );
 
-    let findings = author::findings(&rule(&"a".repeat(author::MAX_REGEX_CHARS + 1)), &pack);
+    let over = format!(
+        "(format_version: 1, rules: [(kind: \"pattern\", regex: \"{}\", message: \"Too long.\")])",
+        "a".repeat(author::MAX_REGEX_CHARS + 1)
+    );
+    let findings = refused(&over, &pack);
     assert_eq!(
         reported(&findings),
         [(
@@ -816,13 +863,13 @@ fn the_regex_character_cap_is_the_one_a_pattern_obeys() {
 #[test]
 fn the_compiled_size_cap_is_the_one_a_pattern_obeys() {
     let pack = pack(&[], &[say("Narrator", "-")]);
-    let rule = |repeats: usize| {
-        profile(&format!(
-            "(kind: \"pattern\", regex: \"{}\", message: \"Too big.\")",
+    let findings = |repeats: usize| {
+        let ron = format!(
+            "(format_version: 1, rules: [(kind: \"pattern\", regex: \"{}\", message: \"Too big.\")])",
             "\\\\w".repeat(repeats)
-        ))
+        );
+        refused(&ron, &pack)
     };
-    let findings = |repeats: usize| author::findings(&rule(repeats), &pack);
 
     let mut largest = 1;
     while findings(largest + 1).is_empty() && largest < 64 {
@@ -876,7 +923,13 @@ fn a_pattern_message_over_200_characters_is_an_invalid_rule() {
         "200 characters is the limit and it passes"
     );
 
-    let findings = author::findings(&rule("m".repeat(author::MAX_MESSAGE_CHARS + 1)), &pack);
+    let findings = refused(
+        &format!(
+            "(format_version: 1, rules: [(kind: \"pattern\", regex: \"zzz\", message: \"{}\")])",
+            "m".repeat(author::MAX_MESSAGE_CHARS + 1)
+        ),
+        &pack,
+    );
     assert_eq!(
         reported(&findings),
         [(
@@ -893,10 +946,12 @@ fn a_pattern_message_over_200_characters_is_an_invalid_rule() {
 /// (spec §3, §11 rule 9).
 #[test]
 fn a_regex_that_fails_to_compile_reports_the_crates_reason_on_one_line() {
-    let profile = profile("(kind: \"pattern\", regex: \"(unclosed\", message: \"Balanced.\")");
     let pack = pack(&[], &[say("Narrator", "A line.")]);
 
-    let findings = author::findings(&profile, &pack);
+    let findings = refused(
+        "(format_version: 1, rules: [(kind: \"pattern\", regex: \"(unclosed\", message: \"Balanced.\")])",
+        &pack,
+    );
     assert_eq!(
         reported(&findings),
         [(

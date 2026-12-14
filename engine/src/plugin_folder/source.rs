@@ -41,7 +41,7 @@ pub fn check_relative(path: &str) -> Result<(), String> {
     }
     if path.contains('\\') {
         return Err(format!(
-            "`{path}` uses `\\`, which is a separator on some platforms; a plugin path uses `/`"
+            "`{path}` uses `\\`, which is a separator on some platforms; a relative path uses `/`"
         ));
     }
     if path.starts_with('/') {
@@ -52,9 +52,7 @@ pub fn check_relative(path: &str) -> Result<(), String> {
     }
     for segment in path.split('/') {
         if segment == ".." {
-            return Err(format!(
-                "`{path}` names `..`, which would leave the plugin folder"
-            ));
+            return Err(format!("`{path}` names `..`, which would leave the folder"));
         }
         if segment.is_empty() {
             return Err(format!("`{path}` has an empty segment"));
@@ -107,13 +105,13 @@ impl DirSource {
         let root = fs::canonicalize(dir).map_err(|error| {
             vec![folder.read_finding(
                 folder.display(""),
-                format!("cannot open the plugin folder: {error}"),
+                format!("cannot open the folder: {error}"),
             )]
         })?;
         if !root.is_dir() {
             return Err(vec![folder.read_finding(
                 folder.display(""),
-                "the plugin folder is not a folder".to_string(),
+                "the folder is not a folder".to_string(),
             )]);
         }
         // A folder that links out of the pack would put another folder in its
@@ -121,7 +119,7 @@ impl DirSource {
         if !inside_pack(dir, &root) {
             return Err(vec![folder.escape_finding(
                 folder.display(""),
-                "the plugin folder resolves outside the pack",
+                "the folder resolves outside the pack",
             )]);
         }
 
@@ -174,7 +172,7 @@ impl Source for DirSource {
         let entry = self
             .entries
             .get(path)
-            .ok_or_else(|| format!("`{path}` is not a file in the plugin folder"))?;
+            .ok_or_else(|| format!("`{path}` is not a file in the folder"))?;
         fs::read(&entry.file).map_err(|error| error.to_string())
     }
 
@@ -294,10 +292,10 @@ impl Walk {
             }
         };
         if !target.starts_with(&self.root) {
-            self.findings.push(self.folder.escape_finding(
-                shown.to_string(),
-                "a link that resolves outside the plugin folder",
-            ));
+            self.findings.push(
+                self.folder
+                    .escape_finding(shown.to_string(), "a link that resolves outside the folder"),
+            );
             return;
         }
         if target.is_dir() {
@@ -324,9 +322,10 @@ impl Walk {
         if self.stopped() {
             let found = self.files.len();
             let cap = self.folder.caps().files;
+            let folder = self.folder.display("");
             self.findings.push(self.folder.cap_finding(
-                self.folder.display(""),
-                format!("the plugin folder holds at least {found} files; the cap is {cap}"),
+                folder.clone(),
+                format!("the folder `{folder}` holds at least {found} files; the cap is {cap}"),
             ));
         }
     }
@@ -374,7 +373,7 @@ impl Source for MemorySource {
         self.files
             .get(path)
             .cloned()
-            .ok_or_else(|| format!("`{path}` is not a plugin file"))
+            .ok_or_else(|| format!("`{path}` is not a file in the folder"))
     }
 
     fn size(&self, path: &str) -> u64 {

@@ -10,6 +10,10 @@ use std::path::Path;
 use unmei_engine::plugin_folder::{FileCaps, Folder, MemorySource, Rules, Source};
 use unmei_engine::Finding;
 
+mod support;
+
+use support::reported;
+
 /// Another format's folder: not `ui/`, with the ids and the caps that folder
 /// reports.
 const AUTHOR: Folder = Folder::new(
@@ -33,19 +37,6 @@ const PROFILE: &str = "(format_version: 1, style_guide: \"style.md\")";
 fn write(path: &Path, bytes: &[u8]) {
     fs::create_dir_all(path.parent().expect("a parent")).expect("the parent");
     fs::write(path, bytes).expect("the file");
-}
-
-fn reported(findings: &[Finding]) -> Vec<(&str, String, &str)> {
-    findings
-        .iter()
-        .map(|finding| {
-            (
-                finding.file.as_str(),
-                finding.path.to_string(),
-                finding.rule.as_str(),
-            )
-        })
-        .collect()
 }
 
 fn messages(findings: &[Finding]) -> String {
@@ -299,5 +290,33 @@ fn a_profile_that_does_not_parse_reports_the_folder_s_parse_rule() {
     assert_eq!(
         reported(&findings),
         [("author/profile.ron", String::new(), "author.parse")]
+    );
+}
+
+/// A cap message names the folder that broke it, so a folder called `author`
+/// reads as `ui/` does in the same message (spec §7).
+#[test]
+fn a_cap_message_names_the_folder_it_was_given() {
+    let source = MemorySource::from_text(
+        &AUTHOR,
+        &[
+            ("profile.ron", PROFILE),
+            ("a.md", "."),
+            ("b.md", "."),
+            ("c.md", "."),
+        ],
+    );
+    let mut findings = Vec::new();
+    AUTHOR.check_caps(&source, &mut findings, |_, _, _| {});
+
+    assert_eq!(
+        reported(&findings),
+        [("author/", String::new(), "author.cap")],
+        "the folder's own cap is one finding at the folder"
+    );
+    assert!(
+        findings[0].message.contains("author/"),
+        "the message names the folder it was given: {}",
+        findings[0].message
     );
 }

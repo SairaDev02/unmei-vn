@@ -140,7 +140,7 @@ fn a_choice_item_without_its_control_fails() {
             )
         })
         .collect();
-    let outcome = ui::load_from(&MemorySource::from_text(&files));
+    let outcome = ui::load_from(&MemorySource::from_text(&ui::FOLDER, &files));
     let reported = findings(&outcome);
     assert!(
         reported

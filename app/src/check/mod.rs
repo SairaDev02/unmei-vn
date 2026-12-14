@@ -15,10 +15,11 @@
 //! its findings into the same list and inherits the one sort and one output. A
 //! pack's UI plugin is such a family: its outcome arrives with the loaded pack
 //! and never depends on whether the rest of the pack loaded (ui-plugin spec §8).
-//! The pack's authoring profile is another: it belongs to the pack's folder, so
-//! its rules run after the pack loads and report even when the pack does not
-//! (authoring-profile spec §4, §6). Its voices meet the pack's say-lines only
-//! once the pack loads, which is also when an unmatched key can mean anything.
+//! The pack's authoring profile is another: §6 reads it with the engine module
+//! after `load_pack`, so its rules are judged against the pack's own scenes and
+//! speakers, and its voices meet the pack's say-lines. A pack that fails to load
+//! still reports the profile's own file findings, because those need nothing from
+//! the pack.
 
 mod cases;
 mod decode;
@@ -32,8 +33,6 @@ use crate::launch::Format;
 /// with at least one. A usage error returns 2 before this function runs.
 pub fn run(pack_root: &Path, format: Format) -> u8 {
     let mut findings = Vec::new();
-    let profile = unmei_engine::author::load(pack_root);
-    findings.extend_from_slice(profile.findings());
     let mut plugin: Option<unmei_engine::ui::PluginOutcome> = None;
     let pack = match unmei_engine::load_pack(pack_root) {
         Ok(loaded) => {
@@ -47,6 +46,8 @@ pub fn run(pack_root: &Path, format: Format) -> u8 {
             None
         }
     };
+    let profile = unmei_engine::author::load(pack_root, pack.as_ref());
+    findings.extend_from_slice(profile.findings());
     if let (Some(profile), Some(pack)) = (profile.profile(), pack.as_ref()) {
         findings.extend(unmei_engine::author::findings(profile, pack));
     }

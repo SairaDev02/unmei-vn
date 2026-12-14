@@ -121,10 +121,13 @@ impl Expectation {
 /// `author-rule-invalid` a `max: 0` rule reports alone, so the banned rule
 /// beside it lints none of the line that breaks it (rules 7 and 10). In
 /// `author-lint-pattern` four `pattern` rules meet five hand-written lines: the
-/// unfiltered one breaks `main`'s second line, the `speakers`-filtered one
-/// breaks `Teacher`'s line and not Ace's, the `scenes`-filtered one breaks
-/// `extra`'s line and not `main`'s, and the rule set `in_check: false` breaks
-/// neither (rules 7 and 9).
+/// unfiltered one breaks `main`'s second line, the `speakers`-filtered one breaks
+/// `extra`'s `Teacher` line while `main`'s Ace line carries `very` and stays
+/// clean — so the row distinguishes the filter applied from the filter inverted —
+/// the `scenes`-filtered one breaks `extra`'s other line and not `main`'s, and the
+/// rule set `in_check: false` breaks neither (rules 7 and 9). Where a family's
+/// rows sit: `author-cap` is §7's caps, reported before any rule is read, so its
+/// one finding is the cap alone.
 const EXPECTATIONS: &[Expectation] = &[
     Expectation {
         pack: "demo",
@@ -298,9 +301,15 @@ const EXPECTATIONS: &[Expectation] = &[
         warnings: 3,
         findings: &[
             ("scenes/extra.unmei", "author.lint.pattern"),
-            ("scenes/main.unmei", "author.lint.pattern"),
+            ("scenes/extra.unmei", "author.lint.pattern"),
             ("scenes/main.unmei", "author.lint.pattern"),
         ],
+    },
+    Expectation {
+        pack: "author-cap",
+        errors: 1,
+        warnings: 0,
+        findings: &[("author/profile.ron", "author.cap")],
     },
     Expectation {
         pack: "author-rule-invalid",

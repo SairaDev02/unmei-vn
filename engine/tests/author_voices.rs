@@ -7,21 +7,12 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 
 use unmei_engine::author::{self, AuthorProfile, MemorySource};
-use unmei_engine::finding::{rules, Finding, Severity};
-use unmei_engine::{Line, Manifest, Npc, Pack, Scene, Speakers};
+use unmei_engine::finding::{rules, Severity};
+use unmei_engine::{Line, Manifest, Npc, Pack, Scene};
 
-fn reported(findings: &[Finding]) -> Vec<(&str, String, &str)> {
-    findings
-        .iter()
-        .map(|finding| {
-            (
-                finding.file.as_str(),
-                finding.path.to_string(),
-                finding.rule.as_str(),
-            )
-        })
-        .collect()
-}
+mod support;
+
+use support::reported;
 
 /// A pack whose scenes are spoken by the listed speakers, in order, with the
 /// NPCs `npcs` gives as `(id, name)`.
@@ -80,8 +71,8 @@ fn pack(npcs: &[(&str, &str)], scenes: &[&[&str]]) -> Pack {
 /// The profile `voices` writes, which holds no rule and loads.
 fn profile(voices: &str) -> AuthorProfile {
     let ron = format!("(format_version: 1, voices: {voices})");
-    let source = MemorySource::from_text(&[("profile.ron", ron.as_str())]);
-    let outcome = author::load_from(&source);
+    let source = MemorySource::from_text(&author::FOLDER, &[("profile.ron", ron.as_str())]);
+    let outcome = author::load_from(&source, None);
     assert_eq!(outcome.findings(), [], "{outcome:?}");
     outcome.profile().expect("the profile loads").clone()
 }
@@ -121,14 +112,13 @@ fn two_keys_naming_one_speaker_are_a_parse_failure() {
 /// rejects by that same rule (spec §2, §11 rules 5, 14).
 #[test]
 fn the_profiles_own_load_reports_two_keys_naming_one_speaker() {
-    let source = MemorySource::from_text(&[(
+    let source = MemorySource::from_text(&author::FOLDER, &[(
         "profile.ron",
         "(format_version: 1, voices: { \"ace\": (text: \"Dry.\"), \"Ace\": (text: \"Dry and clipped.\") })",
     )]);
     let pack = pack(&[("ace", "Ace Tanaka")], &[&["Ace Tanaka"]]);
-    let cast = Speakers::new(&pack.npcs);
 
-    let outcome = author::load_from_with_cast(&source, &cast);
+    let outcome = author::load_from(&source, Some(&pack));
 
     assert_eq!(
         reported(outcome.findings()),

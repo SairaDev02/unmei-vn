@@ -59,17 +59,18 @@ pub use self::node::{
 pub use self::paint::{
     Border, Center, Fill, GradientStop, Paint, Radius, Shadow, StateOverrides, Transform,
 };
-pub use self::source::{DirSource, MemorySource, Source};
+pub use self::source::{DirSource, Source};
 pub use self::style::{
     AlignItems, Component, Dimension, Direction, JustifyContent, Offsets, Padding, Position, Style,
     TextStyle,
 };
 pub use self::surface::{ORNAMENT_SLOTS, SURFACE_IDS};
 pub use self::tokens::{Color, Tokens, Typography};
+pub use crate::plugin_folder::MemorySource;
 
 /// The folder a plugin lives in, relative to the pack root: its name, the rules
 /// it reports and the file-level caps of §7.
-pub(super) const FOLDER: Folder = Folder::new(
+pub const FOLDER: Folder = Folder::new(
     "ui",
     Rules {
         file_read: rules::UI_FILE_READ,

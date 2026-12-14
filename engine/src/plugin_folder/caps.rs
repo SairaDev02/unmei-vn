@@ -18,11 +18,12 @@ pub(super) fn check(
 ) {
     let caps = folder.caps();
     let paths = source.paths();
+    let name = folder.display("");
     if paths.len() > caps.files {
         findings.push(folder.cap_finding(
-            folder.display(""),
+            name.clone(),
             format!(
-                "the plugin folder holds {} files; the cap is {}",
+                "the folder `{name}` holds {} files; the cap is {}",
                 paths.len(),
                 caps.files
             ),
@@ -46,9 +47,9 @@ pub(super) fn check(
         per_file(source, path, findings);
         if total > caps.total_bytes {
             findings.push(folder.cap_finding(
-                folder.display(""),
+                name.clone(),
                 format!(
-                    "the plugin folder holds {total} bytes; the cap is {}",
+                    "the folder `{name}` holds {total} bytes; the cap is {}",
                     caps.total_bytes
                 ),
             ));
