@@ -100,7 +100,6 @@
   "app/src/presentation/gallery/sync.rs": "3fd2752b 594832d1 6ac0b654 d52a8d24",
   "app/src/presentation/gallery/title_door.rs": "3222d8ff c38f17f0",
   "app/src/presentation/play/chrome.rs": "204388b1 88dc1940 d204b349",
-  "app/src/presentation/play/interface.rs": "174d3311 d5d9a12a f753b019",
   "app/src/presentation/play/mod.rs": "6f209799 bce03b3e e60fa265",
   "app/src/presentation/play/state.rs": "0e8eb429 30b1c688 5a785a30 9a023c58 d20da248",
   "app/src/presentation/play/sync.rs": "006b2b64 1f4ed6b4 2a235509 32a3227a 3d7a30f7 5114d73f 5db4f71b 65b040b6 692e9f4e 6ccc0e78 9c037ff4 ad037855 c20efd1a",

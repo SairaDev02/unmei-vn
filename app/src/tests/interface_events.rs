@@ -11,7 +11,7 @@ use super::*;
 
 /// A pack whose one say-line is followed by a three-option choice, each option
 /// leading to a line of its own, so a pick is observable in the script position.
-fn pack_with_choice() -> tempfile::TempDir {
+pub(super) fn pack_with_choice() -> tempfile::TempDir {
     temp_custom_pack(
         &[(
             "a",

@@ -14,6 +14,7 @@ mod error_screen;
 mod frame;
 mod interface;
 mod reveal;
+mod sounds;
 mod state;
 mod sync;
 
@@ -30,7 +31,10 @@ pub(crate) use error_screen::draw_error_screen;
 pub(crate) use frame::PlayFrame;
 pub(crate) use frame::{read_play_frame, spawn_play_frame, sync_play_frame, sync_play_options};
 pub(crate) use interface::play_interface_sound;
+#[cfg(test)]
+pub(crate) use interface::{InterfaceSoundRequests, SoundRequest};
 pub(crate) use reveal::TextReveal;
+pub(crate) use sounds::{resolve_interface_sounds, InterfaceSounds};
 pub(crate) use state::{request_replay, AppliedAudio, AppliedUi, AppliedVisuals, AppliedVolume};
 pub(crate) use state::{Bgm, ChoiceButton, Sfx};
 pub(crate) use sync::{
@@ -60,7 +64,9 @@ pub(crate) fn init(app: &mut App) {
         .init_resource::<AppliedVisuals>()
         .init_resource::<AppliedUi>()
         .init_resource::<PlayFrame>()
-        .init_resource::<TextReveal>();
+        .init_resource::<TextReveal>()
+        .init_resource::<interface::InterfaceSoundRequests>()
+        .init_resource::<interface::InterfaceVoices>();
 }
 
 /// Register the play surface's systems with their intrinsic edges: the Notice
@@ -86,6 +92,14 @@ pub(crate) fn register(app: &mut App) {
             )
                 .chain()
                 .run_if(resource_exists::<Runtime>)
+                .in_set(PresentationSet),
+        )
+        .add_systems(
+            Update,
+            resolve_interface_sounds
+                .after(crate::presentation::render::load_look)
+                .run_if(resource_exists::<Runtime>)
+                .run_if(not(resource_exists::<InterfaceSounds>))
                 .in_set(PresentationSet),
         )
         .add_systems(

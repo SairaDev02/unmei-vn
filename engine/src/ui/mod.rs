@@ -60,6 +60,7 @@ pub use self::node::{
 pub use self::paint::{
     Border, Center, Fill, GradientStop, Paint, Radius, Shadow, StateOverrides, Transform,
 };
+pub use self::sounds::EVENTS;
 pub use self::source::{DirSource, Source};
 pub use self::style::{
     AlignItems, Component, Dimension, Direction, JustifyContent, Offsets, Padding, Position, Style,

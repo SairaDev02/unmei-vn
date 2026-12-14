@@ -78,6 +78,13 @@ impl UiLook {
         self.plugin.manifest.numbering
     }
 
+    /// The file the plugin in force declares for the interface event `event`,
+    /// relative to its `ui/` folder (sounds and speaker style spec §2). A plugin
+    /// that failed leaves no sound behind, exactly as it leaves no surface.
+    pub(crate) fn sound(&self, event: &str) -> Option<&str> {
+        self.plugin.manifest.sounds.get(event).map(String::as_str)
+    }
+
     /// The shipped face `family` at `weight`, when the plugin ships one.
     pub(crate) fn shipped_face(&self, family: &str, weight: u16) -> Option<Handle<Font>> {
         self.fonts.get(&(family.to_string(), weight)).cloned()
