@@ -136,12 +136,18 @@ none. The standard CI gate remains:
 ```sh
 cargo fmt --check
 cargo clippy --locked --workspace --all-targets -- -D warnings
-cargo test --locked --workspace
+cargo nextest run --workspace --locked
 ```
 
 `--locked` makes Clippy and the tests verify the committed `Cargo.lock`; a
 stale lockfile fails the gate instead of being resolved and rewritten under it.
 `cargo fmt --check` stays flag-free because it resolves no dependencies.
+
+The workspace tests run under [`cargo-nextest`](https://nexte.st) with the
+committed default profile in [`.config/nextest.toml`](../.config/nextest.toml):
+one process per test, no retries, the mood previews excluded and the long Keiko
+and preview tests scheduled first. Install `cargo-nextest` to run the command;
+the `check` job installs a pinned release binary.
 
 The repository-invariant checker, `python3 scripts/check-invariants.py`
 ([`CONTRIBUTING.md` § Local repository invariant checks](../CONTRIBUTING.md#local-repository-invariant-checks)),
@@ -197,7 +203,7 @@ Before hand-off, run the full suite once on the final commit, before you push fo
 
 ## Shipped Path
 
-Ordinary headless harnesses install a narrower plugin set than the shipping binary. The shared-owner schedule gate below covers schedule construction, not renderer startup or launch sequencing. A green `cargo test --locked --workspace` alone is not evidence that the app starts. The shipped path is backed by an automatic schedule test on every push and an on-demand real-boot workflow.
+Ordinary headless harnesses install a narrower plugin set than the shipping binary. The shared-owner schedule gate below covers schedule construction, not renderer startup or launch sequencing. A green `cargo nextest run --workspace --locked` alone is not evidence that the app starts. The shipped path is backed by an automatic schedule test on every push and an on-demand real-boot workflow.
 
 **Automatic — schedule construction.** `app/tests/shipping_schedule.rs` calls the production `unmei_app::composition::schedule_app` with the one app-lifetime dev-mode value on, then runs frames under `ScheduleBuildSettings { ambiguity_detection: LogLevel::Error }`. A cyclic schedule, or an app-owned unordered conflicting pair, fails the workspace suite (the class of defect a `PostUpdate` ownership-drain cycle belonged to). `WinitPlugin`/`RenderPlugin` are intentionally absent: such a cycle is caught while building the schedule, before anything renders. The few third-party ambiguities the app cannot order (bevy_kira_audio's shared `AudioOutput`, `bevy_ui`'s internal `PostLayout` accessibility trio) are accepted explicitly in `UnmeiPlugin`'s `configure_sets` calls, so the test stays sensitive to app-owned regressions.
 

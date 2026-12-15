@@ -60,7 +60,7 @@ Implemented in `<sha>` on `<branch>`.
 
 ## Validation
 
-- `cargo test --locked --workspace`: …
+- `cargo nextest run --workspace --locked`: …
 - `cargo clippy --locked --workspace --all-targets -- -D warnings`: clean.
 - `cargo fmt --all -- --check`: clean.
 
