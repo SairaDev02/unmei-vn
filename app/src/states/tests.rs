@@ -249,6 +249,29 @@ fn a_scene_end_walks_past_the_last_park() {
     );
 }
 
+/// The `advance` runs are split at the `decide` park: the walk resolves the
+/// point synchronously while it plans, but the take's decision task lands a
+/// frame or more after the park is reached, so one `advance` across the park
+/// loses a tap to the pending point and parks on the line before the end
+/// (#324).
+#[test]
+fn a_scene_end_settles_on_the_decide_point_before_the_lines_after_it() {
+    let slate = slate(&demo(), &Plan::default());
+    assert_eq!(
+        steps(&slate, "scene-end"),
+        [
+            Step::NewGame,
+            Step::Advance(2),
+            Step::Pick(Pick::Index(1)),
+            Step::Advance(2),
+            Step::Advance(4),
+            Step::Expect(surface("play")),
+            Step::Expect(Expect::Speaker(None)),
+            frame("scene-end"),
+        ]
+    );
+}
+
 /// `--state` seeds the walk, so an override that moves a branch moves the
 /// steps and rides the take's `start` header.
 #[test]

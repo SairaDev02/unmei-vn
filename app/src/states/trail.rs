@@ -21,6 +21,9 @@ pub(super) enum Move {
     Advance,
     /// Take a `choice`'s option by its 1-based number.
     Pick(u32),
+    /// No input of its own: the take settles on a `decide` park the walk
+    /// resolved while it planned, so an `advance` run never crosses the point.
+    Settle,
 }
 
 /// Add a run of moves, counting consecutive advances as one `advance n`, so a
@@ -30,16 +33,19 @@ pub(super) fn add_moves(builder: &mut CaseBuilder, moves: &[Move]) {
     for step in moves {
         match step {
             Move::Advance => run += 1,
+            Move::Settle => flush(builder, &mut run),
             Move::Pick(index) => {
-                if run > 0 {
-                    builder.step(Step::Advance(mem::take(&mut run)));
-                }
+                flush(builder, &mut run);
                 builder.step(Step::Pick(Pick::Index(*index)));
             }
         }
     }
-    if run > 0 {
-        builder.step(Step::Advance(run));
+    flush(builder, &mut run);
+}
+
+fn flush(builder: &mut CaseBuilder, run: &mut u32) {
+    if *run > 0 {
+        builder.step(Step::Advance(mem::take(run)));
     }
 }
 
@@ -147,6 +153,7 @@ pub(super) fn trail(pack: &Pack, request: &Plan) -> Trail {
         match super::move_past(&mut runner, pack, &wait, &mut picks) {
             Ok(Some(index)) => moves.push(Move::Pick(index)),
             Ok(None) if matches!(wait, Wait::Say { .. }) => moves.push(Move::Advance),
+            Ok(None) if matches!(wait, Wait::Decision { .. }) => moves.push(Move::Settle),
             Ok(None) => {}
             Err(stopped) => {
                 trail.stopped = Some(stopped.message());
