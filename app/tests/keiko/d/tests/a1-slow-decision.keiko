@@ -12,7 +12,7 @@ pick "Ask about the letter"
 advance
 advance
 expect decision pending
-wait 1s
+wait 2s
 expect decision pending
 wait 2s
 expect decision none

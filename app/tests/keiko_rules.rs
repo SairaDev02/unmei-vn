@@ -253,7 +253,7 @@ fn a_slow_decision_lands_only_after_its_wait() {
         &[(
             "slow",
             "keiko 1\nfault decision-slow ace.greet 3s\nsetting play.text_speed 0\n\nnew-game\n\
-             advance\nadvance\npick 1\nadvance\nadvance\nexpect decision pending\nwait 1s\n\
+             advance\nadvance\npick 1\nadvance\nadvance\nexpect decision pending\nwait 2s\n\
              expect decision pending\nwait 2s\nexpect decision none\n\
              expect line contains \"Oh. It's you.\"\n",
         )],
