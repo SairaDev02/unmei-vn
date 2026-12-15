@@ -66,7 +66,7 @@ By contributing, you agree that your contributions are licensed under the [MIT L
 
 ## Requirements for the local checks
 
-Run the commands on this page from the repository root, in a POSIX shell. On Windows, use Git Bash. You need Git and Python 3. The scripts use only the Python standard library. The commands call Python as `python3`. If your system has no `python3` command, use `python`. Commands that build or test also need the Rust toolchain that `rust-toolchain.toml` pins. The [Local environment doctor](#local-environment-doctor) checks that toolchain.
+Run the commands on this page from the repository root, in a POSIX shell. On Windows, use Git Bash. You need Git and Python 3. The scripts use only the Python standard library. The commands call Python as `python3`. If your system has no `python3` command, use `python`. Commands that build or test also need the Rust toolchain that `rust-toolchain.toml` pins. Running the workspace tests also needs [`cargo-nextest`](https://nexte.st). [`.github/workflows/check.yml`](.github/workflows/check.yml) pins version 0.9.152 and installs its published release binary after a SHA-256 check; install that version from the [nextest releases](https://github.com/nextest-rs/nextest/releases) or with `cargo install cargo-nextest --locked --version 0.9.152`, so a local run uses the version the gate does. The [Local environment doctor](#local-environment-doctor) checks the toolchain only.
 
 ## Local environment doctor
 
@@ -166,8 +166,11 @@ python3 scripts/docs.py check --staged     # the Git index, as the hook runs it
 python3 scripts/docs.py check --checkout   # a committed tree, HEAD unless --rev
 python3 scripts/docs.py coverage           # one class per tracked Markdown path
 python3 scripts/docs.py generate           # write the expected index bytes
-for suite in scripts/test-docs-*.py; do python3 "$suite"; done   # the tooling's own test suites
+python3 scripts/check-docs.py structure    # the tooling's test suites, then docs.py check --checkout
+python3 scripts/check-docs.py report       # the advisory complexity report's suite and report
 ```
+
+`scripts/check-docs.py structure` runs every `scripts/test-docs-*.py` suite in glob order except `scripts/test-docs-report.py`, stops at the first failing suite and then runs `docs.py check --checkout`, which reads HEAD. `scripts/test-docs-report.py` needs the report's hash-pinned parser, which the report step installs, so `scripts/check-docs.py report` runs that suite there and ends with its status while the report's own status stays advisory. The parser is installed in the report step only, so the hook and the suites `structure` runs use the standard library alone.
 
 To author a document, follow these steps in order:
 
