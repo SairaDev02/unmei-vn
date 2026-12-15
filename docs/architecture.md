@@ -133,6 +133,7 @@ In the Presented in column, each name is a file path in a code span, not a link.
 | [`release-certification.md`](release-certification.md) | candidate identity, the release set and its blocking evidence, artifact custody, staged publication | — |
 | [`slice-save-audio.md`](slice-save-audio.md) | the slice's persisted payload, exact-resume semantics, the audio posture | — |
 | [`testing.md`](testing.md) | the test-selection policy: what each crate tests, replacing an external dependency, the validation gates and the shipped-path evidence | — |
+| [`test-time-spec.md`](test-time-spec.md) | test time (not built): the targets, the measurement protocol, the nextest runner and its `quick` profile, the dependency profile, the harness changes and agent test selection | — |
 | [`testing-behavioral-protection.md`](testing-behavioral-protection.md) | the required behavioral protections and the evidence for each | — |
 | [`testing-coverage-evidence.md`](testing-coverage-evidence.md) | what a coverage claim must measure, report and retain | — |
 | [`testing-human-smoke.md`](testing-human-smoke.md) | the retired human smoke checklist, where its cases went and the residuals it leaves | — |
