@@ -256,12 +256,7 @@ fn run_with(request: TakeRequest, #[cfg(test)] plugins: Vec<impl Plugin>) -> Tak
         }
         let _teardown = rendered.then(super::render::build_lock);
         if rendered {
-            if let Some(device) = app
-                .world()
-                .get_resource::<bevy::render::renderer::RenderDevice>()
-            {
-                let _ = device.poll(bevy::render::render_resource::PollType::wait_indefinitely());
-            }
+            super::render::wait_for_renderer_queue(&app);
         }
         drop(app);
         outcome
