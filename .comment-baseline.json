@@ -1,4 +1,5 @@
 {
+  ".config/nextest.toml": "25fad2e8 6abf1773 81c6b48b e6b7dca6 f0895c63",
   ".githooks/pre-commit": "2706c0ec 3d110c34 4cd9f32b 5962f97c 86d2c4de 98737dbc b8034d4c",
   ".github/ISSUE_TEMPLATE/config.yml": "8baf50b5",
   ".github/dependabot.yml": "0b971786 4489d063 8fe80674 a07d7fb3 bc5fd15c be0a2020 f9d86367",

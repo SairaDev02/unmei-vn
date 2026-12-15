@@ -1,0 +1,23 @@
+[profile.default]
+default-filter = "not test(each_mood_previews)"
+retries = 0
+
+# The long Keiko and preview tests start first, so they cannot finish last and
+# bound the run (docs/test-time-spec.md §5).
+[[profile.default.overrides]]
+filter = "test(the_menu_walk) | test(a_route_reaches_every_listed_control_on_every_surface_the_fixture_packs_reach)"
+priority = 100
+
+[[profile.default.overrides]]
+filter = "binary(preview_gate)"
+priority = 90
+
+[[profile.default.overrides]]
+filter = "binary(keiko_gate) | binary(keiko_rules) | binary(keiko_fixtures)"
+priority = 80
+
+# The agent inner loop (docs/test-time-spec.md §7): the preview and Keiko gates
+# and the menu walks, which are the app-lib walk tests plus the fixture packs'
+# route coverage.
+[profile.quick]
+default-filter = "not test(each_mood_previews) and not binary(preview_gate) and not binary(keiko_gate) and not binary(keiko_rules) and not binary(keiko_fixtures) and not test(the_menu_walk) and not test(a_route_reaches_every_listed_control_on_every_surface_the_fixture_packs_reach)"
