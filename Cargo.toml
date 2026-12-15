@@ -17,6 +17,7 @@ debug = "line-tables-only"
 
 [profile.dev.package."*"]
 opt-level = 3
+debug = false
 
 # Bevy's documented release recommendations: expected, unmeasured and marginal,
 # paid for with a longer release compile. `[profile.release-assert]` inherits
