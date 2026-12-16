@@ -1963,6 +1963,7 @@ fn moving_the_gallery_focus_triggers_scroll_into_view() {
     open_overlay_gallery(&mut app);
     build_pause_tree(&mut app);
     app.init_resource::<GalleryScrolls>();
+    app.init_resource::<crate::presentation::gallery::GalleryLastFocus>();
     app.add_observer(
         |scroll: On<bevy::ui_widgets::ScrollIntoView>, mut seen: ResMut<GalleryScrolls>| {
             seen.0.push(scroll.entity);
@@ -2009,6 +2010,7 @@ fn every_arrow_move_in_a_scrolling_grid_reveals_the_focused_card() {
     open_overlay_gallery(&mut app);
     build_pause_tree(&mut app);
     app.init_resource::<GalleryScrolls>();
+    app.init_resource::<crate::presentation::gallery::GalleryLastFocus>();
     app.add_observer(
         |scroll: On<bevy::ui_widgets::ScrollIntoView>, mut seen: ResMut<GalleryScrolls>| {
             seen.0.push(scroll.entity);
@@ -2126,6 +2128,7 @@ fn closing_the_still_reveals_the_focused_card_again() {
     // The real scroll plugin and a layout stand-in, so the reveal is asserted
     // as the body's own `ScrollPosition`, not as a bare trigger.
     app.add_plugins(bevy::ui_widgets::ScrollAreaPlugin);
+    app.init_resource::<crate::presentation::gallery::GalleryLastFocus>();
     app.add_systems(
         Update,
         (

@@ -46,15 +46,19 @@ pub(crate) fn sync_key_focus(
 /// unchanged: `Checking…` stays while a ping is in flight, and a `Rejected` or
 /// `Set — … not checked` verdict survives for the session. A hand-edit changes
 /// the fingerprint, so the read wins and the new value is shown.
+/// Whether the Settings view was open on the previous frame.
+#[derive(Resource, Default)]
+pub(crate) struct SettingsOpenSeen(bool);
+
 pub(crate) fn read_on_settings_open(
     menu: Res<MenuState>,
     mut credentials: ResMut<CredentialsState>,
     mut failures: Failures,
-    mut was_open: Local<bool>,
+    mut was_open: ResMut<SettingsOpenSeen>,
 ) {
     let open = menu.open && menu.view == MenuView::Settings;
-    let just_opened = open && !*was_open;
-    *was_open = open;
+    let just_opened = open && !was_open.0;
+    was_open.0 = open;
     if !just_opened || credentials.row.is_from_environment() {
         return;
     }

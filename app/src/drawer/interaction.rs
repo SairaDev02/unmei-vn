@@ -28,6 +28,14 @@ use super::state::{
     MonitorControl, MonitorPageRepeat, MonitorPanel, MonitorScrollbarDrag, MONITOR_CLAIM,
 };
 
+/// Whether the Monitor drawer was open on the previous frame.
+#[derive(Resource, Default)]
+pub(crate) struct MonitorOpenSeen(bool);
+
+/// The window's focus state on the previous frame.
+#[derive(Resource, Default)]
+pub(crate) struct MonitorFocusSeen(Option<bool>);
+
 /// The whole Monitor input resolution, scheduled in `PreUpdate` after the
 /// frame's physical input and UI focus are settled, and before focused input
 /// dispatch and every `Update` action.
@@ -191,12 +199,12 @@ pub(crate) fn reader_input(
     mut panel: ResMut<MonitorPanel>,
     mut drag: ResMut<MonitorScrollbarDrag>,
     mut repeat: ResMut<MonitorPageRepeat>,
-    mut was_open: Local<bool>,
+    mut was_open: ResMut<MonitorOpenSeen>,
 ) {
     // The opening frame takes no navigation (the reader state it shows is the
     // previous one); the closing frame is already handled by `panel.open`.
-    let process = panel.open && *was_open;
-    *was_open = panel.open;
+    let process = panel.open && was_open.0;
+    was_open.0 = panel.open;
     if !process {
         drag.active = false;
         repeat.reset();
@@ -410,7 +418,7 @@ fn restore_suspended_focus(
 /// reader choices are preserved, and no new game pause is added.
 pub(crate) fn cancel_on_window_focus_loss(
     windows: Query<&Window, With<PrimaryWindow>>,
-    mut was_focused: Local<Option<bool>>,
+    mut was_focused: ResMut<MonitorFocusSeen>,
     mut quarantine: Option<ResMut<InputQuarantine>>,
     mut settings_drag: Option<ResMut<SettingsDrag>>,
     mut scroll_drag: Option<ResMut<MonitorScrollbarDrag>>,
@@ -419,7 +427,7 @@ pub(crate) fn cancel_on_window_focus_loss(
         return;
     };
     let focused = window.focused;
-    let previous = was_focused.replace(focused);
+    let previous = was_focused.0.replace(focused);
     if focused || previous == Some(false) {
         return;
     }

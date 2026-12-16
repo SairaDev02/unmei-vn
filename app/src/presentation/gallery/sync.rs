@@ -78,10 +78,14 @@ pub(crate) fn sync_gallery_columns(
 /// tree both land on a different card entity — so an idle frame or a wheel
 /// scroll never yanks the view back (`docs/title-and-menu.md` § Gallery
 /// `### Behavior` §4/§5, `### Layout` §4).
+/// The gallery card entity last scrolled into view.
+#[derive(Resource, Default)]
+pub(crate) struct GalleryLastFocus(Option<Entity>);
+
 pub(crate) fn scroll_gallery_focus(
     menu: Res<MenuState>,
     cards: Query<(Entity, &MenuAction)>,
-    mut last: Local<Option<Entity>>,
+    mut last: ResMut<GalleryLastFocus>,
     mut commands: Commands,
 ) {
     let focus_index = match menu.view {
@@ -99,10 +103,10 @@ pub(crate) fn scroll_gallery_focus(
             .find(|(_, action)| **action == MenuAction::GalleryCard(index))
             .map(|(entity, _)| entity)
     });
-    if focused_card == *last {
+    if focused_card == last.0 {
         return;
     }
-    *last = focused_card;
+    last.0 = focused_card;
     let Some(entity) = focused_card else {
         return;
     };

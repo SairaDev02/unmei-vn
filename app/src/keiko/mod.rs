@@ -131,7 +131,9 @@ fn observe_one(
         return output::FAIL;
     }
     announce_look(failure, format);
+    let mut session = take::Session::new();
     let mut run = run_one(
+        &mut session,
         pack_root,
         pack,
         id,
@@ -193,10 +195,12 @@ fn take(
 
     announce_look(failure, format);
     let mut runs = Vec::new();
+    let mut session = take::Session::new();
     for (index, (id, path)) in files.into_iter().enumerate() {
         // Takes are numbered within the run, so each gets its own
         // `take-<n>` folder under one sandbox root (spec §4.2).
         let mut run = run_one(
+            &mut session,
             pack_root,
             pack,
             &id,
@@ -229,6 +233,7 @@ fn take(
 /// Parse, validate and replay one case.
 #[allow(clippy::too_many_arguments)]
 fn run_one(
+    session: &mut take::Session,
     pack_root: &Path,
     pack: &Pack,
     id: &str,
@@ -272,7 +277,7 @@ fn run_one(
         };
     }
 
-    let result = take::run(take::TakeRequest {
+    let result = session.run(take::TakeRequest {
         case: &case,
         case_file: case_file.clone(),
         original_pack: pack_root,
@@ -470,7 +475,8 @@ fn append_step(
     }
 
     announce_look(failure, format);
-    let result = take::run(take::TakeRequest {
+    let mut session = take::Session::new();
+    let result = session.run(take::TakeRequest {
         case: &case,
         case_file: case_file.clone(),
         original_pack: pack_root,

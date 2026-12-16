@@ -214,7 +214,7 @@ pub fn keiko_app(
     clipboard: crate::credentials::ClipboardPort,
     key_check: crate::KeyCheckChannel,
     decision_factory: crate::DecisionFactory,
-    asset_faults: std::sync::Arc<crate::keiko::assets::AssetFaults>,
+    asset_faults: crate::keiko::assets::SharedAssetFaults,
 ) -> App {
     let mut app = take_app(
         config,
@@ -254,7 +254,7 @@ pub fn keiko_app_layout(
     clipboard: crate::credentials::ClipboardPort,
     key_check: crate::KeyCheckChannel,
     decision_factory: crate::DecisionFactory,
-    asset_faults: std::sync::Arc<crate::keiko::assets::AssetFaults>,
+    asset_faults: crate::keiko::assets::SharedAssetFaults,
 ) -> App {
     let mut app = keiko_app(
         config,
@@ -264,6 +264,11 @@ pub fn keiko_app_layout(
         decision_factory,
         asset_faults,
     );
+    layout_camera(&mut app);
+    app
+}
+
+pub(crate) fn layout_camera(app: &mut App) {
     app.world_mut().spawn((
         Camera {
             viewport: Some(bevy::camera::Viewport {
@@ -278,7 +283,6 @@ pub fn keiko_app_layout(
         },
         IsDefaultUiCamera,
     ));
-    app
 }
 
 /// Build a take app that draws (spec §13): the player's full plugin selection,
@@ -295,7 +299,7 @@ pub fn keiko_app_rendered(
     clipboard: crate::credentials::ClipboardPort,
     key_check: crate::KeyCheckChannel,
     decision_factory: crate::DecisionFactory,
-    asset_faults: std::sync::Arc<crate::keiko::assets::AssetFaults>,
+    asset_faults: crate::keiko::assets::SharedAssetFaults,
 ) -> App {
     let mut app = take_app(
         config,
@@ -324,7 +328,7 @@ fn take_app(
     clipboard: crate::credentials::ClipboardPort,
     key_check: crate::KeyCheckChannel,
     decision_factory: crate::DecisionFactory,
-    asset_faults: std::sync::Arc<crate::keiko::assets::AssetFaults>,
+    asset_faults: crate::keiko::assets::SharedAssetFaults,
 ) -> App {
     let asset_root = config.asset_root.clone();
     let mut app = App::new();

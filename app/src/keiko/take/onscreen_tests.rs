@@ -4,6 +4,8 @@
 //! problem in-process with a test hook on the player's own app.
 
 use std::path::Path;
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::Arc;
 
 use bevy::prelude::*;
 use bevy::ui::ScrollPosition;
@@ -26,6 +28,42 @@ fn needs_the_rasterizer() {
     if !crate::keiko::render::available() {
         panic!("this rule needs the software rasterizer (spec §13)");
     }
+}
+
+/// A capture renders the scene once and polls the device, rather than drawing
+/// a frame for every readback poll.
+#[test]
+fn a_frame_step_captures_without_redrawing_the_scene() {
+    needs_the_rasterizer();
+    struct FrameCount(Arc<AtomicU32>);
+    impl Plugin for FrameCount {
+        fn build(&self, app: &mut App) {
+            let frames = self.0.clone();
+            app.add_systems(Last, move || {
+                frames.fetch_add(1, Ordering::Relaxed);
+            });
+        }
+    }
+    let dir = crate::tests::temp_pack();
+    let root = dir.path().join("pack");
+    let pack: Pack = load_pack(&root).expect("the demo pack loads").pack;
+    let count = |text: &str| {
+        let case: Case = parse_case("tests/onscreen.keiko", text).expect("the case parses");
+        let frames = Arc::new(AtomicU32::new(0));
+        let result = super::run_with(
+            request(&case, &pack, &root),
+            vec![FrameCount(frames.clone())],
+        );
+        assert!(result.outcome.is_ok(), "{:?}", result.outcome);
+        frames.load(Ordering::Relaxed)
+    };
+    let quiet = count("keiko 1\n\nactivate title.settings\n");
+    let drawn = count("keiko 1\n\nactivate title.settings\nframe\n");
+    assert!(
+        drawn <= quiet + 8,
+        "the capture drew {} extra frames (quiet {quiet}, drawn {drawn})",
+        drawn.saturating_sub(quiet)
+    );
 }
 
 fn take(text: &str) -> TakeResult {
