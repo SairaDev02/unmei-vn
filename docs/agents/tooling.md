@@ -1,6 +1,6 @@
 ---
 title: Tool obligations, supported fallbacks and delegation
-summary: Which kind of tool supplies each obligation, the supported fallback when it is unavailable, and the question, task-list and delegation rules.
+summary: Which kind of tool supplies each obligation, the supported fallback when it is unavailable, and the question, task-list, delegation and worktree build rules.
 keywords:
   - agent-tooling
   - agent-process
@@ -41,6 +41,29 @@ Delegate when the work splits into independent parts, such as parallel reads, a 
 
 Make the delegated task self-contained. Name the outcome, the constraints and where the result goes, because the delegate cannot see your conversation. Give a delegate that only checks or researches a read-only tool set, so it reports findings instead of patching what it checks.
 
-Give each worktree its own cargo target directory, even when its builds never overlap another's. Worktrees of this repository share a layout, so in a shared directory one worktree's build can link a workspace crate compiled from another worktree's source. Tests then fail against code you never wrote. To avoid a cold build, copy a warm target directory, then run `cargo clean -p unmei-engine -p unmei -p unmei-app` in the new worktree before its first build. The copy keeps the dependencies and rebuilds only the workspace crates.
+Give each worktree its own cargo target directory, even when its builds never overlap another's. Worktrees of this repository share a layout, so in a shared directory one worktree's build can link a workspace crate compiled from another worktree's source. Tests then fail against code you never wrote.
+
+A new worktree's first build is a **cold build**. Copying a warm target directory does not avoid one: on an idle machine the 15 GB copy takes 114–178 s, about as long as the cold build itself, so it pays only when other builds slow a cold build down. A lead that starts several worktrees runs their cold builds one at a time, so that no cold build slows another.
 
 Read the delegate's report and inspect the artifacts it points to before you trust it. A delegate's completion is not verification. Report the delegation, and the verification you performed, in your end-of-task report ([closing-comment.md § The reply report](closing-comment.md#the-reply-report)).
+
+### Optional: share dependency builds across worktrees with sccache
+
+A local [sccache](https://github.com/mozilla/sccache) server caches compiled dependency crates in one cache directory that every worktree reads. A new worktree then reuses the dependencies and compiles only its own targets. It is optional and local: nothing is committed and CI does not change.
+
+Measured on this machine (Windows, 8 build jobs, cores 8–15 below normal priority, rust-lld, `cargo test --locked --workspace --no-run` in a worktree with no `target/`): a cold build without the cache took 209 s and 227 s (median 218 s); with a warm cache it took 127 s and 135 s (median 131 s), with 410 of 412 compilation requests served from the cache (99.5 %, `sccache --show-stats`). The cache took about 640 MiB.
+
+Setup, once per machine and cache directory:
+
+1. Put a published prebuilt sccache release binary on `PATH`, or name its full path. No sccache file belongs in the repository.
+2. Point `SCCACHE_DIR` at a cache directory outside the repository, and `SCCACHE_BASEDIRS` at the clone root, the directory every worktree path starts with. Without `SCCACHE_BASEDIRS` a new worktree hit only 74 % of the requests and its cold build took 238–286 s, slower than no cache at all, because sccache hashes absolute paths.
+3. Start the server under the same CPU limits the local rustc wrapper applies, before the first build: `start "" /b /wait /belownormal /affinity FF00 sccache.exe --start-server` in `cmd`, plus the environment above.
+4. Run the build with `RUSTC_WRAPPER=sccache` (full path) in that environment. `RUSTC_WRAPPER` replaces the `build.rustc-wrapper` of the local `.cargo/config.toml`.
+5. `sccache --show-stats` reports hits and misses; `sccache --stop-server` stops the server, which also exits after 10 minutes idle.
+
+Limits:
+
+- **Nothing of the workspace is cached.** sccache caches no workspace crate, no binary and no proc-macro crate. Here 139 of 415 rustc calls were not cacheable (58 incremental workspace-crate compilations, 44 binaries, 32 proc-macros, 5 other), so those still compile in every worktree; only dependency compiles are shared.
+- **One server serves a cache directory.** Every worktree that names the same `SCCACHE_DIR` uses that one server, and a second server fails to start while one listens (`Address in use`; the default port is 127.0.0.1:4226, and `SCCACHE_SERVER_PORT` changes it).
+- **The server's rustc children do not inherit a rustc wrapper's CPU limits.** They inherit the limits of the server process instead. Because `RUSTC_WRAPPER` replaces the `.cargo/config.toml` wrapper, a server started without them runs rustc at normal priority on every core. Check with `Get-Process sccache | Select-Object PriorityClass, ProcessorAffinity`: below-normal priority and `FF00` when the server started under the limits.
+- **A hit comes from the worktree that filled the cache.** A dependency compiled in another worktree keeps that worktree's paths in its debug info and panic messages unless `--remap-path-prefix` maps them away.

@@ -11,7 +11,8 @@ keywords:
 
 ## Where the rest lives
 
-- **Routing a change to a check:** the `unmei-verify` skill at [`.agents/skills/unmei-verify/SKILL.md`](../../.agents/skills/unmei-verify/SKILL.md) names the smallest existing check that can prove a change. It adds no policy, no suite and no CI step.
+- **Iterating and hand-off:** [`docs/testing.md` § Agent test selection](../testing.md#agent-test-selection) owns the rule: when the `quick` profile is enough while you iterate, and that the full suite runs once on the final commit before hand-off.
+- **Routing a change to a check:** the `unmei-verify` skill at [`.agents/skills/unmei-verify/SKILL.md`](../../.agents/skills/unmei-verify/SKILL.md) names the smallest existing check that can prove a change, and routes it to the `quick` run or the full suite. It adds no policy, no suite and no CI step.
 - **Reporting the result:** [closing-comment.md § The reply report](closing-comment.md#the-reply-report) holds the shape of the end-of-task report.
 
 ## Agent-only notes

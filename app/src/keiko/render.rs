@@ -89,6 +89,17 @@ pub fn build_lock() -> MutexGuard<'static, ()> {
         .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
+/// Wait for the renderer's queue to finish every submission, so dropping a
+/// rendered app does not tear down a queue with work still in flight (#323).
+pub fn wait_for_renderer_queue(app: &App) {
+    if let Some(device) = app
+        .world()
+        .get_resource::<bevy::render::renderer::RenderDevice>()
+    {
+        let _ = device.poll(bevy::render::render_resource::PollType::wait_indefinitely());
+    }
+}
+
 /// The fallback (software) adapter the probe found, if any.
 pub fn adapter() -> Option<wgpu::AdapterInfo> {
     // The same selection Bevy makes: `WGPU_BACKEND` chooses the backends, and

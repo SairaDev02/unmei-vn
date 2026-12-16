@@ -69,7 +69,7 @@ Before you report completion, run the workspace checks that apply:
 ```sh
 cargo fmt --check
 cargo clippy --locked --workspace --all-targets -- -D warnings
-cargo test --locked --workspace
+cargo nextest run --workspace --locked
 ```
 
 For a scheduling failure, read `app/tests/shipping_schedule.rs`. For a boot or rendering regression, read [`docs/testing.md` § Shipped Path](../testing.md#shipped-path). Live external API tests depend on credentials and stay ignored by default.

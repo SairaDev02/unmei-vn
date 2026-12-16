@@ -133,7 +133,7 @@ In the Presented in column, each name is a file path in a code span, not a link.
 | [`release-certification.md`](release-certification.md) | candidate identity, the release set and its blocking evidence, artifact custody, staged publication | — |
 | [`slice-save-audio.md`](slice-save-audio.md) | the slice's persisted payload, exact-resume semantics, the audio posture | — |
 | [`testing.md`](testing.md) | the test-selection policy: what each crate tests, replacing an external dependency, the validation gates and the shipped-path evidence | — |
-| [`test-time-spec.md`](test-time-spec.md) | test time (not built): the targets, the measurement protocol, the nextest runner and its `quick` profile, the dependency profile, the harness changes and agent test selection | — |
+| [`test-time-spec.md`](test-time-spec.md) | test time: the targets, the measurement protocol, the nextest runner and its `quick` profile, the dependency profile, the harness changes and agent test selection | — |
 | [`testing-behavioral-protection.md`](testing-behavioral-protection.md) | the required behavioral protections and the evidence for each | — |
 | [`testing-coverage-evidence.md`](testing-coverage-evidence.md) | what a coverage claim must measure, report and retain | — |
 | [`testing-human-smoke.md`](testing-human-smoke.md) | the retired human smoke checklist, where its cases went and the residuals it leaves | — |
@@ -175,3 +175,5 @@ In the Presented in column, each name is a file path in a code span, not a link.
 *(Amended 2026-12-12, with the UI plugin build's close-out: the [UI plugin spec](ui-plugin-spec.md) row no longer reads "not built", and the glossary's UI plugins section gains its row. The format and its static rules, the renderer, variant E as the reference plugin and the `--check`, `--preview` and `--export-ui` flags are built and merged to `main`, and [UI plugin spec §14](ui-plugin-spec.md#14-amendments) lists each contract the build amended.)*
 
 *(Amended 2026-12-13: the [authoring profile spec](authoring-profile-spec.md) row no longer reads "not built", and the glossary's Authoring section gains authoring profile, voice and lint rule. The `author/` folder, the style guide and the voices, the five lint kinds and the `author.*` findings are built, and the demo pack ships a profile of its own. [Authoring profile spec §10](authoring-profile-spec.md#10-amendments) lists each contract the build amended.)*
+
+*(Amended 2026-12-16: the [test-time spec](test-time-spec.md) row no longer reads "not built". The nextest configuration and its `quick` profile, the dependency profile, the agent test-selection rule, the CI nextest step and the trail fix are built on `spec/310-test-time`; the spec's status line lists the issues that built it.)*

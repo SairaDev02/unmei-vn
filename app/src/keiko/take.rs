@@ -255,6 +255,9 @@ fn run_with(request: TakeRequest, #[cfg(test)] plugins: Vec<impl Plugin>) -> Tak
             surfaces = crate::layout::snapshot::take(app.world_mut(), |id| owned.contains(id));
         }
         let _teardown = rendered.then(super::render::build_lock);
+        if rendered {
+            super::render::wait_for_renderer_queue(&app);
+        }
         drop(app);
         outcome
     };
