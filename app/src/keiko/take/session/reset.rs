@@ -1,11 +1,14 @@
 //! The world, resource and entity reset between cases in one player start.
 
+use std::any::type_name;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use bevy::ecs::query::Or;
+use bevy::ecs::observer::Observer;
 use bevy::ecs::system::RunSystemOnce;
 use bevy::ecs::world::FromWorld;
+use bevy::input::keyboard::Key;
+use bevy::picking::pointer::PointerId;
 use bevy::prelude::*;
 use bevy::time::{Fixed, Real, TimeUpdateStrategy, Virtual};
 use bevy_kira_audio::AudioChannel;
@@ -30,6 +33,309 @@ use crate::Runtime;
 use super::LiveApp;
 use crate::keiko::render::Rendered;
 
+/// What the reset does with one resource type, or why it leaves it alone.
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "the completeness test reads it")
+)]
+enum Fate {
+    Act(fn(&mut World)),
+    Keep(&'static str),
+}
+
+/// The resource types one rule covers. `Under` covers every type below its
+/// path prefixes that names no workspace crate, so player state is always
+/// listed by its own type.
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "the completeness test reads it")
+)]
+enum Names {
+    Type(fn() -> &'static str),
+    Path(&'static [&'static str]),
+    Under(&'static [&'static str]),
+}
+
+/// One row of [`RESOURCES`]: a resource type the reset acts on, or keeps on
+/// purpose with the reason.
+struct Rule {
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "the completeness test reads it")
+    )]
+    names: Names,
+    fate: Fate,
+}
+
+impl Rule {
+    const fn reset<R: Resource + FromWorld>() -> Self {
+        Self {
+            names: Names::Type(type_name::<R>),
+            fate: Fate::Act(reset_resource::<R>),
+        }
+    }
+
+    const fn reset_if_present<R: Resource + FromWorld>() -> Self {
+        Self {
+            names: Names::Type(type_name::<R>),
+            fate: Fate::Act(reset_if_present::<R>),
+        }
+    }
+
+    const fn remove<R: Resource>() -> Self {
+        Self {
+            names: Names::Type(type_name::<R>),
+            fate: Fate::Act(remove_resource::<R>),
+        }
+    }
+
+    const fn keep<R: Resource>(why: &'static str) -> Self {
+        Self {
+            names: Names::Type(type_name::<R>),
+            fate: Fate::Keep(why),
+        }
+    }
+
+    const fn keep_path(paths: &'static [&'static str], why: &'static str) -> Self {
+        Self {
+            names: Names::Path(paths),
+            fate: Fate::Keep(why),
+        }
+    }
+
+    const fn keep_under(prefixes: &'static [&'static str], why: &'static str) -> Self {
+        Self {
+            names: Names::Under(prefixes),
+            fate: Fate::Keep(why),
+        }
+    }
+}
+
+/// Every resource a player start holds, in the order the reset acts on them.
+/// A type a player start holds that no row covers fails
+/// `every_resource_and_entity_kind_in_a_player_start_is_listed`.
+const RESOURCES: &[Rule] = &[
+    Rule::reset::<crate::failure::Notice>(),
+    Rule::reset::<crate::failure::DefensiveHold>(),
+    Rule::reset::<crate::failure::TapLog>(),
+    Rule::reset::<crate::core::PendingDecision>(),
+    Rule::reset::<crate::core::HeldDecision>(),
+    Rule::reset::<crate::core::PendingKeyCheck>(),
+    Rule::reset::<crate::core::AutoDwell>(),
+    Rule::reset::<crate::core::SkipState>(),
+    Rule::reset::<MenuState>(),
+    Rule::reset::<MenuBuilt>(),
+    Rule::reset::<ReadLogState>(),
+    Rule::reset::<crate::slots::PendingAutosave>(),
+    Rule::reset::<crate::input::ChoicePresses>(),
+    Rule::reset::<crate::input::InputOwnership>(),
+    Rule::reset::<crate::credentials::CredentialsState>(),
+    Rule::reset::<crate::credentials::CopyPathLabel>(),
+    Rule::reset::<crate::credentials::ClipboardPort>(),
+    Rule::reset::<crate::core::DecisionFactory>(),
+    Rule::reset::<crate::core::KeyCheckChannel>(),
+    Rule::reset_if_present::<crate::input::InputQuarantine>(),
+    Rule::reset_if_present::<crate::drawer::MonitorPanel>(),
+    Rule::reset_if_present::<crate::drawer::MonitorProjection>(),
+    Rule::reset_if_present::<crate::drawer::MonitorWork>(),
+    Rule::reset_if_present::<crate::drawer::MonitorScrollbarDrag>(),
+    Rule::reset_if_present::<crate::drawer::MonitorPageRepeat>(),
+    Rule::reset_if_present::<crate::monitor::MonitorHistory>(),
+    Rule::reset::<crate::menu::SettingsOpenSeen>(),
+    Rule::reset::<crate::presentation::timeline::TimelineLastFocus>(),
+    Rule::reset::<crate::presentation::gallery::GalleryLastFocus>(),
+    Rule::reset::<crate::presentation::settings_view::SettingsLastFocus>(),
+    Rule::reset_if_present::<crate::drawer::MonitorOpenSeen>(),
+    Rule::reset_if_present::<crate::drawer::MonitorFocusSeen>(),
+    Rule::reset::<AppliedAudio>(),
+    Rule::reset::<AppliedVolume>(),
+    Rule::reset::<AppliedVisuals>(),
+    Rule::reset::<AppliedUi>(),
+    Rule::reset::<PlayFrame>(),
+    Rule::reset::<TextReveal>(),
+    Rule::reset::<SettingsDrag>(),
+    Rule::reset::<SurfaceTrees>(),
+    Rule::reset::<AssetWatch>(),
+    Rule::reset::<AudioChannel<Bgm>>(),
+    Rule::reset::<AudioChannel<Sfx>>(),
+    Rule::reset::<Time>(),
+    Rule::reset::<Time<Real>>(),
+    Rule::reset::<Time<Virtual>>(),
+    Rule::reset::<Time<Fixed>>(),
+    Rule::reset::<TimeUpdateStrategy>(),
+    Rule::reset::<ButtonInput<KeyCode>>(),
+    Rule::reset::<ButtonInput<Key>>(),
+    Rule::reset::<ButtonInput<MouseButton>>(),
+    Rule::reset::<bevy::input_focus::InputFocus>(),
+    Rule::reset::<bevy::input_focus::InputFocusVisible>(),
+    Rule::remove::<Runtime>(),
+    Rule::remove::<PackPlugin>(),
+    Rule::remove::<crate::core::DecisionChannel>(),
+    Rule::remove::<crate::failure::StartupFailure>(),
+    Rule::remove::<crate::failure::PluginFailure>(),
+    Rule::remove::<crate::failure::SessionLog>(),
+    Rule::remove::<crate::failure::LogOpenError>(),
+    Rule::remove::<crate::failure::AudioSetupFailure>(),
+    Rule::remove::<crate::credentials::StartupCredentials>(),
+    Rule::remove::<SettingsState>(),
+    Rule::remove::<StartupSettings>(),
+    Rule::keep::<crate::RuntimeConfig>("`reset_app` inserts the case's own config over it"),
+    Rule::keep::<UiLook>(
+        "`reset_app` keeps the look only while the pack's plugin outcome is unchanged",
+    ),
+    Rule::keep::<crate::presentation::style::TextFaces>(
+        "the bundled font handles, the same for every case",
+    ),
+    Rule::keep_path(
+        &["bevy_ui_widgets::text_input::QueuedSelectAll"],
+        "a text field's queued select-all, cleared by the release after its press",
+    ),
+    Rule::keep_path(
+        &["bevy_picking::events::PointerState"],
+        "a press's state, cleared by its release; a Keiko click releases within its step",
+    ),
+    Rule::keep_path(
+        &[
+            "bevy_input::mouse::AccumulatedMouseMotion",
+            "bevy_input::mouse::AccumulatedMouseScroll",
+            "bevy_picking::backend::ray::RayMap",
+            "bevy_picking::hover::HoverMap",
+            "bevy_picking::hover::PreviousHoverMap",
+            "bevy_ui::stack::UiStack",
+        ],
+        "rebuilt every frame",
+    ),
+    Rule::keep_path(&["bevy_input::touch::Touches"], "Keiko sends no touch input"),
+    Rule::keep_path(
+        &["bevy_picking::pointer::PointerMap"],
+        "maps the mouse pointer to its entity, which the reset keeps",
+    ),
+    Rule::keep_path(
+        &["bevy_ui::layout::ui_surface::UiSurface"],
+        "the layout tree mirror, which drops a node when its entity is despawned",
+    ),
+    Rule::keep_path(
+        &["bevy_time::TimeReceiver"],
+        "the render world's time channel",
+    ),
+    Rule::keep_path(
+        &["bevy_clipboard::Clipboard"],
+        "the system clipboard; a take uses the in-memory `ClipboardPort` reset above",
+    ),
+    Rule::keep_path(
+        &[
+            "bevy_picking::PickingSettings",
+            "bevy_picking::input::PointerInputSettings",
+            "bevy_ui::UiScale",
+            "bevy_ui::picking_backend::UiPickingSettings",
+        ],
+        "engine settings the player never changes",
+    ),
+    Rule::keep_under(
+        &["bevy_ecs::", "bevy_app::"],
+        "the schedules, registries and message buffers; a take settles over several frames, which empties the buffers",
+    ),
+    Rule::keep_under(
+        &["bevy_asset::"],
+        "the asset server and stores; `reset_app` reloads each asset whose fault changed, and the rest belong to the same pack",
+    ),
+    Rule::keep_under(
+        &["bevy_text::"],
+        "text shaping caches and the rem size, which the player never changes",
+    ),
+    Rule::keep_under(
+        &["bevy_diagnostic::"],
+        "frame and diagnostic counters that nothing the player shows reads",
+    ),
+    Rule::keep_under(
+        &[
+            "bevy_a11y::",
+            "bevy_animation::",
+            "bevy_camera::",
+            "bevy_core_pipeline::",
+            "bevy_gizmos::",
+            "bevy_gizmos_render::",
+            "bevy_gltf::",
+            "bevy_image::",
+            "bevy_light::",
+            "bevy_pbr::",
+            "bevy_render::",
+            "bevy_scene::",
+            "bevy_sprite::",
+            "bevy_sprite_render::",
+            "bevy_transform::",
+            "bevy_ui_render::",
+            "bevy_world_serialization::",
+        ],
+        "renderer caches and settings, rebuilt from the main world each frame",
+    ),
+];
+
+/// What the reset does with an entity of one kind, or why it leaves it alone.
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "the completeness test reads it")
+)]
+enum EntityFate {
+    Despawn,
+    Keep(&'static str),
+}
+
+/// One row of [`ENTITY_KINDS`]: an entity kind, told apart by `matches`.
+struct EntityKind {
+    matches: fn(&EntityRef) -> bool,
+    fate: EntityFate,
+}
+
+fn has<C: Component>(entity: &EntityRef) -> bool {
+    entity.contains::<C>()
+}
+
+fn is_gizmo_renderer(entity: &EntityRef) -> bool {
+    entity
+        .get::<Name>()
+        .is_some_and(|name| name.as_str().ends_with("GizmoRenderer"))
+}
+
+/// Every entity kind a player start holds after a case. The reset despawns
+/// the first three, and a setup system spawns them again. An entity that
+/// survives the reset and matches no kept row fails
+/// `every_resource_and_entity_kind_in_a_player_start_is_listed`.
+const ENTITY_KINDS: &[EntityKind] = &[
+    EntityKind {
+        matches: has::<Node>,
+        fate: EntityFate::Despawn,
+    },
+    EntityKind {
+        matches: has::<Sprite>,
+        fate: EntityFate::Despawn,
+    },
+    EntityKind {
+        matches: has::<Camera>,
+        fate: EntityFate::Despawn,
+    },
+    EntityKind {
+        matches: has::<Observer>,
+        fate: EntityFate::Keep("registered once, when the player starts"),
+    },
+    EntityKind {
+        matches: has::<Window>,
+        fate: EntityFate::Keep(
+            "the headless player's window; a rendered take despawns its stand-in window when it ends",
+        ),
+    },
+    EntityKind {
+        matches: has::<PointerId>,
+        fate: EntityFate::Keep(
+            "Bevy's one pointer; Keiko moves it only over a rendered take's stand-in window, which ends with the take",
+        ),
+    },
+    EntityKind {
+        matches: is_gizmo_renderer,
+        fate: EntityFate::Keep("the renderer's line pipelines, spawned once"),
+    },
+];
+
 fn reset_resource<R: Resource + FromWorld>(world: &mut World) {
     world.remove_resource::<R>();
     world.init_resource::<R>();
@@ -41,10 +347,19 @@ fn reset_if_present<R: Resource + FromWorld>(world: &mut World) {
     }
 }
 
+fn remove_resource<R: Resource>(world: &mut World) {
+    world.remove_resource::<R>();
+}
+
 fn despawn_state_entities(world: &mut World) {
     let entities: Vec<Entity> = world
-        .query_filtered::<Entity, Or<(With<Node>, With<Sprite>, With<Camera>)>>()
-        .iter(world)
+        .iter_entities()
+        .filter(|entity| {
+            ENTITY_KINDS
+                .iter()
+                .any(|kind| matches!(kind.fate, EntityFate::Despawn) && (kind.matches)(entity))
+        })
+        .map(|entity| entity.id())
         .collect();
     for entity in entities {
         if world.get_entity(entity).is_ok() {
@@ -73,70 +388,11 @@ fn reload_changed_assets(app: &mut App, old: &AssetFaults, new: &AssetFaults) {
 }
 
 fn reset_core_resources(world: &mut World) {
-    reset_resource::<crate::failure::Notice>(world);
-    reset_resource::<crate::failure::DefensiveHold>(world);
-    reset_resource::<crate::failure::TapLog>(world);
-    reset_resource::<crate::core::PendingDecision>(world);
-    reset_resource::<crate::core::HeldDecision>(world);
-    reset_resource::<crate::core::PendingKeyCheck>(world);
-    reset_resource::<crate::core::AutoDwell>(world);
-    reset_resource::<crate::core::SkipState>(world);
-    reset_resource::<MenuState>(world);
-    reset_resource::<MenuBuilt>(world);
-    reset_resource::<ReadLogState>(world);
-    reset_resource::<crate::slots::PendingAutosave>(world);
-    reset_resource::<crate::input::ChoicePresses>(world);
-    reset_resource::<crate::input::InputOwnership>(world);
-    reset_resource::<crate::credentials::CredentialsState>(world);
-    reset_resource::<crate::credentials::CopyPathLabel>(world);
-    reset_resource::<crate::credentials::ClipboardPort>(world);
-    reset_resource::<crate::core::DecisionFactory>(world);
-    reset_resource::<crate::core::KeyCheckChannel>(world);
-    reset_if_present::<crate::input::InputQuarantine>(world);
-    reset_if_present::<crate::drawer::MonitorPanel>(world);
-    reset_if_present::<crate::drawer::MonitorProjection>(world);
-    reset_if_present::<crate::drawer::MonitorWork>(world);
-    reset_if_present::<crate::drawer::MonitorScrollbarDrag>(world);
-    reset_if_present::<crate::drawer::MonitorPageRepeat>(world);
-    reset_if_present::<crate::monitor::MonitorHistory>(world);
-    reset_resource::<crate::menu::SettingsOpenSeen>(world);
-    reset_resource::<crate::presentation::timeline::TimelineLastFocus>(world);
-    reset_resource::<crate::presentation::gallery::GalleryLastFocus>(world);
-    reset_resource::<crate::presentation::settings_view::SettingsLastFocus>(world);
-    reset_if_present::<crate::drawer::MonitorOpenSeen>(world);
-    reset_if_present::<crate::drawer::MonitorFocusSeen>(world);
-    reset_resource::<AppliedAudio>(world);
-    reset_resource::<AppliedVolume>(world);
-    reset_resource::<AppliedVisuals>(world);
-    reset_resource::<AppliedUi>(world);
-    reset_resource::<PlayFrame>(world);
-    reset_resource::<TextReveal>(world);
-    reset_resource::<SettingsDrag>(world);
-    reset_resource::<SurfaceTrees>(world);
-    reset_resource::<AssetWatch>(world);
-    reset_resource::<AudioChannel<Bgm>>(world);
-    reset_resource::<AudioChannel<Sfx>>(world);
-    reset_resource::<Time>(world);
-    reset_resource::<Time<Real>>(world);
-    reset_resource::<Time<Virtual>>(world);
-    reset_resource::<Time<Fixed>>(world);
-    reset_resource::<TimeUpdateStrategy>(world);
-    reset_resource::<ButtonInput<KeyCode>>(world);
-    reset_resource::<ButtonInput<MouseButton>>(world);
-    reset_resource::<bevy::input_focus::InputFocus>(world);
-    reset_resource::<bevy::input_focus::InputFocusVisible>(world);
-
-    let _ = world.remove_resource::<Runtime>();
-    let _ = world.remove_resource::<PackPlugin>();
-    let _ = world.remove_resource::<crate::core::DecisionChannel>();
-    let _ = world.remove_resource::<crate::failure::StartupFailure>();
-    let _ = world.remove_resource::<crate::failure::PluginFailure>();
-    let _ = world.remove_resource::<crate::failure::SessionLog>();
-    let _ = world.remove_resource::<crate::failure::LogOpenError>();
-    let _ = world.remove_resource::<crate::failure::AudioSetupFailure>();
-    let _ = world.remove_resource::<crate::credentials::StartupCredentials>();
-    let _ = world.remove_resource::<SettingsState>();
-    let _ = world.remove_resource::<StartupSettings>();
+    for rule in RESOURCES {
+        if let Fate::Act(act) = rule.fate {
+            act(world);
+        }
+    }
 }
 
 pub(super) fn reset_app(
@@ -226,3 +482,6 @@ pub(super) fn reset_app(
         None
     }
 }
+
+#[cfg(test)]
+mod tests;

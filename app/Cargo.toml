@@ -48,6 +48,7 @@ wgpu = { version = "29", default-features = false }
 image = { version = "0.25", default-features = false, features = ["png"] }
 
 [dev-dependencies]
+bevy = { version = "0.19", features = ["debug"] }
 tempfile = "3"
 # Drives the async Decisions client from the sink test.
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
