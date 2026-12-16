@@ -1,6 +1,6 @@
 ---
 title: Scratch files, prototype branches and their assets
-summary: Where disposable scratch lives, how to delete it by explicit path, and how prototype code and assets stay on a retained branch off main.
+summary: Where scratch lives and how to delete it, where cited evidence is kept, and how prototype code and assets stay on a retained branch off main.
 keywords:
   - repository-upkeep
   - prototype
@@ -28,6 +28,15 @@ Delete this task's scratch before you finish. Delete by explicit path, one named
 
 Leave scratch you did not create, or whose owner you do not know, for the person you work for to decide on. An ignored or old file is not automatically disposable.
 
+## Cited evidence
+
+Evidence is not scratch. It covers the logs, measurements and drafts that a closing comment, pull request or issue points to. Readers may come back to it, so it is kept, not deleted when the task ends.
+
+- Keep it in the clone, under `.evidence/unmei-<issue>-notes/`, one folder per issue. Not on the desktop, and not under a scratch directory.
+- List `.evidence/` in your clone's `.git/info/exclude`, so that `git add` cannot stage it.
+- In a comment, cite a path relative to `.evidence/`, such as `unmei-310-notes/314-logs/`.
+- Never delete or move a folder under `.evidence/`. That is the decision of the person you work for.
+
 ## Prototype branches
 
 A **prototype** is a throwaway artifact made to answer a design question, such as a stub, a rough UI or a comparison sheet. It lives on its own branch, `prototype/<issue>-<name>`, and its code, screenshots and stills stay under `app/prototype/` on that branch.
@@ -38,5 +47,6 @@ A **prototype** is a throwaway artifact made to answer a design question, such a
 ## Done
 
 - This task's scratch is removed. Any scratch you left for someone else to decide on is named in your report.
+- Evidence that a comment cites sits under `.evidence/unmei-<issue>-notes/`.
 - `git ls-tree -r main -- app/prototype/` prints nothing.
 - Prototype commits sit on their pushed `prototype/<issue>-<name>` branch.
