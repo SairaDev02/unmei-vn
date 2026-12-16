@@ -144,6 +144,7 @@ fn slate(
     format: Format,
 ) -> u8 {
     let mut findings: Vec<Finding> = failure.map(|f| f.errors()).unwrap_or_default();
+    let mut session = take::Session::new();
     for (index, fixture) in fixtures.into_iter().enumerate() {
         let name = fixture.name;
         match fixture.outcome {
@@ -158,7 +159,7 @@ fn slate(
                     index + 1,
                     failure.is_some(),
                 );
-                match take::run(request).outcome {
+                match session.run(request).outcome {
                     Ok(()) => {}
                     Err(finding) if unreached(&finding) => {
                         findings.push(unreachable(name, &finding.message));

@@ -12,7 +12,7 @@ use super::save::{save_finding, Collected};
 use super::{execute, load_branch, Branch, Report};
 use crate::keiko::finding::{rules, Finding, Location};
 use crate::keiko::observe::Observation;
-use crate::keiko::take::TakeResult;
+use crate::keiko::take::{self, TakeResult};
 
 /// The keys tried at every stop, in order.
 const MOVES: [&str; 7] = [
@@ -161,8 +161,9 @@ pub fn run(
     let mut visited: HashSet<String> = HashSet::new();
     let mut coverage = MenuCoverage::default();
     let mut queue: VecDeque<(Branch, TakeResult)> = VecDeque::new();
+    let mut session = take::Session::new();
     used += start.steps.len() as u32;
-    let start_result = execute(pack_root, pack, &start, keep, reference_look);
+    let start_result = execute(&mut session, pack_root, pack, &start, keep, reference_look);
     queue.push_back((start, start_result));
 
     'walk: while let Some((branch, result)) = queue.pop_front() {
@@ -190,7 +191,7 @@ pub fn run(
                 break 'walk;
             }
             used += cost;
-            let unwound = execute(pack_root, pack, &unwind, keep, reference_look);
+            let unwound = execute(&mut session, pack_root, pack, &unwind, keep, reference_look);
             let reached = unwound
                 .records
                 .iter()
@@ -225,7 +226,7 @@ pub fn run(
                 break 'walk;
             }
             used += cost;
-            let child_result = execute(pack_root, pack, &child, keep, reference_look);
+            let child_result = execute(&mut session, pack_root, pack, &child, keep, reference_look);
             queue.push_back((child, child_result));
         }
     }

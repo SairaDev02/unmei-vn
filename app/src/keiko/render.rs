@@ -279,6 +279,15 @@ impl Rendered {
         Ok(path)
     }
 
+    pub fn clear(&mut self, app: &mut App) {
+        if let Ok(window) = app.world_mut().get_entity_mut(self.window) {
+            window.despawn();
+        }
+        app.world_mut()
+            .resource_mut::<Assets<Image>>()
+            .remove(self.image.id());
+    }
+
     /// Move the stand-in window's cursor to a reference point and click the left
     /// button: press in one frame, release in the next. The player's own hit test
     /// decides what, if anything, the click reaches (spec §13, K9).

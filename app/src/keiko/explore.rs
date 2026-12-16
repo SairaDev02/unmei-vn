@@ -22,7 +22,8 @@ use unmei_engine::Pack;
 
 use super::finding::{rules, Finding, Location};
 use super::observe::Observation;
-use super::take::{self, TakeRequest, TakeResult};
+use crate::keiko::take::TakeRequest;
+use crate::keiko::take::{self, TakeResult};
 
 /// The exploration's result.
 pub struct Report {
@@ -223,8 +224,9 @@ pub fn run(
     let mut visited: HashSet<String> = HashSet::new();
     let mut coverage = Coverage::new(pack);
     let mut queue: VecDeque<(Branch, TakeResult)> = VecDeque::new();
+    let mut session = take::Session::new();
     used += start.steps.len() as u32;
-    let start_result = execute(pack_root, pack, &start, keep, reference_look);
+    let start_result = execute(&mut session, pack_root, pack, &start, keep, reference_look);
     queue.push_back((start, start_result));
 
     while let Some((branch, result)) = queue.pop_front() {
@@ -254,7 +256,7 @@ pub fn run(
                 break;
             }
             used += cost;
-            let child_result = execute(pack_root, pack, &child, keep, reference_look);
+            let child_result = execute(&mut session, pack_root, pack, &child, keep, reference_look);
             children.push((child, child_result));
         }
         // The stuck rule: every move leaves this park where it was, or lands on
@@ -307,6 +309,7 @@ pub fn run(
 }
 
 fn execute(
+    session: &mut take::Session,
     pack_root: &Path,
     pack: &Pack,
     branch: &Branch,
@@ -317,7 +320,7 @@ fn execute(
         headers: branch.headers.clone(),
         steps: branch.steps.clone(),
     };
-    take::run(TakeRequest {
+    session.run(TakeRequest {
         case: &case,
         case_file: "tests/findings/explore.keiko".to_string(),
         original_pack: pack_root,
