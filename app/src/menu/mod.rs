@@ -45,7 +45,7 @@ pub use cards::{
     card_action, card_model, card_models, format_saved_at, legacy_targets, slot_index, slot_label,
     CardAction, CardModel, LegacyTargetModel, SlotAction,
 };
-pub(crate) use credential_sync::{read_on_settings_open, sync_key_focus};
+pub(crate) use credential_sync::{read_on_settings_open, sync_key_focus, SettingsOpenSeen};
 pub(crate) use input::menu_input;
 pub use labels::{
     control_focus, focus_control, focus_track, gallery_back_label, GALLERY_EMPTY,

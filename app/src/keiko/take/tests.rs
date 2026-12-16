@@ -557,10 +557,16 @@ wait 1s
         after.outcome
     );
     assert_eq!(
-        after.observation.to_json(),
-        alone.observation.to_json(),
-        "observation after another case"
+        format!("{:?}", after.outcome),
+        format!("{:?}", alone.outcome),
+        "outcome detail"
     );
+    assert_eq!(after.observation.to_json(), alone.observation.to_json());
+    assert_eq!(after.records, alone.records);
+    assert_eq!(after.log, alone.log);
+    assert_eq!(after.live, alone.live);
+    assert_eq!(after.kept, alone.kept);
+    assert_eq!(after.surfaces.len(), alone.surfaces.len());
 }
 
 #[test]

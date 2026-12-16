@@ -40,7 +40,7 @@ pub(crate) use groups::SettingsTree;
 pub(super) use groups::{settings_body, settings_scroll};
 pub(crate) use sync::{
     scroll_settings_focus, scroll_settings_wheel, sync_settings_labels, sync_settings_visibility,
-    sync_window_mode,
+    sync_window_mode, SettingsLastFocus,
 };
 pub(super) use title_door::build_title_settings;
 
@@ -65,6 +65,7 @@ pub(crate) fn init(app: &mut App) {
 /// The pointer drag and the queued-edit drain are the ownership-gated group
 /// `lib.rs` composes.
 pub(super) fn register(app: &mut App) {
+    app.init_resource::<SettingsLastFocus>();
     app.add_systems(
         Update,
         (

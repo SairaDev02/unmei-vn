@@ -25,7 +25,7 @@ use crate::presentation::settings_view::SettingsDrag;
 use crate::presentation::MenuBuilt;
 use crate::read_log::ReadLogState;
 use crate::settings::{SettingsState, StartupSettings};
-use crate::{Runtime, RuntimeConfig};
+use crate::Runtime;
 
 use super::LiveApp;
 use crate::keiko::render::Rendered;
@@ -99,6 +99,12 @@ fn reset_core_resources(world: &mut World) {
     reset_if_present::<crate::drawer::MonitorScrollbarDrag>(world);
     reset_if_present::<crate::drawer::MonitorPageRepeat>(world);
     reset_if_present::<crate::monitor::MonitorHistory>(world);
+    reset_resource::<crate::menu::SettingsOpenSeen>(world);
+    reset_resource::<crate::presentation::timeline::TimelineLastFocus>(world);
+    reset_resource::<crate::presentation::gallery::GalleryLastFocus>(world);
+    reset_resource::<crate::presentation::settings_view::SettingsLastFocus>(world);
+    reset_if_present::<crate::drawer::MonitorOpenSeen>(world);
+    reset_if_present::<crate::drawer::MonitorFocusSeen>(world);
     reset_resource::<AppliedAudio>(world);
     reset_resource::<AppliedVolume>(world);
     reset_resource::<AppliedVisuals>(world);
@@ -149,13 +155,7 @@ pub(super) fn reset_app(
     despawn_state_entities(live.app.world_mut());
     reset_core_resources(live.app.world_mut());
 
-    let config = RuntimeConfig::new(
-        sandbox.pack_root().to_path_buf(),
-        Some(resolver as Arc<dyn unmei_engine::DecisionResolver>),
-    )
-    .with_dev_mode(request.case.dev())
-    .with_asset_root(sandbox.asset_root().to_path_buf())
-    .with_reference_look(request.reference_look);
+    let config = super::runtime_config(sandbox, request, resolver);
     live.app.world_mut().insert_resource(config);
     match session_log {
         crate::failure::SessionLogResult::Opened(log) => {
@@ -213,13 +213,14 @@ pub(super) fn reset_app(
         .get_resource::<PackPlugin>()
         .map(|pack| pack.0.clone());
     let has_look = live.app.world().contains_resource::<UiLook>();
-    if expected != live.look || has_look != expected.is_some() {
+    if expected != live.look_outcome || has_look != expected.is_some() {
         live.app.world_mut().remove_resource::<UiLook>();
     }
-    live.look = expected;
+    live.look_outcome = expected;
     if request.layout {
         None
     } else if live.rendered {
+        let _build = crate::keiko::render::build_lock();
         Some(super::new_rendered(&mut live.app, request))
     } else {
         None

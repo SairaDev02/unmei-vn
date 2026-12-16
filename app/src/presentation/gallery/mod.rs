@@ -33,7 +33,9 @@ pub(crate) use markers::{
     GalleryStillArtBox, GalleryStillCaption,
 };
 pub(crate) use still::{fit_gallery_still, sync_gallery_still};
-pub(crate) use sync::{scroll_gallery_focus, sync_gallery_art, sync_gallery_columns};
+pub(crate) use sync::{
+    scroll_gallery_focus, sync_gallery_art, sync_gallery_columns, GalleryLastFocus,
+};
 pub(super) use title_door::build_title_gallery;
 
 /// Register the gallery's syncs. The `Update` art/still pair keeps its place in
@@ -41,6 +43,7 @@ pub(super) use title_door::build_title_gallery;
 /// `PostUpdate` geometry group runs after UI layout and before `PostLayout`, so
 /// the clip rects and a11y nodes observe this frame's fitted sizes.
 pub(super) fn register(app: &mut App) {
+    app.init_resource::<GalleryLastFocus>();
     app.add_systems(
         Update,
         (

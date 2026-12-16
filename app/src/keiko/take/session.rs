@@ -41,7 +41,7 @@ struct AppKey {
 pub(super) struct LiveApp {
     pub(super) app: App,
     pub(super) rendered: bool,
-    pub(super) look: Option<PluginOutcome>,
+    pub(super) look_outcome: Option<PluginOutcome>,
     pub(super) faults: AssetFaults,
 }
 
@@ -140,6 +140,8 @@ impl Session {
         let current_faults = AssetFaults::of(faults.iter());
         *self.asset_faults.write().unwrap() = current_faults.clone();
         let asset_faults = self.asset_faults.clone();
+        // Only a case that draws pays for the renderer; a machine with no
+        // fallback adapter builds none (spec §13).
         let rendered =
             !request.layout && (request.draw || render::draws(request.case)) && render::available();
         let key = AppKey {
@@ -188,7 +190,7 @@ impl Session {
                         LiveApp {
                             app,
                             rendered,
-                            look: None,
+                            look_outcome: None,
                             faults: current_faults,
                         },
                     );
@@ -271,7 +273,7 @@ impl Session {
                 surfaces =
                     crate::layout::snapshot::take(live.app.world_mut(), |id| owned.contains(id));
             }
-            live.look = live
+            live.look_outcome = live
                 .app
                 .world()
                 .get_resource::<PackPlugin>()
@@ -288,6 +290,8 @@ impl Session {
                 if let Some(mut frame) = state.render.take() {
                     frame.clear(&mut live.app);
                 }
+                // The app owns the session-log file; close it before removing
+                // the sandbox, or Windows refuses the folder.
                 live.app
                     .world_mut()
                     .remove_resource::<crate::failure::SessionLog>();
@@ -313,22 +317,9 @@ impl Session {
 
 impl Drop for Session {
     fn drop(&mut self) {
-        if self.apps.is_empty() {
-            return;
-        }
         let apps = std::mem::take(&mut self.apps);
-        if apps.values().any(|live| live.rendered) {
-            let _lock = render::build_lock();
-            for live in apps.into_values() {
-                if live.rendered {
-                    render::wait_for_renderer_queue(&live.app);
-                }
-                drop(live.app);
-            }
-        } else {
-            for live in apps.into_values() {
-                drop(live.app);
-            }
+        for live in apps.into_values() {
+            discard_live(live);
         }
     }
 }
@@ -359,6 +350,20 @@ pub(super) fn launch_credentials(
     )
 }
 
+pub(super) fn runtime_config(
+    sandbox: &Sandbox,
+    request: &TakeRequest,
+    resolver: Arc<KeikoResolver>,
+) -> RuntimeConfig {
+    RuntimeConfig::new(
+        sandbox.pack_root().to_path_buf(),
+        Some(resolver as Arc<dyn unmei_engine::DecisionResolver>),
+    )
+    .with_dev_mode(request.case.dev())
+    .with_asset_root(sandbox.asset_root().to_path_buf())
+    .with_reference_look(request.reference_look)
+}
+
 pub(super) fn new_rendered(app: &mut App, request: &TakeRequest) -> render::Rendered {
     let (frames, naming) = match &request.frames {
         Some(dir) => (dir.clone(), render::Naming::Exact),
@@ -381,14 +386,9 @@ fn build_new_app(
     resolver: Arc<KeikoResolver>,
     setup: &mut Option<Setup>,
 ) -> (App, Option<render::Rendered>) {
+    let _build = key.rendered.then(render::build_lock);
     let launch = launch_credentials(sandbox, request);
-    let config = RuntimeConfig::new(
-        sandbox.pack_root().to_path_buf(),
-        Some(resolver as Arc<dyn unmei_engine::DecisionResolver>),
-    )
-    .with_dev_mode(request.case.dev())
-    .with_asset_root(sandbox.asset_root().to_path_buf())
-    .with_reference_look(request.reference_look);
+    let config = runtime_config(sandbox, request, resolver);
     let mut app = if key.layout {
         crate::composition::keiko_app_layout(
             config,

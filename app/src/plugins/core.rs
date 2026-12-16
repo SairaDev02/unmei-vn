@@ -50,6 +50,8 @@ fn install_monitor_drawer(app: &mut App) {
             .init_resource::<drawer::MonitorWork>()
             .init_resource::<drawer::MonitorScrollbarDrag>()
             .init_resource::<drawer::MonitorPageRepeat>()
+            .init_resource::<drawer::MonitorOpenSeen>()
+            .init_resource::<drawer::MonitorFocusSeen>()
             .init_resource::<input::InputQuarantine>()
             // The resolution point sits after the frame's physical input and
             // UI focus have settled, and before focused input dispatch and
@@ -171,6 +173,7 @@ fn register_startup(app: &mut App) {
 
 /// Register the `Last` flushes and the frame's `Update` chains.
 fn register_frame_schedules(app: &mut App) {
+    app.init_resource::<menu::SettingsOpenSeen>();
     app.add_systems(
         Last,
         (settings::flush_on_exit, read_log::flush_on_exit)

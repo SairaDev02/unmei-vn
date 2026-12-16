@@ -107,13 +107,17 @@ pub(crate) fn sync_window_mode(
 /// drawn order, so a plugin may put the first control below the fold; returning
 /// to the top only helps when that row is wholly inside the viewport there, and
 /// otherwise the row is revealed like any other.
+/// The focused Settings control and body size last scrolled into view.
+#[derive(Resource, Default)]
+pub(crate) struct SettingsLastFocus(Option<(Entity, [u32; 2])>);
+
 pub(crate) fn scroll_settings_focus(
     menu: Res<MenuState>,
     controls: Query<(Entity, &MenuAction, &ComputedNode, Option<&Node>)>,
     parents: Query<&ChildOf>,
     nodes: Query<(&ComputedNode, &UiGlobalTransform)>,
     mut bodies: Query<(&ComputedNode, &UiGlobalTransform, &mut ScrollPosition), With<SettingsBody>>,
-    mut last: Local<Option<(Entity, [u32; 2])>>,
+    mut last: ResMut<SettingsLastFocus>,
 ) {
     let focused = if menu.open && menu.view == MenuView::Settings {
         let action = action_for_focus(menu.focus);
@@ -129,10 +133,10 @@ pub(crate) fn scroll_settings_focus(
     };
     let freshness =
         focused.map(|entity| (entity, body.content_size().to_array().map(f32::to_bits)));
-    if freshness == *last {
+    if freshness == last.0 {
         return;
     }
-    *last = freshness;
+    last.0 = freshness;
     let Some(entity) = focused else {
         return;
     };
