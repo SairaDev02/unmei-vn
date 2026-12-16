@@ -8,13 +8,12 @@
 //! shipping player gains no hook (K19); a take retargets the camera it finds.
 
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
+use std::sync::{Mutex, MutexGuard, OnceLock};
 
 use bevy::camera::{ImageRenderTarget, RenderTarget};
 use bevy::input::mouse::MouseButtonInput;
 use bevy::input::ButtonState;
 use bevy::prelude::*;
-use bevy::render::gpu_readback::{Readback, ReadbackComplete};
 use bevy::render::render_resource::{TextureFormat, TextureUsages};
 use bevy::ui::IsDefaultUiCamera;
 use bevy::window::{PrimaryWindow, Window, WindowRef};
@@ -163,7 +162,9 @@ impl Rendered {
 
     /// `frame [name]`: draw the current composition at 1280×720 and write it as
     /// a PNG. Extra frames run with a zero-length clock, so the observation and
-    /// the take's clock are the ones the step began with (spec §4.3).
+    /// the take's clock are the ones the step began with (spec §4.3). One frame
+    /// renders the composition into the target, then the copy is submitted and
+    /// the device is polled for the readback (spec §13).
     pub fn capture(
         &mut self,
         app: &mut App,
@@ -173,40 +174,102 @@ impl Rendered {
         let camera = self.camera(app).map_err(CaptureError::Unavailable)?;
         self.point_at(app, camera, true);
         run(app);
-        run(app);
-        // The composition is in the image now. The copy reads the image rather
-        // than the camera, so the camera goes back to the window before the
-        // copy is asked for: a frame that also redraws the image keeps the
-        // software rasterizer a whole frame behind, and its queue only ever
-        // grows (spec §13).
         self.point_at(app, camera, false);
 
-        let landed_bytes: Arc<Mutex<Option<Vec<u8>>>> = Arc::new(Mutex::new(None));
-        let sink = landed_bytes.clone();
-        let entity = app
-            .world_mut()
-            .spawn(Readback::texture(self.image.clone()))
-            .observe(move |event: On<ReadbackComplete>| {
-                *sink.lock().unwrap() = Some(event.data.clone());
-            })
-            .id();
-        // A live `Readback` asks for another copy every frame; one copy is all
-        // this step wants, so the component goes as soon as it was extracted.
-        run(app);
-        app.world_mut().entity_mut(entity).remove::<Readback>();
-        let deadline = std::time::Instant::now() + READBACK_LIMIT;
-        while landed_bytes.lock().unwrap().is_none() && std::time::Instant::now() < deadline {
-            run(app);
-            std::thread::sleep(std::time::Duration::from_millis(1));
-        }
-        app.world_mut().entity_mut(entity).despawn();
-        // Two more frames let the last submissions land, so a take that ends
-        // right after this step leaves no readback pending at teardown.
-        for _ in 0..2 {
-            run(app);
-        }
+        let gpu = app
+            .sub_app(bevy::render::RenderApp)
+            .world()
+            .get_resource::<bevy::render::render_asset::RenderAssets<
+                bevy::render::texture::GpuImage,
+            >>()
+            .and_then(|images| images.get(&self.image).cloned())
+            .ok_or_else(|| {
+                CaptureError::Unavailable("the frame is not on the GPU".to_string())
+            })?;
+        let (device, queue) = {
+            let world = app.world();
+            let device = world
+                .get_resource::<bevy::render::renderer::RenderDevice>()
+                .cloned()
+                .ok_or_else(|| {
+                    CaptureError::Unavailable("the take has no render device".to_string())
+                })?;
+            let queue = world
+                .get_resource::<bevy::render::renderer::RenderQueue>()
+                .cloned()
+                .ok_or_else(|| {
+                    CaptureError::Unavailable("the take has no render queue".to_string())
+                })?;
+            (device, queue)
+        };
+        let size = u64::from(WIDTH) * u64::from(HEIGHT) * 4;
+        let buffer = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("keiko frame readback"),
+            size,
+            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+            mapped_at_creation: false,
+        });
+        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+            label: Some("keiko frame readback copy"),
+        });
+        encoder.copy_texture_to_buffer(
+            gpu.texture.as_image_copy(),
+            wgpu::TexelCopyBufferInfo {
+                buffer: &buffer,
+                layout: wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(WIDTH * 4),
+                    rows_per_image: Some(HEIGHT),
+                },
+            },
+            wgpu::Extent3d {
+                width: WIDTH,
+                height: HEIGHT,
+                depth_or_array_layers: 1,
+            },
+        );
+        queue.submit([encoder.finish()]);
 
-        let data = landed(landed_bytes.lock().unwrap().take())?;
+        let (sender, receiver) = std::sync::mpsc::sync_channel::<Result<Vec<u8>, String>>(1);
+        let buffer_for_map = buffer.clone();
+        buffer
+            .slice(..)
+            .map_async(wgpu::MapMode::Read, move |result| {
+                let data = result
+                    .map_err(|error| format!("the frame's readback failed: {error:?}"))
+                    .map(|()| {
+                        let range = buffer_for_map.slice(..).get_mapped_range();
+                        let bytes = range.to_vec();
+                        drop(range);
+                        buffer_for_map.unmap();
+                        bytes
+                    });
+                let _ = sender.send(data);
+            });
+        let deadline = std::time::Instant::now() + READBACK_LIMIT;
+        let mut completed = None;
+        while std::time::Instant::now() < deadline {
+            let remaining = deadline.saturating_duration_since(std::time::Instant::now());
+            let poll = wgpu::PollType::Wait {
+                submission_index: None,
+                timeout: Some(remaining),
+            };
+            let _ = device.poll(poll);
+            if let Ok(value) = receiver.try_recv() {
+                completed = Some(value);
+                break;
+            }
+        }
+        let data = match completed {
+            Some(Ok(bytes)) => landed(Some(bytes))?,
+            Some(Err(message)) => return Err(CaptureError::Unavailable(message)),
+            None => {
+                return Err(CaptureError::Unsettled(format!(
+                    "the frame did not come back from the rasterizer within {} s",
+                    READBACK_LIMIT.as_secs()
+                )))
+            }
+        };
         self.count += 1;
         let path = self
             .frames
