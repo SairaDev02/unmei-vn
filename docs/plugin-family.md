@@ -156,6 +156,8 @@ Each spec amends its contracts in place, with a dated pointer.
 
 *(Amended 2026-12-14: the [UI sounds and speaker style spec](ui-sounds-speaker-style-spec.md) settles U5–U7's open points: a slow speaker delays auto through its reveal only, the default text speed stays Instant while a plugin may suggest one, and blips need no change to it. The maintainer chose UI sounds and speaker style as the next kind, on [issue #13](https://github.com/SairaDev02/unmei-vn/issues/13).)*
 
+*(Amended 2026-12-17: the [stage plugin spec](stage-plugin-spec.md) settles the stage's open points: five positions, the preview renders still frames and takes no Reduce motion flag, and the stage plugin is the next kind to build, before language packs. It also amends S3: blur is a pre-blurred image the plugin maps, and a script toggles ambients through `fx`. The maintainer chose the stage plugin on [issue #13](https://github.com/SairaDev02/unmei-vn/issues/13).)*
+
 ## 10. Out of scope
 
 Everything UI §12 excludes, apart from localisation (§7); DSL macros and custom commands; decision-provider plugins; importers; translating NPC decision configs; a player-level choice of stage or UI plugin; video or animated preview output.
