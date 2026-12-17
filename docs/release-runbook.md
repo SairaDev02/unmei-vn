@@ -519,6 +519,8 @@ The stages are `windows-walk`, `stranger`, `residuals`, `engine-publication`, `c
 
 Include:
 
+- A short summary for players and authors, then the version's section of `CHANGELOG.md`.
+
 - The SHA, the tag and the check-run links.
 - Platforms: Windows x64, and Linux x64 with glibc 2.39 or newer.
 - The narrowed Linux claim: the rendered walk was not verified on Linux.
@@ -536,9 +538,11 @@ Open one issue per release attempt in the public tracker. Record each step's tim
 
 0.1.0 is published by hand, as § 6 and § 7 describe. A later version publishes through `publish.yml`, one crate per run, under the `crates-io` environment that `publish.yml` declares. A Free-plan repository cannot have required reviewers on an environment, so the approval gate and the real OIDC exchange stay open items: the `publish-environment-oidc` residual confirms the gate before the first real run, and a rehearsal records what GitHub does with a declared environment and no reviewer.
 
-1. Bump the version and move the tag-pinned Guide links in the same change. Those links carry the release tag in their path: `<repository URL>/blob/v<version>/docs/guide`. Search for the link form `/blob/v<version>/docs/guide` — every tag-pinned Guide link holds it, with the version segment the published tag set — in the root `README.md`, the crate `README`s, the crate roots' rustdoc and the demo pack's agent guide, and change that segment with the bump. The archive `README`s need no edit: their links use `blob/v@@VERSION@@/`, which `scripts/package.py` fills with the version. The bump and the links ship in one commit, because a candidate that freezes the links at the previous version ships archives that point at the previous release.
+1. Merge the release pull request. The `release` workflow opens it and updates it after each merge to `main`. It holds three changes for the proposed version: the version in the root `Cargo.toml`, the tag-pinned Guide links (`<repository URL>/blob/v<version>/docs/guide`) moved to that version, and the version's section in `CHANGELOG.md`. Check the proposed version and the section before you merge. [ADR 0017](adr/0017-release-pr-bot-and-conventional-commits.md) records this flow, and [the version rules](release-automation-spec.md#6-version-rules-r6) say how the version is chosen. The archive `README`s need no edit: their links use `blob/v@@VERSION@@/`, which `scripts/package.py` fills with the version.
 
-2. Set `SHA` and `RUN` from that version's candidate (§ 1), then dispatch a dry run for `unmei-engine`:
+   The merge creates the annotated tag `v<version>` on the merge commit and dispatches `candidate.yml` on that commit, so § 1's dispatch and § 2's tag need no manual step. If changes merged since the last tag and no release pull request is open, read the `release pr` job of the `release` run for the latest merge.
+
+2. Set `SHA` to the merge commit and `RUN` to the `candidate.yml` run it started (§ 1), then dispatch a dry run for `unmei-engine`:
 
    ```sh
    gh workflow run publish.yml --repo "$REPO" --ref main \
@@ -553,6 +557,6 @@ Open one issue per release attempt in the public tracker. Record each step's tim
 
 ## Failure paths
 
-- **Before any publication.** Fix `main`, dispatch a new candidate and re-create the tag at the same version, on the new candidate's SHA. Record the tag movement in the release log.
+- **Before any publication.** The tag does not move: the repository's tag ruleset blocks moving or deleting a tag. Fix `main`, then merge the next release pull request, which proposes the next patch version. Record the abandoned version in the release log.
 - **After any publication.** The tag does not move. If the engine is published and the CLI stage fails, stop and record a partial release. Do not yank automatically, and decide the version path at that point. A partial release is a decision, not a retry.
 - **A red coordinator.** Only an eligibility, gate, packaging or hash failure fails the run. A failed dependency, coverage or boot check leaves the run green and puts its verdict in its slot, so read the slot, not the checks page. Read the slots before you re-run jobs. A re-run that replaces a `.crate` returns every slot that cited it to `pending`. Each of those slots stays `pending` until its job runs against the new bytes. The record job finds the replacement by comparing with the earlier run attempt's record.
