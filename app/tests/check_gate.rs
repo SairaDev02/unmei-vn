@@ -117,6 +117,12 @@ impl Expectation {
 /// gives the narrator a name tab — a style with no name at all — and
 /// `ui-speaker-unmatched` styles an NPC no say-line speaks.
 ///
+/// The two per-speaker layout fixtures (sounds and speaker style spec §10, §14
+/// rule 13) give the `play` surface one speaker's style whose words fail one
+/// rule: `ui-speaker-contrast` paints the prose the same dark tone as the
+/// dialogue box behind it, and `ui-speaker-size` sets its prose face below the
+/// 12 px floor. Each reports one finding at `ui/tokens.ron` `speakers.ace`.
+///
 /// `layout-rules` is §9 at the binary, one acceptance case per node:
 /// `title.new-game` sits 1300 px in (rule 14's own case, through the title's row
 /// list), `title.gallery` has no area, `title.tagline` is 11 px,
@@ -442,6 +448,18 @@ const EXPECTATIONS: &[Expectation] = &[
         errors: 0,
         warnings: 1,
         findings: &[("ui/tokens.ron", "ui.speaker.unmatched")],
+    },
+    Expectation {
+        pack: "ui-speaker-contrast",
+        errors: 1,
+        warnings: 0,
+        findings: &[("ui/tokens.ron", "ui.contrast")],
+    },
+    Expectation {
+        pack: "ui-speaker-size",
+        errors: 1,
+        warnings: 0,
+        findings: &[("ui/tokens.ron", "ui.text.size")],
     },
     Expectation {
         pack: "layout-rules",
@@ -846,6 +864,8 @@ fn two_runs_over_the_same_pack_give_byte_identical_json() {
         "ui-speaker-cap",
         "ui-speaker-no-tab",
         "ui-speaker-unmatched",
+        "ui-speaker-contrast",
+        "ui-speaker-size",
         "ui-unloaded",
     ] {
         let pack = pack(name);
@@ -950,5 +970,28 @@ fn copy_dir(from: &Path, to: &Path) {
         } else {
             std::fs::copy(entry.path(), &target).unwrap();
         }
+    }
+}
+
+/// Rule 13: a per-speaker contrast or text-size failure is reported at the
+/// entry's own field, `speakers.<key>`, in the token file (sounds and speaker
+/// style spec §10, §14 rule 13).
+#[test]
+fn a_speaker_style_failure_is_reported_at_its_tokens_entry() {
+    for (name, rule) in [
+        ("ui-speaker-contrast", "ui.contrast"),
+        ("ui-speaker-size", "ui.text.size"),
+    ] {
+        let output = check_json(&fixture_pack(name));
+        let text = stdout(&output);
+        let document: Value = serde_json::from_str(&text)
+            .unwrap_or_else(|error| panic!("one JSON document: {error}"));
+        let findings = document["findings"]
+            .as_array()
+            .unwrap_or_else(|| panic!("a findings list: {text}"));
+        assert_eq!(findings.len(), 1, "{name}: {text}");
+        assert_eq!(findings[0]["file"], "ui/tokens.ron", "{name}: {text}");
+        assert_eq!(findings[0]["path"], "speakers.ace", "{name}: {text}");
+        assert_eq!(findings[0]["rule"], rule, "{name}: {text}");
     }
 }

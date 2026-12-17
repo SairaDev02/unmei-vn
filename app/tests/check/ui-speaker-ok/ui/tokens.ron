@@ -12,16 +12,16 @@
     },
     speakers: {
         "ace": (
-            name_color: "{colors.accent}",
+            name_color: "{colors.ink}",
             name_face: "{typography.speaker}",
             tab: "name-tab",
-            prose_color: "{colors.ink}",
+            prose_color: "{colors.accent}",
             prose_face: "{typography.prose}",
             pace: 0.5,
             blip: "sfx/blip-ace.ogg",
         ),
         "Mira Voss": (pace: 2.0),
         "Teacher": (prose_face: "{typography.prose}"),
-        "Narrator": (prose_color: "{colors.ink}", pace: 1.2),
+        "Narrator": (prose_color: "{colors.accent}", pace: 1.2),
     },
 )

@@ -31,8 +31,12 @@ pub(crate) fn judge_states(
     let mut laid = Vec::new();
     let mut session = take::Session::new();
     for (index, fixture) in fixtures.into_iter().enumerate() {
-        let name = fixture.name;
-        match fixture.outcome {
+        let Fixture {
+            name,
+            outcome,
+            speaker,
+        } = fixture;
+        match outcome {
             Outcome::Unreachable(_) => {}
             Outcome::Case(case) => {
                 let case = without_frames(&case);
@@ -48,14 +52,26 @@ pub(crate) fn judge_states(
                     draw: false,
                     reference_look: false,
                     layout: true,
+                    sample: speaker.clone(),
                 });
                 match result.outcome {
                     Ok(()) => {
-                        out.extend(crate::layout::findings(&result.surfaces));
+                        match &speaker {
+                            Some(sample) => {
+                                for surface in result
+                                    .surfaces
+                                    .iter()
+                                    .filter(|surface| surface.surface == "play")
+                                {
+                                    crate::layout::rules::speaker(surface, &sample.key, &mut out);
+                                }
+                            }
+                            None => out.extend(crate::layout::findings(&result.surfaces)),
+                        }
                         laid.extend(result.surfaces);
                     }
                     Err(finding) if unreached(&finding) => {}
-                    Err(finding) => out.push(named(name, finding)),
+                    Err(finding) => out.push(named(&name, finding)),
                 }
             }
         }

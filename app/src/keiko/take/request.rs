@@ -38,6 +38,10 @@ pub struct TakeRequest<'a> {
     /// draws, so a `frame` step fails as unavailable rather than waiting on a
     /// renderer the app does not have.
     pub layout: bool,
+    /// A sample say-line in one speaker entry's style, replacing the pack's
+    /// parked line once the take enters play (sounds and speaker style spec
+    /// §10).
+    pub sample: Option<crate::states::SpeakerSample>,
 }
 
 /// What one take produced.

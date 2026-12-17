@@ -1,0 +1,11 @@
+(
+    colors: {
+        "accent": (r: 0.9, g: 0.7, b: 0.4, a: 1.0),
+    },
+    speakers: {
+        "Ace": (prose_color: "{colors.accent}"),
+        "Ghost": (),
+        "Mira.Voss": (prose_color: "{colors.accent}"),
+        "Mira_Voss": (),
+    },
+)

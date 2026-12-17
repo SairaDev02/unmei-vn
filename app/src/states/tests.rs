@@ -65,7 +65,7 @@ fn demo_with_legacy() -> (Pack, tempfile::TempDir) {
 #[test]
 fn the_demo_pack_reaches_every_fixture_state_it_has_a_park_for() {
     let slate = slate(&demo(), &Plan::default());
-    let names: Vec<&str> = slate.iter().map(|fixture| fixture.name).collect();
+    let names: Vec<&str> = slate.iter().map(|fixture| fixture.name.as_str()).collect();
     assert_eq!(
         names,
         [
@@ -119,7 +119,7 @@ fn the_demo_pack_reaches_every_fixture_state_it_has_a_park_for() {
         // Every state asserts the surface it reached, then frames itself.
         assert_eq!(
             case.steps.last().map(|line| line.step.clone()),
-            Some(frame(fixture.name)),
+            Some(frame(&fixture.name)),
             "{}",
             fixture.name
         );
@@ -451,4 +451,37 @@ fn a_pack_without_a_park_reports_that_state_unreachable() {
             "`{name}` needs no park the pack lacks"
         );
     }
+}
+
+/// Each `speakers` entry adds one sample-line fixture, named by its key and
+/// spokes by the NPC's display name when the key names one (sounds and speaker
+/// style spec §10).
+#[test]
+fn a_plan_with_speakers_adds_one_sample_fixture_per_entry() {
+    let plan = Plan {
+        speakers: vec!["Ace".to_string(), "Ghost".to_string()],
+        ..Plan::default()
+    };
+    let slate = slate(&demo(), &plan);
+    let names: Vec<&str> = slate
+        .iter()
+        .rev()
+        .take(2)
+        .map(|fixture| fixture.name.as_str())
+        .collect::<Vec<_>>();
+    assert_eq!(names, ["play-speaker-ghost", "play-speaker-ace"]);
+    let ace = find(&slate, "play-speaker-ace");
+    let sample = ace.speaker.as_ref().expect("the sample speaker");
+    assert_eq!(sample.key, "Ace");
+    assert_eq!(sample.speaker, "Ace");
+    assert_eq!(
+        steps(&slate, "play-speaker-ace").last(),
+        Some(&frame("play-speaker-ace"))
+    );
+    let ghost = find(&slate, "play-speaker-ghost");
+    assert_eq!(
+        ghost.speaker.as_ref().map(|sample| sample.speaker.as_str()),
+        Some("Ghost"),
+        "a key with no NPC speaks as its raw text"
+    );
 }

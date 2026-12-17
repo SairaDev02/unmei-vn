@@ -270,8 +270,10 @@ impl Session {
                             .collect()
                     })
                     .unwrap_or_default();
-                surfaces =
-                    crate::layout::snapshot::take(live.app.world_mut(), |id| owned.contains(id));
+                let sample = request.sample.is_some();
+                surfaces = crate::layout::snapshot::take(live.app.world_mut(), |id| {
+                    owned.contains(id) || (sample && id == "play")
+                });
             }
             live.look_outcome = live
                 .app
@@ -362,6 +364,7 @@ pub(super) fn runtime_config(
     .with_dev_mode(request.case.dev())
     .with_asset_root(sandbox.asset_root().to_path_buf())
     .with_reference_look(request.reference_look)
+    .with_speaker_styles(!request.layout || request.sample.is_some())
 }
 
 pub(super) fn new_rendered(app: &mut App, request: &TakeRequest) -> render::Rendered {

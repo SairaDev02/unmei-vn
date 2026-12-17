@@ -289,6 +289,7 @@ fn run_one(
         reference_look,
         layout: false,
         draw: false,
+        sample: None,
     });
     output::CaseRun {
         case: id.to_string(),
@@ -488,6 +489,7 @@ fn append_step(
         reference_look: failure.is_some(),
         layout: false,
         draw: false,
+        sample: None,
     });
     let run = output::CaseRun {
         case: id.to_string(),

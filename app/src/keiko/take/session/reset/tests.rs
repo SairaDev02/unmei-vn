@@ -73,6 +73,7 @@ fn request<'a>(
         draw,
         reference_look: false,
         layout,
+        sample: None,
     }
 }
 

@@ -18,7 +18,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use bevy::asset::RenderAssetUsages;
 use bevy::image::{CompressedImageFormats, ImageSampler, ImageType};
 use bevy::prelude::*;
-use unmei_engine::ui::{self, DirSource, Node, PluginOutcome, Source, UiPlugin};
+use unmei_engine::ui::{
+    self, Component, DirSource, Node, PluginOutcome, Source, SpeakerStyle, UiPlugin,
+};
+use unmei_engine::Speakers;
 
 use crate::core::PackPlugin;
 use crate::reference_plugin;
@@ -83,6 +86,26 @@ impl UiLook {
     /// that failed leaves no sound behind, exactly as it leaves no surface.
     pub(crate) fn sound(&self, event: &str) -> Option<&str> {
         self.plugin.manifest.sounds.get(event).map(String::as_str)
+    }
+
+    /// The style entry the speaker text resolves to through the engine's
+    /// speaker match, or `None` when no entry names it (sounds and speaker
+    /// style spec §4).
+    pub(crate) fn speaker_style(
+        &self,
+        cast: &Speakers<'_>,
+        speaker: &str,
+    ) -> Option<&SpeakerStyle> {
+        self.plugin
+            .tokens
+            .speakers
+            .iter()
+            .find_map(|(key, style)| cast.applies(key, speaker).then_some(style))
+    }
+
+    /// The resolved `components` token `name` of the plugin in force.
+    pub(crate) fn component(&self, name: &str) -> Option<&Component> {
+        self.plugin.tokens.components.get(name)
     }
 
     /// The shipped face `family` at `weight`, when the plugin ships one.
