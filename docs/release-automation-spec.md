@@ -57,13 +57,13 @@ The App gets no bypass in any ruleset. The release workflow mints a token with `
 - Exactly one package creates the tag, named `v{{ version }}`, so the tag form stays `v0.2.0`. The other has `git_tag_enable = false`.
 - `release_always = false`, so `release-plz release` acts only on the merge of its own release pull request.
 - `semver_check = true` for both crates. `features_always_increment_minor` stays `false`.
-- One root `CHANGELOG.md` for the workspace (§5).
+- `changelog_update = false`: release-plz writes no changelog. git-cliff writes it (§5).
 
 ## 4. The release workflow (R4)
 
 *Decided 2026-12-17.* A new workflow, `.github/workflows/release.yml`, runs on every push to `main`, with `concurrency` that never cancels a run in progress.
 
-- **Job `release-pr`:** mints the App token and runs `release-plz release-pr`. The release branch starts with `release-plz-`. The workflow then runs `scripts/bump-guide-links.py` (new), which moves every `/blob/v<old>/docs/guide` link to the proposed version, and pushes that commit to the release branch with the App token. This keeps the runbook rule that the bump and the links ship in one commit.
+- **Job `release-pr`:** mints the App token and runs `release-plz release-pr`. The release branch starts with `release-plz-`. The workflow then runs `scripts/bump-guide-links.py` (new), which moves every `/blob/v<old>/docs/guide` link to the proposed version, and git-cliff, which adds the version's section to `CHANGELOG.md` (§5). It pushes both changes as one commit to the release branch with the App token. This keeps the runbook rule that the bump and the links ship together. cargo-semver-checks is installed in this job so the semver check runs.
 - **Job `release`:** mints the App token and runs `release-plz release`. On the merge of a release pull request this creates the annotated tag `v<version>` on the merge commit. A following step dispatches `candidate.yml` with `sha` set to that commit, using the workflow's `GITHUB_TOKEN` with `actions: write` ([GitHub: `workflow_dispatch` events always create workflow runs](https://docs.github.com/en/actions/using-workflows/triggering-a-workflow)). On any other push, the job does nothing.
 - Each job's `permissions` holds only what that job uses.
 
@@ -72,8 +72,9 @@ The App gets no bypass in any ruleset. The release workflow mints a token with `
 *Decided 2026-12-17.*
 
 - `CHANGELOG.md` at the root, newest release first. Each release section has one heading per commit type, in this order: Breaking changes, Features, Fixes, Performance, Refactoring, Documentation, Tests, CI, Build, Chores, Reverts. Each entry shows its scope in bold, the subject and a link to its pull request.
-- The release commit itself is skipped.
-- **Backfill:** the first change generates the 0.1.0 and 0.2.0 sections once with git-cliff from the existing tags, using the same template. Subjects that do not parse are fixed by hand in that change and listed in its pull request.
+- *Decided 2026-12-17, during the build:* git-cliff writes each section from `cliff.toml` at the root, over every commit since the last tag. release-plz's own changelog lists only commits that change `engine/` or `cli/`, and a local run on 2026-12-17 kept 36 of the 136 commits since v0.2.0, leaving out player-only, docs and CI changes.
+- The release commit is skipped, and so is a subject that is not a Conventional Commit.
+- **Backfill:** the 0.2.0 section is generated with the same `cliff.toml` from the existing tags. The v0.1.0 tag holds two export commits from the private development repository, so the 0.1.0 section is one hand-written entry.
 - `scripts/docs-policy.json` classifies `CHANGELOG.md`, so `python3 scripts/docs.py check` passes.
 - The GitHub release keeps the runbook's notes step: a short summary for players and authors written by the maintainer, with the generated section for the version below it.
 
@@ -83,7 +84,7 @@ The App gets no bypass in any ruleset. The release workflow mints a token with `
 
 - a title with `!` or a `BREAKING CHANGE:` footer bumps the minor version;
 - any other `feat`, `fix` or `perf` bumps the patch;
-- a release with only `docs`, `test`, `ci`, `build` or `chore` entries still bumps the patch if the maintainer merges it.
+- a release with only `docs`, `test`, `ci`, `build` or `chore` entries still bumps the patch if the maintainer merges it. Whether release-plz opens a release pull request when no commit since the last tag changes `engine/` or `cli/` is §7 fact 6.
 
 *Decided 2026-12-17:* cargo-semver-checks does not fail the release pull request. A break it finds raises the bump to the minor version, and the result shows in the release pull request's body, as [release-plz: semver check](https://release-plz.dev/docs/semver-check) documents.
 
@@ -98,6 +99,9 @@ Facts 1–4 are confirmed in the build with a local `release-plz update` run tha
 3. That one root `CHANGELOG.md` can hold the entries of both crates, and which setting does this.
 4. That release-plz finds the 0.2.0 baseline on crates.io for both crates with `publish = false`.
 5. That the App can create a tag under the tag ruleset without the Administration permission. release-plz documents that permission for protected tags; the ruleset blocks only deletion and update.
+6. Whether release-plz opens a release pull request when every commit since the last tag leaves `engine/` and `cli/` unchanged, such as a player-only fix. Confirmed by the first release period that has such a gap. Until then, if no release pull request appears, the maintainer checks this first.
+
+Results from #336 (release-plz 0.5.0, 2026-12-17): fact 1 holds with no `custom_minor_increment_regex` (`feat!:` gave 0.2.0 to 0.3.0); fact 2 holds; fact 3 no longer applies, because git-cliff writes the changelog (§5); fact 4 holds.
 
 ## 8. Changes to existing pages
 
