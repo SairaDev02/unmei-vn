@@ -1,6 +1,6 @@
 keiko 1
 # W1 (the Settings walk, both doors): the focused row is scrolled wholly into
-# the viewport. Down to Clear key and the eleven steps back up to Master are the
+# the viewport. Down to Clear key and the twelve steps back up to Master are the
 # walk the merge left scrolled down; the wrap at both ends is the second symptom.
 # Every leg draws a frame, so the focus check's visibility half fails the case if
 # any step leaves the focused row cut at viewport's edge (spec §15 rules 59-63).
@@ -26,7 +26,9 @@ press ArrowDown
 press ArrowDown
 press ArrowDown
 press ArrowDown
+press ArrowDown
 expect control settings.clear-key focused
+press ArrowUp
 press ArrowUp
 press ArrowUp
 press ArrowUp
@@ -66,9 +68,11 @@ press ArrowDown
 press ArrowDown
 press ArrowDown
 press ArrowDown
+press ArrowDown
 expect control settings.clear-key focused
 press ArrowDown
 expect control overlay.exit-to-title focused
+press ArrowUp
 press ArrowUp
 press ArrowUp
 press ArrowUp

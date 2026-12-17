@@ -43,6 +43,8 @@ pub enum MenuAction {
     AudioSlider(AudioControl),
     /// Toggle the audio mute.
     AudioMute,
+    /// Toggle the Voice blips switch (`audio.voice_blips`).
+    VoiceBlips,
     /// Open the audio-only Reset confirmation.
     AudioReset,
     /// Focus (and, under a drag, step) the Text-speed control.
@@ -141,6 +143,7 @@ pub(crate) fn action_for_focus(focus: MenuFocus) -> MenuAction {
         MenuFocus::AudioMusic => MenuAction::AudioSlider(AudioControl::Music),
         MenuFocus::AudioSfx => MenuAction::AudioSlider(AudioControl::Sfx),
         MenuFocus::AudioMute => MenuAction::AudioMute,
+        MenuFocus::VoiceBlips => MenuAction::VoiceBlips,
         MenuFocus::AudioReset => MenuAction::AudioReset,
         MenuFocus::TextSpeed => MenuAction::TextSpeed,
         MenuFocus::PlayAuto => MenuAction::PlayAuto,
@@ -371,6 +374,12 @@ pub(super) fn apply(
             if menu.view == MenuView::Settings && menu.confirm.is_none() {
                 menu.focus = MenuFocus::AudioMute;
                 settings.toggle_mute();
+            }
+        }
+        MenuAction::VoiceBlips => {
+            if menu.view == MenuView::Settings && menu.confirm.is_none() {
+                menu.focus = MenuFocus::VoiceBlips;
+                settings.toggle_voice_blips();
             }
         }
         MenuAction::AudioReset => {

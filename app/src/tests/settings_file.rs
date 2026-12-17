@@ -163,7 +163,7 @@ fn audio_reset_confirms_once_resets_only_audio_and_never_deletes_the_file() {
     let mut app = app_for_pack(pack_root.clone());
 
     open_settings(&mut app);
-    focus_down(&mut app, 4);
+    focus_down(&mut app, 5);
     assert_eq!(menu(&app).focus, MenuFocus::AudioReset);
     press_and_update(&mut app, KeyCode::Enter);
     assert_eq!(menu(&app).confirm, Some(ConfirmKind::ResetAudio));
@@ -296,8 +296,8 @@ fn the_play_switches_toggle_auto_and_fullscreen_and_persist_on_leave() {
     let mut app = app_for_pack(pack_root.clone());
     open_settings(&mut app);
 
-    // Master -> PlayAuto is six rows down (Text speed precedes it).
-    focus_down(&mut app, 6);
+    // Master -> PlayAuto is seven rows down (Voice blips and Text speed precede it).
+    focus_down(&mut app, 7);
     assert_eq!(menu(&app).focus, MenuFocus::PlayAuto);
     press_and_update(&mut app, KeyCode::Enter);
     assert!(app.world().resource::<SettingsState>().auto());
@@ -465,7 +465,7 @@ fn play_reset_confirms_once_resets_only_play_and_persists_on_leave() {
     let mut app = app_for_pack(pack_root.clone());
 
     open_settings(&mut app);
-    focus_down(&mut app, 8);
+    focus_down(&mut app, 9);
     assert_eq!(menu(&app).focus, MenuFocus::PlayReset);
     press_and_update(&mut app, KeyCode::Enter);
     assert_eq!(menu(&app).confirm, Some(ConfirmKind::ResetPlay));
@@ -590,6 +590,7 @@ fn the_settings_keyboard_model_moves_controls_and_steps_sliders() {
         MenuFocus::AudioMusic,
         MenuFocus::AudioSfx,
         MenuFocus::AudioMute,
+        MenuFocus::VoiceBlips,
         MenuFocus::AudioReset,
         MenuFocus::TextSpeed,
         MenuFocus::PlayAuto,
@@ -695,7 +696,7 @@ fn a_plugin_text_speed_applies_only_to_a_player_who_never_set_one() {
     );
 
     open_settings(&mut app);
-    focus_down(&mut app, 5);
+    focus_down(&mut app, 6);
     assert_eq!(menu(&app).focus, MenuFocus::TextSpeed);
     assert_eq!(
         settings_switch_text(&mut app, SettingsLabelKind::TextSpeed),
@@ -756,4 +757,133 @@ fn a_stored_text_speed_outranks_the_plugins_suggestion() {
             "a stored {stored} wins, Instant included"
         );
     }
+}
+
+/// Spec §7 and §14 rule 11: the Voice blips switch is on by default, sits in
+/// the audio group after Mute, toggles nothing else in the mix, and persists as
+/// `audio.voice_blips` written only when it is off.
+#[test]
+fn voice_blips_toggles_alone_and_persists_as_audio_voice_blips() {
+    let pack = temp_pack();
+    let pack_root = pack.path().join("pack");
+    let path = settings::settings_path_for(&pack_root);
+    let mut app = app_for_pack(pack_root.clone());
+    assert!(
+        app.world().resource::<SettingsState>().voice_blips(),
+        "a fresh install has Voice blips on"
+    );
+    assert!(
+        !settings::save(&pack_root, &settings::Settings::default())
+            .map(|()| std::fs::read_to_string(&path).unwrap())
+            .unwrap()
+            .contains("voice_blips"),
+        "the default mix writes no voice_blips key"
+    );
+    std::fs::remove_file(&path).unwrap();
+
+    open_settings(&mut app);
+    focus_down(&mut app, 4);
+    assert_eq!(menu(&app).focus, MenuFocus::VoiceBlips);
+    assert_eq!(
+        settings_switch_text(&mut app, SettingsLabelKind::VoiceBlips),
+        "On"
+    );
+    press_and_update(&mut app, KeyCode::Enter);
+    assert!(!app.world().resource::<SettingsState>().voice_blips());
+    assert_eq!(
+        settings_switch_text(&mut app, SettingsLabelKind::VoiceBlips),
+        "Off"
+    );
+    assert_eq!(
+        settings::AudioSettings {
+            voice_blips: true,
+            ..audio(&app)
+        },
+        settings::AudioSettings::default(),
+        "toggling blips changes no other audio field"
+    );
+    press_and_update(&mut app, KeyCode::Space);
+    press_and_update(&mut app, KeyCode::Space);
+    assert!(!app.world().resource::<SettingsState>().voice_blips());
+    assert!(
+        app.world().resource::<SettingsState>().dirty,
+        "the toggle waits for a flush point"
+    );
+
+    press_and_update(&mut app, KeyCode::Escape);
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert!(
+        text.contains("voice_blips: false"),
+        "leaving writes the switch off: {text}"
+    );
+    assert!(
+        !settings::load(&pack_root).settings.audio.voice_blips,
+        "the file round-trips the off switch"
+    );
+
+    let fresh = app_for_pack(pack_root.clone());
+    assert!(
+        !fresh.world().resource::<SettingsState>().voice_blips(),
+        "the next boot keeps Voice blips off"
+    );
+}
+
+/// Spec §7: an older settings file with no `audio.voice_blips` key loads with
+/// blips on, and a file off the switch is the only one that carries the key.
+#[test]
+fn an_older_settings_file_loads_with_voice_blips_on() {
+    let pack = temp_pack();
+    let pack_root = pack.path().join("pack");
+    let path = settings::settings_path_for(&pack_root);
+    std::fs::write(
+        &path,
+        "(audio: (master: 0.5, music: 0.5, sfx: 0.5, muted: true))",
+    )
+    .unwrap();
+    let loaded = settings::load(&pack_root).settings;
+    assert!(
+        loaded.audio.voice_blips,
+        "a file written before the switch existed loads with blips on"
+    );
+    assert!(loaded.audio.muted);
+
+    let app = app_for_pack(pack_root.clone());
+    assert!(app.world().resource::<SettingsState>().voice_blips());
+    let off = settings::Settings {
+        audio: settings::AudioSettings {
+            voice_blips: false,
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    settings::save(&pack_root, &off).unwrap();
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert!(text.contains("voice_blips: false"), "{text}");
+    assert!(
+        !settings::load(&pack_root).settings.audio.voice_blips,
+        "a stored off switch round-trips"
+    );
+    let reloaded = app_for_pack(pack_root);
+    assert!(!reloaded.world().resource::<SettingsState>().voice_blips());
+}
+
+/// Spec §7: Reset audio resets the whole audio section, so it returns the Voice
+/// blips switch to on along with the mix and mute.
+#[test]
+fn reset_audio_returns_voice_blips_to_on() {
+    let pack = temp_pack();
+    let pack_root = pack.path().join("pack");
+    let mut app = app_for_pack(pack_root);
+    open_settings(&mut app);
+    focus_down(&mut app, 4);
+    press_and_update(&mut app, KeyCode::Enter);
+    assert!(!app.world().resource::<SettingsState>().voice_blips());
+
+    focus_down(&mut app, 1);
+    assert_eq!(menu(&app).focus, MenuFocus::AudioReset);
+    press_and_update(&mut app, KeyCode::Enter);
+    press_and_update(&mut app, KeyCode::Enter);
+    assert_eq!(menu(&app).confirm, None);
+    assert!(app.world().resource::<SettingsState>().voice_blips());
+    assert_eq!(audio(&app), settings::AudioSettings::default());
 }

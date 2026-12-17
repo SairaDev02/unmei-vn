@@ -108,6 +108,14 @@ pub(in crate::presentation) fn settings_body(
     mount_switch(
         parent,
         &rendered,
+        "settings.voice-blips",
+        SettingsLabelKind::VoiceBlips,
+        voice_blips(settings),
+        faces,
+    );
+    mount_switch(
+        parent,
+        &rendered,
         "settings.auto",
         SettingsLabelKind::Auto,
         auto(settings),
@@ -149,6 +157,10 @@ pub(in crate::presentation) fn settings_scroll(commands: &mut Commands, rendered
 
 fn muted(settings: Option<&SettingsState>) -> bool {
     settings.is_some_and(|state| state.muted())
+}
+
+fn voice_blips(settings: Option<&SettingsState>) -> bool {
+    settings.is_some_and(|state| state.voice_blips())
 }
 
 fn auto(settings: Option<&SettingsState>) -> bool {
@@ -218,6 +230,7 @@ impl Bind for Settings<'_> {
         match name {
             "settings.heading" => Some(Words::new("settings.heading")),
             "settings.mute" => Some(Words::new("settings.control.mute")),
+            "settings.voice-blips" => Some(Words::new("settings.voice-blips")),
             "settings.reset-audio" => Some(Words::new("settings.control.reset-audio")),
             "settings.text-speed" => Some(Words::new("settings.control.text-speed")),
             "settings.auto" => Some(Words::new("settings.control.auto")),
@@ -248,6 +261,7 @@ impl Bind for Settings<'_> {
         match name {
             "settings.back" => Some(MenuAction::BackToSlots),
             "settings.mute" => Some(MenuAction::AudioMute),
+            "settings.voice-blips" => Some(MenuAction::VoiceBlips),
             "settings.reset-audio" => Some(MenuAction::AudioReset),
             "settings.text-speed" => Some(MenuAction::TextSpeed),
             "settings.auto" => Some(MenuAction::PlayAuto),
@@ -264,6 +278,10 @@ impl Bind for Settings<'_> {
         match name {
             "settings.mute" => ControlState {
                 lit: muted(self.settings),
+                ..default()
+            },
+            "settings.voice-blips" => ControlState {
+                lit: voice_blips(self.settings),
                 ..default()
             },
             "settings.auto" => ControlState {

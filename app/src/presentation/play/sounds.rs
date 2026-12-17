@@ -23,14 +23,24 @@ use crate::presentation::render::UiLook;
 use crate::Runtime;
 
 /// The plugin in force's interface sounds: each event's file and the decoded
-/// source it plays from.
+/// source it plays from, and the same for every speaker entry's `blip`, keyed by
+/// the file the entry names (sounds and speaker style spec §2, §6).
 #[derive(Resource, Default)]
-pub(crate) struct InterfaceSounds(BTreeMap<InterfaceEvent, PluginSound>);
+pub(crate) struct InterfaceSounds {
+    events: BTreeMap<InterfaceEvent, PluginSound>,
+    blips: BTreeMap<String, PluginSound>,
+}
 
 impl InterfaceSounds {
     /// The sound `event` plays, when the plugin in force declares one.
     pub(crate) fn get(&self, event: InterfaceEvent) -> Option<&PluginSound> {
-        self.0.get(&event)
+        self.events.get(&event)
+    }
+
+    /// The sound the speaker entry naming `file` blips with, when the plugin in
+    /// force declares one.
+    pub(crate) fn blip(&self, file: &str) -> Option<&PluginSound> {
+        self.blips.get(file)
     }
 }
 
@@ -56,16 +66,16 @@ pub(crate) fn resolve_interface_sounds(
         return;
     };
     let folder = DirSource::open(&runtime.pack_root.join("ui")).ok();
-    let mut sounds = BTreeMap::new();
+    let mut events = BTreeMap::new();
     for event in InterfaceEvent::ALL {
-        let Some(file) = look.sound(event.name()) else {
+        let Some(file) = event.name().and_then(|name| look.sound(name)) else {
             continue;
         };
         let source = match (folder.as_ref(), sources.as_deref_mut()) {
             (Some(folder), Some(sources)) => decode(folder, file, sources, &mut failures),
             _ => None,
         };
-        sounds.insert(
+        events.insert(
             event,
             PluginSound {
                 file: file.to_string(),
@@ -73,7 +83,21 @@ pub(crate) fn resolve_interface_sounds(
             },
         );
     }
-    commands.insert_resource(InterfaceSounds(sounds));
+    let mut blips = BTreeMap::new();
+    for file in look.blip_files() {
+        let source = match (folder.as_ref(), sources.as_deref_mut()) {
+            (Some(folder), Some(sources)) => decode(folder, file, sources, &mut failures),
+            _ => None,
+        };
+        blips.insert(
+            file.to_string(),
+            PluginSound {
+                file: file.to_string(),
+                source,
+            },
+        );
+    }
+    commands.insert_resource(InterfaceSounds { events, blips });
 }
 
 /// The sound `file` holds, or the one report a file that will not read or decode

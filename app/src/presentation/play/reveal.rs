@@ -119,6 +119,17 @@ impl TextReveal {
         line.progress += delta.max(0.0) / speed;
     }
 
+    /// Whether `wait` is the armed line and still revealing character by
+    /// character: paced (not Instant) and not completed at once by a press. Only
+    /// a character-aging reveal sounds voice blips (sounds and speaker style
+    /// spec §6).
+    pub(crate) fn is_revealing(&self, wait: &Wait, speed: f32) -> bool {
+        match &self.line {
+            Some(line) => speed > 0.0 && !line.completed && self.is_current(wait),
+            None => false,
+        }
+    }
+
     /// Complete the armed line: the one press that consumes a revealing line.
     pub(crate) fn complete(&mut self, speed: f32) {
         if let Some(line) = &mut self.line {

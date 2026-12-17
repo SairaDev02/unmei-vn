@@ -63,6 +63,12 @@ impl SettingsState {
         self.settings.audio.muted
     }
 
+    /// Whether a speaker's voice blips play (sounds and speaker style spec §6,
+    /// §7).
+    pub fn voice_blips(&self) -> bool {
+        self.settings.audio.voice_blips
+    }
+
     /// Whether auto mode is on.
     pub fn auto(&self) -> bool {
         self.settings.play.auto
@@ -155,8 +161,17 @@ impl SettingsState {
         self.dirty = true;
     }
 
+    /// Flip the Voice blips switch. It silences voice blips alone; every other
+    /// interface sound still plays (sounds and speaker style spec §6, §7).
+    pub fn toggle_voice_blips(&mut self) {
+        self.settings.audio.voice_blips = !self.settings.audio.voice_blips;
+        self.dirty = true;
+    }
+
     /// Reset the `audio` section only: `master`/`music`/`sfx` → `1.0`, `muted`
-    /// → `false`. `play` is untouched, and the file is never deleted.
+    /// → `false`, `voice_blips` → `true` (the section's default, so Reset audio
+    /// clears the switch along with the mix). `play` is untouched, and the file
+    /// is never deleted.
     pub fn reset_audio(&mut self) {
         self.settings.audio = AudioSettings::default();
         self.dirty = true;

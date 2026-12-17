@@ -80,6 +80,7 @@ pub(crate) fn check_settings_rows_ring_their_panels(world: &mut World, harness: 
     for action in [
         MenuAction::TextSpeed,
         MenuAction::AudioMute,
+        MenuAction::VoiceBlips,
         MenuAction::PlayAuto,
         MenuAction::PlayFullscreen,
     ] {

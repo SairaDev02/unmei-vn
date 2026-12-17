@@ -36,6 +36,7 @@ pub fn focus_ids() -> Vec<(MenuFocus, &'static str)> {
         (MenuFocus::AudioMusic, "settings.music"),
         (MenuFocus::AudioSfx, "settings.sfx"),
         (MenuFocus::AudioMute, "settings.mute"),
+        (MenuFocus::VoiceBlips, "settings.voice-blips"),
         (MenuFocus::AudioReset, "settings.reset-audio"),
         (MenuFocus::TextSpeed, "settings.text-speed"),
         (MenuFocus::PlayAuto, "settings.auto"),

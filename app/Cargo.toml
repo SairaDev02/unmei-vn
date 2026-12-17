@@ -46,6 +46,7 @@ wgpu = { version = "29", default-features = false }
 # A frame is written as a PNG (spec §13). `image` is already in the graph
 # through `bevy_image`, with the same `png` feature enabled.
 image = { version = "0.25", default-features = false, features = ["png"] }
+unicode-general-category = "1.1.0"
 
 [dev-dependencies]
 bevy = { version = "0.19", features = ["debug"] }

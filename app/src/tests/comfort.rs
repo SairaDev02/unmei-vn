@@ -389,7 +389,7 @@ fn the_text_speed_control_walks_the_named_ladder_and_persists_on_leave() {
     let pack_root = pack.path().join("pack");
     let mut app = app_for_pack(pack_root.clone());
     open_settings(&mut app);
-    focus_down(&mut app, 5); // Master -> Text speed
+    focus_down(&mut app, 6); // Master -> Text speed
     assert_eq!(menu(&app).focus, MenuFocus::TextSpeed);
     assert_eq!(
         settings_switch_text(&mut app, SettingsLabelKind::TextSpeed),
@@ -901,7 +901,7 @@ fn the_auto_hotkey_and_settings_switch_stay_in_sync_and_flush_later() {
     );
 
     // The Settings switch and the hotkey share one toggle.
-    focus_down(&mut app, 6); // Master -> PlayAuto
+    focus_down(&mut app, 7); // Master -> PlayAuto
     assert_eq!(menu(&app).focus, MenuFocus::PlayAuto);
     press_and_update(&mut app, KeyCode::Enter);
     assert!(!auto_on(&app), "the switch turns auto off");

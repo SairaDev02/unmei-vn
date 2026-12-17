@@ -52,6 +52,11 @@ pub(crate) enum InterfaceEvent {
     SaveDone,
     /// A load completed. A failed load sends nothing.
     LoadDone,
+    /// A voice blip: one revealed character's sound, the speaker entry's `blip`
+    /// (sounds and speaker style spec §6). It is one event of its own on the
+    /// SFX channel — a new blip replaces the last — and no manifest `sounds`
+    /// key, so [`Self::name`] answers `None` and [`Self::ALL`] leaves it out.
+    VoiceBlip,
 }
 
 impl InterfaceEvent {
@@ -71,22 +76,33 @@ impl InterfaceEvent {
     ];
 
     /// The event's `sounds` key: the name the plugin's manifest writes and the
-    /// engine's own [`EVENTS`](unmei_engine::ui::EVENTS) list holds.
-    pub(crate) fn name(self) -> &'static str {
+    /// engine's own [`EVENTS`](unmei_engine::ui::EVENTS) list holds. `None` for
+    /// [`InterfaceEvent::VoiceBlip`], whose file is the speaker entry's `blip`.
+    pub(crate) fn name(self) -> Option<&'static str> {
         match self {
-            InterfaceEvent::ChoicePick => "choice.pick",
-            InterfaceEvent::FocusMove => "focus.move",
-            InterfaceEvent::ControlPress => "control.press",
-            InterfaceEvent::MenuOpen => "menu.open",
-            InterfaceEvent::MenuClose => "menu.close",
-            InterfaceEvent::MenuBack => "menu.back",
-            InterfaceEvent::ConfirmShow => "confirm.show",
-            InterfaceEvent::LineAdvance => "line.advance",
-            InterfaceEvent::DecisionResolve => "decision.resolve",
-            InterfaceEvent::SaveDone => "save.done",
-            InterfaceEvent::LoadDone => "load.done",
+            InterfaceEvent::ChoicePick => Some("choice.pick"),
+            InterfaceEvent::FocusMove => Some("focus.move"),
+            InterfaceEvent::ControlPress => Some("control.press"),
+            InterfaceEvent::MenuOpen => Some("menu.open"),
+            InterfaceEvent::MenuClose => Some("menu.close"),
+            InterfaceEvent::MenuBack => Some("menu.back"),
+            InterfaceEvent::ConfirmShow => Some("confirm.show"),
+            InterfaceEvent::LineAdvance => Some("line.advance"),
+            InterfaceEvent::DecisionResolve => Some("decision.resolve"),
+            InterfaceEvent::SaveDone => Some("save.done"),
+            InterfaceEvent::LoadDone => Some("load.done"),
+            InterfaceEvent::VoiceBlip => None,
         }
     }
+}
+
+/// A voice blip's sound: the `.ogg` file the speaker's `speakers` entry names,
+/// sent for a revealed character the 50 ms gate allows (sounds and speaker style
+/// spec §6). Its event is [`InterfaceEvent::VoiceBlip`]; this message carries
+/// the file that event plays, which is not the manifest's.
+#[derive(Message, Debug, Clone, PartialEq, Eq)]
+pub(crate) struct VoiceBlip {
+    pub(crate) file: String,
 }
 
 impl MenuAction {

@@ -32,12 +32,25 @@ const TOKENS: &str = r#"(
 
 /// One plugin: the tokens file, then each `(id, tree)` as `surfaces/<id>.ron`.
 fn load(manifest: &str, surfaces: &[(String, String)]) -> PluginOutcome {
+    load_with_tokens(manifest, TOKENS, surfaces, &[])
+}
+
+/// One plugin whose token file is `tokens` and which ships `files` beside it.
+fn load_with_tokens(
+    manifest: &str,
+    tokens: &str,
+    surfaces: &[(String, String)],
+    files_extra: &[(&str, &[u8])],
+) -> PluginOutcome {
     let mut files: Vec<(String, Vec<u8>)> = vec![
         ("plugin.ron".to_string(), manifest.as_bytes().to_vec()),
-        ("tokens.ron".to_string(), TOKENS.as_bytes().to_vec()),
+        ("tokens.ron".to_string(), tokens.as_bytes().to_vec()),
     ];
     for (id, tree) in surfaces {
         files.push((format!("surfaces/{id}.ron"), tree.as_bytes().to_vec()));
+    }
+    for (path, bytes) in files_extra {
+        files.push(((*path).to_string(), bytes.to_vec()));
     }
     ui::load_from(&ui::MemorySource::new(&ui::FOLDER, files))
 }
@@ -129,7 +142,7 @@ fn spec_children(spec: &SurfaceSpec, optional: bool) -> Vec<String> {
     if optional {
         children.extend(spec.optional_slots.iter().map(|name| slot(name)));
     }
-    for control in spec.controls {
+    for control in spec.controls.iter().chain(spec.blip_controls.iter()) {
         // A control a placed list's item template carries is placed there, and
         // one that is also a required slot is already placed above.
         let in_list = spec
@@ -194,7 +207,7 @@ fn every_surface_has_one_table_in_the_surface_order() {
 #[test]
 fn the_tables_name_keiko_controls_and_required_slots() {
     for spec in ui::SURFACES {
-        for control in spec.controls {
+        for control in spec.controls.iter().chain(spec.blip_controls.iter()) {
             assert!(
                 unmei_engine::keiko::is_control_id(control),
                 "{} names the control `{control}`, which Keiko does not have",
@@ -256,6 +269,7 @@ fn no_table_lists_one_name_twice() {
             spec.slots,
             spec.optional_slots,
             spec.controls,
+            spec.blip_controls,
             spec.copy_keys,
         ] {
             let mut seen = BTreeSet::new();
@@ -369,6 +383,105 @@ fn a_missing_required_control_fails() {
         "the message names the control: {}",
         messages(&outcome)
     );
+}
+
+/// A token file whose `speakers` map sets one entry's `blip`.
+const BLIP_TOKENS: &str = r#"(
+    colors: {
+        "ink": (r: 0.9, g: 0.9, b: 0.9, a: 1.0),
+    },
+    typography: {
+        "body": (face: "IBM Plex Sans", weight: 400, size_px: 25.0, line_height_px: 38.0),
+    },
+    speakers: {
+        "ace": (blip: "sfx/blip.ogg"),
+    },
+)"#;
+
+/// A whole Ogg stream's first page: the capture pattern, a one-segment table and
+/// the 30-byte Vorbis identification header.
+fn ogg_vorbis() -> Vec<u8> {
+    let mut packet = b"\x01vorbis".to_vec();
+    packet.extend_from_slice(&0u32.to_le_bytes());
+    packet.push(2);
+    packet.extend_from_slice(&44_100u32.to_le_bytes());
+    packet.extend_from_slice(&[0; 12]);
+    packet.push(0xB8);
+    packet.push(1);
+
+    let mut bytes = b"OggS".to_vec();
+    bytes.push(0);
+    bytes.push(0x02);
+    bytes.extend_from_slice(&[0; 8]);
+    bytes.extend_from_slice(&[0; 4]);
+    bytes.extend_from_slice(&[0; 4]);
+    bytes.extend_from_slice(&[0; 4]);
+    bytes.push(1);
+    bytes.push(u8::try_from(packet.len()).expect("a packet one lacing byte states"));
+    bytes.extend_from_slice(&packet);
+    bytes
+}
+
+/// Spec §7 and §14 rule 11: `settings.voice-blips` is a Settings control a tree
+/// must place only when the plugin blips. A plugin whose speaker sets a `blip`
+/// whose Settings tree leaves the control out is `ui.slot.missing`; the same
+/// plugin placing it loads, and a plugin that blips nothing may leave it out or
+/// draw it.
+#[test]
+fn a_blip_control_is_required_only_when_the_plugin_blips() {
+    let blip = ogg_vorbis();
+    let file: &[(&str, &[u8])] = &[("sfx/blip.ogg", &blip)];
+
+    for id in ["settings", "title-settings"] {
+        let surface = spec(id);
+        let children: Vec<String> = spec_children(surface, false)
+            .into_iter()
+            .filter(|child| child != &slot("settings.voice-blips"))
+            .collect();
+        let tree = root(&children);
+        let blipping = load_with_tokens(
+            MANIFEST,
+            BLIP_TOKENS,
+            &[(id.to_string(), tree.clone())],
+            file,
+        );
+        assert_eq!(
+            reported(&blipping),
+            [(
+                format!("ui/surfaces/{id}.ron"),
+                String::new(),
+                "ui.slot.missing".to_string()
+            )],
+            "{id}: {}",
+            messages(&blipping)
+        );
+        assert!(
+            messages(&blipping).contains("settings.voice-blips"),
+            "{id}: the message names the control: {}",
+            messages(&blipping)
+        );
+
+        let drawn = load_with_tokens(
+            MANIFEST,
+            BLIP_TOKENS,
+            &[(id.to_string(), spec_tree(surface, false, &[]))],
+            file,
+        );
+        assert_eq!(
+            reported(&drawn),
+            [],
+            "{id}: a blipping plugin that draws the control loads: {}",
+            messages(&drawn)
+        );
+
+        let quiet = load_with_tokens(MANIFEST, TOKENS, &[(id.to_string(), tree)], &[]);
+        assert_eq!(
+            reported(&quiet),
+            [],
+            "{id}: a plugin that blips nothing may leave the control out: {}",
+            messages(&quiet)
+        );
+    }
 }
 
 /// A required control is placed by the list that declares it as an item control,

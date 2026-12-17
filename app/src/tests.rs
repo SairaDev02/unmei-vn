@@ -85,3 +85,4 @@ mod timeline;
 mod timeline_tree;
 mod title;
 mod typography;
+mod voice_blips;

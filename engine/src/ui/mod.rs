@@ -214,7 +214,8 @@ pub fn load_from(source: &dyn Source) -> PluginOutcome {
         return PluginOutcome::failed(findings);
     }
 
-    slots::check(&surfaces, &mut findings);
+    let blips = tokens.speakers.values().any(|style| style.blip.is_some());
+    slots::check(&surfaces, blips, &mut findings);
     if stops(&findings) {
         return PluginOutcome::failed(findings);
     }
