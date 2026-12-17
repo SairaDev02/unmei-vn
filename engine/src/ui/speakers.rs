@@ -247,45 +247,31 @@ pub(super) fn check_files(source: &dyn Source, tokens: &Tokens, findings: &mut V
 
 /// The findings the pack gives a plugin's speaker styles (spec §4, §10): two keys
 /// that name one speaker are an error, and a key no say-line's speaker matches in
-/// any scene is one warning. The error reports alone, as the profile's voices do,
-/// so nothing is guessed beside it.
+/// any scene is one warning. Both rules report, per key in key order, so a
+/// collision never hides the unmatched warnings the same plugin earns.
 pub fn speaker_findings(plugin: &UiPlugin, pack: &Pack) -> Vec<Finding> {
     let cast = Speakers::new(&pack.npcs);
     let file = FOLDER.display(FILE);
     let keys: Vec<&String> = plugin.tokens.speakers.keys().collect();
-
-    let mut findings = key_collisions(&keys, &cast, &file);
-    if !findings.is_empty() {
-        return findings;
-    }
-    for key in keys {
-        if spoken(&cast, pack, key) {
-            continue;
-        }
-        findings.push(Finding::warning(
-            file.clone(),
-            Location::Field(format!("speakers.{key}")),
-            rules::UI_SPEAKER_UNMATCHED,
-            format!("no say-line is spoken by `{key}`"),
-        ));
-    }
-    findings
-}
-
-/// Two keys that name one speaker are one style written twice, reported on the
-/// later of the two in key order.
-fn key_collisions(keys: &[&String], cast: &Speakers<'_>, file: &str) -> Vec<Finding> {
     let mut findings = Vec::new();
     for (index, key) in keys.iter().enumerate() {
-        let earlier = keys[..index]
+        if let Some(earlier) = keys[..index]
             .iter()
-            .find(|earlier| cast.applies(key, earlier));
-        if let Some(earlier) = earlier {
+            .find(|earlier| cast.applies(key, earlier))
+        {
             findings.push(Finding::new(
-                file,
+                file.clone(),
                 Location::Field(format!("speakers.{key}")),
                 rules::UI_SPEAKER_INVALID,
                 format!("the speaker keys `{earlier}` and `{key}` name the same speaker"),
+            ));
+        }
+        if !spoken(&cast, pack, key) {
+            findings.push(Finding::warning(
+                file.clone(),
+                Location::Field(format!("speakers.{key}")),
+                rules::UI_SPEAKER_UNMATCHED,
+                format!("no say-line is spoken by `{key}`"),
             ));
         }
     }

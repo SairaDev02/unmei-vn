@@ -21,10 +21,11 @@ pub struct Settings {
 }
 
 impl Settings {
-    /// Clamp every stored amplitude and the reveal pace, and replace
-    /// non-finite ones with the field default. A pace the player has never set
-    /// stays unset. Applied on load only; the menu writes already-clamped
-    /// values.
+    /// Clamp every stored amplitude into `0.0..=1.0`, replacing a non-finite one
+    /// with the field default, and clamp the stored reveal pace into the ladder's
+    /// range, a non-finite one becoming Instant (`0.0`) and counting as set. A
+    /// pace the player has never set stays unset. Applied on load only; the menu
+    /// writes already-clamped values.
     fn normalise(&mut self) {
         let default = AudioSettings::default();
         self.audio.master = normalise_amplitude(self.audio.master, default.master);

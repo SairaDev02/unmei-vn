@@ -152,7 +152,7 @@ fn a_plugins_sound_is_requested_for_its_event() {
 
 #[test]
 fn every_event_name_is_one_of_the_engines_eleven() {
-    let mut named: Vec<&str> = InterfaceEvent::ALL
+    let named: Vec<&str> = InterfaceEvent::ALL
         .iter()
         .map(|event| {
             event
@@ -160,12 +160,15 @@ fn every_event_name_is_one_of_the_engines_eleven() {
                 .expect("a manifest event names its `sounds` key")
         })
         .collect();
-    named.sort_unstable();
-    let mut events = unmei_engine::ui::EVENTS;
-    events.sort_unstable();
     assert_eq!(
-        named, events,
-        "a `sounds` key names one of the eleven events the engine lists (spec §2)"
+        named,
+        unmei_engine::ui::EVENTS,
+        "the player's events name the engine's eleven keys, in the engine's own order (spec §1, §2)"
+    );
+    assert_eq!(
+        InterfaceEvent::VoiceBlip.name(),
+        None,
+        "a voice blip is the speaker entry's `blip`, never a `sounds` key"
     );
 }
 

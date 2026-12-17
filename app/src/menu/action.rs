@@ -359,7 +359,7 @@ pub(super) fn apply(
             // The picker is a save-mode surface: re-check the card's visibility
             // so a mode switch under an open picker cannot still import.
             if menu.picker.is_some() && legacy_visible(menu) && matches!(slot, Slot::Manual(_)) {
-                import_legacy(menu, session, slot);
+                completed = import_legacy(menu, session, slot);
             }
         }
         MenuAction::LegacyCancel => {

@@ -12,8 +12,9 @@
 //! by dragging a slider. A missing file is defaults in memory and nothing
 //! written; a malformed one is *all* defaults plus a warning (row 19) with the
 //! bytes left untouched; out-of-range amplitudes clamp into `0.0..=1.0`, an
-//! out-of-range `text_speed` clamps into `0.0..=0.08`, and non-finite ones take
-//! the field default. A `text_speed` key is present exactly when the player
+//! out-of-range `text_speed` clamps into `0.0..=0.08`, a non-finite amplitude
+//! takes the field default, and a non-finite `text_speed` becomes Instant (`0.0`)
+//! and counts as set. A `text_speed` key is present exactly when the player
 //! chose a pace, Instant included, so its absence is the one state a plugin's
 //! suggested speed may fill. The startup read is done by `main` before the app
 //! exists — the loaded values ride in on [`StartupSettings`] and

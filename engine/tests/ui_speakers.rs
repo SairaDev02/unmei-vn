@@ -217,6 +217,36 @@ fn two_keys_naming_one_speaker_are_ui_speaker_invalid() {
     );
 }
 
+/// Spec §4: the collision error does not swallow the unmatched warnings. A
+/// plugin that writes one speaker twice and no say-line speaks reports both, per
+/// key in key order.
+#[test]
+fn a_colliding_and_unmatched_plugin_reports_both() {
+    let plugin = load("{\"ace\": (), \"Ace Tanaka\": ()}");
+    let plugin = plugin.plugin().expect("the style itself loads");
+    let findings = ui::speaker_findings(plugin, &pack(&[("ace", "Ace Tanaka")], &[&["Mira"]]));
+    assert_eq!(
+        reported(&findings),
+        [
+            (
+                "ui/tokens.ron",
+                "speakers.Ace Tanaka".to_string(),
+                "ui.speaker.unmatched"
+            ),
+            (
+                "ui/tokens.ron",
+                "speakers.ace".to_string(),
+                "ui.speaker.invalid"
+            ),
+            (
+                "ui/tokens.ron",
+                "speakers.ace".to_string(),
+                "ui.speaker.unmatched"
+            ),
+        ]
+    );
+}
+
 /// Spec §5 and §14 rule 9: `pace` runs from 0.5 to 2.0, both ends included.
 #[test]
 fn a_pace_at_either_end_loads() {

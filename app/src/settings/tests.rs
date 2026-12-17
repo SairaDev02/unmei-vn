@@ -399,6 +399,56 @@ fn a_pre_change_file_loads_unchanged_and_counts_as_never_set() {
     );
 }
 
+/// A stored non-finite pace is Instant (`Some(0.0)`): it counts as set, so a
+/// plugin's suggestion does not fill it. RON spells the non-finite floats `NaN`
+/// and `inf`, and a lowercase `nan` is a parse error instead — all defaults with
+/// a warning (row 19).
+#[test]
+fn a_non_finite_stored_text_speed_becomes_instant_and_counts_as_set() {
+    for bytes in [
+        "(play: (text_speed: NaN))",
+        "(play: (text_speed: inf))",
+        "(play: (text_speed: -inf))",
+    ] {
+        let dir = temp_pack();
+        let pack = dir.path().join("pack");
+        std::fs::write(settings_path_for(&pack), bytes).unwrap();
+
+        let loaded = load(&pack);
+        assert_eq!(
+            loaded.settings.play.text_speed,
+            Some(0.0),
+            "{bytes}: a non-finite pace becomes Instant 0.0, not the never-set None"
+        );
+        assert!(
+            loaded.warning.is_none(),
+            "{bytes}: a parseable value warns not"
+        );
+        let state = SettingsState::new(pack, loaded.settings)
+            .with_suggested_text_speed(Some(ladder_value(unmei_engine::ui::TextSpeed::Slow)));
+        assert_eq!(
+            state.text_speed(),
+            0.0,
+            "{bytes}: the stored Instant wins over the suggestion"
+        );
+        assert_eq!(state.text_speed_name(), "Instant", "{bytes}");
+    }
+
+    let dir = temp_pack();
+    let pack = dir.path().join("pack");
+    std::fs::write(settings_path_for(&pack), "(play: (text_speed: nan))").unwrap();
+    let loaded = load(&pack);
+    assert_eq!(
+        loaded.settings,
+        Settings::default(),
+        "lowercase nan is no RON float"
+    );
+    assert!(
+        loaded.warning.is_some(),
+        "so the file is row 19's all-defaults"
+    );
+}
+
 #[test]
 fn a_play_section_that_holds_text_speed_counts_as_set() {
     for (bytes, expected) in [

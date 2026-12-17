@@ -107,15 +107,21 @@ pub(crate) fn complete_load(
 
 /// The legacy import path: write the chosen manual slot from the legacy file,
 /// then rename the legacy file aside. On success the card retires (the refresh
-/// re-reads `list_slots` and `legacy_save`); on failure row 18 notices and both
-/// the card and the picker stay, so the player can pick another target.
-pub(super) fn import_legacy(menu: &mut MenuState, session: &mut SessionInput, slot: Slot) {
+/// re-reads `list_slots` and `legacy_save`) and the write reports `save.done`; on
+/// failure row 18 notices and both the card and the picker stay, so the player
+/// can pick another target.
+pub(super) fn import_legacy(
+    menu: &mut MenuState,
+    session: &mut SessionInput,
+    slot: Slot,
+) -> Option<InterfaceEvent> {
     let pack = session.pack();
     match save::import_legacy(pack, slot) {
         Ok(()) => {
             menu.picker = None;
             menu.refresh(session.pack());
             menu.focus = MenuFocus::Card(0);
+            Some(InterfaceEvent::SaveDone)
         }
         Err(error) => {
             let path = save::legacy_save_path_for(session.pack());
@@ -123,6 +129,7 @@ pub(super) fn import_legacy(menu: &mut MenuState, session: &mut SessionInput, sl
                 FailureRow::LegacyImport,
                 format!("`{}`: {error}", path.display()),
             ));
+            None
         }
     }
 }

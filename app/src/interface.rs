@@ -75,24 +75,13 @@ impl InterfaceEvent {
         InterfaceEvent::LoadDone,
     ];
 
-    /// The event's `sounds` key: the name the plugin's manifest writes and the
-    /// engine's own [`EVENTS`](unmei_engine::ui::EVENTS) list holds. `None` for
+    /// The event's `sounds` key: the name the plugin's manifest writes, read from
+    /// the engine's own [`EVENTS`](unmei_engine::ui::EVENTS) list at the event's
+    /// place in [`Self::ALL`], which is spec §1's table order. `None` for
     /// [`InterfaceEvent::VoiceBlip`], whose file is the speaker entry's `blip`.
     pub(crate) fn name(self) -> Option<&'static str> {
-        match self {
-            InterfaceEvent::ChoicePick => Some("choice.pick"),
-            InterfaceEvent::FocusMove => Some("focus.move"),
-            InterfaceEvent::ControlPress => Some("control.press"),
-            InterfaceEvent::MenuOpen => Some("menu.open"),
-            InterfaceEvent::MenuClose => Some("menu.close"),
-            InterfaceEvent::MenuBack => Some("menu.back"),
-            InterfaceEvent::ConfirmShow => Some("confirm.show"),
-            InterfaceEvent::LineAdvance => Some("line.advance"),
-            InterfaceEvent::DecisionResolve => Some("decision.resolve"),
-            InterfaceEvent::SaveDone => Some("save.done"),
-            InterfaceEvent::LoadDone => Some("load.done"),
-            InterfaceEvent::VoiceBlip => None,
-        }
+        let index = Self::ALL.iter().position(|event| *event == self)?;
+        unmei_engine::ui::EVENTS.get(index).copied()
     }
 }
 

@@ -298,6 +298,59 @@ fn a_failed_save_reports_only_its_press() {
     );
 }
 
+/// Write an importable legacy save beside the app's pack: the captured session
+/// under the legacy file's name, with no stamp.
+fn write_legacy(app: &App) {
+    let runtime = app.world().resource::<Runtime>();
+    let mut save = SaveFile::capture(&runtime.runner, &runtime.staging);
+    save.saved_at = None;
+    save::write_save(&save::legacy_save_path_for(runtime.runner.pack()), &save).unwrap();
+}
+
+/// An app in play whose pack has an importable legacy save, with the contents
+/// page open on save mode, where the Legacy card shows.
+fn at_legacy_card() -> (tempfile::TempDir, App) {
+    let pack = temp_pack();
+    let mut app = app_for_pack(pack.path().join("pack"));
+    write_legacy(&app);
+    {
+        let pack = app.world().resource::<Runtime>().runner.pack().clone();
+        app.world_mut().resource_mut::<MenuState>().refresh(&pack);
+    }
+    esc(&mut app);
+    (pack, app)
+}
+
+#[test]
+fn a_legacy_import_reports_its_press_and_the_write() {
+    let (_pack, mut app) = at_legacy_card();
+    click(&mut app, MenuAction::LegacyImport);
+    take_interface_events(&mut app);
+
+    click(&mut app, MenuAction::LegacyTarget(Slot::Manual(1)));
+    assert!(manual_path(&app).exists(), "the import wrote the slot");
+    assert_eq!(
+        take_interface_events(&mut app),
+        vec![InterfaceEvent::ControlPress, InterfaceEvent::SaveDone],
+        "the pick is the press, and the slot it writes is save.done"
+    );
+}
+
+#[test]
+fn a_failed_legacy_import_reports_only_its_press() {
+    let (_pack, mut app) = at_legacy_card();
+    std::fs::create_dir_all(manual_path(&app)).expect("a directory where the slot must go");
+    click(&mut app, MenuAction::LegacyImport);
+    take_interface_events(&mut app);
+
+    click(&mut app, MenuAction::LegacyTarget(Slot::Manual(1)));
+    assert_eq!(
+        take_interface_events(&mut app),
+        vec![InterfaceEvent::ControlPress],
+        "a failed import is silent (spec §1 save.done)"
+    );
+}
+
 #[test]
 fn a_shortcut_save_reports_the_write() {
     let pack = temp_pack();

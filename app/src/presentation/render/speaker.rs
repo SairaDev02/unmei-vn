@@ -139,8 +139,7 @@ fn tab_paint(component: &Component, base: &Paint) -> Paint {
         border: component.border,
         radius: component.radius,
         shadows: component.shadows.clone().unwrap_or_default(),
-        opacity: 1.0,
-        transform: base.transform,
+        ..base.clone()
     }
 }
 
