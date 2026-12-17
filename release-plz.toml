@@ -1,0 +1,22 @@
+[workspace]
+publish = false
+git_release_enable = false
+git_tag_enable = false
+release_always = false
+semver_check = true
+features_always_increment_minor = false
+changelog_update = false
+
+[[package]]
+name = "unmei-engine"
+version_group = "unmei"
+
+[[package]]
+name = "unmei"
+version_group = "unmei"
+git_tag_enable = true
+git_tag_name = "v{{ version }}"
+
+[[package]]
+name = "unmei-app"
+release = false
