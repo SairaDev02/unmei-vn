@@ -145,6 +145,46 @@ pub(crate) fn temp_pack() -> tempfile::TempDir {
     dir
 }
 
+/// A copy of the demo pack whose plugin declares a `speakers` map with one
+/// `(key, pace)` entry per speaker: the fixture for the per-speaker reveal pace
+/// (`docs/ui-sounds-speaker-style-spec.md` §5). The rest of the token table is
+/// the reference plugin's, so the play tree still draws.
+pub(super) fn speaker_pace_pack(paces: &[(&str, f32)]) -> tempfile::TempDir {
+    let pack = temp_pack();
+    let root = pack.path().join("pack");
+    let reference = Path::new(env!("CARGO_MANIFEST_DIR")).join("reference-plugin");
+    let ui = root.join("ui");
+    std::fs::create_dir_all(ui.join("surfaces")).unwrap();
+    std::fs::write(
+        ui.join("plugin.ron"),
+        "(\n    format_version: 1,\n    name: \"Paced\",\n)\n",
+    )
+    .unwrap();
+    let tokens = std::fs::read_to_string(reference.join("tokens.ron")).unwrap();
+    let body = tokens
+        .trim_end()
+        .strip_suffix(')')
+        .expect("the reference tokens are a RON map");
+    let entries: Vec<String> = paces
+        .iter()
+        .map(|(key, pace)| format!("        \"{key}\": (pace: {pace:?}),"))
+        .collect();
+    std::fs::write(
+        ui.join("tokens.ron"),
+        format!(
+            "{body}    speakers: {{\n{}\n    }},\n)\n",
+            entries.join("\n")
+        ),
+    )
+    .unwrap();
+    std::fs::copy(
+        reference.join("surfaces/play.ron"),
+        ui.join("surfaces/play.ron"),
+    )
+    .unwrap();
+    pack
+}
+
 pub(super) fn copy_dir(from: &Path, to: &Path) {
     std::fs::create_dir_all(to).unwrap();
     for entry in std::fs::read_dir(from).unwrap() {

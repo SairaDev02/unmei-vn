@@ -120,11 +120,24 @@ pub fn effective_amplitude(master: f32, channel: f32, muted: bool) -> f32 {
     }
 }
 
-/// The reveal pace in effect: the player's own stored value, otherwise the
-/// plugin's suggestion, otherwise Instant when no [`SettingsState`] exists (a
-/// headless host that never installed one).
+/// The player's reveal pace in effect, before a speaker's `pace` scales it: the
+/// player's own stored value, otherwise the plugin's suggestion, otherwise
+/// Instant when no [`SettingsState`] exists (a headless host that never
+/// installed one).
 pub fn effective_text_speed(settings: Option<&SettingsState>) -> f32 {
     settings.map(SettingsState::text_speed).unwrap_or(0.0)
+}
+
+/// The reveal speed for one speaker: the player's pace multiplied by that
+/// speaker's `pace` token (`docs/ui-sounds-speaker-style-spec.md` §5). Instant
+/// (`base <= 0.0`) stays Instant whatever the pace, so no multiplication turns
+/// it into a non-zero or non-finite speed.
+pub fn paced_text_speed(base: f32, pace: f32) -> f32 {
+    if base <= 0.0 {
+        0.0
+    } else {
+        base * pace
+    }
 }
 
 /// Linear amplitude → decibels, with `0.0` and every non-finite value mapped to

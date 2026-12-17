@@ -8,9 +8,10 @@ use unmei_engine::runner::Wait;
 use crate::core::{ctrl_down, ctrl_just_pressed, SkipState};
 use crate::failure::{DefensiveHold, Failures};
 use crate::menu::{self, MenuAction, MenuFocus, MenuMode, MenuState};
-use crate::presentation::play::{ChoiceButton, TextReveal};
+use crate::presentation::play::{line_speed, ChoiceButton, TextReveal};
+use crate::presentation::render::UiLook;
 use crate::read_log::ReadLogState;
-use crate::settings::{self, SettingsState};
+use crate::settings::SettingsState;
 use crate::slots::PendingAutosave;
 use crate::{InterfaceEvent, Runtime};
 
@@ -24,6 +25,7 @@ pub(crate) fn advance_say_input(
     keys: Res<ButtonInput<KeyCode>>,
     mouse: Res<ButtonInput<MouseButton>>,
     settings: Option<Res<SettingsState>>,
+    look: Option<Res<UiLook>>,
     row: Query<(&Interaction, &MenuAction)>,
     mut skip: ResMut<SkipState>,
     mut reveal: ResMut<TextReveal>,
@@ -55,7 +57,7 @@ pub(crate) fn advance_say_input(
     // the press lands on.
     skip.end();
 
-    let speed = settings::effective_text_speed(settings.as_deref());
+    let speed = line_speed(settings.as_deref(), look.as_deref(), &runtime, Some(&wait));
     if reveal.is_current(&wait) && !reveal.is_complete(speed) {
         reveal.complete(speed);
         return;

@@ -6,9 +6,10 @@ use unmei_engine::runner::Wait;
 
 use super::SkipState;
 use crate::failure::Failures;
-use crate::presentation::play::TextReveal;
+use crate::presentation::play::{line_speed, TextReveal};
+use crate::presentation::render::UiLook;
 use crate::read_log::ReadLogState;
-use crate::settings::{self, SettingsState};
+use crate::settings::SettingsState;
 use crate::{InterfaceEvent, Runtime};
 
 /// How long a fully revealed say-line dwells before auto mode advances it.
@@ -70,6 +71,7 @@ impl AutoDwell {
 pub(crate) fn auto_dwell(
     time: Res<Time>,
     settings: Option<Res<SettingsState>>,
+    look: Option<Res<UiLook>>,
     skip: Res<SkipState>,
     reveal: Res<TextReveal>,
     mut read_log: ResMut<ReadLogState>,
@@ -103,7 +105,7 @@ pub(crate) fn auto_dwell(
         auto.park = Some(park);
     }
 
-    let speed = settings::effective_text_speed(settings.as_deref());
+    let speed = line_speed(settings.as_deref(), look.as_deref(), &runtime, Some(&wait));
     if !reveal.is_whole_for(&wait, speed) {
         // Still revealing, or not yet armed for this park: hold the full dwell
         // for the moment the line becomes whole.
