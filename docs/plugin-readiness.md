@@ -31,14 +31,14 @@ keywords:
 | Variant E, the reference plugin | **New** | [Default look](title-and-menu.md#default-look) is **built** *(amended 2026-12-12, with the UI plugin build's close-out: it read "partly built")*: the play frame, the title, the Esc menu's contents page and its Settings, Gallery, still and Timeline interiors, and the Legacy picker are all drawn from the reference plugin's trees; the player mounts only what the format has no property for into those trees. The [Backlog](title-and-menu.md#backlog) is not built. By R17, building the UI plugin also means building variant E. |
 | One owner per surface | **Seam** | [ADR 0013](adr/0013-presentation-surface-partition.md) gives each surface one owner, so each can move to the plugin renderer separately. The plugin still has to cover every surface before release, because R14 forbids a partial mix. |
 | Copy keys (R9) | **Refactor** | The engine's copy table owns every interface string every surface shows, including the Load confirm, the Legacy picker and the Settings body, all of which draw their own trees' slots now. |
-| Plugin fonts and images | **Refactor** | The Bevy asset root is the pack's `assets/` folder (`style.rs`, `main.rs`), and the five faces are loaded with `include_bytes!`. `ui/` sits outside that root, so it needs a second asset source or direct byte loading. |
+| Plugin fonts and images | **Refactor** | The Bevy asset root is the pack's `assets/` folder (`style.rs`, `main.rs`), and the five faces are loaded with `include_bytes!`. `ui/` sits outside that root: the renderer reads plugin files as bytes through the engine's confined source and adds them to the asset stores directly, so no second asset source exists. *(Amended 2026-12-17: the direct byte loading the renderer uses; [UI plugin spec §11](ui-plugin-spec.md#11-the-renderer-and-the-reference-plugin-r16r20-r24-g6).)* |
 | Excluded surfaces (R7) | **Seam** | The error screen, the Notice and the Monitor already live in `app/src/failure/` and `app/src/monitor/`, apart from the surfaces a plugin restyles. |
 
 ### UI sounds and speaker style (U1–U7)
 
 | Touch point | Rating | Evidence |
 |---|---|---|
-| `sfx_select` default | **Seam** | It is one hard-coded path in `app/src/input/play.rs:119`, so it becomes the reference plugin's single sound event. |
+| `sfx_select` default | **Seam** | It lives in `app/src/presentation/play/interface.rs` as the reference plugin's choice-pick default, and a plugin's `sounds` map replaces it and sounds the other interface events. *(Amended 2026-12-17: [UI sounds and speaker style spec §2](ui-sounds-speaker-style-spec.md#2-declaring-sounds-u2).)* |
 | Sounds on the title | **Refactor** | `sync_audio` in `play/sync.rs` stops the BGM channel while the title is up. SFX are a separate channel, so U3 is a rule change there, not a new mechanism. |
 | Reveal pace | **Seam** | The reveal clock is in `app/src/presentation/play/reveal.rs`, and skip is in `app/src/core/skip.rs`. |
 | Everything else | **New** | This builds on the UI plugin's renderer and cannot start before it. |
@@ -97,7 +97,7 @@ These pieces serve more than one kind. Building them once, early, avoids designi
 - **G3 — An interface string table.** Copy keys with their required placeholders serve both UI R9 and language packs (L2).
 - **G4 — One speaker-match function** in the engine, shared by stage focus (S8) and speaker style (U7).
 - **G5 — One save-format change.** Sprite positions (S2) and, possibly, source keys in `Wait` (L5) both change what a save holds. Planning them together avoids two version bumps.
-- **G6 — A second asset source** for `ui/` and `stage/`, outside the pack's `assets/` root.
+- **G6 — Direct byte loading of plugin files.** The renderer reads `ui/` files as bytes through the engine's confined source and adds them to Bevy's asset stores directly, so no second asset source exists; the pack's `assets/` root is unchanged. `stage/` is not built. *(Amended 2026-12-17: this entry originally named a second asset source for `ui/` and `stage/`; [UI plugin spec §11](ui-plugin-spec.md#11-the-renderer-and-the-reference-plugin-r16r20-r24-g6).)*
 
 ## 3. Risks
 

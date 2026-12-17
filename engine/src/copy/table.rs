@@ -312,6 +312,11 @@ pub const KEYS: &[CopyKey] = &[
         text: "Clear key",
     },
     CopyKey {
+        id: "settings.voice-blips",
+        placeholders: &[],
+        text: "Voice blips",
+    },
+    CopyKey {
         id: "settings.value.on",
         placeholders: &[],
         text: "On",

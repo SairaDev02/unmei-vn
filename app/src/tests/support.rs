@@ -56,10 +56,37 @@ pub(super) fn boot_app_unstarted_dev(
         .init_resource::<ButtonInput<KeyCode>>()
         .init_resource::<ButtonInput<MouseButton>>()
         .insert_resource(RuntimeConfig::new(pack_root, decisions).with_dev_mode(dev_mode))
-        .add_plugins(RuntimeCorePlugin);
+        .add_plugins(RuntimeCorePlugin)
+        .init_resource::<SentInterfaceEvents>()
+        .add_systems(Last, record_interface_events);
     attach_text_faces(&mut app);
     crate::presentation::render::register(&mut app);
     app
+}
+
+/// The interface events the app has sent since the last [`take_interface_events`].
+///
+/// A per-frame drain is the only reading of the double-buffered queue that
+/// answers "what did this activation send": a queue total would repeat the
+/// previous frame's events (`docs/ui-sounds-speaker-style-spec.md` §14 rule 2).
+#[derive(Resource, Default)]
+pub(super) struct SentInterfaceEvents(pub(super) Vec<InterfaceEvent>);
+
+fn record_interface_events(
+    mut events: MessageReader<InterfaceEvent>,
+    mut sent: ResMut<SentInterfaceEvents>,
+) {
+    sent.0.extend(events.read().copied());
+}
+
+/// The interface events sent since the last take, in send order.
+///
+/// `Last` is run first so a test that drove [`tick_update`] or [`step_input`]
+/// (neither runs `Last`) still sees the frame's messages rather than a later
+/// frame's.
+pub(super) fn take_interface_events(app: &mut App) -> Vec<InterfaceEvent> {
+    app.world_mut().run_schedule(Last);
+    std::mem::take(&mut app.world_mut().resource_mut::<SentInterfaceEvents>().0)
 }
 
 pub(super) fn boot_app(pack_root: PathBuf, decisions: Option<Arc<dyn DecisionResolver>>) -> App {
@@ -116,6 +143,46 @@ pub(crate) fn temp_pack() -> tempfile::TempDir {
     let dst = dir.path().join("pack");
     copy_dir(&demo_pack_root(), &dst);
     dir
+}
+
+/// A copy of the demo pack whose plugin declares a `speakers` map with one
+/// `(key, pace)` entry per speaker: the fixture for the per-speaker reveal pace
+/// (`docs/ui-sounds-speaker-style-spec.md` §5). The rest of the token table is
+/// the reference plugin's, so the play tree still draws.
+pub(super) fn speaker_pace_pack(paces: &[(&str, f32)]) -> tempfile::TempDir {
+    let pack = temp_pack();
+    let root = pack.path().join("pack");
+    let reference = Path::new(env!("CARGO_MANIFEST_DIR")).join("reference-plugin");
+    let ui = root.join("ui");
+    std::fs::create_dir_all(ui.join("surfaces")).unwrap();
+    std::fs::write(
+        ui.join("plugin.ron"),
+        "(\n    format_version: 1,\n    name: \"Paced\",\n)\n",
+    )
+    .unwrap();
+    let tokens = std::fs::read_to_string(reference.join("tokens.ron")).unwrap();
+    let body = tokens
+        .trim_end()
+        .strip_suffix(')')
+        .expect("the reference tokens are a RON map");
+    let entries: Vec<String> = paces
+        .iter()
+        .map(|(key, pace)| format!("        \"{key}\": (pace: {pace:?}),"))
+        .collect();
+    std::fs::write(
+        ui.join("tokens.ron"),
+        format!(
+            "{body}    speakers: {{\n{}\n    }},\n)\n",
+            entries.join("\n")
+        ),
+    )
+    .unwrap();
+    std::fs::copy(
+        reference.join("surfaces/play.ron"),
+        ui.join("surfaces/play.ron"),
+    )
+    .unwrap();
+    pack
 }
 
 pub(super) fn copy_dir(from: &Path, to: &Path) {
@@ -795,13 +862,14 @@ pub(super) fn advance_time(app: &mut App, seconds: f32) {
         .expect("advance_reveal runs");
 }
 
-/// Set the stored reveal pace directly (persistence is exercised separately).
+/// Set the player's stored reveal pace directly (persistence is exercised
+/// separately).
 pub(super) fn set_text_speed(app: &mut App, text_speed: f32) {
     app.world_mut()
         .resource_mut::<SettingsState>()
         .settings
         .play
-        .text_speed = text_speed;
+        .text_speed = Some(text_speed);
 }
 
 /// The parked wait, cloned for comparison.

@@ -13,4 +13,7 @@
     images: [
         (file: "../art/arch.png"),
     ],
+    sounds: {
+        "menu.open": "../pit/open.ogg",
+    },
 )

@@ -21,9 +21,9 @@ A plugin lives in `ui/`, beside the pack's `pack.ron`.
 | Path | Required | Holds |
 | --- | --- | --- |
 | `ui/plugin.ron` | yes | The manifest: the format version and the plugin's declarations. |
-| `ui/tokens.ron` | no | The five token groups. A plugin without it has no tokens. |
+| `ui/tokens.ron` | no | The six token groups. A plugin without it has no tokens. |
 | `ui/surfaces/<id>.ron` | no | One surface's node tree. A surface without a tree keeps the reference look. |
-| `ui/<any other file>` | no | Font files and the PNG images the manifest declares. |
+| `ui/<any other file>` | no | Font files and the PNG images, sounds and blips the manifest declares. |
 
 The ten surface ids are `title`, `title-settings`, `play`, `contents`, `settings`, `gallery`, `still`, `timeline`, `legacy-picker` and `confirm`. A tree file for any other id is `ui.surface.unknown`.
 
@@ -42,6 +42,8 @@ Each cap is an error whose limit is inclusive, so a value at the limit passes:
 | Nodes in one surface tree | 2000 |
 | Depth of one surface tree | 32, the root counted as 1 |
 | One copy override | 512 characters |
+| Entries in `speakers` | 128 |
+| Sound and blip files | `.ogg` inside `ui/`, counted in the file caps above |
 
 ## 2. The manifest
 
@@ -67,6 +69,10 @@ Each cap is an error whose limit is inclusive, so a value at the limit passes:
 | `fonts` | no | A list of shipped faces: `family`, `weight`, `file`, `license` and `license_file`. |
 | `images` | no | A list of shipped PNG art files, each `(file: "…")`. |
 | `copy` | no | Copy-key overrides. Section 6 lists the rules. |
+| `sounds` | no | The interface sound for each event the plugin names: a key per interface event, an `.ogg` file inside `ui/` as its value. |
+| `text_speed` | no | The ladder step a player who has never set a text speed starts at: `instant`, `fast`, `normal`, `slow` or `slowest`. Any other value is `ui.parse`. The player's own choice always wins. |
+
+The `sounds` keys are the eleven interface events: `choice.pick`, `focus.move`, `control.press`, `menu.open`, `menu.close`, `menu.back`, `confirm.show`, `line.advance`, `decision.resolve`, `save.done` and `load.done` ([UI sounds and speaker style spec §1](ui-sounds-speaker-style-spec.md#1-interface-events-u1-u3-u4)). Any other key is `ui.sound.unknown`. A sound or blip file is `.ogg` inside `ui/` with Ogg Vorbis bytes, otherwise `ui.sound.format`; sound files count toward the file caps in section 1. An unset `choice.pick` plays the pack's `assets/audio/sfx_select.ogg` when that file exists, and every other unset event is silent.
 
 The engine embeds five faces, and a pack addresses them by family and weight with no file of its own: `IBM Plex Sans` at 400, 600 and 700, and `Fira Mono` at 400 and 500. Any other face belongs to a font file the plugin ships and declares, and an undeclared or unlicensed face is `ui.font.unknown` or `ui.font.license`.
 
@@ -86,7 +92,7 @@ The field is optional and defaults to `"arabic"`. Any other value, and a value t
 
 ## 4. Tokens
 
-`ui/tokens.ron` holds five groups, each optional: `colors`, `typography`, `rounded`, `spacing` and `components`.
+`ui/tokens.ron` holds six groups, each optional: `colors`, `typography`, `rounded`, `spacing`, `components` and `speakers`.
 
 ```ron
 (
@@ -111,6 +117,37 @@ The field is optional and defaults to `"arabic"`. Any other value, and a value t
 A `{group.name}` reference resolves inside `colors`, `typography`, `rounded` and `spacing`. A reference that names no token is `ui.token.unknown`, and one that closes a chain back onto itself is `ui.token.cycle`.
 
 A `colors` or `typography` token is a literal. A `typography` token is a `face`, a `weight`, a `size_px` and a `line_height_px`, and may add `tracking_px`: the space in pixels added after each letter, 0 when absent and negative to tighten. A `rounded` or `spacing` value may name another token in its own group. A component is a set of node properties; `component: "panel"` applies it, the node's own properties override it, and a component may name another component. A `{components.x}` value reference is `ui.token.unknown`, because a component is named by the `component` property.
+
+### Speaker styles
+
+A `speakers` entry restyles one speaker's name and prose. Its key is matched the way every speaker key is: an NPC's id, else its `name`, else the raw speaker text, ignoring case, so `Narrator` and a one-off `Teacher` each name themselves. Every field is optional, and an unset one keeps the slot's own token.
+
+```ron
+speakers: {
+    "ace": (
+        name_color: "{colors.accent}",
+        name_face: "{typography.speaker}",
+        tab: "name-tab-ace",
+        prose_color: "{colors.ink}",
+        prose_face: "{typography.prose}",
+        pace: 1.5,
+        blip: "sfx/blip-ace.ogg",
+    ),
+    "Narrator": (prose_face: "{typography.prose}", pace: 1.2),
+},
+```
+
+| Field | Takes | Restyles |
+| --- | --- | --- |
+| `name_color` | a `{colors.name}` token | The `speaker` slot's colour. |
+| `name_face` | a `{typography.name}` token | The `speaker` slot's typography. |
+| `tab` | a `components` token name | The name tab's fill, border, radius and shadows, in place of the component the tree draws the name tab with. |
+| `prose_color` | a `{colors.name}` token | The `prose` slot's colour. |
+| `prose_face` | a `{typography.name}` token | The `prose` slot's typography. |
+| `pace` | a number from 0.5 to 2.0 | The time per character, multiplied by it: 2.0 reveals at half speed, 0.5 at twice it, and the default is 1.0. |
+| `blip` | an `.ogg` file inside `ui/` | The sound a revealed character plays, under the same format, confinement and caps as a sound. |
+
+A reference that names no token is `ui.token.unknown`, `tab` naming no component included. A `pace` outside 0.5 to 2.0, and two keys that name one speaker, are `ui.speaker.invalid`. `Narrator` has no name tab, so a `name_color`, `name_face` or `tab` on it is the warning `ui.speaker.no_tab` and has no effect. A key no say-line's speaker matches in any scene is the warning `ui.speaker.unmatched`, and its style stays live, so it may be written ahead of its scenes. More than 128 entries is `ui.cap`. Both warnings leave the plugin loaded. A v1 `components` token has no image property, so `tab` restyles the tab's paint and not an image.
 
 ## 5. Node trees
 
@@ -180,7 +217,7 @@ Every finding carries one of these ids and the plugin file, plus the RON field p
 | Id | Covers |
 | --- | --- |
 | `ui.file.read` | A plugin file that cannot be read, including a folder with no `plugin.ron`. |
-| `ui.parse` | Invalid RON, a file that is not UTF-8, a field the format does not accept, and a `numbering` style it does not name. |
+| `ui.parse` | Invalid RON, a file that is not UTF-8, a field the format does not accept, a `numbering` style it does not name, and a `text_speed` outside the five steps. |
 | `ui.version` | A `format_version` this build does not read. |
 | `ui.path.escape` | A path that is not relative and confined to `ui/`. |
 | `ui.cap` | A cap of section 1 exceeded, and an over-long copy override. |
@@ -198,6 +235,11 @@ Every finding carries one of these ids and the plugin file, plus the RON field p
 | `ui.motion.flash` | More than 3 flashes a second. |
 | `ui.text.unstyled` | A text slot, control, `text` node or `glyph` whose `typography` or tone is set neither on itself nor on an enclosing `box`. |
 | `ui.image.format` | A declared image without a `.png` name, or a `.png` whose bytes are not PNG. |
+| `ui.sound.unknown` | A `sounds` key that names no interface event. |
+| `ui.sound.format` | A declared sound or blip without a `.ogg` name, or a `.ogg` whose bytes are not Ogg Vorbis. |
+| `ui.speaker.invalid` | A `speakers` `pace` outside 0.5 to 2.0, and two keys that name one speaker. |
+| `ui.speaker.unmatched` | A `speakers` key no say-line's speaker matches in any scene. |
+| `ui.speaker.no_tab` | A `name_color`, `name_face` or `tab` on the `Narrator` entry, which has no name tab. |
 
 ## 8. The interface, surface by surface
 
@@ -268,6 +310,7 @@ Settings opened from the title: the pack backdrop under a panel that draws the s
 | required control | `settings.music` | — | — | The music volume slider. |
 | required control | `settings.sfx` | — | — | The sound-effect volume slider. |
 | required control | `settings.mute` | — | — | Mute on or off. |
+| required control when blipping | `settings.voice-blips` | — | — | Voice blips on or off. Required only when a `speakers` entry sets `blip`; optional otherwise. |
 | required control | `settings.reset-audio` | — | — | Resets the audio settings, after a confirm. |
 | required control | `settings.text-speed` | — | — | The text-speed step. |
 | required control | `settings.auto` | — | — | Auto on or off. |
@@ -290,6 +333,7 @@ Settings opened from the title: the pack backdrop under a panel that draws the s
 | copy key | `settings.control.music` | — | — | `Music` |
 | copy key | `settings.control.sfx` | — | — | `SFX` |
 | copy key | `settings.control.mute` | — | — | `Mute` |
+| copy key | `settings.voice-blips` | — | — | `Voice blips` |
 | copy key | `settings.control.reset-audio` | — | — | `Reset audio` |
 | copy key | `settings.control.text-speed` | — | — | `Text speed` |
 | copy key | `settings.control.auto` | — | — | `Auto` |
@@ -435,6 +479,7 @@ Each track's filled part is the player's: its width is the control's value, and 
 | required control | `settings.music` | — | — | The music volume slider. |
 | required control | `settings.sfx` | — | — | The sound-effect volume slider. |
 | required control | `settings.mute` | — | — | Mute on or off. |
+| required control when blipping | `settings.voice-blips` | — | — | Voice blips on or off. Required only when a `speakers` entry sets `blip`; optional otherwise. |
 | required control | `settings.reset-audio` | — | — | Resets the audio settings, after a confirm. |
 | required control | `settings.text-speed` | — | — | The text-speed step. |
 | required control | `settings.auto` | — | — | Auto on or off. |
@@ -457,6 +502,7 @@ Each track's filled part is the player's: its width is the control's value, and 
 | copy key | `settings.control.music` | — | — | `Music` |
 | copy key | `settings.control.sfx` | — | — | `SFX` |
 | copy key | `settings.control.mute` | — | — | `Mute` |
+| copy key | `settings.voice-blips` | — | — | `Voice blips` |
 | copy key | `settings.control.reset-audio` | — | — | `Reset audio` |
 | copy key | `settings.control.text-speed` | — | — | `Text speed` |
 | copy key | `settings.control.auto` | — | — | `Auto` |

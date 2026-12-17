@@ -19,7 +19,10 @@
 //! after `load_pack`, so its rules are judged against the pack's own scenes and
 //! speakers, and its voices meet the pack's say-lines. A pack that fails to load
 //! still reports the profile's own file findings, because those need nothing from
-//! the pack.
+//! the pack. The plugin's speaker styles are a third: which speaker a key names,
+//! and whether any say-line is spoken by it, are the pack's facts, so they are
+//! judged here too, beside the profile's voices (sounds and speaker style spec
+//! §4, §10).
 
 mod cases;
 mod decode;
@@ -51,6 +54,12 @@ pub fn run(pack_root: &Path, format: Format) -> u8 {
     if let (Some(profile), Some(pack)) = (profile.profile(), pack.as_ref()) {
         findings.extend(unmei_engine::author::findings(profile, pack));
     }
+    if let (Some(plugin), Some(pack)) = (
+        plugin.as_ref().and_then(|outcome| outcome.plugin()),
+        pack.as_ref(),
+    ) {
+        findings.extend(unmei_engine::ui::speaker_findings(plugin, pack));
+    }
     if let Some(pack) = pack.as_ref() {
         findings.extend(unmei_engine::flow::findings(pack));
         // §5: the engine lists every asset the pack's files reference and
@@ -58,11 +67,21 @@ pub fn run(pack_root: &Path, format: Format) -> u8 {
         findings.extend(pack.missing_asset_findings());
         findings.extend(decode::findings(pack));
         if let Some(plugin) = plugin.as_ref() {
+            let speakers: Vec<String> = plugin
+                .plugin()
+                .map(|loaded| loaded.tokens.speakers.keys().cloned().collect())
+                .unwrap_or_default();
             findings.extend(crate::layout::plugin_findings(
                 pack_root,
                 pack,
                 plugin,
-                crate::states::slate(pack, &crate::states::Plan::default()),
+                crate::states::slate(
+                    pack,
+                    &crate::states::Plan {
+                        speakers,
+                        ..Default::default()
+                    },
+                ),
             ));
         }
     }

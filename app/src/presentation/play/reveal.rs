@@ -5,6 +5,11 @@ use bevy::prelude::*;
 #[cfg(test)]
 use unmei_engine::copy;
 use unmei_engine::runner::Wait;
+use unmei_engine::Speakers;
+
+use crate::presentation::render::UiLook;
+use crate::settings::{self, SettingsState};
+use crate::Runtime;
 
 /// The typewriter reveal for the parked say-line: which line it belongs to and
 /// how far it has drawn. A resource so the core's advance path can complete a
@@ -114,6 +119,17 @@ impl TextReveal {
         line.progress += delta.max(0.0) / speed;
     }
 
+    /// Whether `wait` is the armed line and still revealing character by
+    /// character: paced (not Instant) and not completed at once by a press. Only
+    /// a character-aging reveal sounds voice blips (sounds and speaker style
+    /// spec §6).
+    pub(crate) fn is_revealing(&self, wait: &Wait, speed: f32) -> bool {
+        match &self.line {
+            Some(line) => speed > 0.0 && !line.completed && self.is_current(wait),
+            None => false,
+        }
+    }
+
     /// Complete the armed line: the one press that consumes a revealing line.
     pub(crate) fn complete(&mut self, speed: f32) {
         if let Some(line) = &mut self.line {
@@ -122,6 +138,28 @@ impl TextReveal {
             }
         }
     }
+}
+
+/// The reveal speed for the parked `wait`: the player's pace scaled by the
+/// speaker's `pace` token (`docs/ui-sounds-speaker-style-spec.md` §5), or the
+/// player's pace alone for a park no speaker owns. Every reader of the reveal's
+/// speed asks here, so the multiplication has one owner.
+pub(crate) fn line_speed(
+    settings: Option<&SettingsState>,
+    look: Option<&UiLook>,
+    runtime: &Runtime,
+    wait: Option<&Wait>,
+) -> f32 {
+    let base = settings::effective_text_speed(settings);
+    let pace = match wait {
+        Some(Wait::Say { speaker, .. }) => look
+            .and_then(|look| {
+                look.speaker_style(&Speakers::new(&runtime.runner.pack().npcs), speaker)
+            })
+            .map_or(1.0, |style| style.pace),
+        _ => 1.0,
+    };
+    settings::paced_text_speed(base, pace)
 }
 
 /// A parked say-line as the frame draws it: the speaker the name tab shows and

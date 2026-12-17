@@ -759,6 +759,20 @@ fn expected(names: &[&str]) -> Vec<String> {
     names
 }
 
+/// The `play-speaker-*.png` frames a pack's `speakers` entries add to the
+/// slate, named by the preview's own rule (sounds and speaker style spec §10).
+fn speaker_states(pack_root: &Path) -> Vec<String> {
+    let outcome = unmei_engine::ui::load(pack_root);
+    let Some(plugin) = outcome.plugin() else {
+        return Vec::new();
+    };
+    let keys: Vec<String> = plugin.tokens.speakers.keys().cloned().collect();
+    unmei_app::states::frame_stems(&keys)
+        .into_iter()
+        .map(|stem| format!("{stem}.png"))
+        .collect()
+}
+
 // Rule 21: `--at` writes the one frame its line's park shows
 
 /// `reunion:19` is the say-line the authored fallback lands on, so the frame
@@ -1089,12 +1103,24 @@ fn each_mood_previews_every_reachable_state() {
             stdout(&output),
             stderr(&output)
         );
-        let states: Vec<&str> = SLATE_STATES
+        if mood == "mood-gothic" {
+            let mut speakers = speaker_states(&preview_fixture(mood));
+            speakers.sort();
+            assert_eq!(
+                speakers,
+                ["play-speaker-ace.png", "play-speaker-narrator.png"],
+                "the Gothic mood renders one frame per speaker entry"
+            );
+        }
+        let mut states: Vec<String> = SLATE_STATES
             .iter()
             .copied()
             .filter(|name| *name != "confirm-timeline-jump.png")
+            .map(str::to_string)
             .collect();
-        assert_eq!(written(&out), expected(&states), "{mood}");
+        states.extend(speaker_states(&preview_fixture(mood)));
+        states.sort();
+        assert_eq!(written(&out), states, "{mood}");
         for name in &states {
             assert_eq!(size(&out.join(name)), (1280, 720), "{mood}: {name}");
         }
@@ -1103,6 +1129,59 @@ fn each_mood_previews_every_reachable_state() {
             text.contains("preview: 0 errors, 1 warnings"),
             "{mood}: {text}"
         );
+    }
+}
+
+/// Rule 16: `--preview` writes one `play-speaker-<key>.png` per `speakers`
+/// entry, naming it by the file-name rule: lowercased, every character outside
+/// `a`–`z` and `0`–`9` replaced by `-`, and a repeated name suffixed `-2` in key
+/// order (sounds and speaker style spec §10, §14 rule 16).
+#[test]
+fn a_preview_writes_one_frame_per_speaker_entry_with_its_file_name_rule() {
+    let (dir, pack) = copied_demo();
+    copy_dir(&preview_fixture("speaker-style/ui"), &pack.join("ui"));
+    let out = dir.path().join("out");
+    let output = run(&[
+        pack.to_str().expect("a pack path"),
+        "--preview",
+        out.to_str().expect("a folder path"),
+    ]);
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "stdout:\n{}\nstderr:\n{}",
+        stdout(&output),
+        stderr(&output)
+    );
+    let speaker_frames = [
+        "play-speaker-ace.png",
+        "play-speaker-ghost.png",
+        "play-speaker-mira-voss.png",
+        "play-speaker-mira-voss-2.png",
+    ];
+    let mut states: Vec<String> = SLATE_STATES
+        .iter()
+        .copied()
+        .filter(|name| !UNREACHABLE.contains(name))
+        .map(str::to_string)
+        .collect();
+    states.extend(speaker_frames.iter().map(|name| (*name).to_string()));
+    states.sort();
+    let mut derived: Vec<String> = SLATE_STATES
+        .iter()
+        .copied()
+        .filter(|name| !UNREACHABLE.contains(name))
+        .map(str::to_string)
+        .chain(speaker_states(&pack))
+        .collect();
+    derived.sort();
+    assert_eq!(
+        states, derived,
+        "the expected states follow the speakers entries"
+    );
+    assert_eq!(written(&out), states);
+    for name in speaker_frames {
+        assert_eq!(size(&out.join(name)), (1280, 720), "{name}");
     }
 }
 

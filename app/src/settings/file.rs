@@ -21,20 +21,25 @@ pub struct Settings {
 }
 
 impl Settings {
-    /// Clamp every stored amplitude and the reveal pace, and replace
-    /// non-finite ones with the field default. Applied on load only; the menu
+    /// Clamp every stored amplitude into `0.0..=1.0`, replacing a non-finite one
+    /// with the field default, and clamp the stored reveal pace into the ladder's
+    /// range, a non-finite one becoming Instant (`0.0`) and counting as set. A
+    /// pace the player has never set stays unset. Applied on load only; the menu
     /// writes already-clamped values.
     fn normalise(&mut self) {
         let default = AudioSettings::default();
         self.audio.master = normalise_amplitude(self.audio.master, default.master);
         self.audio.music = normalise_amplitude(self.audio.music, default.music);
         self.audio.sfx = normalise_amplitude(self.audio.sfx, default.sfx);
-        self.play.text_speed = normalise_text_speed(self.play.text_speed);
+        self.play.text_speed = self.play.text_speed.map(normalise_text_speed);
     }
 }
 
-/// The audio mix: linear amplitudes in `0.0..=1.0` and a mute flag. Defaults are
-/// today's kira identity, so a first launch sounds exactly as the slice does.
+/// The audio mix: linear amplitudes in `0.0..=1.0`, a mute flag and the Voice
+/// blips switch. Defaults are today's kira identity, so a first launch sounds
+/// exactly as the slice does; Voice blips is on, so a plugin whose speaker sets a
+/// `blip` sounds without the player touching anything (sounds and speaker style
+/// spec §7).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AudioSettings {
@@ -42,6 +47,14 @@ pub struct AudioSettings {
     pub music: f32,
     pub sfx: f32,
     pub muted: bool,
+    /// Written only when `false`: an older file without the key loads with
+    /// blips on, and a default mix stays the four values it always was.
+    #[serde(skip_serializing_if = "is_true")]
+    pub voice_blips: bool,
+}
+
+fn is_true(value: &bool) -> bool {
+    *value
 }
 
 impl Default for AudioSettings {
@@ -51,6 +64,7 @@ impl Default for AudioSettings {
             music: 1.0,
             sfx: 1.0,
             muted: false,
+            voice_blips: true,
         }
     }
 }
@@ -76,23 +90,44 @@ impl AudioSettings {
 
 /// The player-comfort section: the reveal pace, auto mode and fullscreen, stored
 /// as physical values (`text_speed` in seconds per character, `0.0` = Instant).
-/// Read at startup; the `play` key is skipped while every field holds its
-/// default, so the first non-default comfort value starts emitting it.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+/// A missing `text_speed` key means the player has never set a pace — the one
+/// state a plugin's suggestion may fill — so the field is present exactly when
+/// they chose one, Instant included. Read at startup; the `play` key is skipped
+/// while every field holds its default, so the first non-default comfort value
+/// starts emitting it.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct PlaySettings {
-    pub text_speed: f32,
+    #[serde(
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "some",
+        serialize_with = "bare"
+    )]
+    pub text_speed: Option<f32>,
     pub auto: bool,
     pub fullscreen: bool,
 }
 
-impl Default for PlaySettings {
-    fn default() -> Self {
-        PlaySettings {
-            text_speed: 0.0,
-            auto: false,
-            fullscreen: false,
-        }
+/// Read the pace the key holds directly, so the file authors `text_speed: 0.04`
+/// rather than RON's own `Some(0.04)` wrapper.
+fn some<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    T::deserialize(deserializer).map(Some)
+}
+
+/// Write the pace bare, matching [`some`]'s read. `skip_serializing_if` keeps a
+/// never-set pace out of the file entirely.
+fn bare<S, T>(value: &Option<T>, serializer: S) -> Result<S::Ok, S::Error>
+where
+    S: serde::Serializer,
+    T: Serialize,
+{
+    match value {
+        Some(value) => value.serialize(serializer),
+        None => serializer.serialize_none(),
     }
 }
 
@@ -120,6 +155,7 @@ pub const SETTING_SCHEMA: &[(&str, SettingKind)] = &[
     ("audio.music", SettingKind::Number),
     ("audio.sfx", SettingKind::Number),
     ("audio.muted", SettingKind::Toggle),
+    ("audio.voice_blips", SettingKind::Toggle),
     ("play.text_speed", SettingKind::Number),
     ("play.auto", SettingKind::Toggle),
     ("play.fullscreen", SettingKind::Toggle),

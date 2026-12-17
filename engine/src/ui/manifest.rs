@@ -4,9 +4,10 @@
 //! The manifest is the plugin's entry point — the file that says which format
 //! version the folder is written in — so its rules decide whether the rest of
 //! the folder is read at all. Every path it names is confinement-checked here,
-//! before a rule or the renderer opens one. Its fonts, images and copy overrides
-//! are typed here and judged by the passes that own them; `numbering` is judged
-//! here, because it is a value of this file and not a file of its own.
+//! before a rule or the renderer opens one. Its fonts, images, copy overrides and
+//! interface sounds are typed here and judged by the passes that own them;
+//! `numbering` and the suggested `text_speed` are judged here, because each is a
+//! value of this file and not a file of its own.
 
 use std::collections::BTreeMap;
 
@@ -42,6 +43,76 @@ pub struct Manifest {
     /// Copy-key overrides: the plugin's words for a key the copy table owns.
     #[serde(default)]
     pub copy: BTreeMap<String, String>,
+    /// The interface sounds: the file inside `ui/` that plays for one event the
+    /// plugin sounds its own way (sounds and speaker style spec §2).
+    #[serde(default)]
+    pub sounds: BTreeMap<String, String>,
+    /// The pace the plugin suggests to a player who has never set one
+    /// (sounds and speaker style spec §8).
+    #[serde(default, deserialize_with = "some")]
+    pub text_speed: Option<TextSpeed>,
+}
+
+/// Read the value an optional field holds, so the manifest authors
+/// `text_speed: "slow"` rather than RON's `Some("slow")` wrapper.
+fn some<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: serde::Deserialize<'de>,
+{
+    T::deserialize(deserializer).map(Some)
+}
+
+/// The reveal pace a manifest may suggest: one step of the player's own ladder,
+/// named as the manifest authors it (sounds and speaker style spec §8). The
+/// five names carry no pace of their own, because the pace is the player's
+/// setting; the player maps a step onto its ladder value.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TextSpeed {
+    Instant,
+    Fast,
+    Normal,
+    Slow,
+    Slowest,
+}
+
+impl TextSpeed {
+    /// Each step with the spelling a manifest authors, fastest first. This is
+    /// the one list: [`Self::STEPS`] and [`Self::parse`] both derive from it.
+    const ALL: [(TextSpeed, &'static str); 5] = [
+        (TextSpeed::Instant, "instant"),
+        (TextSpeed::Fast, "fast"),
+        (TextSpeed::Normal, "normal"),
+        (TextSpeed::Slow, "slow"),
+        (TextSpeed::Slowest, "slowest"),
+    ];
+
+    /// The five authored spellings, in the order a message names them.
+    pub const STEPS: [&'static str; 5] = [
+        TextSpeed::ALL[0].1,
+        TextSpeed::ALL[1].1,
+        TextSpeed::ALL[2].1,
+        TextSpeed::ALL[3].1,
+        TextSpeed::ALL[4].1,
+    ];
+
+    /// The step `authored` names.
+    pub fn parse(authored: &str) -> Option<TextSpeed> {
+        let index = TextSpeed::ALL
+            .iter()
+            .position(|(_, step)| *step == authored)?;
+        Some(TextSpeed::ALL[index].0)
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for TextSpeed {
+    fn deserialize<D>(deserializer: D) -> Result<TextSpeed, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        let authored: String = serde::Deserialize::deserialize(deserializer)?;
+        TextSpeed::parse(&authored).ok_or_else(|| serde::de::Error::custom(not_a_step(&authored)))
+    }
 }
 
 /// How a choice's number displays (spec §5). The keys stay `1`–`9`.
@@ -223,10 +294,12 @@ pub(super) fn check(source: &dyn Source, findings: &mut Vec<Finding>) -> Option<
     // parse failure is the reader's, exactly as it is for the other files.
     let value = FOLDER.read_ron(source, FILE, "plugin manifest", findings)?;
 
-    // `numbering` is one of five authored strings, and the typed parse can only
-    // report a style it does not know at the file. The raw value is read first
+    // `numbering` and `text_speed` are authored strings, and the typed parse can
+    // only report one it does not know at the file. The raw value is read first
     // so the finding names the field the author wrote.
-    if !check_numbering(&value, &file, findings) {
+    let numbered = check_numbering(&value, &file, findings);
+    let paced = check_text_speed(&value, &file, findings);
+    if !numbered || !paced {
         return None;
     }
 
@@ -266,14 +339,7 @@ pub(super) fn check(source: &dyn Source, findings: &mut Vec<Finding>) -> Option<
 /// the five styles. A value of another type is the same failure: the format
 /// authors a string.
 fn check_numbering(value: &ron::Value, file: &str, findings: &mut Vec<Finding>) -> bool {
-    let ron::Value::Map(fields) = value else {
-        return true;
-    };
-    let written = fields
-        .iter()
-        .find(|(field, _)| matches!(field, ron::Value::String(name) if name == "numbering"))
-        .map(|(_, value)| value);
-    let message = match written {
+    let message = match field(value, "numbering") {
         None => return true,
         Some(ron::Value::String(authored)) if Numbering::parse(authored).is_some() => return true,
         Some(ron::Value::String(authored)) => not_a_style(authored),
@@ -291,10 +357,50 @@ fn check_numbering(value: &ron::Value, file: &str, findings: &mut Vec<Finding>) 
     false
 }
 
+/// Whether the manifest's `text_speed`, when it is there at all, names one of
+/// the five steps. A value of another type is the same failure: the format
+/// authors a string.
+fn check_text_speed(value: &ron::Value, file: &str, findings: &mut Vec<Finding>) -> bool {
+    let message = match field(value, "text_speed") {
+        None => return true,
+        Some(ron::Value::String(authored)) if TextSpeed::parse(authored).is_some() => return true,
+        Some(ron::Value::String(authored)) => not_a_step(authored),
+        Some(_) => format!(
+            "text_speed is not a string; the five steps are `{}`",
+            TextSpeed::STEPS.join("`, `")
+        ),
+    };
+    findings.push(Finding::new(
+        file,
+        Location::Field("text_speed".to_string()),
+        rules::UI_PARSE,
+        message,
+    ));
+    false
+}
+
+/// One field of the manifest as the author wrote it, before the typed parse.
+fn field<'a>(value: &'a ron::Value, name: &str) -> Option<&'a ron::Value> {
+    let ron::Value::Map(fields) = value else {
+        return None;
+    };
+    fields
+        .iter()
+        .find(|(field, _)| matches!(field, ron::Value::String(written) if written == name))
+        .map(|(_, value)| value)
+}
+
 fn not_a_style(authored: &str) -> String {
     format!(
         "`{authored}` is not a numbering style; the five styles are `{}`",
         Numbering::STYLES.join("`, `")
+    )
+}
+
+fn not_a_step(authored: &str) -> String {
+    format!(
+        "`{authored}` is not a text-speed step; the five steps are `{}`",
+        TextSpeed::STEPS.join("`, `")
     )
 }
 
@@ -315,8 +421,12 @@ fn confine_named_paths(manifest: &Manifest, file: &str, findings: &mut Vec<Findi
         .iter()
         .enumerate()
         .map(|(index, image)| (format!("images[{index}].file"), image.file.as_str()));
+    let sound_paths = manifest
+        .sounds
+        .iter()
+        .map(|(event, file)| (format!("sounds[\"{event}\"]"), file.as_str()));
 
-    for (path, named) in font_paths.chain(image_paths) {
+    for (path, named) in font_paths.chain(image_paths).chain(sound_paths) {
         if let Err(reason) = check_relative(named) {
             findings.push(Finding::new(
                 file,

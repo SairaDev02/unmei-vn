@@ -3,18 +3,17 @@
 
 use bevy::input::ButtonInput;
 use bevy::prelude::*;
-use bevy_kira_audio::{AudioChannel, AudioControl};
 use unmei_engine::runner::Wait;
 
 use crate::core::{ctrl_down, ctrl_just_pressed, SkipState};
-use crate::failure::{DefensiveHold, FailureRow, Failures};
+use crate::failure::{DefensiveHold, Failures};
 use crate::menu::{self, MenuAction, MenuFocus, MenuMode, MenuState};
-use crate::presentation::assets::AssetWatch;
-use crate::presentation::play::{ChoiceButton, Sfx, TextReveal};
+use crate::presentation::play::{line_speed, ChoiceButton, TextReveal};
+use crate::presentation::render::UiLook;
 use crate::read_log::ReadLogState;
-use crate::settings::{self, SettingsState};
+use crate::settings::SettingsState;
 use crate::slots::PendingAutosave;
-use crate::Runtime;
+use crate::{InterfaceEvent, Runtime};
 
 /// Space / Enter / left-click advances a say-wait — except while the line is
 /// still revealing: a press there **completes** the line and is consumed, so a
@@ -26,9 +25,11 @@ pub(crate) fn advance_say_input(
     keys: Res<ButtonInput<KeyCode>>,
     mouse: Res<ButtonInput<MouseButton>>,
     settings: Option<Res<SettingsState>>,
+    look: Option<Res<UiLook>>,
     row: Query<(&Interaction, &MenuAction)>,
     mut skip: ResMut<SkipState>,
     mut reveal: ResMut<TextReveal>,
+    mut interface: MessageWriter<InterfaceEvent>,
     mut runtime: ResMut<Runtime>,
     mut read_log: ResMut<ReadLogState>,
     mut failures: Failures,
@@ -56,7 +57,7 @@ pub(crate) fn advance_say_input(
     // the press lands on.
     skip.end();
 
-    let speed = settings::effective_text_speed(settings.as_deref());
+    let speed = line_speed(settings.as_deref(), look.as_deref(), &runtime, Some(&wait));
     if reveal.is_current(&wait) && !reveal.is_complete(speed) {
         reveal.complete(speed);
         return;
@@ -67,23 +68,24 @@ pub(crate) fn advance_say_input(
         // Row 13 — defensive: the wait check above makes it unreachable.
         // `report_runner_call` engages the hold from the row's posture.
         failures.report_runner_call(error);
+    } else {
+        interface.write(InterfaceEvent::LineAdvance);
     }
 }
 
-/// Number keys 1–9 or clicking a choice button pick a choice. A pick plays the
-/// pack-optional `audio/sfx_select.ogg`, silence if the file is absent. A choice
-/// takes focus on its first option, `↑`/`↓` walk the list and wrap at both ends,
-/// hovering focuses what the pointer is on, `Enter`/`Space` pick the focused
-/// option, and a press that began before the options appeared picks nothing
-/// (rule 47, Default look §2).
+/// Number keys 1–9 or clicking a choice button pick a choice.
+///
+/// A choice takes focus on its first option, `↑`/`↓` walk the list and wrap at
+/// both ends, hovering focuses what the pointer is on, `Enter`/`Space` pick the
+/// focused option, and a press that began before the options appeared picks
+/// nothing (rule 47, Default look §2). The pick is an interface event, so this
+/// system plays nothing itself.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn choice_input(
     keys: Res<ButtonInput<KeyCode>>,
     mut interactions: Query<(&Interaction, &ChoiceButton), Changed<Interaction>>,
-    asset_server: Option<Res<AssetServer>>,
-    watch: Option<ResMut<AssetWatch>>,
-    sfx: Option<Res<AudioChannel<Sfx>>>,
     mut choices: ResMut<ChoicePresses>,
+    mut interface: MessageWriter<InterfaceEvent>,
     mut menu: ResMut<MenuState>,
     mut skip: ResMut<SkipState>,
     mut runtime: ResMut<Runtime>,
@@ -98,12 +100,14 @@ pub(crate) fn choice_input(
         Some(Wait::Choice { options }) => options.iter().map(|(text, _)| text.clone()).collect(),
         _ => {
             choices.seen.clear();
+            choices.appeared = false;
             return;
         }
     };
     let option_count = options.len();
     let appeared = choices.seen != options;
     choices.seen = options;
+    choices.appeared = appeared;
 
     let mut hovered: Option<usize> = None;
     let mut clicked: Option<usize> = None;
@@ -160,26 +164,12 @@ pub(crate) fn choice_input(
     // force hold the hold continues and skip resumes after the park.
     skip.end();
 
-    // The SFX is a convention, not config: exactly `audio/sfx_select.ogg`.
-    // Loading it through the watch reports a missing or undecodable file as row
-    // 6, once; `play` is skipped when the file is absent so a failed load is not
-    // retried every frame by kira's command queue.
-    if let (Some(asset_server), Some(mut watch)) = (asset_server, watch) {
-        let sfx_path = "audio/sfx_select.ogg";
-        if let Some(source) = watch.watch_audio(&asset_server, FailureRow::SfxAsset, sfx_path) {
-            if runtime.asset_root.join(sfx_path).exists() {
-                if let Some(sfx) = sfx {
-                    sfx.play(source);
-                }
-            }
-        }
-    }
-
     if let Err(error) = runtime.runner.choose(index) {
         // Row 13 — defensive. `report_runner_call` engages the hold from the
         // row's posture.
         failures.report_runner_call(error);
     } else {
+        interface.write(InterfaceEvent::ChoicePick);
         choices.seen.clear();
         // A resolved player choice is an autosave write point; the follow-up
         // `run` in `drive_script` parks (and applies staging) before the write.
@@ -199,6 +189,16 @@ pub(crate) fn choice_input(
 #[derive(Resource, Default)]
 pub(crate) struct ChoicePresses {
     seen: Vec<String>,
+    appeared: bool,
+}
+
+impl ChoicePresses {
+    /// Whether this frame's options replaced the last ones, so the first
+    /// option's new focus is the list's own first focus rather than a move
+    /// (`docs/ui-sounds-speaker-style-spec.md` §1).
+    pub(crate) fn options_appeared(&self) -> bool {
+        self.appeared
+    }
 }
 
 /// `Tab`'s own rule, shared by the key and the quick row's `Skip Tab` control:
@@ -219,9 +219,11 @@ pub(crate) fn toggle_seen_skip(skip: &mut SkipState, read_log: &ReadLogState) {
 /// are inert under a defensive hold, and the three doors end the seen toggle as
 /// `Esc` does, leaving the force hold alone
 /// (`docs/runtime-hardening.md` § Text skip §3/§5).
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn quick_row_input(
     mut interactions: Query<(&Interaction, &MenuAction), Changed<Interaction>>,
     runtime: Res<Runtime>,
+    mut interface: MessageWriter<InterfaceEvent>,
     hold: Res<DefensiveHold>,
     mut settings: Option<ResMut<SettingsState>>,
     read_log: Option<Res<ReadLogState>>,
@@ -256,6 +258,7 @@ pub(crate) fn quick_row_input(
                 }
                 if let Some(settings) = settings.as_deref_mut() {
                     settings.toggle_auto();
+                    interface.write(InterfaceEvent::ControlPress);
                 }
             }
             MenuAction::QuickSkip => {
@@ -264,6 +267,7 @@ pub(crate) fn quick_row_input(
                 }
                 if let Some(read_log) = read_log.as_deref() {
                     toggle_seen_skip(&mut skip, read_log);
+                    interface.write(InterfaceEvent::ControlPress);
                 }
             }
             _ => {}

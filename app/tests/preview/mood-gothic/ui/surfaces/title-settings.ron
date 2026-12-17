@@ -106,6 +106,13 @@
                     ],
                 ),
                 (kind: "box",
+                    component: "row",
+                    children: [
+                        (kind: "slot", slot: "settings.voice-blips",
+                            focused: (border: (width: 2.0, color: "{colors.focus}"))),
+                    ],
+                ),
+                (kind: "box",
                     direction: "row",
                     width: "fill",
                     children: [

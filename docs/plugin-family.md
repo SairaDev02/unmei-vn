@@ -12,7 +12,7 @@ keywords:
 ---
 # Plugin family — requirements
 
-**Status (2026-11-15).** Requirements accepted 2026-11-15, after one requirements review. **Not specified, not built.** Each kind's build-ready spec is the next phase. [Amendments to the UI plugin requirements](#7-amendments-to-the-ui-plugin-requirements) names each UI plugin requirement this page overrides; those are amended. No other contract changes yet: [Contracts this will amend](#8-contracts-this-will-amend) names each one a spec will change.
+**Status (2026-11-15).** Requirements accepted 2026-11-15, after one requirements review. **Partly specified and built.** Each remaining kind's build-ready spec is the next phase. [Amendments to the UI plugin requirements](#7-amendments-to-the-ui-plugin-requirements) names each UI plugin requirement this page overrides; those are amended. [Contracts this will amend](#8-contracts-this-will-amend) names each one a spec changes. *(Amended 2026-12-17: the UI plugin, the check and preview, the authoring profile and UI sounds and speaker style are specified and built; the stage plugin and language packs are not built. [UI sounds and speaker style spec §13](ui-sounds-speaker-style-spec.md#13-amendments).)*
 
 **What this is.** [UI plugins](ui-plugins.md) give a pack its own look as data. This page extends the same model to more of the visual novel development experience: translations, the stage behind the dialogue box, interface sound and per-speaker style, a check and preview for the whole pack, and the author CLI's drafting rules. Each is a **plugin kind**: a folder of data in the pack with its own format version.
 
@@ -80,7 +80,7 @@ These are additions to the UI plugin's interface, not a new kind.
 - **U2 — Sounds ship in `ui/`; `sfx_select` stays the default.** A plugin's `.ogg` files live in `ui/`, under UI R13's confinement and caps. The reference plugin keeps today's behaviour: picking a choice plays the pack's `assets/audio/sfx_select.ogg` if it exists, and nothing else sounds. Existing packs sound the same.
 - **U3 — Interface sounds on the title.** Interface sounds may play on every surface a plugin restyles, the title and its doors included, on the SFX channel under the player's mix and mute. The title's music rule is unchanged: no BGM until play.
 - **U4 — Skip mutes advance sounds and blips.** While text skip runs, line-advance sounds and voice blips (U5) do not play. Auto plays them, as manual advance does. Other interface sounds are unaffected.
-- **U5 — Per-speaker style.** A UI plugin may vary, per speaker: the name tab's colour, face and ornament; the say-line's colour and face; the reveal pace (U6); and voice blips, a short sound per revealed character or syllable. Every per-speaker colour is held to the check's contrast rule (UI R22).
+- **U5 — Per-speaker style.** A UI plugin may vary, per speaker: the name tab's colour, face and ornament; the say-line's colour and face; the reveal pace (U6); and voice blips, a short sound per revealed character. Every per-speaker colour is held to the check's contrast rule (UI R22). *(Amended 2026-12-17: voice blips fire per revealed character, not per syllable, and there is no syllable detection; [UI sounds and speaker style spec §6](ui-sounds-speaker-style-spec.md#6-voice-blips-u5).)*
 - **U6 — Pace scales the player's setting.** A speaker's reveal pace is a multiplier on the player's text speed, within a capped range. Instant stays instant for every speaker.
 - **U7 — Speaker key.** A per-speaker style is keyed by the same match as S8: an NPC id, or else the raw source speaker text, so a one-off speaker such as "Teacher" can be styled and a translation never breaks the match.
 
@@ -125,7 +125,7 @@ This page overrides the following [UI plugin](ui-plugins.md) requirements. Each 
 
 ## 8. Contracts this will amend
 
-These are not amended yet. Each spec amends its contracts in place, with a dated pointer.
+Each spec amends its contracts in place, with a dated pointer.
 
 - [Pack layout](content-format.md#2-pack-layout): the optional `stage/`, `lang/` and `author/` folders (F2).
 - [Manifest and state](content-format.md#6-manifest-and-state): the optional source language (L3).
@@ -134,7 +134,7 @@ These are not amended yet. Each spec amends its contracts in place, with a dated
 - [Settings file](adr/0007-settings-file-beside-the-pack.md): Language (L4) and Reduce motion (S7).
 - [Backlog](title-and-menu.md#backlog): it stores source keys and shows the current language (L8).
 - [Type system](title-and-menu.md#type-system): the embedded fallback faces (L9).
-- The audio contract in [slice-save-audio.md](slice-save-audio.md) and the title's "the title is silent" rule ([Title](title-and-menu.md#title)): `sfx_select` is re-described as the reference plugin's default (U2), and interface sounds may play on the title (U3).
+- The audio contract in [slice-save-audio.md](slice-save-audio.md) and the title's BGM silence rule ([Title](title-and-menu.md#title)): `sfx_select` is re-described as the reference plugin's default (U2), and interface sounds may play on the title (U3). *(Amended 2026-12-17: both land; [UI sounds and speaker style spec §2](ui-sounds-speaker-style-spec.md#2-declaring-sounds-u2) and [§1](ui-sounds-speaker-style-spec.md#1-interface-events-u1-u3-u4) are the contract.)*
 - [Drafting contract](author-cli-drafting.md): context assembly gains the profile (A2), and the gate gains a lint layer (A4). Translation drafting (L10) needs its own contract.
 - [Crate boundaries](architecture.md#crate-boundaries-and-invariants): the engine owns every kind's format and static rules, the lint rules included, because both the CLI and the player run them; the regex dependency joins the engine. The player gains `--check` and `--preview` (C1). *(Amended 2026-11-17: `--check` also reports the findings of every `.keiko` case under `tests/`, through the engine's Keiko validation ([Keiko spec §11](keiko-spec.md#11-check-and-packaging)).)*
 - `packaging/about.toml` and the third-party licence list: the fallback faces' licence (L9).

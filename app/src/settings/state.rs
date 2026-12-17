@@ -5,10 +5,11 @@ use std::path::PathBuf;
 use bevy::prelude::*;
 
 use super::controls::{
-    nearest_text_speed_step, snap_percent, snap_text_speed_step, text_speed_percent, AudioControl,
-    TEXT_SPEED_LADDER,
+    ladder_value, nearest_text_speed_step, snap_percent, snap_text_speed_step, text_speed_percent,
+    AudioControl, TEXT_SPEED_LADDER,
 };
 use super::file::{load, save, AudioSettings, PlaySettings, Settings, StartupSettings};
+use crate::core::PackPlugin;
 use crate::failure::{Failure, FailureOutlets, FailureRow, Failures};
 use crate::RuntimeConfig;
 
@@ -22,16 +23,29 @@ pub struct SettingsState {
     pub settings: Settings,
     pub dirty: bool,
     pub pack_root: PathBuf,
+    /// The pace the pack's plugin suggests, in seconds per character. It is
+    /// read only while the player has never set a pace, so it never overrides a
+    /// choice and is never written to the file.
+    suggested_text_speed: Option<f32>,
 }
 
 impl SettingsState {
-    /// A fresh state over `settings`, with nothing pending.
+    /// A fresh state over `settings`, with nothing pending and no plugin
+    /// suggestion.
     pub fn new(pack_root: PathBuf, settings: Settings) -> Self {
         SettingsState {
             settings,
             dirty: false,
             pack_root,
+            suggested_text_speed: None,
         }
+    }
+
+    /// The same state with the plugin's suggested pace in hand (`None` when the
+    /// plugin suggests none).
+    pub fn with_suggested_text_speed(mut self, suggestion: Option<f32>) -> Self {
+        self.suggested_text_speed = suggestion;
+        self
     }
 
     /// The stored amplitude of one control.
@@ -49,6 +63,12 @@ impl SettingsState {
         self.settings.audio.muted
     }
 
+    /// Whether a speaker's voice blips play (sounds and speaker style spec §6,
+    /// §7).
+    pub fn voice_blips(&self) -> bool {
+        self.settings.audio.voice_blips
+    }
+
     /// Whether auto mode is on.
     pub fn auto(&self) -> bool {
         self.settings.play.auto
@@ -59,14 +79,19 @@ impl SettingsState {
         self.settings.play.fullscreen
     }
 
-    /// The stored reveal pace, in seconds per character.
+    /// The reveal pace in effect: the player's own choice, else the plugin's
+    /// suggestion, else Instant.
     pub fn text_speed(&self) -> f32 {
-        self.settings.play.text_speed
+        self.settings
+            .play
+            .text_speed
+            .or(self.suggested_text_speed)
+            .unwrap_or_default()
     }
 
-    /// The ladder index the stored pace is nearest to.
+    /// The ladder index the pace in effect is nearest to.
     pub fn text_speed_step(&self) -> usize {
-        nearest_text_speed_step(self.settings.play.text_speed)
+        nearest_text_speed_step(self.text_speed())
     }
 
     /// The ladder name the focused Text-speed row shows.
@@ -94,7 +119,7 @@ impl SettingsState {
     }
 
     fn set_text_speed(&mut self, value: f32) {
-        self.settings.play.text_speed = value;
+        self.settings.play.text_speed = Some(value);
         self.dirty = true;
     }
 
@@ -136,16 +161,25 @@ impl SettingsState {
         self.dirty = true;
     }
 
+    /// Flip the Voice blips switch. It silences voice blips alone; every other
+    /// interface sound still plays (sounds and speaker style spec §6, §7).
+    pub fn toggle_voice_blips(&mut self) {
+        self.settings.audio.voice_blips = !self.settings.audio.voice_blips;
+        self.dirty = true;
+    }
+
     /// Reset the `audio` section only: `master`/`music`/`sfx` → `1.0`, `muted`
-    /// → `false`. `play` is untouched, and the file is never deleted.
+    /// → `false`, `voice_blips` → `true` (the section's default, so Reset audio
+    /// clears the switch along with the mix). `play` is untouched, and the file
+    /// is never deleted.
     pub fn reset_audio(&mut self) {
         self.settings.audio = AudioSettings::default();
         self.dirty = true;
     }
 
-    /// Reset the `play` section only: `text_speed` → `0.0`, `auto` → `false`,
-    /// `fullscreen` → `false`. `audio` is untouched, and the file is never
-    /// deleted.
+    /// Reset the `play` section only: the pace back to never-set (so a plugin's
+    /// suggestion applies again), `auto` → `false`, `fullscreen` → `false`.
+    /// `audio` is untouched, and the file is never deleted.
     pub fn reset_play(&mut self) {
         self.settings.play = PlaySettings::default();
         self.dirty = true;
@@ -168,11 +202,13 @@ pub fn flush(state: &mut SettingsState, failures: &mut FailureOutlets) {
 /// Install the live [`SettingsState`]: from the preloaded [`StartupSettings`]
 /// when the entry point read the file before the app existed, otherwise by
 /// reading it now (the headless/embedded case). A malformed file reports row 19.
-/// A missing file is silently the defaults.
+/// A missing file is silently the defaults. The pack's plugin, when it loaded,
+/// contributes the pace it suggests to a player who has never set one.
 pub(crate) fn setup_settings(
     mut commands: Commands,
     config: Res<RuntimeConfig>,
     preloaded: Option<Res<StartupSettings>>,
+    plugin: Option<Res<PackPlugin>>,
     mut failures: Failures,
 ) {
     let loaded = match preloaded {
@@ -182,10 +218,15 @@ pub(crate) fn setup_settings(
     if let Some(detail) = loaded.warning {
         failures.report(Failure::new(FailureRow::SettingsMalformed, detail));
     }
-    commands.insert_resource(SettingsState::new(
-        config.pack_root.clone(),
-        loaded.settings,
-    ));
+    let suggestion = plugin
+        .as_deref()
+        .and_then(|plugin| plugin.0.plugin())
+        .and_then(|plugin| plugin.manifest.text_speed)
+        .map(ladder_value);
+    commands.insert_resource(
+        SettingsState::new(config.pack_root.clone(), loaded.settings)
+            .with_suggested_text_speed(suggestion),
+    );
 }
 
 /// The app-exit flush: a change not left behind by a menu close still lands.

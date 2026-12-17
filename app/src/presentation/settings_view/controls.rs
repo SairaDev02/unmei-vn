@@ -30,6 +30,7 @@ pub(crate) struct SettingsLabel {
 pub(crate) enum SettingsLabelKind {
     Percent(AudioControl),
     Mute,
+    VoiceBlips,
     TextSpeed,
     Auto,
     Fullscreen,
@@ -106,6 +107,7 @@ pub(super) fn settings_label_text(kind: SettingsLabelKind, settings: &SettingsSt
         SettingsLabelKind::Percent(control) => format!("{}%", settings.percent(control)),
         SettingsLabelKind::TextSpeed => settings.text_speed_name().to_string(),
         SettingsLabelKind::Mute => on_off(settings.muted()).to_string(),
+        SettingsLabelKind::VoiceBlips => on_off(settings.voice_blips()).to_string(),
         SettingsLabelKind::Auto => on_off(settings.auto()).to_string(),
         SettingsLabelKind::Fullscreen => on_off(settings.fullscreen()).to_string(),
     }

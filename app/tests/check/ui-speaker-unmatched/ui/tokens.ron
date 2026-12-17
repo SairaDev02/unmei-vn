@@ -1,0 +1,10 @@
+(
+    colors: {
+        "ink": (r: 0.06, g: 0.06, b: 0.08, a: 1.0),
+        "accent": (r: 0.9, g: 0.7, b: 0.4, a: 1.0),
+    },
+    speakers: {
+        "ace": (prose_color: "{colors.accent}"),
+        "Mira Voss": (prose_color: "{colors.accent}"),
+    },
+)

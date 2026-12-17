@@ -20,7 +20,8 @@ use crate::keiko::take::request::TakeRequest;
 use crate::menu::MenuState;
 use crate::presentation::assets::AssetWatch;
 use crate::presentation::play::{
-    AppliedAudio, AppliedUi, AppliedVisuals, AppliedVolume, Bgm, PlayFrame, Sfx, TextReveal,
+    AppliedAudio, AppliedUi, AppliedVisuals, AppliedVolume, Bgm, InterfaceSoundRequests,
+    InterfaceSounds, InterfaceVoices, PlayFrame, Sfx, TextReveal,
 };
 use crate::presentation::render::tree::SurfaceTrees;
 use crate::presentation::render::UiLook;
@@ -125,6 +126,11 @@ const RESOURCES: &[Rule] = &[
     Rule::reset::<crate::core::SkipState>(),
     Rule::reset::<MenuState>(),
     Rule::reset::<MenuBuilt>(),
+    Rule::reset::<crate::interface::InterfaceFrame>(),
+    Rule::reset::<Messages<crate::InterfaceEvent>>(),
+    Rule::reset::<Messages<crate::VoiceBlip>>(),
+    Rule::reset::<InterfaceSoundRequests>(),
+    Rule::reset::<InterfaceVoices>(),
     Rule::reset::<ReadLogState>(),
     Rule::reset::<crate::slots::PendingAutosave>(),
     Rule::reset::<crate::input::ChoicePresses>(),
@@ -153,6 +159,7 @@ const RESOURCES: &[Rule] = &[
     Rule::reset::<AppliedUi>(),
     Rule::reset::<PlayFrame>(),
     Rule::reset::<TextReveal>(),
+    Rule::reset::<crate::presentation::play::BlipClock>(),
     Rule::reset::<SettingsDrag>(),
     Rule::reset::<SurfaceTrees>(),
     Rule::reset::<AssetWatch>(),
@@ -179,6 +186,7 @@ const RESOURCES: &[Rule] = &[
     Rule::remove::<crate::credentials::StartupCredentials>(),
     Rule::remove::<SettingsState>(),
     Rule::remove::<StartupSettings>(),
+    Rule::remove::<InterfaceSounds>(),
     Rule::keep::<crate::RuntimeConfig>("`reset_app` inserts the case's own config over it"),
     Rule::keep::<UiLook>(
         "`reset_app` keeps the look only while the pack's plugin outcome is unchanged",

@@ -47,6 +47,10 @@ pub struct SurfaceSpec {
     /// The controls a tree must place, named by Keiko control id. A control a
     /// placed list carries in its item template counts as placed.
     pub controls: &'static [&'static str],
+    /// The controls a tree must place only when the plugin blips: a `speakers`
+    /// entry of the same plugin's `tokens.ron` sets `blip` (sounds and speaker
+    /// style spec §7). A plugin that blips nothing may leave them out.
+    pub blip_controls: &'static [&'static str],
     /// The surface's lists, each also one of [`Self::slots`].
     pub lists: &'static [ListSpec],
     /// The copy keys a `text` node on this surface may name.
@@ -165,6 +169,11 @@ const SETTINGS_CONTROLS: &[&str] = &[
     "settings.clear-key",
 ];
 
+/// The one control a Settings tree draws only when the plugin blips (sounds and
+/// speaker style spec §7). Both doors draw the shared body, so both surfaces
+/// require it under the same condition.
+const SETTINGS_BLIP_CONTROLS: &[&str] = &["settings.voice-blips"];
+
 /// The Settings body's words. The `title-settings` door draws that body, so both
 /// surfaces may show them; `settings.back.title` is the door's own label.
 const SETTINGS_KEYS: &[&str] = &[
@@ -176,6 +185,7 @@ const SETTINGS_KEYS: &[&str] = &[
     "settings.control.music",
     "settings.control.sfx",
     "settings.control.mute",
+    "settings.voice-blips",
     "settings.control.reset-audio",
     "settings.control.text-speed",
     "settings.control.auto",
@@ -222,6 +232,7 @@ pub const SURFACES: &[SurfaceSpec] = &[
             "title.gallery",
             "title.quit",
         ],
+        blip_controls: &[],
         lists: &[TITLE_ROWS],
         copy_keys: &[
             "title.row.continue",
@@ -245,6 +256,7 @@ pub const SURFACES: &[SurfaceSpec] = &[
         ],
         optional_slots: &["settings.key-placeholder", "settings.copy-path-label"],
         controls: SETTINGS_CONTROLS,
+        blip_controls: SETTINGS_BLIP_CONTROLS,
         lists: &[AUDIO_ROWS],
         copy_keys: SETTINGS_KEYS,
     },
@@ -265,6 +277,7 @@ pub const SURFACES: &[SurfaceSpec] = &[
             "play.skip",
             "play.menu",
         ],
+        blip_controls: &[],
         lists: &[CHOICES],
         copy_keys: &[
             "play.quick.save",
@@ -289,6 +302,7 @@ pub const SURFACES: &[SurfaceSpec] = &[
             "overlay.gallery",
             "overlay.settings",
         ],
+        blip_controls: &[],
         lists: &[CONTENTS_SECTIONS, CONTENTS_LEDGER],
         copy_keys: &[
             "contents.label",
@@ -331,6 +345,7 @@ pub const SURFACES: &[SurfaceSpec] = &[
         ],
         optional_slots: &["settings.key-placeholder", "settings.copy-path-label"],
         controls: SETTINGS_CONTROLS,
+        blip_controls: SETTINGS_BLIP_CONTROLS,
         lists: &[AUDIO_ROWS],
         copy_keys: SETTINGS_KEYS,
     },
@@ -339,6 +354,7 @@ pub const SURFACES: &[SurfaceSpec] = &[
         slots: &["gallery.cards"],
         optional_slots: &["gallery.empty"],
         controls: &[],
+        blip_controls: &[],
         lists: &[GALLERY_CARDS],
         copy_keys: &[
             "gallery.heading",
@@ -353,6 +369,7 @@ pub const SURFACES: &[SurfaceSpec] = &[
         slots: &["still.entry"],
         optional_slots: &[],
         controls: &[],
+        blip_controls: &[],
         lists: &[STILL_ENTRY],
         copy_keys: &["still.legend"],
     },
@@ -361,6 +378,7 @@ pub const SURFACES: &[SurfaceSpec] = &[
         slots: &["timeline.cards", "timeline.explanation"],
         optional_slots: &["timeline.empty"],
         controls: &[],
+        blip_controls: &[],
         lists: &[TIMELINE_CARDS],
         copy_keys: &[
             "timeline.heading",
@@ -376,6 +394,7 @@ pub const SURFACES: &[SurfaceSpec] = &[
         slots: &["legacy.heading", "legacy.targets"],
         optional_slots: &[],
         controls: &["legacy.cancel"],
+        blip_controls: &[],
         lists: &[LEGACY_TARGETS],
         copy_keys: &[
             "legacy-picker.heading",
@@ -394,6 +413,7 @@ pub const SURFACES: &[SurfaceSpec] = &[
         ],
         optional_slots: &["confirm.detail"],
         controls: &["confirm.yes", "confirm.no"],
+        blip_controls: &[],
         lists: &[],
         copy_keys: &[
             "confirm.overwrite.title",

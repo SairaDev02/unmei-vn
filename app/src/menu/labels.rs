@@ -74,11 +74,12 @@ pub const TIMELINE_CONFIRM_DETAIL: &str = copy::text("confirm.timeline-jump.deta
 /// here. The door-aware back control is a click/`Esc` affordance and is **not**
 /// an arrow stop, so the Decisions group's `Clear key` is the walk's last stop
 /// (`docs/title-and-menu.md` § Title §7, § Decisions settings §4).
-pub const SETTINGS_ORDER: [MenuFocus; 12] = [
+pub const SETTINGS_ORDER: [MenuFocus; 13] = [
     MenuFocus::AudioMaster,
     MenuFocus::AudioMusic,
     MenuFocus::AudioSfx,
     MenuFocus::AudioMute,
+    MenuFocus::VoiceBlips,
     MenuFocus::AudioReset,
     MenuFocus::TextSpeed,
     MenuFocus::PlayAuto,

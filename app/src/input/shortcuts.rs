@@ -8,10 +8,10 @@ use unmei_engine::save::{self, Slot};
 
 use crate::core::SkipState;
 use crate::failure::{Failure, FailureRow};
-use crate::session::{LoadOrigin, SessionInput};
+use crate::session::{LoadOrigin, LoadOutcome, SessionInput};
 use crate::settings::SettingsState;
 use crate::slots;
-use crate::Runtime;
+use crate::{InterfaceEvent, Runtime};
 
 /// F5 saves the whole position to the first manual slot; F9 restores it through
 /// the shared [`crate::session`] recipe. Both no-op cleanly when there is
@@ -19,7 +19,11 @@ use crate::Runtime;
 /// still saves and then loads the save it just wrote. The Esc overlay
 /// ([`crate::menu`]) is the player-facing save/load surface; these remain as
 /// developer shortcuts behind it, inert while the overlay is open.
-pub(crate) fn save_load_input(keys: Res<ButtonInput<KeyCode>>, mut session: SessionInput) {
+pub(crate) fn save_load_input(
+    keys: Res<ButtonInput<KeyCode>>,
+    mut session: SessionInput,
+    mut interface: MessageWriter<InterfaceEvent>,
+) {
     if keys.just_pressed(KeyCode::F5) {
         let slot = Slot::Manual(1);
         let path = save::save_path_for(session.pack(), slot);
@@ -31,17 +35,22 @@ pub(crate) fn save_load_input(keys: Res<ButtonInput<KeyCode>>, mut session: Sess
                 FailureRow::ManualSave,
                 format!("`{}`: {error}", path.display()),
             ));
+        } else {
+            interface.write(InterfaceEvent::SaveDone);
         }
     }
 
     if keys.just_pressed(KeyCode::F9) {
         // The typed `DevShortcut` origin owns the whole recipe: an absent slot
         // is a clean no-op, a read refusal logs row 16 Notice-less with the
-        // reason and path, and a restore refusal reports row 17. The shortcut
-        // has no pause surface to complete, so the outcome is discarded.
-        let _ = session
+        // reason and path, and a restore refusal reports row 17.
+        if session
             .transitions()
-            .load(Slot::Manual(1), LoadOrigin::DevShortcut);
+            .load(Slot::Manual(1), LoadOrigin::DevShortcut)
+            == LoadOutcome::Loaded
+        {
+            interface.write(InterfaceEvent::LoadDone);
+        }
     }
 }
 

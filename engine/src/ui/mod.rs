@@ -10,11 +10,11 @@
 //! plays (R14).
 //!
 //! The passes run in one order — the paths a source lists, the folder's caps,
-//! the manifest and its copy overrides, the tokens, the fonts and the images,
-//! then each surface tree and its interface, then the face and tone its text
-//! shows — and each pass ends the plugin when it found an error, so a folder
-//! that breaks a cap is never read on, a token table that failed is never
-//! resolved in a tree and a font that no file carries never reaches the
+//! the manifest and its copy overrides, the tokens, the fonts, the images and the
+//! interface sounds, then each surface tree and its interface, then the face and
+//! tone its text shows — and each pass ends the plugin when it found an error, so
+//! a folder that breaks a cap is never read on, a token table that failed is
+//! never resolved in a tree and a font that no file carries never reaches the
 //! renderer. A tree's loops are judged by §6 while its surface parses it, which
 //! is where the tree and the surface id meet; its slots are judged against the
 //! surface's table once every tree has parsed, because a table speaks about a
@@ -30,7 +30,9 @@ mod node;
 mod overrides;
 mod paint;
 mod slots;
+mod sounds;
 mod source;
+mod speakers;
 mod style;
 mod surface;
 mod text;
@@ -41,16 +43,16 @@ mod value;
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use crate::finding::{rules, sort_findings, Finding};
+use crate::finding::{rules, sort_findings, Finding, Severity};
 use crate::plugin_folder::{FileCaps, Folder, Rules};
 
 pub use self::caps::{
-    MAX_COPY_CHARS, MAX_DEPTH, MAX_FILES, MAX_FILE_BYTES, MAX_IMAGE_SIDE, MAX_NODES,
+    MAX_COPY_CHARS, MAX_DEPTH, MAX_FILES, MAX_FILE_BYTES, MAX_IMAGE_SIDE, MAX_NODES, MAX_SPEAKERS,
     MAX_TOTAL_BYTES,
 };
 pub use self::fonts::{embedded, EmbeddedFace, EMBEDDED_FACES};
 pub use self::interface::{shows_text, surface, ListSpec, SurfaceSpec, SURFACES};
-pub use self::manifest::{FontDecl, ImageDecl, Manifest, Numbering, FORMAT_VERSION};
+pub use self::manifest::{FontDecl, ImageDecl, Manifest, Numbering, TextSpeed, FORMAT_VERSION};
 pub use self::motion::{Easing, Keyframe, Motion, MAX_FLASHES_PER_SECOND, MIN_PERIOD_MS};
 pub use self::node::{
     BoxNode, ControlStates, Fit, GlyphNode, ImageNode, ListNode, Node, NodeKind, SlotNode,
@@ -59,7 +61,9 @@ pub use self::node::{
 pub use self::paint::{
     Border, Center, Fill, GradientStop, Paint, Radius, Shadow, StateOverrides, Transform,
 };
+pub use self::sounds::EVENTS;
 pub use self::source::{DirSource, Source};
+pub use self::speakers::{speaker_findings, SpeakerStyle};
 pub use self::style::{
     AlignItems, Component, Dimension, Direction, JustifyContent, Offsets, Padding, Position, Style,
     TextStyle,
@@ -95,6 +99,10 @@ pub struct UiPlugin {
     pub manifest: Manifest,
     pub tokens: Tokens,
     pub surfaces: BTreeMap<String, Node>,
+    /// The warnings the static rules reported. This plugin loaded, so every
+    /// finding here is a warning: an error stops one (sounds and speaker style
+    /// spec §10).
+    pub warnings: Vec<Finding>,
 }
 
 /// What a pack's `ui/` folder gives the player (spec §8): no folder at all, a
@@ -117,11 +125,14 @@ pub enum PluginOutcome {
 }
 
 impl PluginOutcome {
-    /// The plugin's findings: none when it is absent or loaded. Every static
-    /// plugin rule is an error (spec §8), so a loaded plugin keeps none.
+    /// The plugin's findings, in the order the check reports them: none when the
+    /// pack has no plugin, a loaded plugin's warnings, and every finding of one
+    /// that stopped. A plugin error fails the look and a warning never does (UI
+    /// plugin spec §8; sounds and speaker style spec §10).
     pub fn findings(&self) -> &[Finding] {
         match self {
-            PluginOutcome::Absent | PluginOutcome::Loaded(_) => &[],
+            PluginOutcome::Absent => &[],
+            PluginOutcome::Loaded(plugin) => &plugin.warnings,
             PluginOutcome::Failed(findings) => findings,
         }
     }
@@ -155,7 +166,7 @@ pub fn load_from(source: &dyn Source) -> PluginOutcome {
     // is opened, and a source still holding one that leaves the folder stops
     // here.
     let findings = FOLDER.check_paths(source);
-    if !findings.is_empty() {
+    if stops(&findings) {
         return PluginOutcome::failed(findings);
     }
 
@@ -163,55 +174,69 @@ pub fn load_from(source: &dyn Source) -> PluginOutcome {
     caps::check(source, &mut findings);
     // The passes after this one open files, and a folder over a cap is exactly
     // what the caps say not to open, so its content shapes no finding.
-    if !findings.is_empty() {
+    if stops(&findings) {
         return PluginOutcome::failed(findings);
     }
 
     let Some(manifest) = manifest::check(source, &mut findings) else {
         return PluginOutcome::failed(findings);
     };
-    if !findings.is_empty() {
+    if stops(&findings) {
         return PluginOutcome::failed(findings);
     }
 
     // An override is judged as soon as its manifest is read: no other file
     // decides whether a key or its placeholders are the table's.
     overrides::check(&manifest, &mut findings);
-    if !findings.is_empty() {
+    if stops(&findings) {
         return PluginOutcome::failed(findings);
     }
 
     let Some(tokens) = tokens::check(source, &mut findings) else {
         return PluginOutcome::failed(findings);
     };
-    if !findings.is_empty() {
+    if stops(&findings) {
         return PluginOutcome::failed(findings);
     }
 
     fonts::check(source, &manifest, &tokens, &mut findings);
     images::check(source, &manifest, &mut findings);
-    if !findings.is_empty() {
+    sounds::check(source, &manifest, &mut findings);
+    speakers::check_files(source, &tokens, &mut findings);
+    if stops(&findings) {
         return PluginOutcome::failed(findings);
     }
 
     let Some(surfaces) = surface::check(source, &tokens, &mut findings) else {
         return PluginOutcome::failed(findings);
     };
-    if !findings.is_empty() {
+    if stops(&findings) {
         return PluginOutcome::failed(findings);
     }
 
-    slots::check(&surfaces, &mut findings);
-    if !findings.is_empty() {
+    let blips = tokens.speakers.values().any(|style| style.blip.is_some());
+    slots::check(&surfaces, blips, &mut findings);
+    if stops(&findings) {
         return PluginOutcome::failed(findings);
     }
     text::check(&surfaces, &mut findings);
-    if !findings.is_empty() {
+    if stops(&findings) {
         return PluginOutcome::failed(findings);
     }
+    sort_findings(&mut findings);
     PluginOutcome::Loaded(UiPlugin {
         manifest,
         tokens,
         surfaces,
+        warnings: findings,
     })
+}
+
+/// Whether the passes so far found an error. A warning is reported and the plugin
+/// is read on, so a style written ahead of its scenes never changes a player's
+/// look (sounds and speaker style spec §10).
+fn stops(findings: &[Finding]) -> bool {
+    findings
+        .iter()
+        .any(|finding| finding.severity == Severity::Error)
 }

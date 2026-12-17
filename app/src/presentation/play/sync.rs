@@ -8,14 +8,17 @@ use bevy_kira_audio::{AudioChannel, AudioControl as AudioPlaybackControl};
 use super::super::assets::{
     audio_asset_path, background_asset_path, sprite_asset_path, AssetWatch,
 };
-use super::reveal::TextReveal;
+use super::blips::{self, BlipClock};
+use super::reveal::{line_speed, TextReveal};
 use super::state::{
     AppliedAudio, AppliedVisuals, AppliedVolume, BackgroundSprite, Bgm, NpcSprite, Sfx,
 };
+use crate::core::SkipState;
 use crate::failure::{Failure, FailureRow, Failures};
 use crate::menu::MenuState;
+use crate::presentation::render::UiLook;
 use crate::settings::{self, SettingsState};
-use crate::Runtime;
+use crate::{Runtime, VoiceBlip};
 
 /// Rebuild background + NPC sprite entities whenever the staging snapshot changes.
 #[allow(clippy::too_many_arguments)]
@@ -197,21 +200,93 @@ pub(crate) fn report_silent_degradations(
     }
 }
 
-/// Age the reveal by the frame's unpaused time. Frozen while the overlay is
-/// open: the clock resumes where it stopped on resume.
+/// Age the reveal by the frame's unpaused time, and sound the voice blip of each
+/// character it reveals (sounds and speaker style spec §6). Frozen while the
+/// overlay is open: the clock resumes where it stopped on resume.
+///
+/// The blip gate is the wall clock: a revealed character that is not whitespace
+/// and not Unicode punctuation asks for one blip, and [`BlipClock`] lets at most
+/// one through every 50 ms whatever the player's speed and the speaker's pace.
+/// No blip plays at Instant, while text skip runs, for a line already completed
+/// by a press, for a speaker whose entry names no `blip`, or with Voice blips
+/// off.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "each parameter is a distinct fact the blip decision reads: the clock, the overlay, text skip, the parked line, the look, the stored blip switch, the reveal and the blip sink"
+)]
 pub(crate) fn advance_reveal(
     time: Res<Time>,
     menu: Res<MenuState>,
+    skip: Option<Res<SkipState>>,
     runtime: Res<Runtime>,
+    look: Option<Res<UiLook>>,
     settings: Option<Res<SettingsState>>,
     mut reveal: ResMut<TextReveal>,
+    mut blip_clock: ResMut<BlipClock>,
+    mut blips: MessageWriter<VoiceBlip>,
 ) {
+    let delta = time.delta_secs();
+    blip_clock.tick(delta);
     if menu.open {
         return;
     }
-    let speed = settings::effective_text_speed(settings.as_deref());
-    let Some(wait) = runtime.runner.wait() else {
+    let Some(wait) = runtime.runner.wait().cloned() else {
         return;
     };
-    reveal.advance(time.delta_secs(), wait, speed);
+    let speed = line_speed(settings.as_deref(), look.as_deref(), &runtime, Some(&wait));
+    let revealing = reveal.is_revealing(&wait, speed);
+    let before = reveal.chars_shown(speed);
+    reveal.advance(delta, &wait, speed);
+    if !revealing {
+        return;
+    }
+    let blip = reveal_blip(
+        &wait,
+        before,
+        reveal.chars_shown(speed),
+        skip.as_deref(),
+        settings.as_deref(),
+        look.as_deref(),
+        &runtime,
+    );
+    if let Some(file) = blip {
+        if blip_clock.take() {
+            blips.write(VoiceBlip { file });
+        }
+    }
+}
+
+/// The blip file the characters `before..after` of the parked line ask for, when
+/// the keepable conditions hold: the line is a say-line whose speaker's entry
+/// names a `blip`, text skip is not running, Voice blips is on, and at least one
+/// of the newly revealed characters is not whitespace or Unicode punctuation.
+fn reveal_blip(
+    wait: &unmei_engine::runner::Wait,
+    before: usize,
+    after: usize,
+    skip: Option<&SkipState>,
+    settings: Option<&SettingsState>,
+    look: Option<&UiLook>,
+    runtime: &Runtime,
+) -> Option<String> {
+    if after <= before
+        || skip.is_some_and(SkipState::is_on)
+        || settings.is_some_and(|settings| !settings.voice_blips())
+    {
+        return None;
+    }
+    let unmei_engine::runner::Wait::Say { speaker, text } = wait else {
+        return None;
+    };
+    let look = look?;
+    let cast = unmei_engine::Speakers::new(&runtime.runner.pack().npcs);
+    let file = look
+        .speaker_style(&cast, speaker)
+        .and_then(|style| style.blip.clone())?;
+    let sounds = text
+        .chars()
+        .skip(before)
+        .take(after - before)
+        .any(blips::sounds);
+    sounds.then_some(file)
 }

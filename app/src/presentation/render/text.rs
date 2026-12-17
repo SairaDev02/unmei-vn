@@ -24,10 +24,34 @@ pub(super) fn style(
     style: &Style,
     inherited: f32,
 ) {
+    write(entity, surface.look, surface.faces, style, inherited);
+}
+
+/// Restyle a drawn slot's words at its own effective opacity, which already
+/// multiplies every ancestor's (sounds and speaker style spec §4).
+pub(super) fn restyle(
+    entity: &mut EntityCommands<'_>,
+    look: &UiLook,
+    faces: &TextFaces,
+    style: &Style,
+    effective_opacity: f32,
+) {
+    let mut drawn = style.clone();
+    drawn.paint.opacity = effective_opacity;
+    write(entity, look, faces, &drawn, 1.0);
+}
+
+fn write(
+    entity: &mut EntityCommands<'_>,
+    look: &UiLook,
+    faces: &TextFaces,
+    style: &Style,
+    inherited: f32,
+) {
     let Some(typography) = &style.text.typography else {
         return;
     };
-    entity.insert(font(surface.look, surface.faces, typography));
+    entity.insert(font(look, faces, typography));
     entity.insert(super::tree::TextWeight(typography.weight));
     entity.insert(LineHeight::Px(typography.line_height_px));
     entity.insert(spacing(typography));

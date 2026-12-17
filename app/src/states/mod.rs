@@ -20,9 +20,11 @@ use unmei_engine::{Pack, StateValue};
 
 pub(crate) use plan::{move_past, park_line, reference, state_text, Refused, MAX_PARKS};
 mod plan;
+mod speaker;
 use trail::{add_moves, trail, Park, Trail};
 
 mod trail;
+pub use speaker::{frame_stems, SpeakerSample};
 
 /// The speaker id a narration line carries; every other speaker is a character.
 const NARRATOR: &str = "Narrator";
@@ -43,8 +45,10 @@ const SETTINGS_TABS: usize = 5;
 #[derive(Clone, Debug)]
 pub struct Fixture {
     /// The state's file stem: `say`, `contents-save`, `confirm-load`.
-    pub name: &'static str,
+    pub name: String,
     pub outcome: Outcome,
+    /// The speaker entry a sample-line fixture is named and judged for.
+    pub speaker: Option<SpeakerSample>,
 }
 
 /// A state's plan.
@@ -63,6 +67,9 @@ pub enum Outcome {
 pub struct Plan {
     pub state: Vec<(String, StateValue)>,
     pub picks: Vec<usize>,
+    /// The plugin's speaker keys, in key order: one frame and one layout per
+    /// entry (sounds and speaker style spec §10).
+    pub speakers: Vec<String>,
 }
 
 /// §12's table, in its order, for one pack and request.
@@ -93,7 +100,7 @@ pub fn slate(pack: &Pack, request: &Plan) -> Vec<Fixture> {
     let mut quit = title.clone();
     quit.push(activate("title.quit"));
 
-    vec![
+    let mut fixtures = vec![
         fixture("title-fresh", slate.title()),
         fixture(
             "title-continue",
@@ -220,7 +227,9 @@ pub fn slate(pack: &Pack, request: &Plan) -> Vec<Fixture> {
             ),
         ),
         fixture("confirm-timeline-jump", slate.confirm_timeline_jump()),
-    ]
+    ];
+    fixtures.extend(speaker::fixtures(pack, &request.speakers));
+    fixtures
 }
 
 /// The pack, the request and the path that connects them, shared by every
@@ -467,8 +476,12 @@ impl Slate<'_> {
     }
 }
 
-fn fixture(name: &'static str, outcome: Outcome) -> Fixture {
-    Fixture { name, outcome }
+fn fixture(name: &str, outcome: Outcome) -> Fixture {
+    Fixture {
+        name: name.to_string(),
+        outcome,
+        speaker: None,
+    }
 }
 
 fn text_speed() -> Header {

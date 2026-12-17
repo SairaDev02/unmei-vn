@@ -182,6 +182,18 @@ _Avoid_: UI engine, tree builder
 A dotted name for one interface string — `title.continue.empty`, `confirm.overwrite.prompt` — owned by the engine's copy table, whose default text is the player's own wording. A plugin may override the text and must keep the key's placeholders; pack content never goes through one.
 _Avoid_: label id, translation key
 
+**Interface event**:
+One of the eleven named events the player sends when an interface action happens: picking a choice, moving focus, pressing a control, opening the menu, closing the menu, going back a level, showing a confirm, advancing a say-line, resolving a decision, completing a save or completing a load. One system turns each event into its sound; no site plays audio directly.
+_Avoid_: UI sound event, action trigger
+
+**Speaker style**:
+A `speakers` entry in a UI plugin's `tokens.ron` that restyles one speaker's name and prose, the name tab, the reveal pace and a voice blip. Its key uses the speaker match, and every field is optional.
+_Avoid_: character theme, voice style (that is the authoring profile's prose guidance)
+
+**Voice blip**:
+The short sound a speaker style names to play once per revealed character of a say-line, at most one every 50 ms, skipping whitespace and Unicode punctuation. It plays on the SFX channel while the Voice blips setting is on, and is silent at Instant, during text skip, and after a press completes the line.
+_Avoid_: typing sound, syllable blip, key click
+
 ### Failures
 
 **Dev mode**:

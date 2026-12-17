@@ -79,6 +79,8 @@ pub enum MenuFocus {
     AudioSfx,
     /// The Settings view's Mute toggle.
     AudioMute,
+    /// The Settings view's Voice blips toggle (`audio.voice_blips`).
+    VoiceBlips,
     /// The Settings view's audio-only Reset control.
     AudioReset,
     /// The Settings view's stepped Text-speed control (`play.text_speed`).

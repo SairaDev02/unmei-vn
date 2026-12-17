@@ -9,10 +9,13 @@
 //! chrome that is not a surface, the startup error screen and the sync systems
 //! — and re-exports the items callers and the app's tests already use.
 
+mod blips;
 mod chrome;
 mod error_screen;
 mod frame;
+mod interface;
 mod reveal;
+mod sounds;
 mod state;
 mod sync;
 
@@ -24,11 +27,17 @@ use bevy::prelude::*;
 use crate::PresentationSet;
 use crate::Runtime;
 
+pub(crate) use blips::BlipClock;
 pub(crate) use chrome::{setup_ui, sync_notice};
 pub(crate) use error_screen::draw_error_screen;
 pub(crate) use frame::PlayFrame;
 pub(crate) use frame::{read_play_frame, spawn_play_frame, sync_play_frame, sync_play_options};
-pub(crate) use reveal::TextReveal;
+pub(crate) use interface::play_interface_sound;
+#[cfg(test)]
+pub(crate) use interface::SoundRequest;
+pub(crate) use interface::{InterfaceSoundRequests, InterfaceVoices};
+pub(crate) use reveal::{line_speed, TextReveal};
+pub(crate) use sounds::{resolve_interface_sounds, InterfaceSounds};
 pub(crate) use state::{request_replay, AppliedAudio, AppliedUi, AppliedVisuals, AppliedVolume};
 pub(crate) use state::{Bgm, ChoiceButton, Sfx};
 pub(crate) use sync::{
@@ -58,7 +67,10 @@ pub(crate) fn init(app: &mut App) {
         .init_resource::<AppliedVisuals>()
         .init_resource::<AppliedUi>()
         .init_resource::<PlayFrame>()
-        .init_resource::<TextReveal>();
+        .init_resource::<TextReveal>()
+        .init_resource::<BlipClock>()
+        .init_resource::<interface::InterfaceSoundRequests>()
+        .init_resource::<interface::InterfaceVoices>();
 }
 
 /// Register the play surface's systems with their intrinsic edges: the Notice
@@ -78,11 +90,20 @@ pub(crate) fn register(app: &mut App) {
                 sync_staging_visuals,
                 sync_audio_volume,
                 sync_audio,
+                play_interface_sound,
                 report_silent_degradations,
                 advance_reveal,
             )
                 .chain()
                 .run_if(resource_exists::<Runtime>)
+                .in_set(PresentationSet),
+        )
+        .add_systems(
+            Update,
+            resolve_interface_sounds
+                .after(crate::presentation::render::load_look)
+                .run_if(resource_exists::<Runtime>)
+                .run_if(not(resource_exists::<InterfaceSounds>))
                 .in_set(PresentationSet),
         )
         .add_systems(

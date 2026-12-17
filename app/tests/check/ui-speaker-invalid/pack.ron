@@ -1,0 +1,4 @@
+(
+    name: "check ui: speaker invalid",
+    entry: "main",
+)

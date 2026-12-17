@@ -33,12 +33,17 @@ pub fn run(args: &PreviewArgs, pack_root: &Path, keep: bool, format: Format) -> 
         Ok(loaded) => loaded,
         Err(errors) => return report_findings(errors, format),
     };
+    let speakers: Vec<String> = loaded
+        .plugin
+        .plugin()
+        .map(|plugin| plugin.tokens.speakers.keys().cloned().collect())
+        .unwrap_or_default();
     let pack = loaded.pack;
     let request = match request(args) {
         Ok(request) => request,
         Err(finding) => return report_findings(vec![finding], format),
     };
-    let plan = match plan(&pack, &request) {
+    let plan = match plan(&pack, &speakers, &request) {
         Ok(plan) => plan,
         Err(finding) => return report_findings(vec![finding], format),
     };
@@ -66,8 +71,9 @@ pub fn run(args: &PreviewArgs, pack_root: &Path, keep: bool, format: Format) -> 
     let judged: Vec<Fixture> = match &plan {
         Plan::Slate(fixtures) => fixtures.clone(),
         Plan::One(case) => vec![Fixture {
-            name: "case",
+            name: "case".to_string(),
             outcome: Outcome::Case(case.clone()),
+            speaker: None,
         }],
     };
     let failure = PluginFailure::of(crate::layout::plugin_findings(
@@ -119,6 +125,7 @@ fn one(
         case,
         1,
         failure.is_some(),
+        None,
     ))
     .outcome
     {
@@ -146,9 +153,13 @@ fn slate(
     let mut findings: Vec<Finding> = failure.map(|f| f.errors()).unwrap_or_default();
     let mut session = take::Session::new();
     for (index, fixture) in fixtures.into_iter().enumerate() {
-        let name = fixture.name;
-        match fixture.outcome {
-            Outcome::Unreachable(reason) => findings.push(unreachable(name, &reason)),
+        let Fixture {
+            name,
+            outcome,
+            speaker,
+        } = fixture;
+        match outcome {
+            Outcome::Unreachable(reason) => findings.push(unreachable(&name, &reason)),
             Outcome::Case(case) => {
                 let request = take_request(
                     pack,
@@ -158,13 +169,14 @@ fn slate(
                     &case,
                     index + 1,
                     failure.is_some(),
+                    speaker,
                 );
                 match session.run(request).outcome {
                     Ok(()) => {}
                     Err(finding) if unreached(&finding) => {
-                        findings.push(unreachable(name, &finding.message));
+                        findings.push(unreachable(&name, &finding.message));
                     }
-                    Err(finding) => findings.push(named(name, finding)),
+                    Err(finding) => findings.push(named(&name, finding)),
                 }
             }
         }
@@ -179,6 +191,7 @@ fn slate(
 
 /// One take's request: the case, the pack and the folder the frames land in
 /// under their fixed names (spec §9.1).
+#[allow(clippy::too_many_arguments)]
 fn take_request<'a>(
     pack: &'a Pack,
     pack_root: &'a Path,
@@ -187,6 +200,7 @@ fn take_request<'a>(
     case: &'a Case,
     take_index: usize,
     reference_look: bool,
+    sample: Option<crate::states::SpeakerSample>,
 ) -> take::TakeRequest<'a> {
     take::TakeRequest {
         case,
@@ -200,6 +214,7 @@ fn take_request<'a>(
         draw: false,
         reference_look,
         layout: false,
+        sample,
     }
 }
 

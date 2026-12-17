@@ -6,9 +6,10 @@ use bevy::prelude::*;
 use unmei_engine::runner::Wait;
 
 use crate::failure::Failures;
-use crate::presentation::play::TextReveal;
+use crate::presentation::play::{line_speed, TextReveal};
+use crate::presentation::render::UiLook;
 use crate::read_log::ReadLogState;
-use crate::settings::{self, SettingsState};
+use crate::settings::SettingsState;
 use crate::Runtime;
 
 /// How long a skip step holds a completed line before advancing. About three
@@ -185,7 +186,8 @@ impl SkipState {
 ///
 /// The **seen** toggle ends at anything it cannot pass: a non-say park (a
 /// choice, a decision, the end of the scene) and the first **arrival-unread**
-/// say-line — which then reveals at the player's own `text_speed`. The **force**
+/// say-line — which then reveals at the player's own `text_speed` scaled by its
+/// speaker's `pace`. The **force**
 /// hold has no arrival gate: it skips every say-line, holds at a non-say park
 /// and at the end of the scene, and resumes on the next say-park while the key
 /// is still down. A `delta` spike (hitch) advances once and discards the
@@ -196,6 +198,7 @@ impl SkipState {
 pub(crate) fn skip_advance(
     time: Res<Time>,
     settings: Option<Res<SettingsState>>,
+    look: Option<Res<UiLook>>,
     mut read_log: ResMut<ReadLogState>,
     mut skip: ResMut<SkipState>,
     mut reveal: ResMut<TextReveal>,
@@ -238,7 +241,7 @@ pub(crate) fn skip_advance(
     let park = (runtime.runner.scene_id().to_string(), runtime.runner.pc());
     if skip.park.as_ref() != Some(&park) {
         skip.park = Some(park);
-        let speed = settings::effective_text_speed(settings.as_deref());
+        let speed = line_speed(settings.as_deref(), look.as_deref(), &runtime, Some(&wait));
         let was_whole = reveal.is_whole_for(&wait, speed);
         reveal.complete(speed);
         if skip.fresh {

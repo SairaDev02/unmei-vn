@@ -42,6 +42,7 @@ pub const CONTROL_IDS: &[&str] = &[
     "settings.music",
     "settings.sfx",
     "settings.mute",
+    "settings.voice-blips",
     "settings.reset-audio",
     "settings.text-speed",
     "settings.auto",

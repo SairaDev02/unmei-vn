@@ -5,6 +5,7 @@
 use bevy::prelude::*;
 use unmei_engine::save::Slot;
 
+use crate::interface::InterfaceEvent;
 use crate::session::{LoadOrigin, SessionInput};
 use crate::settings::{AudioControl, SettingsState};
 
@@ -12,7 +13,7 @@ use super::confirm::{accept_confirm, activate_card};
 use super::input::KeyRowInput;
 use super::key_field::{copy_key_path, enter_key_editing};
 use super::labels::control_focus;
-use super::persistence::{complete_load, import_legacy, LoadSurface};
+use super::persistence::{complete_load, import_legacy, load_event, LoadSurface};
 use super::state::{
     exit_to_title_shown, legacy_slot, legacy_visible, live_session, ConfirmKind, LegacyPicker,
     MenuFocus, MenuMode, MenuOrigin, MenuState, MenuView,
@@ -42,6 +43,8 @@ pub enum MenuAction {
     AudioSlider(AudioControl),
     /// Toggle the audio mute.
     AudioMute,
+    /// Toggle the Voice blips switch (`audio.voice_blips`).
+    VoiceBlips,
     /// Open the audio-only Reset confirmation.
     AudioReset,
     /// Focus (and, under a drag, step) the Text-speed control.
@@ -140,6 +143,7 @@ pub(crate) fn action_for_focus(focus: MenuFocus) -> MenuAction {
         MenuFocus::AudioMusic => MenuAction::AudioSlider(AudioControl::Music),
         MenuFocus::AudioSfx => MenuAction::AudioSlider(AudioControl::Sfx),
         MenuFocus::AudioMute => MenuAction::AudioMute,
+        MenuFocus::VoiceBlips => MenuAction::VoiceBlips,
         MenuFocus::AudioReset => MenuAction::AudioReset,
         MenuFocus::TextSpeed => MenuAction::TextSpeed,
         MenuFocus::PlayAuto => MenuAction::PlayAuto,
@@ -176,7 +180,7 @@ pub(super) fn apply(
     settings: &mut SettingsState,
     exit: &mut MessageWriter<AppExit>,
     key: &mut KeyRowInput,
-) {
+) -> Option<InterfaceEvent> {
     // Defence for a direct caller: while the still is up only its own close
     // runs, so no chrome action can move focus off the entry being shown
     // (`docs/title-and-menu.md` § Gallery `### Behavior` §5).
@@ -184,8 +188,9 @@ pub(super) fn apply(
         && menu.gallery_still
         && action != MenuAction::GalleryStillClose
     {
-        return;
+        return None;
     }
+    let mut completed = None;
     match action {
         MenuAction::Resume => close(menu),
         MenuAction::SetMode(mode) => {
@@ -236,7 +241,8 @@ pub(super) fn apply(
                         // metadata (`Missing` is defensive for a menu origin: an
                         // absent slot reads as a row-17 refusal).
                         let read = session.transitions().read(Slot::Autosave, LoadOrigin::Menu);
-                        complete_load(menu, session, read, LoadSurface::Title);
+                        completed =
+                            load_event(complete_load(menu, session, read, LoadSurface::Title));
                     }
                 }
             }
@@ -340,7 +346,7 @@ pub(super) fn apply(
         MenuAction::Card(index) => {
             if menu.picker.is_none() {
                 menu.focus = MenuFocus::Card(index);
-                activate_card(index, menu, session);
+                completed = activate_card(index, menu, session);
             }
         }
         MenuAction::LegacyImport => {
@@ -353,7 +359,7 @@ pub(super) fn apply(
             // The picker is a save-mode surface: re-check the card's visibility
             // so a mode switch under an open picker cannot still import.
             if menu.picker.is_some() && legacy_visible(menu) && matches!(slot, Slot::Manual(_)) {
-                import_legacy(menu, session, slot);
+                completed = import_legacy(menu, session, slot);
             }
         }
         MenuAction::LegacyCancel => {
@@ -368,6 +374,12 @@ pub(super) fn apply(
             if menu.view == MenuView::Settings && menu.confirm.is_none() {
                 menu.focus = MenuFocus::AudioMute;
                 settings.toggle_mute();
+            }
+        }
+        MenuAction::VoiceBlips => {
+            if menu.view == MenuView::Settings && menu.confirm.is_none() {
+                menu.focus = MenuFocus::VoiceBlips;
+                settings.toggle_voice_blips();
             }
         }
         MenuAction::AudioReset => {
@@ -428,16 +440,18 @@ pub(super) fn apply(
                 menu.focus = MenuFocus::ConfirmYes;
             }
         }
-        MenuAction::ConfirmAccept => accept_confirm(
-            menu,
-            session,
-            settings,
-            exit,
-            &mut key.credentials,
-            &mut key.runtime_config,
-            &mut key.decision_channel,
-            &mut key.pending_key_check,
-        ),
+        MenuAction::ConfirmAccept => {
+            completed = accept_confirm(
+                menu,
+                session,
+                settings,
+                exit,
+                &mut key.credentials,
+                &mut key.runtime_config,
+                &mut key.decision_channel,
+                &mut key.pending_key_check,
+            )
+        }
         MenuAction::ConfirmCancel => {
             if let Some(confirm) = menu.confirm.take() {
                 menu.focus = confirm_focus(confirm);
@@ -450,4 +464,5 @@ pub(super) fn apply(
         | MenuAction::QuickMenu
         | MenuAction::Choice(_) => {}
     }
+    completed
 }

@@ -10,7 +10,7 @@ use crate::failure::{Failure, FailureRow, Failures};
 use crate::read_log::ReadLogState;
 use crate::session_lines;
 use crate::slots::PendingAutosave;
-use crate::Runtime;
+use crate::{InterfaceEvent, Runtime};
 
 /// Step the runner until it parks, staging as it goes; if it parks on a decision,
 /// start the (async) call or resolve the fallback when no resolver is configured.
@@ -23,6 +23,7 @@ pub(crate) fn drive_script(
     mut autosave: ResMut<PendingAutosave>,
     mut read_log: ResMut<ReadLogState>,
     mut skip: ResMut<SkipState>,
+    mut interface: MessageWriter<InterfaceEvent>,
     mut failures: Failures,
 ) {
     // A held answer applies the moment the overlay closes; the runner then
@@ -34,6 +35,7 @@ pub(crate) fn drive_script(
             &mut autosave,
             &mut read_log,
             &mut failures.outlets(),
+            &mut interface,
         );
         if failures.hold.0 {
             return;
@@ -107,6 +109,7 @@ pub(crate) fn drive_script(
                 &mut autosave,
                 &mut read_log,
                 &mut failures.outlets(),
+                &mut interface,
             );
             if !failures.hold.0 {
                 // Offline fallback lands in the same frame so the UI never

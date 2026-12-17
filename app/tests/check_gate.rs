@@ -92,9 +92,45 @@ impl Expectation {
 /// rule of each of the five lint kinds, with no `author.*` finding from the
 /// scenes as they stand (authoring-profile spec §9, §11 rules 16 and 17). Each `ui-*`
 /// pack loads and fails one family of the plugin's folder rules (ui-plugin spec
-/// §2, §7, §15 rules 1–3); `ui-path-escape`'s two findings are a font's license
-/// text and a shipped image, each reported at `ui/plugin.ron`, and `ui-unloaded`
-/// still reports its plugin, which needs nothing from the failed load (§8).
+/// §2, §7, §15 rules 1–3); `ui-path-escape`'s three findings are a font's license
+/// text, a shipped image and a sound, each reported at `ui/plugin.ron`, and
+/// `ui-unloaded` still reports its plugin, which needs nothing from the failed
+/// load (§8).
+///
+/// The sound packs are the `sounds` map's (sounds and speaker style spec §2, §3,
+/// §11). `ui-sound-unknown` names `pick.choice`, which is no interface event, and
+/// ships no file behind its key: an entry whose key names no event is judged once,
+/// at the manifest field, so a second finding here would mean the key rule stopped
+/// standing alone. In `ui-sound-format` the `.ogg` file behind `choice.pick` holds
+/// prose rather than an Ogg Vorbis stream, so the format finding names the file.
+///
+/// The speaker packs are the `speakers` map's (sounds and speaker style spec §4,
+/// §5, §9, §10, §11). `ui-speaker-ok` is the pass half: one key per match — an
+/// NPC's id, its `name`, and the raw speaker text `Teacher` and `Narrator` — with
+/// a `pace` at each end of the range and a real Ogg Vorbis blip, and no finding.
+/// `ui-speaker-invalid` writes one speaker twice and `ui-speaker-pace` puts a
+/// `pace` outside 0.5–2.0 on each side, so each reports alone and fails the
+/// plugin. `ui-speaker-token` gives a name colour no token holds and a name tab
+/// no component holds; `ui-speaker-blip`'s `.ogg` holds prose, so its format
+/// finding names the file. `ui-speaker-cap` is the 129th entry. The two warnings
+/// are the pairs that must exit 0 with the plugin loaded: `ui-speaker-no-tab`
+/// gives the narrator a name tab — a style with no name at all — and
+/// `ui-speaker-unmatched` styles an NPC no say-line speaks.
+///
+/// The two per-speaker layout fixtures (sounds and speaker style spec §10, §14
+/// rule 13) give the `play` surface one speaker's style whose words fail one
+/// rule: `ui-speaker-contrast` paints the prose the same dark tone as the
+/// dialogue box behind it, and `ui-speaker-size` sets its prose face below the
+/// 12 px floor. Each reports one finding at `ui/tokens.ron` `speakers.ace`.
+///
+/// The two Voice blips fixtures are spec §7 and §14 rule 11's conditional
+/// control. Both ship a plugin whose `speakers` entry sets a `blip` and the
+/// reference Settings tree: `ui-voice-blips-missing` leaves
+/// `settings.voice-blips` out, so the one finding is `ui.slot.missing` at
+/// `ui/surfaces/settings.ron`, and `ui-voice-blips-ok` draws the control and has
+/// no plugin finding of its own; its two warnings are the reference Settings
+/// tree's words over the demo pack's backdrop, which the reference plugin
+/// reports the same way.
 ///
 /// `layout-rules` is §9 at the binary, one acceptance case per node:
 /// `title.new-game` sits 1300 px in (rule 14's own case, through the title's row
@@ -348,11 +384,105 @@ const EXPECTATIONS: &[Expectation] = &[
     },
     Expectation {
         pack: "ui-path-escape",
-        errors: 2,
+        errors: 3,
         warnings: 0,
         findings: &[
             ("ui/plugin.ron", "ui.path.escape"),
             ("ui/plugin.ron", "ui.path.escape"),
+            ("ui/plugin.ron", "ui.path.escape"),
+        ],
+    },
+    Expectation {
+        pack: "ui-sound-unknown",
+        errors: 1,
+        warnings: 0,
+        findings: &[("ui/plugin.ron", "ui.sound.unknown")],
+    },
+    Expectation {
+        pack: "ui-sound-format",
+        errors: 1,
+        warnings: 0,
+        findings: &[("ui/sfx/pick.ogg", "ui.sound.format")],
+    },
+    Expectation {
+        pack: "ui-speaker-ok",
+        errors: 0,
+        warnings: 0,
+        findings: &[],
+    },
+    Expectation {
+        pack: "ui-speaker-invalid",
+        errors: 1,
+        warnings: 0,
+        findings: &[("ui/tokens.ron", "ui.speaker.invalid")],
+    },
+    Expectation {
+        pack: "ui-speaker-pace",
+        errors: 2,
+        warnings: 0,
+        findings: &[
+            ("ui/tokens.ron", "ui.speaker.invalid"),
+            ("ui/tokens.ron", "ui.speaker.invalid"),
+        ],
+    },
+    Expectation {
+        pack: "ui-speaker-token",
+        errors: 2,
+        warnings: 0,
+        findings: &[
+            ("ui/tokens.ron", "ui.token.unknown"),
+            ("ui/tokens.ron", "ui.token.unknown"),
+        ],
+    },
+    Expectation {
+        pack: "ui-speaker-blip",
+        errors: 1,
+        warnings: 0,
+        findings: &[("ui/sfx/blip.ogg", "ui.sound.format")],
+    },
+    Expectation {
+        pack: "ui-speaker-cap",
+        errors: 1,
+        warnings: 0,
+        findings: &[("ui/tokens.ron", "ui.cap")],
+    },
+    Expectation {
+        pack: "ui-speaker-no-tab",
+        errors: 0,
+        warnings: 1,
+        findings: &[("ui/tokens.ron", "ui.speaker.no_tab")],
+    },
+    Expectation {
+        pack: "ui-speaker-unmatched",
+        errors: 0,
+        warnings: 1,
+        findings: &[("ui/tokens.ron", "ui.speaker.unmatched")],
+    },
+    Expectation {
+        pack: "ui-speaker-contrast",
+        errors: 1,
+        warnings: 0,
+        findings: &[("ui/tokens.ron", "ui.contrast")],
+    },
+    Expectation {
+        pack: "ui-speaker-size",
+        errors: 1,
+        warnings: 0,
+        findings: &[("ui/tokens.ron", "ui.text.size")],
+    },
+    Expectation {
+        pack: "ui-voice-blips-missing",
+        errors: 1,
+        warnings: 0,
+        findings: &[("ui/surfaces/settings.ron", "ui.slot.missing")],
+    },
+    Expectation {
+        pack: "ui-voice-blips-ok",
+        errors: 0,
+        warnings: 2,
+        findings: &[
+            ("ui/surfaces/settings.ron", "ui.contrast.unknown"),
+            ("ui/surfaces/settings.ron", "ui.contrast.unknown"),
         ],
     },
     Expectation {
@@ -553,6 +683,121 @@ fn each_mood_checks_with_no_finding_of_its_own() {
     }
 }
 
+/// §12's slice-1 showcase: the Gothic mood's `sounds` map names several of the
+/// eleven events, and every file it names sits under the mood's `ui/` folder and
+/// passes the plugin's own Ogg Vorbis header check. `load_from` reports a missing
+/// file as `ui.file.read` and a non-Vorbis one as `ui.sound.format`, so a clean
+/// load is the header check passing for every declared sound.
+#[test]
+fn the_gothic_mood_declares_and_ships_its_sound_set() {
+    let ui = mood_ui("mood-gothic");
+    let source = unmei_engine::ui::DirSource::open(&ui)
+        .unwrap_or_else(|findings| panic!("mood-gothic: the folder opens: {findings:?}"));
+    let plugin = match unmei_engine::ui::load_from(&source) {
+        unmei_engine::ui::PluginOutcome::Loaded(plugin) => plugin,
+        other => panic!("mood-gothic: the plugin loads: {other:?}"),
+    };
+    let events: Vec<&str> = plugin.manifest.sounds.keys().map(String::as_str).collect();
+    assert_eq!(
+        events,
+        [
+            "choice.pick",
+            "confirm.show",
+            "control.press",
+            "focus.move",
+            "menu.close",
+            "menu.open",
+        ],
+        "the Gothic mood sets six interface sound events"
+    );
+    for (event, file) in &plugin.manifest.sounds {
+        assert!(
+            file.ends_with(".ogg"),
+            "{event}: `{file}` is an `.ogg` file"
+        );
+        assert!(
+            ui.join(file).is_file(),
+            "{event}: `{file}` is beside the manifest"
+        );
+    }
+}
+
+/// §12's slice-2 showcase: the Gothic mood styles Ace and the Narrator. Ace's
+/// entry sets a name colour, face, tab component, pace and blip; the Narrator's
+/// sets its prose face and pace, and no name-tab field. Both Settings trees draw
+/// `settings.voice-blips`, which a loading plugin with a blip already proves;
+/// the two mutations below show that a missing blip or slot fails it.
+#[test]
+fn the_gothic_mood_styles_ace_and_narrator_with_a_blip() {
+    let ui = mood_ui("mood-gothic");
+    let plugin = gothic_plugin(&ui);
+    let keys: Vec<&str> = plugin.tokens.speakers.keys().map(String::as_str).collect();
+    assert_eq!(
+        keys,
+        ["Narrator", "ace"],
+        "the Gothic mood styles two speakers"
+    );
+    let ace = &plugin.tokens.speakers["ace"];
+    assert!(ace.name_color.is_some(), "Ace sets a name-tab colour");
+    assert!(ace.name_face.is_some(), "Ace sets a name-tab face");
+    assert_eq!(ace.tab.as_deref(), Some("name-tab-ace"));
+    assert!(plugin.tokens.components.contains_key("name-tab-ace"));
+    assert_eq!(ace.pace, 1.5);
+    assert_eq!(ace.blip.as_deref(), Some("sfx/blip-ace.ogg"));
+    assert!(ui.join("sfx/blip-ace.ogg").is_file());
+    let narrator = &plugin.tokens.speakers["Narrator"];
+    assert!(
+        narrator.prose_face.is_some(),
+        "the Narrator sets a prose face"
+    );
+    assert_eq!(narrator.pace, 1.2);
+    assert!(narrator.name_color.is_none());
+    assert!(narrator.name_face.is_none());
+    assert!(narrator.tab.is_none());
+    assert!(narrator.blip.is_none());
+
+    let dir = tempfile::tempdir().unwrap();
+    let copied = dir.path().join("ui");
+    copy_dir(&ui, &copied);
+    std::fs::remove_file(copied.join("sfx/blip-ace.ogg")).unwrap();
+    let source = unmei_engine::ui::DirSource::open(&copied).unwrap();
+    let outcome = unmei_engine::ui::load_from(&source);
+    let rules: Vec<&str> = outcome
+        .findings()
+        .iter()
+        .map(|finding| finding.rule.as_str())
+        .collect();
+    assert_eq!(rules, ["ui.file.read"], "a missing blip fails the plugin");
+
+    let dir = tempfile::tempdir().unwrap();
+    let copied = dir.path().join("ui");
+    copy_dir(&ui, &copied);
+    let without_control = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/check/ui-voice-blips-missing/ui/surfaces/settings.ron");
+    std::fs::copy(&without_control, copied.join("surfaces/settings.ron")).unwrap();
+    let source = unmei_engine::ui::DirSource::open(&copied).unwrap();
+    let outcome = unmei_engine::ui::load_from(&source);
+    let missing: Vec<(&str, &str)> = outcome
+        .findings()
+        .iter()
+        .map(|finding| (finding.file.as_str(), finding.rule.as_str()))
+        .collect();
+    assert_eq!(
+        missing,
+        [("ui/surfaces/settings.ron", "ui.slot.missing")],
+        "a Settings tree without `settings.voice-blips` fails the blipping plugin"
+    );
+}
+
+fn gothic_plugin(ui: &Path) -> unmei_engine::ui::UiPlugin {
+    let source = unmei_engine::ui::DirSource::open(ui)
+        .unwrap_or_else(|findings| panic!("mood-gothic: the folder opens: {findings:?}"));
+    match unmei_engine::ui::load_from(&source) {
+        unmei_engine::ui::PluginOutcome::Loaded(plugin) => plugin,
+        other => panic!("mood-gothic: the plugin loads: {other:?}"),
+    }
+}
+
 /// The slice's mood fixtures, each a `ui/` folder beside the check fixtures.
 const MOODS: [&str; 3] = ["mood-gothic", "mood-cottagecore", "mood-aero"];
 
@@ -748,6 +993,20 @@ fn two_runs_over_the_same_pack_give_byte_identical_json() {
         "ui-version",
         "ui-parse",
         "ui-path-escape",
+        "ui-sound-unknown",
+        "ui-sound-format",
+        "ui-speaker-ok",
+        "ui-speaker-invalid",
+        "ui-speaker-pace",
+        "ui-speaker-token",
+        "ui-speaker-blip",
+        "ui-speaker-cap",
+        "ui-speaker-no-tab",
+        "ui-speaker-unmatched",
+        "ui-speaker-contrast",
+        "ui-speaker-size",
+        "ui-voice-blips-missing",
+        "ui-voice-blips-ok",
         "ui-unloaded",
     ] {
         let pack = pack(name);
@@ -852,5 +1111,28 @@ fn copy_dir(from: &Path, to: &Path) {
         } else {
             std::fs::copy(entry.path(), &target).unwrap();
         }
+    }
+}
+
+/// Rule 13: a per-speaker contrast or text-size failure is reported at the
+/// entry's own field, `speakers.<key>`, in the token file (sounds and speaker
+/// style spec §10, §14 rule 13).
+#[test]
+fn a_speaker_style_failure_is_reported_at_its_tokens_entry() {
+    for (name, rule) in [
+        ("ui-speaker-contrast", "ui.contrast"),
+        ("ui-speaker-size", "ui.text.size"),
+    ] {
+        let output = check_json(&fixture_pack(name));
+        let text = stdout(&output);
+        let document: Value = serde_json::from_str(&text)
+            .unwrap_or_else(|error| panic!("one JSON document: {error}"));
+        let findings = document["findings"]
+            .as_array()
+            .unwrap_or_else(|| panic!("a findings list: {text}"));
+        assert_eq!(findings.len(), 1, "{name}: {text}");
+        assert_eq!(findings[0]["file"], "ui/tokens.ron", "{name}: {text}");
+        assert_eq!(findings[0]["path"], "speakers.ace", "{name}: {text}");
+        assert_eq!(findings[0]["rule"], rule, "{name}: {text}");
     }
 }

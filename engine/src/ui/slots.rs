@@ -23,8 +23,11 @@ use super::node::{Node, NodeKind};
 use super::surface::ORNAMENT_SLOTS;
 use super::FOLDER;
 
-/// Judge every tree the plugin holds against its surface's table.
-pub(super) fn check(surfaces: &BTreeMap<String, Node>, findings: &mut Vec<Finding>) {
+/// Judge every tree the plugin holds against its surface's table. `blips` is
+/// whether the plugin's `speakers` map sets a `blip`, which makes a surface's
+/// [`SurfaceSpec::blip_controls`] required of its tree (sounds and speaker style
+/// spec §7).
+pub(super) fn check(surfaces: &BTreeMap<String, Node>, blips: bool, findings: &mut Vec<Finding>) {
     for (id, tree) in surfaces {
         let Some(spec) = interface::surface(id) else {
             // A tree for a surface this format version has no table for already
@@ -35,7 +38,7 @@ pub(super) fn check(surfaces: &BTreeMap<String, Node>, findings: &mut Vec<Findin
         let file = FOLDER.display(&format!("surfaces/{id}.ron"));
         let mut placed = Placed::default();
         walk(spec, tree, "root", &mut placed, &file, findings);
-        missing(spec, &placed, &file, findings);
+        missing(spec, &placed, blips, &file, findings);
     }
 }
 
@@ -114,7 +117,8 @@ fn place(
 ) {
     let known = spec.slots.contains(&name)
         || spec.optional_slots.contains(&name)
-        || spec.controls.contains(&name);
+        || spec.controls.contains(&name)
+        || spec.blip_controls.contains(&name);
     if !known {
         report(
             file,
@@ -379,8 +383,15 @@ fn is_member(declared: &str, name: &str) -> bool {
         .is_some_and(|family| name.starts_with(family) && crate::keiko::is_control_id(name))
 }
 
-/// The names the table requires and the tree did not place.
-fn missing(spec: &SurfaceSpec, placed: &Placed, file: &str, findings: &mut Vec<Finding>) {
+/// The names the table requires and the tree did not place. A blip control is
+/// required only when the plugin blips; otherwise it is allowed and optional.
+fn missing(
+    spec: &SurfaceSpec,
+    placed: &Placed,
+    blips: bool,
+    file: &str,
+    findings: &mut Vec<Finding>,
+) {
     for name in spec.slots {
         if !placed.names.iter().any(|(placed, _)| placed == name) {
             report(
@@ -392,7 +403,8 @@ fn missing(spec: &SurfaceSpec, placed: &Placed, file: &str, findings: &mut Vec<F
             );
         }
     }
-    for control in spec.controls {
+    let blip_required = if blips { spec.blip_controls } else { &[] };
+    for control in spec.controls.iter().chain(blip_required) {
         // A control that is also a required slot is one name, and the slot's own
         // finding already names it.
         if spec.slots.contains(control) {

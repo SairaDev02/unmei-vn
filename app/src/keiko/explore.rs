@@ -332,6 +332,7 @@ fn execute(
         reference_look,
         layout: false,
         draw: branch.draws,
+        sample: None,
     })
 }
 

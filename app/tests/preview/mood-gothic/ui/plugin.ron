@@ -10,6 +10,14 @@
     format_version: 1,
     name: "Unmei Gothic",
     numbering: "roman-upper",
+    sounds: {
+        "choice.pick": "sfx/pick.ogg",
+        "focus.move": "sfx/focus.ogg",
+        "control.press": "sfx/press.ogg",
+        "menu.open": "sfx/open.ogg",
+        "menu.close": "sfx/close.ogg",
+        "confirm.show": "sfx/confirm.ogg",
+    },
     fonts: [
         (family: "Cinzel", weight: 500, file: "fonts/Cinzel-Medium.ttf",
          license: "OFL-1.1", license_file: "fonts/OFL-Cinzel.txt"),

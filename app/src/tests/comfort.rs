@@ -102,6 +102,141 @@ fn a_fifty_char_reveal_takes_about_a_second_and_never_splits_a_codepoint() {
 }
 
 #[test]
+fn each_ladder_step_scales_a_lines_reveal_time_by_its_speakers_pace() {
+    for (step, base) in settings::TEXT_SPEED_LADDER {
+        for (speaker, pace) in [("Narrator", 2.0_f32), ("Ace", 0.5_f32)] {
+            let pack = speaker_pace_pack(&[(speaker, pace)]);
+            let mut app = app_for_pack(pack.path().join("pack"));
+            if speaker == "Ace" {
+                press_and_update(&mut app, KeyCode::Space);
+            }
+            let (who, text) = say_parts(&app);
+            assert_eq!(who, speaker, "{step}: the parked line is {speaker}'s");
+            set_text_speed(&mut app, base);
+            render_dialogue(&mut app);
+            if base <= 0.0 {
+                assert_eq!(
+                    drawn_prose(&app),
+                    text,
+                    "{step}: {speaker} is whole at once"
+                );
+                continue;
+            }
+            let expected = base * pace * text.chars().count() as f32;
+            advance_time(&mut app, expected * 0.95);
+            render_dialogue(&mut app);
+            assert_ne!(
+                drawn_prose(&app),
+                text,
+                "{step}: {speaker} at pace {pace} is still revealing at 0.95 of {expected} s"
+            );
+            advance_time(&mut app, expected * 0.1);
+            render_dialogue(&mut app);
+            assert_eq!(
+                drawn_prose(&app),
+                text,
+                "{step}: {speaker} at pace {pace} is whole by 1.05 of {expected} s"
+            );
+        }
+    }
+}
+
+#[test]
+fn instant_stays_instant_whatever_a_speakers_pace() {
+    for pace in [0.5_f32, 1.0, 1.5, 2.0] {
+        let instant = settings::paced_text_speed(0.0, pace);
+        assert_eq!(instant, 0.0, "Instant at pace {pace}");
+        assert!(instant.is_finite(), "Instant at pace {pace} is a number");
+        assert!(settings::paced_text_speed(0.02, pace) > 0.0);
+    }
+    assert!((settings::paced_text_speed(0.02, 2.0) - 0.04).abs() < 1e-6);
+    assert!((settings::paced_text_speed(0.02, 0.5) - 0.01).abs() < 1e-6);
+}
+
+#[test]
+fn a_press_mid_reveal_completes_a_slow_speakers_line_and_is_consumed() {
+    let pack = speaker_pace_pack(&[("Narrator", 2.0)]);
+    let mut app = app_for_pack(pack.path().join("pack"));
+    set_text_speed(&mut app, 0.02);
+    render_dialogue(&mut app);
+    let before = wait(&app);
+    let (_, full) = say_parts(&app);
+    advance_time(&mut app, 0.02 * full.chars().count() as f32 * 1.2);
+    render_dialogue(&mut app);
+    assert_ne!(
+        drawn_prose(&app),
+        full,
+        "still revealing past the player's own pace"
+    );
+
+    press_and_update(&mut app, KeyCode::Space);
+    assert_eq!(
+        wait(&app),
+        before,
+        "the completing press is consumed, never an advance"
+    );
+    render_dialogue(&mut app);
+    assert_eq!(drawn_prose(&app), full, "the line completes in place");
+
+    press_and_update(&mut app, KeyCode::Space);
+    assert_ne!(wait(&app), before, "the next press advances");
+}
+
+#[test]
+fn two_identical_lines_by_different_speakers_reveal_at_their_own_paces() {
+    let pack = speaker_pace_pack(&[("Narrator", 2.0), ("Ace", 0.5)]);
+    let root = pack.path().join("pack");
+    std::fs::write(
+        root.join("scenes/first_meeting.unmei"),
+        "bg school_gate\nNarrator: Same words.\nAce: Same words.\n",
+    )
+    .unwrap();
+    let mut app = app_for_pack(root);
+    set_text_speed(&mut app, 0.02);
+    let (speaker, text) = say_parts(&app);
+    assert_eq!(
+        (speaker.as_str(), text.as_str()),
+        ("Narrator", "Same words.")
+    );
+    let chars = text.chars().count() as f32;
+    let slow = 0.02 * 2.0 * chars;
+    let fast = 0.02 * 0.5 * chars;
+
+    render_dialogue(&mut app);
+    advance_time(&mut app, slow * 0.7);
+    render_dialogue(&mut app);
+    assert_ne!(
+        drawn_prose(&app),
+        text,
+        "the slow speaker is still revealing"
+    );
+    advance_time(&mut app, slow * 0.4);
+    render_dialogue(&mut app);
+    assert_eq!(drawn_prose(&app), text, "whole at the slow speaker's pace");
+
+    press_and_update(&mut app, KeyCode::Space);
+    let (speaker, second) = say_parts(&app);
+    assert_eq!(speaker, "Ace");
+    assert_eq!(second, text, "the two lines share their words");
+    render_dialogue(&mut app);
+    assert_eq!(
+        drawn_prose(&app),
+        "",
+        "the second line re-arms from its first character"
+    );
+    advance_time(&mut app, fast * 0.7);
+    render_dialogue(&mut app);
+    assert_ne!(
+        drawn_prose(&app),
+        text,
+        "the fast speaker is still revealing"
+    );
+    advance_time(&mut app, fast * 0.4);
+    render_dialogue(&mut app);
+    assert_eq!(drawn_prose(&app), text, "whole at the fast speaker's pace");
+}
+
+#[test]
 fn a_press_mid_reveal_completes_the_line_and_is_consumed() {
     let pack = temp_pack();
     let mut app = app_for_pack(pack.path().join("pack"));
@@ -254,7 +389,7 @@ fn the_text_speed_control_walks_the_named_ladder_and_persists_on_leave() {
     let pack_root = pack.path().join("pack");
     let mut app = app_for_pack(pack_root.clone());
     open_settings(&mut app);
-    focus_down(&mut app, 5); // Master -> Text speed
+    focus_down(&mut app, 6); // Master -> Text speed
     assert_eq!(menu(&app).focus, MenuFocus::TextSpeed);
     assert_eq!(
         settings_switch_text(&mut app, SettingsLabelKind::TextSpeed),
@@ -293,7 +428,10 @@ fn the_text_speed_control_walks_the_named_ladder_and_persists_on_leave() {
         "no write while the view is open"
     );
     press_and_update(&mut app, KeyCode::Escape); // leave -> flush
-    assert_eq!(settings::load(&pack_root).settings.play.text_speed, 0.04);
+    assert_eq!(
+        settings::load(&pack_root).settings.play.text_speed,
+        Some(0.04)
+    );
 }
 
 const TEXT_SPEED_TRACK_CENTRE: Vec2 = Vec2::new(640.0, 400.0);
@@ -403,7 +541,10 @@ fn a_press_on_the_text_speed_track_lands_on_the_step_under_the_pointer() {
         "no write while the view is open"
     );
     tap_key(&mut app, KeyCode::Escape);
-    assert_eq!(settings::load(&pack_root).settings.play.text_speed, 0.08);
+    assert_eq!(
+        settings::load(&pack_root).settings.play.text_speed,
+        Some(0.08)
+    );
 }
 
 #[test]
@@ -458,6 +599,68 @@ fn auto_waits_for_the_reveal_and_then_dwells_two_seconds() {
     advance_time(&mut app, 0.2);
     tick_auto(&mut app);
     assert_ne!(wait(&app), line, "2.0 s after a completed reveal");
+}
+
+/// Auto's dwell for a parked say-line whose reveal takes `reveal` seconds: the
+/// countdown starts only once the reveal is whole and lasts 2.0 s from there.
+fn assert_auto_dwell_follows_the_reveal(app: &mut App, reveal: f32) {
+    enable_auto(app);
+    let line = wait(app);
+    assert!(line.is_some(), "a say-line is parked");
+    if reveal > 0.0 {
+        advance_time(app, reveal - 0.1);
+        tick_auto(app);
+        assert_eq!(
+            wait(app),
+            line,
+            "a tick before the reveal ends starts nothing"
+        );
+        advance_time(app, 0.2);
+    }
+    tick_auto(app);
+    advance_time(app, 1.9);
+    tick_auto(app);
+    assert_eq!(wait(app), line, "1.9 s into the 2.0 s dwell holds");
+    advance_time(app, 0.2);
+    tick_auto(app);
+    assert_ne!(
+        wait(app),
+        line,
+        "the line advances 2.0 s after the reveal ends"
+    );
+}
+
+#[test]
+fn auto_dwells_two_seconds_after_each_speakers_reveal_and_a_slow_speaker_reaches_it_later() {
+    let pack = speaker_pace_pack(&[("Narrator", 2.0), ("Ace", 0.5)]);
+    let root = pack.path().join("pack");
+
+    let mut slow = app_for_pack(root.clone());
+    let (speaker, narration) = say_parts(&slow);
+    assert_eq!(speaker, "Narrator");
+    set_text_speed(&mut slow, 0.02);
+    render_dialogue(&mut slow);
+    let slow_reveal = 0.02 * 2.0 * narration.chars().count() as f32;
+    assert_auto_dwell_follows_the_reveal(&mut slow, slow_reveal);
+
+    let mut fast = app_for_pack(root.clone());
+    press_and_update(&mut fast, KeyCode::Space);
+    let (speaker, line) = say_parts(&fast);
+    assert_eq!(speaker, "Ace");
+    set_text_speed(&mut fast, 0.02);
+    render_dialogue(&mut fast);
+    let fast_reveal = 0.02 * 0.5 * line.chars().count() as f32;
+    assert_auto_dwell_follows_the_reveal(&mut fast, fast_reveal);
+
+    assert!(
+        slow_reveal > fast_reveal,
+        "a slow speaker's line reaches its dwell later"
+    );
+
+    let mut instant = app_for_pack(root);
+    set_text_speed(&mut instant, 0.0);
+    render_dialogue(&mut instant);
+    assert_auto_dwell_follows_the_reveal(&mut instant, 0.0);
 }
 
 #[test]
@@ -698,7 +901,7 @@ fn the_auto_hotkey_and_settings_switch_stay_in_sync_and_flush_later() {
     );
 
     // The Settings switch and the hotkey share one toggle.
-    focus_down(&mut app, 6); // Master -> PlayAuto
+    focus_down(&mut app, 7); // Master -> PlayAuto
     assert_eq!(menu(&app).focus, MenuFocus::PlayAuto);
     press_and_update(&mut app, KeyCode::Enter);
     assert!(!auto_on(&app), "the switch turns auto off");

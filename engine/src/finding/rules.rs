@@ -1,5 +1,6 @@
 //! The finding rule ids, one per failure the engine or the player can report
-//! (`docs/keiko-spec.md` §10, `docs/ui-plugin-spec.md` §13).
+//! (`docs/keiko-spec.md` §10, `docs/ui-plugin-spec.md` §13, and
+//! `docs/ui-sounds-speaker-style-spec.md` §11 for the sound ids).
 
 pub const CASE_VERSION: &str = "keiko.case.version";
 pub const CASE_SYNTAX: &str = "keiko.case.syntax";
@@ -78,6 +79,11 @@ pub const UI_CONTRAST_UNKNOWN: &str = "ui.contrast.unknown";
 pub const UI_TEXT_UNSTYLED: &str = "ui.text.unstyled";
 pub const UI_TEXT_SIZE: &str = "ui.text.size";
 pub const UI_IMAGE_FORMAT: &str = "ui.image.format";
+pub const UI_SOUND_UNKNOWN: &str = "ui.sound.unknown";
+pub const UI_SOUND_FORMAT: &str = "ui.sound.format";
+pub const UI_SPEAKER_INVALID: &str = "ui.speaker.invalid";
+pub const UI_SPEAKER_UNMATCHED: &str = "ui.speaker.unmatched";
+pub const UI_SPEAKER_NO_TAB: &str = "ui.speaker.no_tab";
 
 /// The finding rule a failure row the pack causes is filed under.
 pub fn log_row(row: u32) -> String {
