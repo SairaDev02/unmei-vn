@@ -86,7 +86,7 @@ pub(super) fn normalise_amplitude(value: f32, default: f32) -> f32 {
 }
 
 /// Clamp a stored reveal pace into `0.0..=MAX_TEXT_SPEED`; a non-finite value
-/// takes the field default (`0.0`, Instant).
+/// becomes Instant (`0.0`), which counts as set.
 pub(super) fn normalise_text_speed(value: f32) -> f32 {
     if value.is_finite() {
         value.clamp(0.0, MAX_TEXT_SPEED)
