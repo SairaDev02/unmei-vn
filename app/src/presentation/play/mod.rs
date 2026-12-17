@@ -32,7 +32,8 @@ pub(crate) use frame::PlayFrame;
 pub(crate) use frame::{read_play_frame, spawn_play_frame, sync_play_frame, sync_play_options};
 pub(crate) use interface::play_interface_sound;
 #[cfg(test)]
-pub(crate) use interface::{InterfaceSoundRequests, SoundRequest};
+pub(crate) use interface::SoundRequest;
+pub(crate) use interface::{InterfaceSoundRequests, InterfaceVoices};
 pub(crate) use reveal::TextReveal;
 pub(crate) use sounds::{resolve_interface_sounds, InterfaceSounds};
 pub(crate) use state::{request_replay, AppliedAudio, AppliedUi, AppliedVisuals, AppliedVolume};
