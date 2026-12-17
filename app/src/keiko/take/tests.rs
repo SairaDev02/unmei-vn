@@ -14,7 +14,7 @@ use bevy_kira_audio::{AudioChannel, AudioPlugin};
 use unmei_engine::keiko::{parse_case, Case};
 use unmei_engine::{load_pack, Pack, StateValue};
 
-use super::{run, run_with, TakeRequest};
+use super::{run, run_with, with_test_hook, Session, TakeRequest};
 use crate::keiko::finding::rules;
 use crate::presentation::play::Bgm;
 use crate::RuntimeConfig;
@@ -264,7 +264,9 @@ fn a_take_boots_with_no_audio_device() {
         crate::credentials::ClipboardPort::Memory(None),
         crate::KeyCheckChannel::default(),
         crate::DecisionFactory { builder: None },
-        Arc::new(crate::keiko::assets::AssetFaults::default()),
+        Arc::new(std::sync::RwLock::new(
+            crate::keiko::assets::AssetFaults::default(),
+        )),
     );
     assert!(
         !app.is_plugin_added::<AudioPlugin>(),
@@ -382,7 +384,9 @@ fn spawn_logging_take(
             crate::credentials::ClipboardPort::Memory(None),
             crate::KeyCheckChannel::default(),
             crate::DecisionFactory { builder: None },
-            Arc::new(crate::keiko::assets::AssetFaults::default()),
+            Arc::new(std::sync::RwLock::new(
+                crate::keiko::assets::AssetFaults::default(),
+            )),
         );
         app.add_systems(Update, || {
             bevy::log::warn!("marker: another take's line");
@@ -478,4 +482,117 @@ fn a_pick_by_text_past_option_nine_is_no_target_and_presses_no_key() {
         10,
         "no key was pressed, so the choice is still pending"
     );
+}
+
+#[test]
+fn an_asset_fault_does_not_leak_to_the_next_case_in_one_player_start() {
+    let (_dir, root, pack) = demo_pack();
+    let missing = parse_case(
+        "tests/missing.keiko",
+        "keiko 1\nfault asset-missing backgrounds/school_gate.png\nsetting play.text_speed 0\n\nnew-game\n",
+    )
+    .expect("the missing-asset case parses");
+    let healthy = parse_case(
+        "tests/healthy.keiko",
+        "keiko 1\nsetting play.text_speed 0\n\nnew-game\nexpect no-log warn row 3\n",
+    )
+    .expect("the healthy case parses");
+    let mut session = Session::new();
+    let first = session.run(request(&missing, &pack, &root));
+    assert!(first.outcome.is_ok(), "{:?}", first.outcome);
+    assert!(
+        first.log.iter().any(|line| line.row == 3),
+        "the fault was exercised: {:?}",
+        first.log
+    );
+    let after = session.run(request(&healthy, &pack, &root));
+    assert!(after.outcome.is_ok(), "{:?}", after.outcome);
+}
+
+#[test]
+fn a_case_is_the_same_alone_and_after_another_case_in_one_player_start() {
+    let (_dir, root, pack) = demo_pack();
+    let noisy = parse_case(
+        "tests/noisy.keiko",
+        "keiko 1
+setting play.text_speed 0
+setting play.auto true
+fault decision-hold ace.greet
+start first_meeting
+state letters_found = 1
+state met_ace = true
+
+advance
+save 1
+wait 500ms
+",
+    )
+    .expect("the noisy case parses");
+    let clean = parse_case(
+        "tests/clean.keiko",
+        "keiko 1
+
+expect auto off
+expect state affinity_level = \"low\"
+expect state met_ace = false
+expect state letters_found = 0
+expect unread first_meeting:7
+expect slot 1 empty
+expect slot autosave empty
+wait 1s
+",
+    )
+    .expect("the clean case parses");
+    let alone = run(request(&clean, &pack, &root));
+    assert!(alone.outcome.is_ok(), "{:?}", alone.outcome);
+
+    let mut session = Session::new();
+    let first = session.run(request(&noisy, &pack, &root));
+    assert!(first.outcome.is_ok(), "{:?}", first.outcome);
+    let after = session.run(request(&clean, &pack, &root));
+    assert_eq!(
+        after.outcome.is_ok(),
+        alone.outcome.is_ok(),
+        "outcome: {:?}",
+        after.outcome
+    );
+    assert_eq!(
+        format!("{:?}", after.outcome),
+        format!("{:?}", alone.outcome),
+        "outcome detail"
+    );
+    assert_eq!(after.observation.to_json(), alone.observation.to_json());
+    assert_eq!(after.records, alone.records);
+    assert_eq!(after.log, alone.log);
+    assert_eq!(after.live, alone.live);
+    assert_eq!(after.kept, alone.kept);
+    assert_eq!(after.surfaces.len(), alone.surfaces.len());
+}
+
+#[test]
+fn a_session_builds_one_app_for_cases_of_the_same_mode() {
+    use std::cell::Cell;
+    thread_local! {
+        static BUILDS: Cell<u32> = const { Cell::new(0) };
+    }
+    fn count_build(_app: &mut App) {
+        BUILDS.with(|builds| builds.set(builds.get() + 1));
+    }
+    let (_dir, root, pack) = demo_pack();
+    let first = parse_case(
+        "tests/one.keiko",
+        "keiko 1\nsetting play.text_speed 0\n\nnew-game\n",
+    )
+    .expect("the first case parses");
+    let second = parse_case(
+        "tests/two.keiko",
+        "keiko 1\nsetting play.text_speed 0\n\nnew-game\nadvance\n",
+    )
+    .expect("the second case parses");
+    with_test_hook(count_build, || {
+        let mut session = Session::new();
+        assert!(session.run(request(&first, &pack, &root)).outcome.is_ok());
+        assert!(session.run(request(&second, &pack, &root)).outcome.is_ok());
+    });
+    assert_eq!(BUILDS.with(|builds| builds.get()), 1);
 }

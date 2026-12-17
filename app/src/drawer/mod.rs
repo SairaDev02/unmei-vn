@@ -42,7 +42,8 @@ pub use components::MonitorRow;
 pub use state::MonitorPanel;
 
 pub(crate) use interaction::{
-    cancel_on_window_focus_loss, hold_monitor_claim, panel_input, reader_input,
+    cancel_on_window_focus_loss, hold_monitor_claim, panel_input, reader_input, MonitorFocusSeen,
+    MonitorOpenSeen,
 };
 pub(crate) use projection::{project_monitor, resolve_reader, MonitorProjection};
 pub(crate) use rows::{sync_panel_row_markers, sync_panel_rows};

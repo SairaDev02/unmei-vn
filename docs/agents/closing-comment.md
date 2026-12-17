@@ -14,7 +14,7 @@ Write it after the work is committed. When a pull request closes the issue, post
 
 ## Steps
 
-1. **Gather the evidence.** Collect the commit SHA and the diff stat, the issue's acceptance criteria and its out-of-scope list, the real output of the validation commands and any review finding that changed the code.
+1. **Gather the evidence.** Collect the commit SHA and the diff stat, the issue's acceptance criteria and its out-of-scope list, the real output of the validation commands and any review finding that changed the code. Keep each log or draft the comment cites under `.evidence/` ([temp-files.md § Cited evidence](temp-files.md#cited-evidence)).
 
    Also search for code comments that promised this issue's work. With `<n>` as the issue number, run `rg -n '#<n>\b' --glob '*.rs'` and `rg -ni 'later slice|not built yet|when it lands' --glob '*.rs'`. Correct or delete every hit that this work has made false.
 
@@ -60,7 +60,7 @@ Implemented in `<sha>` on `<branch>`.
 
 ## Validation
 
-- `cargo test --locked --workspace`: …
+- `cargo nextest run --workspace --locked`: …
 - `cargo clippy --locked --workspace --all-targets -- -D warnings`: clean.
 - `cargo fmt --all -- --check`: clean.
 

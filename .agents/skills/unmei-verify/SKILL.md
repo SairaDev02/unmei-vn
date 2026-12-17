@@ -28,25 +28,39 @@ Run from the repository root, and only the rows the change touches. A documentat
 | `cli/`: commands, generation, edits, provider handling | `cargo test --locked -p unmei` |
 | `app/`, not rendered: systems, state, persistence, decisions | `cargo test --locked -p unmei-app` |
 | The player's schedule or plugin composition | `cargo test --locked -p unmei-app --test shipping_schedule` |
-| UI, layout or rendering | `cargo test --locked -p unmei-app`, then the rendered evidence in step 4 |
+| UI, layout or rendering | `cargo test --locked -p unmei-app`, then the rendered evidence in step 5 |
 
 A green focused check never speaks for another crate. `--locked` makes a stale `Cargo.lock` fail instead of being rewritten, as CI does.
 
-## 3. Escalate to the workspace gate
+## 3. Iterate on the `quick` run, then hand off with the full suite
+
+[`docs/testing.md` § Agent test selection](../../../docs/testing.md#agent-test-selection) owns the rule. This section routes a change to one of the two runs.
+
+While you iterate, run the `quick` nextest profile over the workspace, plus the focused check from step 2:
+
+```sh
+NEXTEST_PROFILE=quick cargo nextest run --workspace --locked
+```
+
+The `quick` profile leaves out `preview_gate`, `keiko_gate`, `keiko_rules`, `keiko_fixtures` and the menu walks, and nothing else. A `quick` run is enough to iterate while the change touches no file those tests exercise: not the player's Keiko or preview modes, not a surface the walks reach, not a fixture pack and not the renderer. When in doubt, run the full suite.
+
+Before hand-off, run the full suite once on the final commit, before you push for review or report the ticket done. A `quick` run is never reported as the full suite.
+
+## 4. Escalate to the workspace gate
 
 Before merge, or when the change crosses crates, run the gate that CI runs:
 
 ```sh
 cargo fmt --check
 cargo clippy --locked --workspace --all-targets -- -D warnings
-cargo test --locked --workspace
+cargo nextest run --workspace --locked
 python3 scripts/check-invariants.py
 python3 scripts/no-new-comments.py
 ```
 
-[`docs/testing.md` § Validation](../../../docs/testing.md#validation) and [CONTRIBUTING.md § Local repository invariant checks](../../../CONTRIBUTING.md#local-repository-invariant-checks) own the gate's full wording, including the invariant self-test and the rule groups. [`.github/workflows/check.yml`](../../../.github/workflows/check.yml) runs it on every push.
+[`docs/testing.md` § Validation](../../../docs/testing.md#validation) and [CONTRIBUTING.md § Local repository invariant checks](../../../CONTRIBUTING.md#local-repository-invariant-checks) own the gate's full wording, including the nextest profile, the invariant self-test and the rule groups. [`.github/workflows/check.yml`](../../../.github/workflows/check.yml) runs it on every push.
 
-## 4. Headless tests are not the shipped path
+## 5. Headless tests are not the shipped path
 
 `cargo test -p unmei-app` installs a narrower plugin set than the `unmei-play` binary, so no headless result proves that the player boots, opens a window or draws. [`docs/testing.md` § Shipped Path](../../../docs/testing.md#shipped-path) owns that split and the evidence each layer needs:
 
@@ -65,7 +79,7 @@ cargo run -p unmei-app --example monitor_acceptance -- --mode gate
 
 `MONITOR_SMOKE_FRAME_MS` emulates a slow frame. The header of `app/examples/monitor_acceptance/main.rs` describes each mode. When a change alters what a player sees, a rendered run is the minimum evidence. `docs/testing.md` § Shipped Path owns the rendered residual that no command covers.
 
-## 5. Report only what ran
+## 6. Report only what ran
 
 Report the exact command, the observed result and what remains unverified, in the shape of [the reply report](../../../docs/agents/closing-comment.md#the-reply-report).
 

@@ -29,13 +29,14 @@ pub(crate) fn judge_states(
 ) -> (Vec<Finding>, Vec<crate::layout::snapshot::LaidOut>) {
     let mut out = Vec::new();
     let mut laid = Vec::new();
+    let mut session = take::Session::new();
     for (index, fixture) in fixtures.into_iter().enumerate() {
         let name = fixture.name;
         match fixture.outcome {
             Outcome::Unreachable(_) => {}
             Outcome::Case(case) => {
                 let case = without_frames(&case);
-                let result = take::run(take::TakeRequest {
+                let result = session.run(take::TakeRequest {
                     case: &case,
                     case_file: format!("states/{name}.keiko"),
                     original_pack: pack_root,

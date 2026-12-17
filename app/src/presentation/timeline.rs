@@ -241,10 +241,14 @@ impl Bind for Card<'_> {
 /// trigger fires only on a real focus change, and a confirm-cancel returning to
 /// the same card re-triggers it so the target scroll is restored
 /// (`docs/title-and-menu.md` § Timeline `### Layout`).
+/// The Timeline card index last scrolled into view.
+#[derive(Resource, Default)]
+pub(crate) struct TimelineLastFocus(Option<usize>);
+
 pub(crate) fn scroll_timeline_focus(
     menu: Res<MenuState>,
     cards: Query<(Entity, &MenuAction)>,
-    mut last: Local<Option<usize>>,
+    mut last: ResMut<TimelineLastFocus>,
     mut commands: Commands,
 ) {
     let current = match menu.view {
@@ -254,10 +258,10 @@ pub(crate) fn scroll_timeline_focus(
         },
         _ => None,
     };
-    if current == *last {
+    if current == last.0 {
         return;
     }
-    *last = current;
+    last.0 = current;
     let Some(index) = current else {
         return;
     };
@@ -273,6 +277,7 @@ pub(crate) fn scroll_timeline_focus(
 /// geometry group, after the gallery's still fit as it always has been, and
 /// before `PostLayout`.
 pub(super) fn register(app: &mut App) {
+    app.init_resource::<TimelineLastFocus>();
     app.add_systems(
         PostUpdate,
         scroll_timeline_focus

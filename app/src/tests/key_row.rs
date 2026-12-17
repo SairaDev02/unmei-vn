@@ -338,6 +338,7 @@ fn rig_settings_frame(
 
 /// Register the real scroll systems and the synthetic frame over a built door.
 fn attach_settings_scroll_rig(app: &mut App) {
+    app.init_resource::<crate::presentation::settings_view::SettingsLastFocus>();
     app.add_plugins(bevy::ui_widgets::ScrollAreaPlugin)
         .add_message::<bevy::input::mouse::MouseWheel>()
         .add_systems(

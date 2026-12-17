@@ -229,30 +229,13 @@ jobs:
       # costs seconds, so it runs before the Linux dependency install and never
       # beside the Rust gates. This step is also where the Linux evidence for the
       # docs tooling comes from: the same suites and the committed-snapshot check
-      # a developer runs by hand. `check --checkout` reads HEAD, so a clean
-      # worktree cannot mask a stale index and the verdict does not depend on the
-      # pre-commit hook. The hyphen glob is deliberate:
-      # `test_docs_frontmatter_cases.py` holds parser fixtures, not a suite, and
-      # must not be executed as one.
+      # a developer runs by hand, driven by `scripts/check-docs.py`, which owns
+      # the glob, the GNU `time -v` wrapper and the exit statuses.
       - name: Documentation structure checks
-        run: |
-          set -euo pipefail
+        run: python3 scripts/check-docs.py structure
 
-          for suite in scripts/test-docs-*.py; do
-            if [ "$suite" = scripts/test-docs-report.py ]; then
-              continue
-            fi
-            python3 "$suite"
-          done
-
-          # GNU `time -v` records the wall time and the maximum resident set
-          # size for the provisional resource targets; where `/usr/bin/time` is
-          # absent the plain command still runs and the gate is unchanged.
-          if [ -x /usr/bin/time ]; then
-            /usr/bin/time -v python3 scripts/docs.py check --checkout
-          else
-            python3 scripts/docs.py check --checkout
-          fi
+      - name: Docs gate driver logic tests
+        run: python3 scripts/test-check-docs.py
 
       # The packaging script's logic suite needs no cargo, rustup, node or
       # network: it loads `scripts/package.py` and exercises its pure helpers.
@@ -314,22 +297,7 @@ jobs:
       # the step above stay standard library only.
       - name: Advisory documentation complexity report
         continue-on-error: true
-        run: |
-          set -uo pipefail
-
-          python3 -m pip install --disable-pip-version-check --require-hashes \
-            --only-binary=:all: -r scripts/docs-report-requirements.txt || true
-
-          # The parser makes the independently established fixture suite run here
-          # instead of skipping. Its status is kept, not swallowed: the report
-          # below still runs so the summary is produced, and the step then ends
-          # with the suite's status so a failing suite shows as a failed step
-          # while `continue-on-error` keeps the job green. The report's own
-          # status is deliberately dropped, so the advisory report never blocks.
-          suite=0
-          python3 scripts/test-docs-report.py || suite=$?
-          python3 scripts/docs.py report --summary-file "$GITHUB_STEP_SUMMARY" || true
-          exit "$suite"
+        run: python3 scripts/check-docs.py report
 
       # The invariant checks cost seconds and compile nothing, so they run
       # before fmt, clippy and the workspace build. `--self-test` first proves
@@ -405,8 +373,31 @@ jobs:
       - name: cargo clippy (unmei-engine alone, default features)
         run: cargo clippy --locked -p unmei-engine --all-targets -- -D warnings
 
-      - name: cargo test
-        run: cargo test --locked --workspace -- --skip each_mood_previews
+      # The workspace tests run under `cargo-nextest`, installed here as a
+      # published release binary pinned by version and by SHA-256, the same way
+      # the `actionlint` job pins its linters. The committed default profile in
+      # `.config/nextest.toml` holds the filters and the scheduling: no retries,
+      # the mood previews excluded, the long Keiko and preview tests first.
+      - name: Install cargo-nextest
+        env:
+          NEXTEST_VERSION: 0.9.152
+          NEXTEST_SHA256: d039b43c3e0958441b6ad0a39c8884d018b3d2e8fb9928f209074b1100b5e17a
+        run: |
+          set -euo pipefail
+
+          archive="cargo-nextest-${NEXTEST_VERSION}-x86_64-unknown-linux-gnu.tar.gz"
+          curl -fsSLo "$RUNNER_TEMP/$archive" \
+            "https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-${NEXTEST_VERSION}/$archive"
+          echo "${NEXTEST_SHA256}  $RUNNER_TEMP/$archive" | sha256sum --check --strict
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP"
+          rm "$RUNNER_TEMP/$archive"
+          mkdir -p "$RUNNER_TEMP/bin"
+          mv "$RUNNER_TEMP/cargo-nextest" "$RUNNER_TEMP/bin/cargo-nextest"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/bin/cargo-nextest" --version
+
+      - name: cargo nextest run
+        run: cargo nextest run --workspace --locked
 
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

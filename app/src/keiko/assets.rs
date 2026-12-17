@@ -7,7 +7,7 @@
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, RwLock};
 
 use bevy::asset::io::file::FileAssetReader;
 use bevy::asset::io::{AssetReader, AssetReaderError, PathStream, Reader, VecReader};
@@ -42,15 +42,17 @@ fn normalize(path: &str) -> String {
     path.replace('\\', "/")
 }
 
+pub type SharedAssetFaults = Arc<RwLock<AssetFaults>>;
+
 /// A file-backed asset reader that can pretend one file is absent or its bytes
 /// are undecodable.
 pub struct KeikoAssetReader {
     inner: FileAssetReader,
-    faults: Arc<AssetFaults>,
+    faults: SharedAssetFaults,
 }
 
 impl KeikoAssetReader {
-    pub fn new(root: PathBuf, faults: Arc<AssetFaults>) -> Self {
+    pub fn new(root: PathBuf, faults: SharedAssetFaults) -> Self {
         Self {
             inner: FileAssetReader::new(root),
             faults,
@@ -61,10 +63,14 @@ impl KeikoAssetReader {
 impl AssetReader for KeikoAssetReader {
     async fn read<'a>(&'a self, path: &'a Path) -> Result<Box<dyn Reader + 'a>, AssetReaderError> {
         let key = normalize(&path.to_string_lossy());
-        if self.faults.missing.contains(&key) {
+        let (missing, corrupt) = {
+            let faults = self.faults.read().unwrap();
+            (faults.missing.contains(&key), faults.corrupt.contains(&key))
+        };
+        if missing {
             return Err(AssetReaderError::NotFound(path.to_path_buf()));
         }
-        if self.faults.corrupt.contains(&key) {
+        if corrupt {
             return Ok(Box::new(VecReader::new(b"keiko asset-corrupt".to_vec())));
         }
         let reader = self.inner.read(path).await?;

@@ -136,12 +136,18 @@ none. The standard CI gate remains:
 ```sh
 cargo fmt --check
 cargo clippy --locked --workspace --all-targets -- -D warnings
-cargo test --locked --workspace
+cargo nextest run --workspace --locked
 ```
 
 `--locked` makes Clippy and the tests verify the committed `Cargo.lock`; a
 stale lockfile fails the gate instead of being resolved and rewritten under it.
 `cargo fmt --check` stays flag-free because it resolves no dependencies.
+
+The workspace tests run under [`cargo-nextest`](https://nexte.st) with the
+committed default profile in [`.config/nextest.toml`](../.config/nextest.toml):
+one process per test, no retries, the mood previews excluded and the long Keiko
+and preview tests scheduled first. Install `cargo-nextest` to run the command;
+the `check` job installs a pinned release binary.
 
 The repository-invariant checker, `python3 scripts/check-invariants.py`
 ([`CONTRIBUTING.md` § Local repository invariant checks](../CONTRIBUTING.md#local-repository-invariant-checks)),
@@ -181,9 +187,23 @@ Use feature-enabled and ignored live tests only when relevant and their prerequi
 
 Report which behavior was verified, which commands actually ran, their results, and any remaining untested risks. Never claim validation from code inspection alone.
 
+### Agent test selection
+
+While you iterate on an issue, run the `quick` nextest profile plus the focused tests your change touches:
+
+```sh
+NEXTEST_PROFILE=quick cargo nextest run --workspace --locked
+```
+
+The `quick` profile leaves out `preview_gate`, `keiko_gate`, `keiko_rules`, `keiko_fixtures` and the menu walks, and nothing else. That filter lives in the `quick` profile of [`.config/nextest.toml`](../.config/nextest.toml).
+
+A `quick` run is enough while the change touches no file the left-out tests exercise: not the player's Keiko or preview modes, not a surface the walks reach, not a fixture pack and not the renderer. When in doubt, run the full suite.
+
+Before hand-off, run the full suite once on the final commit, before you push for review or report the issue done. The full suite is the standard gate's workspace test command. A `quick` run is never reported as the full suite.
+
 ## Shipped Path
 
-Ordinary headless harnesses install a narrower plugin set than the shipping binary. The shared-owner schedule gate below covers schedule construction, not renderer startup or launch sequencing. A green `cargo test --locked --workspace` alone is not evidence that the app starts. The shipped path is backed by an automatic schedule test on every push and an on-demand real-boot workflow.
+Ordinary headless harnesses install a narrower plugin set than the shipping binary. The shared-owner schedule gate below covers schedule construction, not renderer startup or launch sequencing. A green `cargo nextest run --workspace --locked` alone is not evidence that the app starts. The shipped path is backed by an automatic schedule test on every push and an on-demand real-boot workflow.
 
 **Automatic — schedule construction.** `app/tests/shipping_schedule.rs` calls the production `unmei_app::composition::schedule_app` with the one app-lifetime dev-mode value on, then runs frames under `ScheduleBuildSettings { ambiguity_detection: LogLevel::Error }`. A cyclic schedule, or an app-owned unordered conflicting pair, fails the workspace suite (the class of defect a `PostUpdate` ownership-drain cycle belonged to). `WinitPlugin`/`RenderPlugin` are intentionally absent: such a cycle is caught while building the schedule, before anything renders. The few third-party ambiguities the app cannot order (bevy_kira_audio's shared `AudioOutput`, `bevy_ui`'s internal `PostLayout` accessibility trio) are accepted explicitly in `UnmeiPlugin`'s `configure_sets` calls, so the test stays sensitive to app-owned regressions.
 
