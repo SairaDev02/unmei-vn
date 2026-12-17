@@ -41,14 +41,14 @@ Loading reconstructs the `ScriptRunner` at the saved pc and re-applies the snaps
 
 ## 2. Audio
 
-*Superseded for audio settings by the hardening plan:* [`docs/runtime-hardening.md` § Audio settings](runtime-hardening.md#audio-settings) replaces the "no volume control" scope below with a persisted master/music/SFX mix plus mute. The music posture (every `play` loops, `stop` silences) and the pack-optional `sfx_select` convention are unchanged.
+*Superseded for audio settings by the hardening plan:* [`docs/runtime-hardening.md` § Audio settings](runtime-hardening.md#audio-settings) replaces the "no volume control" scope below with a persisted master/music/SFX mix plus mute. The music posture (every `play` loops, `stop` silences) and the pack-optional `sfx_select` convention are unchanged. *(Amended 2026-12-17: `sfx_select.ogg` is the choice-pick reference default, and a UI plugin's `sounds` map can replace it and sound the other interface events; [UI sounds and speaker style spec §2](ui-sounds-speaker-style-spec.md#2-declaring-sounds-u2).)*
 
 Ecosystem settled by fact: `bevy_kira_audio` 0.26 targets the prototype's Bevy 0.19 exactly — `.looped()` built in, ogg by default, channels available for music vs SFX.
 
 ### Definition of done
 
 - **Every DSL `play` loops** (music posture). `stop` silences. Voice is out of the slice.
-- **One hardwired choice SFX:** selecting a choice plays the fixed id `sfx_select` from the pack's audio namespace, once. **If the file doesn't exist: silence** — SFX is a pack-optional convention with zero config surface.
+- **One hardwired choice SFX:** selecting a choice plays the fixed id `sfx_select` from the pack's audio namespace, once. **If the file doesn't exist: silence** — SFX is a pack-optional convention with zero config surface. *(Amended 2026-12-17: `sfx_select.ogg` is the reference plugin's choice-pick default; a plugin's `sounds` map replaces it and sounds the other ten interface events; [UI sounds and speaker style spec §2](ui-sounds-speaker-style-spec.md#2-declaring-sounds-u2).)*
 - **BGM id in the save**, restored on load (see §1).
 - **No volume control** — no keys, no config, no sliders; sounds play at kira defaults. Revisit only if a real scene demands it.
 

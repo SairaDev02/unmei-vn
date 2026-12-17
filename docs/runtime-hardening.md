@@ -349,7 +349,7 @@ Settled 2026-09-28. Design record: [ADR 0007](adr/0007-settings-file-beside-the-
 ```
 
 - The `play` section is declared now but carries `#[serde(default, skip_serializing_if = ...)]`, so an audio-only file is just `(audio: (...))` and [player comfort](#player-comfort) starts emitting the key when it adds its first non-default field.
-- Owned by **`app/src/settings.rs`**: the `Settings` types, path derivation from `pack_root`, load/save, and the read posture. The write idiom and the sibling naming rule are shared with the other sidecars ([`engine/src/sidecar.rs`](../engine/src/sidecar.rs)); nothing about a preference the headless runner never reads crosses into `engine/` ([menu overlay](#menu-overlay) §5). `unmei-app` gains direct `serde` + `ron` dependencies (already in the lock file via the engine).
+- Owned by **`app/src/settings/`**: the `Settings` types, path derivation from `pack_root`, load/save, and the read posture. The write idiom and the sibling naming rule are shared with the other sidecars ([`engine/src/sidecar.rs`](../engine/src/sidecar.rs)); nothing about a preference the headless runner never reads crosses into `engine/` ([menu overlay](#menu-overlay) §5). `unmei-app` gains direct `serde` + `ron` dependencies (already in the lock file via the engine).
 - Read at startup from the app's `pack_root` (`main.rs` canonicalises the positional `PACK_DIR` best-effort; amended 2026-10-11), and applied to the audio channels before the first scene plays; the pack load is unaffected by a missing or unreadable settings file.
 
 ### 2. Volumes, ranges and defaults
@@ -360,10 +360,11 @@ Settled 2026-09-28. Design record: [ADR 0007](adr/0007-settings-file-beside-the-
 | Music | `audio.music` | `f32` | `0.0..=1.0` | `1.0` |
 | SFX | `audio.sfx` | `f32` | `0.0..=1.0` | `1.0` |
 | Mute | `audio.muted` | `bool` | — | `false` |
+| Voice blips | `audio.voice_blips` | `bool` | — | `true`, written only when `false` |
 
 - Values are **linear amplitudes**, not decibels and not percent; the UI displays percent and the file stores the amplitude (§5).
 - Defaults are today's kira identity, so a first launch sounds exactly as the slice does now. A real audio pass is a separate, still-deferred trajectory and may re-tune them.
-- `sfx` covers the whole `Sfx` channel — today the pack-optional `sfx_select` convention, and any future one-shot.
+- `sfx` covers the whole `Sfx` channel: the pack-optional `sfx_select` choice-pick default and every plugin interface sound and voice blip ([UI sounds and speaker style spec §2](ui-sounds-speaker-style-spec.md#2-declaring-sounds-u2)). *(Amended 2026-12-17.)*
 - **Loudness is a preference of the player-pack pair.** It lives in this file and never in `SaveFile`, so loading a slot never changes the mix.
 
 ### 3. No version field
@@ -383,11 +384,11 @@ Settled 2026-09-28. Design record: [ADR 0007](adr/0007-settings-file-beside-the-
 
 ### 5. Settings surface (for the menu overlay's Settings view)
 
-- **Audio group, in order:** Master, Music, SFX sliders and a Mute toggle — loudest/most general first, mute last.
+- **Audio group, in order:** Master, Music, SFX sliders, a Mute toggle and the Voice blips toggle — loudest/most general first, mute and Voice blips last. *(Amended 2026-12-17: the Voice blips toggle joins the group; its field is `audio.voice_blips`, default `true` and written only when `false`, [UI sounds and speaker style spec §7](ui-sounds-speaker-style-spec.md#7-the-voice-blips-setting).)*
 - Sliders read **0–100% in 5% steps**: one step per key press, mouse drag snapped to the same grid, so both input paths share one value space. The file always stores the linear value.
 - **Keyboard, Settings view only:** `↑`/`↓` move between controls, `←`/`→` adjust the focused slider, `Enter`/`Space` toggles mute, `Esc` backs out. This deliberately replaces the card grid's `←`/`→` focus rule inside this view. *(Amended 2026-12-03, with the slice-2 build (#121): the line also read "`Tab` cycles the top bar" and "the grid itself keeps [menu overlay](#menu-overlay) §6's model". Both are retired — the contents page replaced the top bar and the card grid on 2026-11-14, and `Tab` now cycles the page's sections ([Default look](title-and-menu.md#default-look) §4).)*
 - **While muted** the sliders stay visible and editable and the toggle reads ON; muting never rewrites a stored level, and unmuting restores exactly what was there.
-- **Reset to defaults:** one control in the group, resetting the `audio` section only — `master`/`music`/`sfx` → `1.0`, `muted` → `false`. It asks once before applying (the overlay's confirm pattern, [menu overlay](#menu-overlay) §3), then applies and persists like any other change. It never deletes the file. [Player comfort](#player-comfort)'s group gets its own reset rather than reaching into this one.
+- **Reset to defaults:** one control in the group, resetting the `audio` section only — `master`/`music`/`sfx` → `1.0`, `muted` → `false`, `voice_blips` → `true`. It asks once before applying (the overlay's confirm pattern, [menu overlay](#menu-overlay) §3), then applies and persists like any other change. It never deletes the file. [Player comfort](#player-comfort)'s group gets its own reset rather than reaching into this one.
 
 ### 6. Persistence
 
@@ -452,9 +453,9 @@ play: (
 - The same file as [audio settings](#audio-settings) §1 — the pack-adjacent `<pack-dir>.settings.ron` — and the same rules: `#[serde(default)]` on every field, **the whole `play` section skipped while all default** (an audio-only file has no `play` key; the first non-default comfort value starts emitting it), unknown keys tolerated on read and dropped by the next write, **no version field**, one atomic temp-sibling-plus-rename write.
 - Persistence follows [audio settings](#audio-settings) §6 exactly: applied live as a control moves, written once on leaving the Settings view, on overlay close, and on app exit if a change is still pending; merely reading a file never rewrites it.
 - Missing, malformed, out-of-range and unwritable behave as [audio settings](#audio-settings) §7: a missing key falls back to its default while its siblings keep their values; malformed RON or a wrong-typed value means **all** defaults plus a logged warning with the bytes untouched; out-of-range clamps; non-finite takes the default; an unwritable file keeps the in-session values and notices at the flush ([§ Runtime failure posture](#runtime-failure-posture) row 20) if it still cannot be written. Unreadable comfort values never block the pack load.
-- `text_speed` clamps to `0.0..=0.08` (the ladder's ends, §3).
-- Owned by `app/src/settings.rs`; the `audio` group in the same file is untouched by any comfort change and vice versa.
-- **Read once at startup, in `main.rs`, before `App::new()`** — `settings.rs` still owns the types, the path and load/save; `main.rs` calls its load, uses `play.fullscreen` when constructing the `Window`, and hands the loaded `Settings` to the plugin (which applies the audio levels before the first scene, per [audio settings](#audio-settings) §1). Nothing is re-read later. A load that wants to warn (a malformed value, an unwritable file) happens before `DefaultPlugins` installs `LogPlugin`, so the warning rides on the loaded `Settings` and is emitted by the plugin's startup system — [audio settings](#audio-settings) §7's logging still happens, one system later.
+- `text_speed` clamps to `0.0..=0.08` (the ladder's ends, §3). It is stored as `Option<f32>`: a key present means the player set a pace, Instant included, and a missing key means never set, so a plugin's suggested `text_speed` may fill it once ([UI sounds and speaker style spec §8](ui-sounds-speaker-style-spec.md#8-the-suggested-text-speed)). *(Amended 2026-12-17.)*
+- Owned by `app/src/settings/`; the `audio` group in the same file is untouched by any comfort change and vice versa.
+- **Read once at startup, in `main.rs`, before `App::new()`** — the settings module still owns the types, the path and load/save; `main.rs` calls its load, uses `play.fullscreen` when constructing the `Window`, and hands the loaded `Settings` to the plugin (which applies the audio levels before the first scene, per [audio settings](#audio-settings) §1). Nothing is re-read later. A load that wants to warn (a malformed value, an unwritable file) happens before `DefaultPlugins` installs `LogPlugin`, so the warning rides on the loaded `Settings` and is emitted by the plugin's startup system — [audio settings](#audio-settings) §7's logging still happens, one system later.
 
 ### 3. Text speed and the reveal
 
@@ -474,11 +475,12 @@ play: (
 - **Re-park:** a slot loaded onto a say-wait re-reveals from the first character — the same code path as a fresh park, and the reveal reading of the slice's load rule "re-show the saved line, wait for advance again" ([`slice-save-audio.md`](slice-save-audio.md#load-semantics--exact-resume)).
 - **Presentation pause:** the reveal clock is frozen while the Esc overlay is open. [Menu overlay](#menu-overlay) §6 pauses the presentation without touching the runner; this section reads the comfort timers as part of that presentation — a part-revealed line resumes where it stopped and never finishes under the overlay.
 - **Recorded, unchanged quirk:** the UI sync compares whole `Wait::Say { speaker, text }` values, so two *consecutive identical* say-lines are indistinguishable to it and the second does not re-reveal. Pre-existing behaviour, not touched here.
+- *(Amended 2026-12-17: a speaker style's `pace`, from 0.5 to 2.0, multiplies the time per character; 2.0 reveals at half the player's speed and 0.5 at twice it. Instant stays instant for every speaker. Auto waits for the reveal to finish, so a slow speaker delays it, and the 2.0 s dwell after the reveal is the same for every speaker. [UI sounds and speaker style spec §5](ui-sounds-speaker-style-spec.md#5-pace-u6).)*
 
 ### 4. Auto mode
 
 - **Off by default**; `play.auto: true` turns it on, and the state is a preference, not save data — it survives a load and a choice pick.
-- **Dwell: 2.0 s after the line is fully revealed** (immediately, when the line is Instant). It is a fixed constant — not scaled by line length, and not authored in the pack.
+- **Dwell: 2.0 s after the line is fully revealed** (immediately, when the line is Instant). It is a fixed constant — not scaled by line length, and not authored in the pack. *(Amended 2026-12-17: a speaker's `pace` scales the reveal before this dwell starts; the dwell itself is 2.0 s for every speaker, [UI sounds and speaker style spec §5](ui-sounds-speaker-style-spec.md#5-pace-u6).)*
 - A **manual advance** while the dwell is running restarts a full 2.0 s; a player clicking through is never raced into the next line. Completing a reveal with a press is **not** an advance: it ends the reveal, which is exactly when the dwell starts, so the line then gets its full 2.0 s.
 - **Auto holds** at a choice-wait, a decision-wait and end-of-scene. It only ever calls the say-advance path: it never picks a choice, never resolves or cancels a decision, and never advances while a Decisions request is in flight.
 - It pauses with the presentation: with the overlay open, no dwell fires and the timer does not accumulate. Closing resumes it.
@@ -499,7 +501,7 @@ play: (
 - The **Play group** lives in [Menu overlay](#menu-overlay) §5's Settings view, **after** the audio group, in the order **Text speed**, **Auto**, **Fullscreen**, plus its own **Reset**.
 - Text speed is a stepped control walking §3's ladder — one step per `←`/`→` press, click snapping to the same steps, the focused row showing the step name. Auto and Fullscreen are switches.
 - Keyboard follows [audio settings](#audio-settings) §5's in-Settings model (`↑`/`↓` between controls, `←`/`→` to adjust, `Tab` across the page's sections, `Enter`/`Space` to toggle, `Esc` back out) — the deliberate deviation from the retired card grid's `←`/`→` focus rule, inherited rather than re-decided.
-- **Reset** resets the `play` section only (`text_speed` → `0.0`, `auto` → `false`, `fullscreen` → `false`), confirms once, persists on leave, and never touches `audio` or deletes the file.
+- **Reset** resets the `play` section only (`text_speed` back to never-set so a plugin's suggested text speed applies again, `auto` → `false`, `fullscreen` → `false`), confirms once, persists on leave, and never touches `audio` or deletes the file. *(Amended 2026-12-17: `text_speed` returns to never-set rather than `0.0`, [UI sounds and speaker style spec §8](ui-sounds-speaker-style-spec.md#8-the-suggested-text-speed).)*
 - **In-play:** `A` toggles auto, `F11` toggles fullscreen. Both are ignored while the overlay is open **or Monitor owns the input/transition frame** ([Interaction](#interaction), amended 2026-10-11) — the overlay owns input there ([Menu overlay](#menu-overlay) §6) — and both show their state through the existing surfaces (the quick row's lit `Auto A` label; the Settings switch).
 - A hotkey toggle **marks the settings dirty and rides [audio settings](#audio-settings) §6's flush points**; there is no write on key press, and the app-exit flush keeps a toggle made just before quitting.
 - *(Amended 2026-11-14: the help line is retired; the quick row of [Default look](title-and-menu.md#default-look) §1 carries the keys.)* The always-visible in-play help line is updated to carry them and to drop the F5/F9 text the overlay replaces — e.g. `Space/Enter/click advance · Tab skip · Ctrl skip all · 1-9 choose · A auto · F11 fullscreen · Esc menu`. Exact punctuation is the build's; the skip tokens are [Text skip](#text-skip) §7's *(amended 2026-10-08)*. *(Amended 2026-10-11: F5/F9 remain developer-only under [Dev mode](#dev-mode); they stay absent from this player legend even when enabled.)*
@@ -1552,7 +1554,7 @@ Settled 2026-10-13: four interview rounds (Q1–Q9) and the complete-design conf
 
 - The rebuild rules are unchanged: focus is never part of the signature (a focus move repaints a border only), a credential-label or pronunciation change never rebuilds, and only a confirmation change carries the Timeline body's scroll offset across the rebuild.
 - Settings and Gallery each remain one implementation for both doors; the menu-owned origin is passed in as a render input. The two-level dispatch that exists today (title vs title-origin Settings/Gallery vs overlay, with the overlay dispatching its sub-view content) is kept, so no leaf decides on its own to mount.
-- **Not moved:** `MenuState` and its navigation/focus/confirmation/origin facts stay `menu.rs`'s; the settings file and `SettingsState` stay `settings.rs`'s; `Notice`, `DefensiveHold` and the failure texts/levels stay `failure.rs`'s; `Runtime`, the runner and staging stay core's; the read log, the slots and the auto/skip clocks keep their owners. The Monitor drawer's presentation and widget syncs stay [reading anchor](#reading-anchor--decided-seam-2026-10-13)'s; only its imports change, and its two `SettingsDrag` clears become the settings view's cancel operation.
+- **Not moved:** `MenuState` and its navigation/focus/confirmation/origin facts stay `menu.rs`'s; the settings file and `SettingsState` stay `app/src/settings/`'s; `Notice`, `DefensiveHold` and the failure texts/levels stay `failure.rs`'s; `Runtime`, the runner and staging stay core's; the read log, the slots and the auto/skip clocks keep their owners. The Monitor drawer's presentation and widget syncs stay [reading anchor](#reading-anchor--decided-seam-2026-10-13)'s; only its imports change, and its two `SettingsDrag` clears become the settings view's cancel operation.
 - `report_silent_degradations` stays with the play group because it sits in the Runtime-gated play chain and funnels into the failure posture; the watcher it settles is `assets`'s.
 
 ### Interfaces

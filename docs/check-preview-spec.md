@@ -107,10 +107,10 @@ Every finding the loader, the check and the preview produce carries one id from 
 | `author.lint.punctuation` | warning | A say-line using a punctuation form its rule forbids ([authoring profile spec §3](authoring-profile-spec.md#3-lint-rules-a5)). |
 | `author.lint.pattern` | warning | A say-line matching a `pattern` rule's expression, reported with the rule's `message` ([authoring profile spec §3](authoring-profile-spec.md#3-lint-rules-a5)). |
 | `ui.file.read` | error | A plugin file that cannot be read, including a `ui/` folder with no `plugin.ron` ([UI plugin spec §2](ui-plugin-spec.md#2-the-plugin-folder-r11-r27-g1)). |
-| `ui.parse` | error | Invalid RON, a file that is not UTF-8, or a field the format does not accept: an unknown property, a property the node kind does not take, or a glyph over 8 characters ([UI plugin spec §8](ui-plugin-spec.md#8-findings-and-the-plugin-outcome-r14-r15-r21)). |
+| `ui.parse` | error | Invalid RON, a file that is not UTF-8, or a field the format does not accept: an unknown property, a property the node kind does not take, a glyph over 8 characters, a `numbering` value the format does not name, or a `text_speed` outside the five steps ([UI plugin spec §8](ui-plugin-spec.md#8-findings-and-the-plugin-outcome-r14-r15-r21), [sounds and speaker style spec §8](ui-sounds-speaker-style-spec.md#8-the-suggested-text-speed)). |
 | `ui.version` | error | A plugin `format_version` this build does not read, which is any value but 1 ([UI plugin spec §2](ui-plugin-spec.md#2-the-plugin-folder-r11-r27-g1)). |
 | `ui.path.escape` | error | A path a plugin names that is not relative and confined to `ui/`: it is empty, absolute, names `..`, or is a symlink out of the folder ([UI plugin spec §7](ui-plugin-spec.md#7-confinement-and-caps-r13)). |
-| `ui.cap` | error | A plugin cap exceeded: the files in `ui/`, one file's size, the folder's total, a shipped image's dimensions, a surface tree's node count or a surface tree's depth, or one copy override's length ([UI plugin spec §7](ui-plugin-spec.md#7-confinement-and-caps-r13)). |
+| `ui.cap` | error | A plugin cap exceeded: the files in `ui/`, one file's size, the folder's total, a shipped image's dimensions, a surface tree's node count or a surface tree's depth, one copy override's length, or the 128 entries of `speakers` ([UI plugin spec §7](ui-plugin-spec.md#7-confinement-and-caps-r13), [sounds and speaker style spec §9](ui-sounds-speaker-style-spec.md#9-confinement-and-caps)). |
 | `ui.token.unknown` | error | A `{group.name}` reference that names no token, or a `{components.x}` value reference, which the format does not allow ([UI plugin spec §3](ui-plugin-spec.md#3-tokens-r3)). |
 | `ui.token.cycle` | error | A token or component reference chain that returns to a token it is already resolving ([UI plugin spec §3](ui-plugin-spec.md#3-tokens-r3)). |
 | `ui.surface.unknown` | error | A tree file for a surface format version 1 does not have ([UI plugin spec §5](ui-plugin-spec.md#5-surfaces-slots-controls-and-copy-keys-r6r9-r25)). |
@@ -133,7 +133,7 @@ Every finding the loader, the check and the preview produce carries one id from 
 
 The `author.*` ids are the authoring profile's, and each profile ticket adds its family's ids here as it builds them ([authoring profile spec §8](authoring-profile-spec.md#8-rule-ids)). *(Amended 2026-12-13: every id in the group is built — the folder's, the voices' and the five lint kinds' — so this table is the set `--check` and the draft gate report ([authoring profile spec §10](authoring-profile-spec.md#10-amendments)).)*
 
-The `ui.*` ids are the UI plugin's, and each plugin ticket adds its family's ids here as it builds them ([UI plugin spec §8](ui-plugin-spec.md#8-findings-and-the-plugin-outcome-r14-r15-r21)).
+The `ui.*` ids are the UI plugin's, and each plugin ticket adds its family's ids here as it builds them ([UI plugin spec §8](ui-plugin-spec.md#8-findings-and-the-plugin-outcome-r14-r15-r21)). *(Amended 2026-12-17: every `ui.sound.*` and `ui.speaker.*` id is built and this table is the set `--check` reports, with the `ui.cap` and `ui.parse` additions above; [sounds and speaker style spec §11](ui-sounds-speaker-style-spec.md#11-rule-ids).)*
 
 A `.keiko` case reports Keiko's own ids ([Keiko spec §10.2](keiko-spec.md#102-rule-ids)) as errors (§7).
 

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Generate the short Ogg Vorbis tones the Gothic mood fixture declares.
+"""Generate the short Ogg Vorbis tones the Gothic mood fixture declares: its
+interface sounds and Ace's voice blip.
 
 Tool: ffmpeg with the `libvorbis` encoder (`-c:a libvorbis`), such as the
 Gyan.FFmpeg full build; no other dependency is needed.
@@ -31,6 +32,7 @@ SOUNDS = (
     ("open.ogg", 392, 0.16),
     ("close.ogg", 330, 0.14),
     ("confirm.ogg", 660, 0.18),
+    ("blip-ace.ogg", 990, 0.06),
 )
 
 FADE_IN = 0.005

@@ -1103,6 +1103,15 @@ fn each_mood_previews_every_reachable_state() {
             stdout(&output),
             stderr(&output)
         );
+        if mood == "mood-gothic" {
+            let mut speakers = speaker_states(&preview_fixture(mood));
+            speakers.sort();
+            assert_eq!(
+                speakers,
+                ["play-speaker-ace.png", "play-speaker-narrator.png"],
+                "the Gothic mood renders one frame per speaker entry"
+            );
+        }
         let mut states: Vec<String> = SLATE_STATES
             .iter()
             .copied()
