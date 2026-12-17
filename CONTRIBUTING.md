@@ -46,7 +46,7 @@ A pull request follows these rules:
 
 The maintainer closes a pull request that breaks these rules without a review. These rules judge the process, not the person. Repeated violations lead to a block.
 
-Branch from `main` with a short, descriptive name, such as `fix/foo`, `feat/bar` or `docs/baz`. Pull requests are squash-merged into `main`. Write commit messages that read as a clean changelog entry.
+Branch from `main` with a short, descriptive name, such as `fix/foo`, `feat/bar` or `docs/baz`. Pull requests are squash-merged into `main`, so the pull request title becomes the commit on `main`. Write the title as a [Conventional Commit](https://www.conventionalcommits.org/en/v1.0.0/), `type(scope)!: subject`, with a type from the [title check's list](docs/release-automation-spec.md#1-title-check-r1). The scope is optional, and `!` marks a breaking change. The `pr title` check rejects any other title. The type decides the release's version bump and the title's heading in `CHANGELOG.md`, so write the subject as a clean changelog entry.
 
 ## Commit trailers
 

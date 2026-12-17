@@ -1,0 +1,88 @@
+name: release
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release-pr:
+    name: release pr
+    if: github.repository == 'SairaDev02/unmei-vn'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - id: token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ secrets.RELEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          token: ${{ steps.token.outputs.token }}
+      - id: plz
+        uses: release-plz/action@9e6a522cd311cdbedafbbb111a9aa82d2f97f90b # v0.5.149
+        with:
+          command: release-pr
+        env:
+          GITHUB_TOKEN: ${{ steps.token.outputs.token }}
+      - if: steps.plz.outputs.prs_created == 'true'
+        uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
+        with:
+          tool: git-cliff@2.14.2
+      - if: steps.plz.outputs.prs_created == 'true'
+        env:
+          PR: ${{ steps.plz.outputs.pr }}
+        run: |
+          set -euo pipefail
+          branch="$(jq -r .head_branch <<<"$PR")"
+          git fetch origin "$branch"
+          git switch -C "$branch" "origin/$branch"
+          version="$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["version"])')"
+          python3 scripts/bump-guide-links.py "$version"
+          if ! grep -q "^## ${version} - " CHANGELOG.md; then
+            git cliff --config cliff.toml --unreleased --tag "v${version}" --prepend CHANGELOG.md
+          fi
+          if git diff --quiet; then
+            echo "release branch already holds the links and changelog for ${version}"
+            exit 0
+          fi
+          git commit -am "chore: release links and changelog for v${version}"
+          git push origin "$branch"
+
+  release:
+    name: release
+    if: github.repository == 'SairaDev02/unmei-vn'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - id: token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ secrets.RELEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          token: ${{ steps.token.outputs.token }}
+      - id: plz
+        uses: release-plz/action@9e6a522cd311cdbedafbbb111a9aa82d2f97f90b # v0.5.149
+        with:
+          command: release
+        env:
+          GITHUB_TOKEN: ${{ steps.token.outputs.token }}
+      - if: steps.plz.outputs.releases_created == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.sha }}
+        run: gh workflow run candidate.yml --repo "$GITHUB_REPOSITORY" --ref main -f sha="$SHA"
