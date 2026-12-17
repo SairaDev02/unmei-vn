@@ -25,11 +25,14 @@ use super::state::{AppliedUi, ChoiceButton};
 use crate::core::SkipState;
 use crate::menu::{MenuAction, MenuState};
 use crate::presentation::render::numbered::numbered_item;
+use crate::presentation::render::tree::EffectiveOpacity;
 use crate::presentation::render::tree::Rendered;
 use crate::presentation::render::{Bind, ControlState, Surface, UiLook, UiStates, Words};
 use crate::presentation::style::TextFaces;
 use crate::settings::{self, SettingsState};
-use crate::Runtime;
+use crate::{Runtime, RuntimeConfig};
+use unmei_engine::ui::SpeakerStyle;
+use unmei_engine::Speakers;
 
 /// The surface's id, as the plugin folder names it.
 const SURFACE: &str = "play";
@@ -48,6 +51,7 @@ const QUICK_ROW: [&str; 5] = [
 pub(crate) struct PlayFrame {
     bound: Option<Rendered>,
     shown: PlayShown,
+    applied_style: Option<SpeakerStyle>,
     options: Vec<Entity>,
     option_texts: Vec<String>,
 }
@@ -65,6 +69,7 @@ struct PlayShown {
     options: Vec<String>,
     auto_lit: bool,
     skip_lit: bool,
+    speaker_style: Option<SpeakerStyle>,
 }
 
 impl PlayFrame {
@@ -220,11 +225,14 @@ pub(crate) fn spawn_play_frame(
 /// surface hides the frame: the title's surfaces because they draw their own
 /// backdrop, and Default look §4's contents page because it is opaque and draws
 /// no play frame behind it.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn read_play_frame(
     runtime: Option<Res<Runtime>>,
     menu: Option<Res<MenuState>>,
     settings_state: Option<Res<SettingsState>>,
     skip: Option<Res<SkipState>>,
+    look: Option<Res<UiLook>>,
+    config: Option<Res<RuntimeConfig>>,
     mut reveal: Option<ResMut<TextReveal>>,
     mut applied: ResMut<AppliedUi>,
     mut frame: ResMut<PlayFrame>,
@@ -234,6 +242,15 @@ pub(crate) fn read_play_frame(
     };
     let speed = settings::effective_text_speed(settings_state.as_deref());
     let wait = runtime.runner.wait().cloned();
+    let styled = config.as_deref().is_none_or(|config| config.speaker_styles);
+    let style = |speaker: &str| -> Option<SpeakerStyle> {
+        let look = look.as_deref()?;
+        if !styled {
+            return None;
+        }
+        let cast = Speakers::new(&runtime.runner.pack().npcs);
+        look.speaker_style(&cast, speaker).cloned()
+    };
     let Some(reveal) = reveal.as_deref_mut() else {
         return;
     };
@@ -253,6 +270,7 @@ pub(crate) fn read_play_frame(
                     shown.prose = prose;
                 }
                 shown.advance = reveal.is_whole_for(say, speed);
+                shown.speaker_style = style(speaker);
                 applied.say = Some((speaker.clone(), text.clone()));
             }
             Some(Wait::Choice { options }) => {
@@ -260,6 +278,7 @@ pub(crate) fn read_play_frame(
                 if let Some((speaker, text)) = &applied.say {
                     shown.prose = text.clone();
                     shown.speaker = Some(speaker.clone()).filter(|name| name != NARRATOR);
+                    shown.speaker_style = style(speaker);
                 }
             }
             Some(Wait::Decision { npc_id, .. }) => {
@@ -355,13 +374,29 @@ pub(crate) fn sync_play_options(
 pub(crate) fn sync_play_frame(
     mut commands: Commands,
     look: Option<Res<UiLook>>,
-    frame: ResMut<PlayFrame>,
+    faces: Option<Res<TextFaces>>,
+    mut frame: ResMut<PlayFrame>,
+    opacities: Query<&EffectiveOpacity>,
     mut nodes: Query<&mut Node>,
     mut states: Query<&mut UiStates>,
 ) {
     let Some(look) = look else {
         return;
     };
+    let style = frame.shown.speaker_style.clone();
+    if frame.applied_style != style {
+        if let (Some(faces), Some(bound)) = (faces.as_deref(), frame.bound.as_ref()) {
+            crate::presentation::render::speaker::apply(
+                &mut commands,
+                &look,
+                faces,
+                bound,
+                &opacities,
+                style.as_ref(),
+            );
+            frame.applied_style = style;
+        }
+    }
     let Some(bound) = &frame.bound else {
         return;
     };

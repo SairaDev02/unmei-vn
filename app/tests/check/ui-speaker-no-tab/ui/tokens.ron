@@ -7,6 +7,6 @@
         "name-tab": (fill: "{colors.accent}", radius: 8.0),
     },
     speakers: {
-        "Narrator": (tab: "name-tab", prose_color: "{colors.ink}"),
+        "Narrator": (tab: "name-tab", prose_color: "{colors.accent}"),
     },
 )

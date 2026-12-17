@@ -20,6 +20,7 @@ mod nodes;
 pub(crate) mod numbered;
 mod paint;
 mod registry;
+pub(crate) mod speaker;
 mod states;
 mod text;
 pub(crate) mod tree;

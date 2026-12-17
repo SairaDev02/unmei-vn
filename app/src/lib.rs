@@ -97,6 +97,11 @@ pub struct RuntimeConfig {
     /// like [`RuntimeConfig::dev_mode`]: the first frame a surface draws on must
     /// already show the look in force.
     pub reference_look: bool,
+    /// Whether the play frame resolves the say-line's speaker style (sounds
+    /// and speaker style spec §4, §10). A layout take leaves the base look for
+    /// the slate and judges each speaker entry in its own pass, so it turns
+    /// this off unless the take draws a speaker's sample line.
+    pub(crate) speaker_styles: bool,
 }
 
 impl RuntimeConfig {
@@ -115,6 +120,7 @@ impl RuntimeConfig {
             dev_mode: cfg!(debug_assertions),
             asset_root,
             reference_look: false,
+            speaker_styles: true,
         }
     }
 
@@ -139,6 +145,12 @@ impl RuntimeConfig {
     /// a preview take from the preview's own.
     pub fn with_reference_look(mut self, reference_look: bool) -> Self {
         self.reference_look = reference_look;
+        self
+    }
+
+    /// Draw, or leave out, the per-speaker styles in the play frame.
+    pub(crate) fn with_speaker_styles(mut self, speaker_styles: bool) -> Self {
+        self.speaker_styles = speaker_styles;
         self
     }
 

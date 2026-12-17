@@ -22,6 +22,7 @@ use super::observe::{LogLine, Observation};
 use super::steps::{apply, Applied, FRAME};
 use crate::Runtime;
 
+mod sample;
 mod session;
 mod settle;
 mod support;
@@ -188,6 +189,9 @@ fn step_once(
             finding.path = Location::Line(line);
             finding
         })?;
+    if let Some(sample) = &request.sample {
+        sample::hold(app, sample);
+    }
     match applied {
         Applied::Input => settle_with_step(app, state, request, line)?,
         Applied::Wait(duration) => {

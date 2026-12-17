@@ -6,7 +6,7 @@ use super::*;
 use crate::core::SkipState;
 use crate::failure::DefensiveHold;
 use bevy::text::{FontSource, LineHeight};
-use bevy::ui::{BoxShadow, Display};
+use bevy::ui::{BorderColor, BorderRadius, BoxShadow, Display, UiRect};
 
 /// Draw the play frame over the current park.
 fn frame(app: &mut App) {
@@ -729,5 +729,270 @@ fn a_copy_override_of_the_deciding_line_shows() {
             == "ace is deciding…")
         .is_none(),
         "the table's words are not drawn"
+    );
+}
+
+/// The tokens file of a plugin whose speakers style the play frame: the two
+/// colours, two faces and one tab component the `SPEAKERS` marker's entries name.
+const SPEAKER_TOKENS: &str = r#"(
+    colors: {
+        "accent": (r: 0.9, g: 0.7, b: 0.4, a: 1.0),
+        "ink": (r: 0.06, g: 0.06, b: 0.08, a: 1.0),
+    },
+    typography: {
+        "tab-speaker": (face: "Fira Mono", weight: 500, size_px: 20.0, line_height_px: 24.0),
+        "story-prose": (face: "IBM Plex Sans", weight: 600, size_px: 30.0, line_height_px: 42.0),
+    },
+    components: {
+        "name-tab-ace": (
+            fill: "{colors.accent}",
+            border: (width: 3.0, color: "{colors.ink}"),
+            radius: 12.0,
+        ),
+    },
+    speakers: SPEAKERS,
+)
+"#;
+
+/// Write a plugin that styles the named speakers and nothing else, so the
+/// reference play tree draws with the speaker entry's overrides (spec §4).
+fn write_speakers_plugin(pack: &std::path::Path, speakers: &str) {
+    let ui = pack.join("ui");
+    std::fs::create_dir_all(&ui).unwrap();
+    std::fs::write(
+        ui.join("plugin.ron"),
+        "(format_version: 1, name: \"Speaker styles\")\n",
+    )
+    .unwrap();
+    std::fs::write(
+        ui.join("tokens.ron"),
+        SPEAKER_TOKENS.replace("SPEAKERS", speakers),
+    )
+    .unwrap();
+    let outcome = unmei_engine::ui::load(pack);
+    assert!(
+        matches!(outcome, unmei_engine::ui::PluginOutcome::Loaded(_)),
+        "the fixture plugin loads: {:?}",
+        outcome.findings()
+    );
+}
+
+/// Advance from the opening narration to the first line a character speaks.
+fn draw_ace_line(app: &mut App) {
+    press_and_update(app, KeyCode::Space);
+    frame(app);
+}
+
+/// The drawn name tab box, found by its reference geometry: 28px in, 20px up.
+fn name_tab(app: &App) -> Entity {
+    node_where(app, |entity, app| {
+        app.world()
+            .get::<Node>(entity)
+            .is_some_and(|node| node.left == Val::Px(28.0) && node.top == Val::Px(-20.0))
+    })
+    .expect("the name tab box exists in the tree")
+}
+
+fn tone_of(app: &App, entity: Entity) -> Color {
+    app.world()
+        .get::<TextColor>(entity)
+        .map(|tone| tone.0)
+        .expect("a drawn tone")
+}
+
+#[test]
+fn the_speaker_fields_restyle_the_speaker_prose_and_name_tab() {
+    let pack = temp_pack();
+    write_speakers_plugin(
+        &pack.path().join("pack"),
+        r#"{
+        "ace": (
+            name_color: "{colors.accent}",
+            name_face: "{typography.tab-speaker}",
+            tab: "name-tab-ace",
+            prose_color: "{colors.accent}",
+            prose_face: "{typography.story-prose}",
+        ),
+    }"#,
+    );
+    let mut app = app_for_pack(pack.path().join("pack"));
+    let faces = app
+        .world()
+        .resource::<crate::presentation::style::TextFaces>()
+        .clone();
+    draw_ace_line(&mut app);
+
+    let (speaker, prose_text) = say_parts(&app);
+    assert_eq!(speaker, "Ace");
+    let name = node_with_words(&app, &speaker);
+    let name_font = font_of(&app, name);
+    assert_eq!(name_font.font_size, FontSize::Px(20.0), "name_face size");
+    assert_eq!(
+        name_font.font,
+        FontSource::Handle(faces.mono_medium.clone())
+    );
+    assert_eq!(
+        app.world().get::<LineHeight>(name).cloned(),
+        Some(LineHeight::Px(24.0))
+    );
+    assert_eq!(
+        tone_of(&app, name),
+        Color::srgba(0.9, 0.7, 0.4, 1.0),
+        "name_color"
+    );
+
+    let prose = node_with_words(&app, &prose_text);
+    let prose_font = font_of(&app, prose);
+    assert_eq!(prose_font.font_size, FontSize::Px(30.0), "prose_face size");
+    assert_eq!(
+        prose_font.font,
+        FontSource::Handle(faces.sans_semibold.clone())
+    );
+    assert_eq!(
+        app.world().get::<LineHeight>(prose).cloned(),
+        Some(LineHeight::Px(42.0))
+    );
+    assert_eq!(
+        tone_of(&app, prose),
+        Color::srgba(0.9, 0.7, 0.4, 1.0),
+        "prose_color"
+    );
+
+    let tab = name_tab(&app);
+    assert_eq!(
+        app.world().get::<BackgroundColor>(tab).map(|fill| fill.0),
+        Some(Color::srgba(0.9, 0.7, 0.4, 1.0)),
+        "the tab component's fill"
+    );
+    let drawn = app.world().get::<Node>(tab).expect("the tab node").clone();
+    assert_eq!(drawn.border, UiRect::all(Val::Px(3.0)));
+    assert_eq!(drawn.border_radius, BorderRadius::all(Val::Px(12.0)));
+    assert_eq!(
+        app.world().get::<BorderColor>(tab).map(|edge| edge.top),
+        Some(Color::srgba(0.06, 0.06, 0.08, 1.0)),
+        "the tab component's border colour"
+    );
+}
+
+#[test]
+fn an_unset_speaker_field_keeps_the_slots_own_token() {
+    let pack = temp_pack();
+    write_speakers_plugin(
+        &pack.path().join("pack"),
+        r#"{ "ace": (prose_color: "{colors.accent}"), }"#,
+    );
+    let mut app = app_for_pack(pack.path().join("pack"));
+    let faces = app
+        .world()
+        .resource::<crate::presentation::style::TextFaces>()
+        .clone();
+    draw_ace_line(&mut app);
+
+    let (speaker, prose_text) = say_parts(&app);
+    let name = node_with_words(&app, &speaker);
+    assert_eq!(
+        font_of(&app, name).font_size,
+        FontSize::Px(16.0),
+        "name_face unset keeps the tab's face"
+    );
+    assert_eq!(
+        tone_of(&app, name),
+        Color::srgba(0.063, 0.071, 0.102, 0.95),
+        "name_color unset keeps the tab's tone"
+    );
+
+    let prose = node_with_words(&app, &prose_text);
+    let prose_font = font_of(&app, prose);
+    assert_eq!(
+        prose_font.font_size,
+        FontSize::Px(25.0),
+        "prose_face unset keeps the prose face"
+    );
+    assert_eq!(
+        prose_font.font,
+        FontSource::Handle(faces.sans_regular.clone())
+    );
+    assert_eq!(
+        tone_of(&app, prose),
+        Color::srgba(0.9, 0.7, 0.4, 1.0),
+        "the set prose_color applies"
+    );
+
+    let tab = name_tab(&app);
+    assert_eq!(
+        app.world().get::<BackgroundColor>(tab).map(|fill| fill.0),
+        Some(Color::srgba(0.902, 0.62, 0.361, 1.0)),
+        "tab unset keeps the name-tab component"
+    );
+    let drawn = app.world().get::<Node>(tab).expect("the tab node").clone();
+    assert_eq!(drawn.border_radius, BorderRadius::all(Val::Px(5.0)));
+    assert_eq!(drawn.border, UiRect::ZERO);
+}
+
+#[test]
+fn a_speaker_with_no_entry_draws_exactly_as_today() {
+    let pack = temp_pack();
+    write_speakers_plugin(
+        &pack.path().join("pack"),
+        r#"{ "Mira": (prose_color: "{colors.accent}"), }"#,
+    );
+    let mut app = app_for_pack(pack.path().join("pack"));
+    let faces = app
+        .world()
+        .resource::<crate::presentation::style::TextFaces>()
+        .clone();
+    draw_ace_line(&mut app);
+
+    let (speaker, prose_text) = say_parts(&app);
+    let name = node_with_words(&app, &speaker);
+    assert_eq!(font_of(&app, name).font_size, FontSize::Px(16.0));
+    assert_eq!(tone_of(&app, name), Color::srgba(0.063, 0.071, 0.102, 0.95));
+    let prose = node_with_words(&app, &prose_text);
+    assert_eq!(font_of(&app, prose).font_size, FontSize::Px(25.0));
+    assert_eq!(
+        font_of(&app, prose).font,
+        FontSource::Handle(faces.sans_regular.clone())
+    );
+    assert_eq!(tone_of(&app, prose), Color::srgba(0.8, 0.8, 0.85, 0.62));
+    let tab = name_tab(&app);
+    assert_eq!(
+        app.world().get::<BackgroundColor>(tab).map(|fill| fill.0),
+        Some(Color::srgba(0.902, 0.62, 0.361, 1.0))
+    );
+}
+
+#[test]
+fn the_narrators_prose_takes_its_style_and_its_name_tab_fields_have_no_effect() {
+    let pack = temp_pack();
+    write_speakers_plugin(
+        &pack.path().join("pack"),
+        r#"{
+        "Narrator": (
+            name_color: "{colors.accent}",
+            name_face: "{typography.tab-speaker}",
+            tab: "name-tab-ace",
+            prose_color: "{colors.accent}",
+            prose_face: "{typography.story-prose}",
+        ),
+    }"#,
+    );
+    let mut app = app_for_pack(pack.path().join("pack"));
+    frame(&mut app);
+
+    let (_, prose_text) = say_parts(&app);
+    let prose = node_with_words(&app, &prose_text);
+    assert_eq!(font_of(&app, prose).font_size, FontSize::Px(30.0));
+    assert_eq!(
+        tone_of(&app, prose),
+        Color::srgba(0.9, 0.7, 0.4, 1.0),
+        "the narrator's prose fields restyle the prose"
+    );
+
+    let tab = name_tab(&app);
+    assert!(hidden(&app, tab), "narration draws no name tab");
+    assert_eq!(
+        app.world().get::<BackgroundColor>(tab).map(|fill| fill.0),
+        Some(Color::srgba(0.902, 0.62, 0.361, 1.0)),
+        "a narrator name-tab field has no effect"
     );
 }

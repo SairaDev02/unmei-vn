@@ -110,6 +110,7 @@ fn request<'a>(case: &'a Case, pack: &'a Pack, root: &'a Path) -> TakeRequest<'a
         draw: false,
         reference_look: false,
         layout: false,
+        sample: None,
     }
 }
 

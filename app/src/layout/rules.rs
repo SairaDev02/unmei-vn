@@ -30,18 +30,38 @@ pub(crate) fn findings(surfaces: &[LaidOut]) -> Vec<Finding> {
 /// sit at different places. Each rule is reported once per name, with the first
 /// offending row: an author fixes the tree, not the seventeenth copy of it.
 pub(crate) fn judge(surface: &LaidOut, out: &mut Vec<Finding>) {
-    let file = format!("ui/surfaces/{}.ron", surface.surface);
+    judge_in(surface, None, out);
+}
+
+/// Judge the play surface laid out with one speaker entry's colours, faces and
+/// tab: only contrast and text size, reported at `tokens.ron` `speakers.<key>`
+/// (sounds and speaker style spec §10).
+pub(crate) fn speaker(surface: &LaidOut, key: &str, out: &mut Vec<Finding>) {
+    judge_in(surface, Some(key), out);
+}
+
+fn judge_in(surface: &LaidOut, speaker: Option<&str>, out: &mut Vec<Finding>) {
+    let file = match speaker {
+        Some(_) => unmei_engine::ui::FOLDER.display("tokens.ron"),
+        None => format!("ui/surfaces/{}.ron", surface.surface),
+    };
     let mut reported: BTreeSet<(String, &'static str)> = BTreeSet::new();
     for (id, index, kind) in &surface.named {
         let node = &surface.nodes[*index];
         if !node.shown {
             continue;
         }
-        let anchor = *kind == Named::Slot && node.rect.width() <= 0.0 && node.rect.height() <= 0.0;
-        if anchor {
-            continue;
+        if speaker.is_none() {
+            let anchor =
+                *kind == Named::Slot && node.rect.width() <= 0.0 && node.rect.height() <= 0.0;
+            if anchor {
+                continue;
+            }
         }
-        let place = Location::Field(id.clone());
+        let place = match speaker {
+            Some(key) => Location::Field(format!("speakers.{key}")),
+            None => Location::Field(id.clone()),
+        };
         let mut push =
             |rule: &'static str, message: String, severity: Severity, out: &mut Vec<Finding>| {
                 if !reported.insert((id.clone(), rule)) {
@@ -52,14 +72,16 @@ pub(crate) fn judge(surface: &LaidOut, out: &mut Vec<Finding>) {
                 out.push(finding);
             };
 
-        placement(id, node, &mut push, out);
-        if covered(surface, *index).is_some() {
-            push(
-                rules::UI_LAYOUT_COVERED,
-                covered_message(id),
-                Severity::Error,
-                out,
-            );
+        if speaker.is_none() {
+            placement(id, node, &mut push, out);
+            if covered(surface, *index).is_some() {
+                push(
+                    rules::UI_LAYOUT_COVERED,
+                    covered_message(id),
+                    Severity::Error,
+                    out,
+                );
+            }
         }
         if node.opacity <= 0.0 {
             continue;

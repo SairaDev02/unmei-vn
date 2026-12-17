@@ -67,11 +67,21 @@ pub fn run(pack_root: &Path, format: Format) -> u8 {
         findings.extend(pack.missing_asset_findings());
         findings.extend(decode::findings(pack));
         if let Some(plugin) = plugin.as_ref() {
+            let speakers: Vec<String> = plugin
+                .plugin()
+                .map(|loaded| loaded.tokens.speakers.keys().cloned().collect())
+                .unwrap_or_default();
             findings.extend(crate::layout::plugin_findings(
                 pack_root,
                 pack,
                 plugin,
-                crate::states::slate(pack, &crate::states::Plan::default()),
+                crate::states::slate(
+                    pack,
+                    &crate::states::Plan {
+                        speakers,
+                        ..Default::default()
+                    },
+                ),
             ));
         }
     }
