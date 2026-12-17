@@ -287,6 +287,9 @@ jobs:
       - name: Comment gate logic tests
         run: python3 scripts/test-comments.py
 
+      - name: Guide link bump logic tests
+        run: python3 scripts/test-bump-guide-links.py
+
       # Advisory documentation complexity report. It never blocks this
       # job: `continue-on-error` keeps a finding from turning the gate red, the
       # report itself exits 0 for findings, and the step runs after the hard
