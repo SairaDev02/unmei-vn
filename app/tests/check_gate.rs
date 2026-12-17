@@ -641,6 +641,45 @@ fn each_mood_checks_with_no_finding_of_its_own() {
     }
 }
 
+/// §12's slice-1 showcase: the Gothic mood's `sounds` map names several of the
+/// eleven events, and every file it names sits under the mood's `ui/` folder and
+/// passes the plugin's own Ogg Vorbis header check. `load_from` reports a missing
+/// file as `ui.file.read` and a non-Vorbis one as `ui.sound.format`, so a clean
+/// load is the header check passing for every declared sound.
+#[test]
+fn the_gothic_mood_declares_and_ships_its_sound_set() {
+    let ui = mood_ui("mood-gothic");
+    let source = unmei_engine::ui::DirSource::open(&ui)
+        .unwrap_or_else(|findings| panic!("mood-gothic: the folder opens: {findings:?}"));
+    let plugin = match unmei_engine::ui::load_from(&source) {
+        unmei_engine::ui::PluginOutcome::Loaded(plugin) => plugin,
+        other => panic!("mood-gothic: the plugin loads: {other:?}"),
+    };
+    let events: Vec<&str> = plugin.manifest.sounds.keys().map(String::as_str).collect();
+    assert_eq!(
+        events,
+        [
+            "choice.pick",
+            "confirm.show",
+            "control.press",
+            "focus.move",
+            "menu.close",
+            "menu.open",
+        ],
+        "the Gothic mood sets six interface sound events"
+    );
+    for (event, file) in &plugin.manifest.sounds {
+        assert!(
+            file.ends_with(".ogg"),
+            "{event}: `{file}` is an `.ogg` file"
+        );
+        assert!(
+            ui.join(file).is_file(),
+            "{event}: `{file}` is beside the manifest"
+        );
+    }
+}
+
 /// The slice's mood fixtures, each a `ui/` folder beside the check fixtures.
 const MOODS: [&str; 3] = ["mood-gothic", "mood-cottagecore", "mood-aero"];
 
