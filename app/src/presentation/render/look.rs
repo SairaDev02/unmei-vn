@@ -18,7 +18,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use bevy::asset::RenderAssetUsages;
 use bevy::image::{CompressedImageFormats, ImageSampler, ImageType};
 use bevy::prelude::*;
-use unmei_engine::ui::{self, DirSource, Node, PluginOutcome, Source, UiPlugin};
+use unmei_engine::ui::{self, DirSource, Node, PluginOutcome, Source, SpeakerStyle, UiPlugin};
+use unmei_engine::Speakers;
 
 use crate::core::PackPlugin;
 use crate::reference_plugin;
@@ -71,6 +72,21 @@ impl UiLook {
             .get(name)
             .or_else(|| self.reference.tokens.colors.get(name))
             .map(|color| Color::srgba(color.r, color.g, color.b, color.a))
+    }
+
+    /// The plugin in force's style for `speaker`: the entry whose key the
+    /// engine's speaker match resolves to it (sounds and speaker style spec §4).
+    pub(crate) fn speaker_style(
+        &self,
+        cast: &Speakers<'_>,
+        speaker: &str,
+    ) -> Option<&SpeakerStyle> {
+        self.plugin
+            .tokens
+            .speakers
+            .iter()
+            .find(|(key, _)| cast.applies(key, speaker))
+            .map(|(_, style)| style)
     }
 
     /// How a choice's number displays: the plugin in force's own style (spec §5).

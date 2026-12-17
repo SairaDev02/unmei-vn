@@ -8,12 +8,13 @@ use bevy_kira_audio::{AudioChannel, AudioControl as AudioPlaybackControl};
 use super::super::assets::{
     audio_asset_path, background_asset_path, sprite_asset_path, AssetWatch,
 };
-use super::reveal::TextReveal;
+use super::reveal::{line_speed, TextReveal};
 use super::state::{
     AppliedAudio, AppliedVisuals, AppliedVolume, BackgroundSprite, Bgm, NpcSprite, Sfx,
 };
 use crate::failure::{Failure, FailureRow, Failures};
 use crate::menu::MenuState;
+use crate::presentation::render::UiLook;
 use crate::settings::{self, SettingsState};
 use crate::Runtime;
 
@@ -203,15 +204,16 @@ pub(crate) fn advance_reveal(
     time: Res<Time>,
     menu: Res<MenuState>,
     runtime: Res<Runtime>,
+    look: Option<Res<UiLook>>,
     settings: Option<Res<SettingsState>>,
     mut reveal: ResMut<TextReveal>,
 ) {
     if menu.open {
         return;
     }
-    let speed = settings::effective_text_speed(settings.as_deref());
     let Some(wait) = runtime.runner.wait() else {
         return;
     };
+    let speed = line_speed(settings.as_deref(), look.as_deref(), &runtime, Some(wait));
     reveal.advance(time.delta_secs(), wait, speed);
 }

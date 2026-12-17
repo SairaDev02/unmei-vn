@@ -43,8 +43,9 @@ mod window;
 mod tests;
 
 pub use controls::{
-    amplitude_to_decibels, effective_amplitude, effective_text_speed, ladder_value, AudioControl,
-    TrackControl, MAX_TEXT_SPEED, SILENCE_DECIBELS, TEXT_SPEED_LADDER,
+    amplitude_to_decibels, effective_amplitude, effective_text_speed, ladder_value,
+    paced_text_speed, AudioControl, TrackControl, MAX_TEXT_SPEED, SILENCE_DECIBELS,
+    TEXT_SPEED_LADDER,
 };
 pub use file::{
     load, save, setting_keys, settings_path_for, AudioSettings, LoadedSettings, PlaySettings,

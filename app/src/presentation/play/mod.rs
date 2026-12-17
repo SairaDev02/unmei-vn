@@ -34,7 +34,7 @@ pub(crate) use interface::play_interface_sound;
 #[cfg(test)]
 pub(crate) use interface::SoundRequest;
 pub(crate) use interface::{InterfaceSoundRequests, InterfaceVoices};
-pub(crate) use reveal::TextReveal;
+pub(crate) use reveal::{line_speed, TextReveal};
 pub(crate) use sounds::{resolve_interface_sounds, InterfaceSounds};
 pub(crate) use state::{request_replay, AppliedAudio, AppliedUi, AppliedVisuals, AppliedVolume};
 pub(crate) use state::{Bgm, ChoiceButton, Sfx};

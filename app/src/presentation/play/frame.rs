@@ -20,7 +20,7 @@ use bevy::ui::Display;
 use unmei_engine::copy;
 use unmei_engine::runner::Wait;
 
-use super::reveal::{say_parts, TextReveal, NARRATOR};
+use super::reveal::{line_speed, say_parts, TextReveal, NARRATOR};
 use super::state::{AppliedUi, ChoiceButton};
 use crate::core::SkipState;
 use crate::menu::{MenuAction, MenuState};
@@ -28,7 +28,7 @@ use crate::presentation::render::numbered::numbered_item;
 use crate::presentation::render::tree::Rendered;
 use crate::presentation::render::{Bind, ControlState, Surface, UiLook, UiStates, Words};
 use crate::presentation::style::TextFaces;
-use crate::settings::{self, SettingsState};
+use crate::settings::SettingsState;
 use crate::Runtime;
 
 /// The surface's id, as the plugin folder names it.
@@ -220,10 +220,12 @@ pub(crate) fn spawn_play_frame(
 /// surface hides the frame: the title's surfaces because they draw their own
 /// backdrop, and Default look §4's contents page because it is opaque and draws
 /// no play frame behind it.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn read_play_frame(
     runtime: Option<Res<Runtime>>,
     menu: Option<Res<MenuState>>,
     settings_state: Option<Res<SettingsState>>,
+    look: Option<Res<UiLook>>,
     skip: Option<Res<SkipState>>,
     mut reveal: Option<ResMut<TextReveal>>,
     mut applied: ResMut<AppliedUi>,
@@ -232,11 +234,16 @@ pub(crate) fn read_play_frame(
     let Some(runtime) = runtime.as_deref() else {
         return;
     };
-    let speed = settings::effective_text_speed(settings_state.as_deref());
     let wait = runtime.runner.wait().cloned();
     let Some(reveal) = reveal.as_deref_mut() else {
         return;
     };
+    let speed = line_speed(
+        settings_state.as_deref(),
+        look.as_deref(),
+        runtime,
+        wait.as_ref(),
+    );
     if !applied.ready || applied.wait != wait {
         reveal.arm(&wait, speed);
         applied.wait = wait.clone();
