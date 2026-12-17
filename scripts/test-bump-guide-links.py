@@ -97,7 +97,7 @@ class BumpGuideLinks(unittest.TestCase):
 
     def test_placeholder_links_and_other_paths_are_left_alone(self):
         placeholder = f"{REPO}/blob/v@@VERSION@@/docs/guide/troubleshooting.md"
-        other = f"https://github.com/bevyengine/bevy/blob/v0.19.1/docs/guide/x.md"
+        other = "https://github.com/bevyengine/bevy/blob/v0.19.1/docs/guide/x.md"
         text = f"{placeholder}\n{other}\n{REPO}/blob/v0.2.0/docs/keiko-spec.md\n{link('0.2.0')}\n"
         self.write("README.md", text)
         self.seed_others("README.md")
