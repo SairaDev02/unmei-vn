@@ -187,6 +187,11 @@
             gap: 8.0,
             padding: (top: "{spacing.plate-pad-y}", right: "{spacing.plate-pad-x}", bottom: "{spacing.plate-pad-y}", left: "{spacing.plate-pad-x}"),
         ),
+        "name-tab-ace": (
+            fill: "{colors.primary}",
+            border: (width: 1.0, color: "{colors.gold}"),
+            radius: "{rounded.tab}",
+        ),
         "button": (
             typography: "{typography.label}",
             color: "{colors.text}",
@@ -299,6 +304,19 @@
             padding: "{spacing.card-padding}",
             border: (width: 2.0, color: "{colors.clear}"),
             fill: "{colors.card}",
+        ),
+    },
+    speakers: {
+        "ace": (
+            name_color: "{colors.candle}",
+            name_face: "{typography.speaker}",
+            tab: "name-tab-ace",
+            pace: 1.5,
+            blip: "sfx/blip-ace.ogg",
+        ),
+        "Narrator": (
+            prose_face: "{typography.prose}",
+            pace: 1.2,
         ),
     },
 )

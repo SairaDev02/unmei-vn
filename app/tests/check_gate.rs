@@ -722,6 +722,82 @@ fn the_gothic_mood_declares_and_ships_its_sound_set() {
     }
 }
 
+/// §12's slice-2 showcase: the Gothic mood styles Ace and the Narrator. Ace's
+/// entry sets a name colour, face, tab component, pace and blip; the Narrator's
+/// sets its prose face and pace, and no name-tab field. Both Settings trees draw
+/// `settings.voice-blips`, which a loading plugin with a blip already proves;
+/// the two mutations below show that a missing blip or slot fails it.
+#[test]
+fn the_gothic_mood_styles_ace_and_narrator_with_a_blip() {
+    let ui = mood_ui("mood-gothic");
+    let plugin = gothic_plugin(&ui);
+    let keys: Vec<&str> = plugin.tokens.speakers.keys().map(String::as_str).collect();
+    assert_eq!(
+        keys,
+        ["Narrator", "ace"],
+        "the Gothic mood styles two speakers"
+    );
+    let ace = &plugin.tokens.speakers["ace"];
+    assert!(ace.name_color.is_some(), "Ace sets a name-tab colour");
+    assert!(ace.name_face.is_some(), "Ace sets a name-tab face");
+    assert_eq!(ace.tab.as_deref(), Some("name-tab-ace"));
+    assert!(plugin.tokens.components.contains_key("name-tab-ace"));
+    assert_eq!(ace.pace, 1.5);
+    assert_eq!(ace.blip.as_deref(), Some("sfx/blip-ace.ogg"));
+    assert!(ui.join("sfx/blip-ace.ogg").is_file());
+    let narrator = &plugin.tokens.speakers["Narrator"];
+    assert!(
+        narrator.prose_face.is_some(),
+        "the Narrator sets a prose face"
+    );
+    assert_eq!(narrator.pace, 1.2);
+    assert!(narrator.name_color.is_none());
+    assert!(narrator.name_face.is_none());
+    assert!(narrator.tab.is_none());
+    assert!(narrator.blip.is_none());
+
+    let dir = tempfile::tempdir().unwrap();
+    let copied = dir.path().join("ui");
+    copy_dir(&ui, &copied);
+    std::fs::remove_file(copied.join("sfx/blip-ace.ogg")).unwrap();
+    let source = unmei_engine::ui::DirSource::open(&copied).unwrap();
+    let outcome = unmei_engine::ui::load_from(&source);
+    let rules: Vec<&str> = outcome
+        .findings()
+        .iter()
+        .map(|finding| finding.rule.as_str())
+        .collect();
+    assert_eq!(rules, ["ui.file.read"], "a missing blip fails the plugin");
+
+    let dir = tempfile::tempdir().unwrap();
+    let copied = dir.path().join("ui");
+    copy_dir(&ui, &copied);
+    let without_control = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/check/ui-voice-blips-missing/ui/surfaces/settings.ron");
+    std::fs::copy(&without_control, copied.join("surfaces/settings.ron")).unwrap();
+    let source = unmei_engine::ui::DirSource::open(&copied).unwrap();
+    let outcome = unmei_engine::ui::load_from(&source);
+    let missing: Vec<(&str, &str)> = outcome
+        .findings()
+        .iter()
+        .map(|finding| (finding.file.as_str(), finding.rule.as_str()))
+        .collect();
+    assert_eq!(
+        missing,
+        [("ui/surfaces/settings.ron", "ui.slot.missing")],
+        "a Settings tree without `settings.voice-blips` fails the blipping plugin"
+    );
+}
+
+fn gothic_plugin(ui: &Path) -> unmei_engine::ui::UiPlugin {
+    let source = unmei_engine::ui::DirSource::open(ui)
+        .unwrap_or_else(|findings| panic!("mood-gothic: the folder opens: {findings:?}"));
+    match unmei_engine::ui::load_from(&source) {
+        unmei_engine::ui::PluginOutcome::Loaded(plugin) => plugin,
+        other => panic!("mood-gothic: the plugin loads: {other:?}"),
+    }
+}
+
 /// The slice's mood fixtures, each a `ui/` folder beside the check fixtures.
 const MOODS: [&str; 3] = ["mood-gothic", "mood-cottagecore", "mood-aero"];
 

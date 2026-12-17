@@ -10,7 +10,7 @@ keywords:
 ---
 # UI sounds and speaker style — build-ready spec
 
-**Status (2026-12-14).** Specified, not built. This page turns the accepted [plugin family requirements](plugin-family.md#4-ui-sounds-and-speaker-style) U1–U7 into a build-ready spec. The decisions marked *decided 2026-12-14* come from the maintainer's requirements review on [issue #13](https://github.com/SairaDev02/unmei-vn/issues/13).
+**Status (2026-12-17).** **Built.** Both slices are built on `spec/297-ui-sounds-speaker-style`, which opens one pull request to `main`: the interface-event prefactor, the `sounds` map, the `speakers` map, pace, voice blips, the Voice blips setting, the suggested text speed, the check and the preview all ship. This page turns the accepted [plugin family requirements](plugin-family.md#4-ui-sounds-and-speaker-style) U1–U7 into a build-ready spec. The decisions marked *decided 2026-12-14* come from the maintainer's requirements review on [issue #13](https://github.com/SairaDev02/unmei-vn/issues/13).
 
 **What this spec covers.** Additions to the [UI plugin format](ui-plugin-spec.md), not a new kind: interface sounds in `plugin.ron`, per-speaker style in `tokens.ron`, a suggested text speed, and a Voice blips setting. Every addition is optional, so the format stays at version 1 and every existing plugin loads and sounds as before.
 
@@ -184,7 +184,7 @@ Existing ids cover the rest: `ui.parse`, `ui.cap`, `ui.path.escape`, `ui.file.re
 - [Plugin family §9](plugin-family.md#9-left-to-the-spec): pace and auto, the Instant default and the order of kinds are settled here.
 - [UI plugin spec §16](ui-plugin-spec.md#16-out-of-scope): sounds and per-speaker style are specified here.
 
-**On the build's merge**, because they describe built behaviour: [Plugin family U5](plugin-family.md#4-ui-sounds-and-speaker-style) (blips per character, not syllable); the [audio contract](slice-save-audio.md) (`sfx_select` is the reference plugin's default); [Title](title-and-menu.md#title) (interface sounds may play on the title); [ADR 0007](adr/0007-settings-file-beside-the-pack.md) (`audio.voice_blips`, and `play.text_speed` written once set); the [check's rule-id table](check-preview-spec.md#8-output-and-exit-codes-c3); [Keiko's control table](keiko-spec.md#32-control-ids-k10); the [contract map](architecture.md#contract-map) row, which drops "not built".
+**On the build's merge**, because they describe built behaviour: [Plugin family U5](plugin-family.md#4-ui-sounds-and-speaker-style) (blips per character, not syllable); the [audio contract](slice-save-audio.md) (`sfx_select` is the reference plugin's default); [Title](title-and-menu.md#title) (interface sounds may play on the title); [ADR 0007](adr/0007-settings-file-beside-the-pack.md) (`audio.voice_blips`, and `play.text_speed` written once set); the [check's rule-id table](check-preview-spec.md#4-rule-ids-c3); [Keiko's control table](keiko-spec.md#32-control-ids-k10); the [contract map](architecture.md#contract-map) row, which drops "not built".
 
 ## 14. Validation rules (the build's test list)
 

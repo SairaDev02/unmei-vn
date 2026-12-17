@@ -188,10 +188,20 @@ and [its spec](https://github.com/SairaDev02/unmei-vn/blob/v@@VERSION@@/docs/ui-
   ```
 
 - **Edit the tokens first, the trees second.** `ui/tokens.ron` holds the colour, typography, spacing,
-  component and rounded tokens every tree names by `{group.key}`; `ui/surfaces/<surface>.ron` is one
-  tree per surface, and a surface with no file keeps the reference plugin's tree. `ui/plugin.ron`
-  declares the plugin's name, its shipped fonts and images, and any copy overrides. Deleting a
-  surface file is the cheapest way to fall back on one surface.
+  component, rounded and speaker tokens every tree names by `{group.key}`; `ui/surfaces/<surface>.ron`
+  is one tree per surface, and a surface with no file keeps the reference plugin's tree.
+  `ui/plugin.ron` declares the plugin's name, its shipped fonts and images, and any copy overrides.
+  Deleting a surface file is the cheapest way to fall back on one surface.
+
+- **Add sounds, speaker styles and a text speed when you want them.** `ui/plugin.ron` takes an
+  optional `sounds` map from the eleven interface events to `.ogg` files inside `ui/`, and an
+  optional `text_speed` (`instant`, `fast`, `normal`, `slow` or `slowest`) that applies only to a
+  player who has never set one. `ui/tokens.ron` takes an optional `speakers` map keyed by NPC id,
+  NPC name or raw speaker text, with `name_color`, `name_face`, `tab` (a `components` token name),
+  `prose_color`, `prose_face`, `pace` (0.5 to 2.0) and `blip` (an `.ogg` file inside `ui/`). A
+  plugin whose `speakers` entry sets a `blip` must draw `settings.voice-blips` in its Settings
+  trees. The reference plugin sets no `sounds`, `speakers` or `text_speed`, and draws
+  `settings.voice-blips`.
 
 - **Check it.** `--check` parses the plugin, runs every static rule, lays every surface out at
   1280×720 and judges the placement, contrast and text-size rules. A finding names the file, the
@@ -199,11 +209,12 @@ and [its spec](https://github.com/SairaDev02/unmei-vn/blob/v@@VERSION@@/docs/ui-
   `ui/surfaces/title.ron: title.new-game ui.layout.outside: ...`. `<pack-dir>`'s Keiko cases are
   checked in the same run.
 
-- **See it.** `--preview` draws every surface a playthrough reaches through the pack's plugin, and a
-  plugin error fails the preview with exit `1` while still writing the frames, so you can see where
-  the tree went wrong. `--take` takes the same route: a run over a pack whose plugin failed judges it
-  once, prints one `plugin:` line with the findings and draws the reference look for every take,
-  because that is what a player would see.
+- **See it.** `--preview` draws every surface a playthrough reaches through the pack's plugin, one
+  `play-speaker-<key>.png` for each `speakers` entry, and a plugin error fails the preview with exit
+  `1` while still writing the frames, so you can see where the tree went wrong. `--take` takes the
+  same route: a run over a pack whose plugin failed judges it once, prints one `plugin:` line with
+  the findings and draws the reference look for every take, because that is what a player would
+  see.
 
 - **What a player sees when it fails.** The whole plugin is dropped: every surface draws the
   reference look, never a mix, and the launch carries the Notice `This pack's look failed to load.
