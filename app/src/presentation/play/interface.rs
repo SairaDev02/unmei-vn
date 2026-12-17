@@ -28,7 +28,7 @@ use super::super::assets::AssetWatch;
 use super::sounds::InterfaceSounds;
 use super::state::Sfx;
 use crate::failure::FailureRow;
-use crate::{InterfaceEvent, Runtime};
+use crate::{InterfaceEvent, Runtime, VoiceBlip};
 
 /// The pack's reference select sound: a pick's default when the plugin gives it
 /// none (spec §2).
@@ -115,9 +115,17 @@ impl SoundOutput<'_> {
     }
 }
 
-/// Play one sound per interface event that has one.
+/// Play one sound per interface event that has one, and the voice blip each
+/// `VoiceBlip` asks for. The blip is one event of its own on the same channel:
+/// a new blip replaces the last, while `line.advance` and the next line's first
+/// blip overlap (sounds and speaker style spec §6).
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the two message streams, the resolved sounds, the voices, the request log, the runtime and the audio output are seven distinct facts, as the event system already holds"
+)]
 pub(crate) fn play_interface_sound(
     mut events: MessageReader<InterfaceEvent>,
+    mut blips: MessageReader<VoiceBlip>,
     runtime: Res<Runtime>,
     sounds: Option<Res<InterfaceSounds>>,
     mut voices: ResMut<InterfaceVoices>,
@@ -134,14 +142,40 @@ pub(crate) fn play_interface_sound(
             }
             None => continue,
         };
-        let previous = voices.0.remove(&event);
-        let replaced = previous.is_some();
-        let instance = output.start(previous.flatten(), source);
-        voices.0.insert(event, instance);
-        requests.0.push(SoundRequest {
-            event,
-            file,
-            replaced,
-        });
+        request(&mut voices, &mut requests, &mut output, event, file, source);
     }
+    for blip in blips.read() {
+        let Some(plugin) = sounds.as_deref().and_then(|sounds| sounds.blip(&blip.file)) else {
+            continue;
+        };
+        request(
+            &mut voices,
+            &mut requests,
+            &mut output,
+            InterfaceEvent::VoiceBlip,
+            plugin.file.clone(),
+            plugin.source.clone(),
+        );
+    }
+}
+
+/// Start one event's sound over the instance that event already had, and log
+/// the request the tests read.
+fn request(
+    voices: &mut InterfaceVoices,
+    requests: &mut InterfaceSoundRequests,
+    output: &mut SoundOutput,
+    event: InterfaceEvent,
+    file: String,
+    source: Option<Handle<AudioSource>>,
+) {
+    let previous = voices.0.remove(&event);
+    let replaced = previous.is_some();
+    let instance = output.start(previous.flatten(), source);
+    voices.0.insert(event, instance);
+    requests.0.push(SoundRequest {
+        event,
+        file,
+        replaced,
+    });
 }

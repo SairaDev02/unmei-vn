@@ -34,8 +34,11 @@ impl Settings {
     }
 }
 
-/// The audio mix: linear amplitudes in `0.0..=1.0` and a mute flag. Defaults are
-/// today's kira identity, so a first launch sounds exactly as the slice does.
+/// The audio mix: linear amplitudes in `0.0..=1.0`, a mute flag and the Voice
+/// blips switch. Defaults are today's kira identity, so a first launch sounds
+/// exactly as the slice does; Voice blips is on, so a plugin whose speaker sets a
+/// `blip` sounds without the player touching anything (sounds and speaker style
+/// spec §7).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AudioSettings {
@@ -43,6 +46,14 @@ pub struct AudioSettings {
     pub music: f32,
     pub sfx: f32,
     pub muted: bool,
+    /// Written only when `false`: an older file without the key loads with
+    /// blips on, and a default mix stays the four values it always was.
+    #[serde(skip_serializing_if = "is_true")]
+    pub voice_blips: bool,
+}
+
+fn is_true(value: &bool) -> bool {
+    *value
 }
 
 impl Default for AudioSettings {
@@ -52,6 +63,7 @@ impl Default for AudioSettings {
             music: 1.0,
             sfx: 1.0,
             muted: false,
+            voice_blips: true,
         }
     }
 }
@@ -142,6 +154,7 @@ pub const SETTING_SCHEMA: &[(&str, SettingKind)] = &[
     ("audio.music", SettingKind::Number),
     ("audio.sfx", SettingKind::Number),
     ("audio.muted", SettingKind::Toggle),
+    ("audio.voice_blips", SettingKind::Toggle),
     ("play.text_speed", SettingKind::Number),
     ("play.auto", SettingKind::Toggle),
     ("play.fullscreen", SettingKind::Toggle),

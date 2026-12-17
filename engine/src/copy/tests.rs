@@ -50,13 +50,17 @@ fn every_id_is_a_dotted_lowercase_path() {
 /// A control and the text a player reads about it share one vocabulary, so a
 /// copy key may never take a control's id: the interface tables list both, and
 /// an override names one or the other. A colliding label names its text role
-/// instead (`title.row.new-game`).
+/// instead (`title.row.new-game`). The one exception is decided: the Voice blips
+/// label's copy key is its control's id, `settings.voice-blips` (sounds and
+/// speaker style spec §7).
 #[test]
 fn no_id_is_a_keiko_control_id() {
     for key in KEYS {
-        assert!(
-            !crate::keiko::is_control_id(key.id),
-            "{} collides with a Keiko control id",
+        let shared = key.id == "settings.voice-blips";
+        assert_eq!(
+            crate::keiko::is_control_id(key.id),
+            shared,
+            "{}: only `settings.voice-blips` is both a copy key and a control id",
             key.id
         );
     }

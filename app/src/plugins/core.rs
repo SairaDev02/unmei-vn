@@ -6,7 +6,7 @@ use bevy::prelude::*;
 use crate::{
     core, credentials, dev_mode_enabled, dev_mode_is_on, drawer, failure, input, interface, menu,
     monitor, presentation, read_log, settings, slots, DefensiveHold, HeldDecision, InterfaceEvent,
-    PendingDecision, Runtime, RuntimeConfig, RuntimeCorePlugin,
+    PendingDecision, Runtime, RuntimeConfig, RuntimeCorePlugin, VoiceBlip,
 };
 
 impl Plugin for RuntimeCorePlugin {
@@ -124,7 +124,8 @@ fn init_core_state(app: &mut App) {
         .init_resource::<slots::PendingAutosave>()
         .init_resource::<input::ChoicePresses>()
         .init_resource::<interface::InterfaceFrame>()
-        .add_message::<InterfaceEvent>();
+        .add_message::<InterfaceEvent>()
+        .add_message::<VoiceBlip>();
     // Each presentation owner initializes its own realization state, so a
     // headless core app keeps exactly the state its input and session
     // tests exercise.

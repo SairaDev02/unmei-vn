@@ -61,7 +61,7 @@ pub use core::{
     PendingKeyCheck, ResolverBuilder,
 };
 pub use failure::DefensiveHold;
-pub(crate) use interface::InterfaceEvent;
+pub(crate) use interface::{InterfaceEvent, VoiceBlip};
 #[cfg(test)]
 pub(crate) use plugins::register_ownership_gated_presentation;
 

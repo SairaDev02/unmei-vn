@@ -123,6 +123,15 @@ impl Expectation {
 /// dialogue box behind it, and `ui-speaker-size` sets its prose face below the
 /// 12 px floor. Each reports one finding at `ui/tokens.ron` `speakers.ace`.
 ///
+/// The two Voice blips fixtures are spec §7 and §14 rule 11's conditional
+/// control. Both ship a plugin whose `speakers` entry sets a `blip` and the
+/// reference Settings tree: `ui-voice-blips-missing` leaves
+/// `settings.voice-blips` out, so the one finding is `ui.slot.missing` at
+/// `ui/surfaces/settings.ron`, and `ui-voice-blips-ok` draws the control and has
+/// no plugin finding of its own; its two warnings are the reference Settings
+/// tree's words over the demo pack's backdrop, which the reference plugin
+/// reports the same way.
+///
 /// `layout-rules` is §9 at the binary, one acceptance case per node:
 /// `title.new-game` sits 1300 px in (rule 14's own case, through the title's row
 /// list), `title.gallery` has no area, `title.tagline` is 11 px,
@@ -460,6 +469,21 @@ const EXPECTATIONS: &[Expectation] = &[
         errors: 1,
         warnings: 0,
         findings: &[("ui/tokens.ron", "ui.text.size")],
+    },
+    Expectation {
+        pack: "ui-voice-blips-missing",
+        errors: 1,
+        warnings: 0,
+        findings: &[("ui/surfaces/settings.ron", "ui.slot.missing")],
+    },
+    Expectation {
+        pack: "ui-voice-blips-ok",
+        errors: 0,
+        warnings: 2,
+        findings: &[
+            ("ui/surfaces/settings.ron", "ui.contrast.unknown"),
+            ("ui/surfaces/settings.ron", "ui.contrast.unknown"),
+        ],
     },
     Expectation {
         pack: "layout-rules",
@@ -905,6 +929,8 @@ fn two_runs_over_the_same_pack_give_byte_identical_json() {
         "ui-speaker-unmatched",
         "ui-speaker-contrast",
         "ui-speaker-size",
+        "ui-voice-blips-missing",
+        "ui-voice-blips-ok",
         "ui-unloaded",
     ] {
         let pack = pack(name);

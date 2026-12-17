@@ -160,7 +160,7 @@ mod tests {
             route,
             Err(Unreachable {
                 from: MenuFocus::AudioMaster,
-                searched: 12,
+                searched: 13,
             })
         );
     }

@@ -307,6 +307,7 @@ Settings opened from the title: the pack backdrop under a panel that draws the s
 | required control | `settings.music` | — | — | The music volume slider. |
 | required control | `settings.sfx` | — | — | The sound-effect volume slider. |
 | required control | `settings.mute` | — | — | Mute on or off. |
+| required control when blipping | `settings.voice-blips` | — | — | Voice blips on or off. Required only when a `speakers` entry sets `blip`; optional otherwise. |
 | required control | `settings.reset-audio` | — | — | Resets the audio settings, after a confirm. |
 | required control | `settings.text-speed` | — | — | The text-speed step. |
 | required control | `settings.auto` | — | — | Auto on or off. |
@@ -329,6 +330,7 @@ Settings opened from the title: the pack backdrop under a panel that draws the s
 | copy key | `settings.control.music` | — | — | `Music` |
 | copy key | `settings.control.sfx` | — | — | `SFX` |
 | copy key | `settings.control.mute` | — | — | `Mute` |
+| copy key | `settings.voice-blips` | — | — | `Voice blips` |
 | copy key | `settings.control.reset-audio` | — | — | `Reset audio` |
 | copy key | `settings.control.text-speed` | — | — | `Text speed` |
 | copy key | `settings.control.auto` | — | — | `Auto` |
@@ -474,6 +476,7 @@ Each track's filled part is the player's: its width is the control's value, and 
 | required control | `settings.music` | — | — | The music volume slider. |
 | required control | `settings.sfx` | — | — | The sound-effect volume slider. |
 | required control | `settings.mute` | — | — | Mute on or off. |
+| required control when blipping | `settings.voice-blips` | — | — | Voice blips on or off. Required only when a `speakers` entry sets `blip`; optional otherwise. |
 | required control | `settings.reset-audio` | — | — | Resets the audio settings, after a confirm. |
 | required control | `settings.text-speed` | — | — | The text-speed step. |
 | required control | `settings.auto` | — | — | Auto on or off. |
@@ -496,6 +499,7 @@ Each track's filled part is the player's: its width is the control's value, and 
 | copy key | `settings.control.music` | — | — | `Music` |
 | copy key | `settings.control.sfx` | — | — | `SFX` |
 | copy key | `settings.control.mute` | — | — | `Mute` |
+| copy key | `settings.voice-blips` | — | — | `Voice blips` |
 | copy key | `settings.control.reset-audio` | — | — | `Reset audio` |
 | copy key | `settings.control.text-speed` | — | — | `Text speed` |
 | copy key | `settings.control.auto` | — | — | `Auto` |

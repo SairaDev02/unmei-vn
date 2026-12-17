@@ -17,10 +17,10 @@ use crate::presentation::settings_view::{SettingsBar, SettingsTrack};
 use crate::presentation::style::TextFaces;
 use crate::settings::{AudioControl, TrackControl};
 
-/// The thirteen controls the `settings` surface requires, with the action each
+/// The fourteen controls the `settings` surface requires, with the action each
 /// one carries. A Keiko control id is the surface's name for a control, so this
 /// table is the contract between the tree and the menu's walk.
-const CONTROLS: [(&str, MenuAction); 13] = [
+const CONTROLS: [(&str, MenuAction); 14] = [
     ("settings.back", MenuAction::BackToSlots),
     (
         "settings.master",
@@ -32,6 +32,7 @@ const CONTROLS: [(&str, MenuAction); 13] = [
     ),
     ("settings.sfx", MenuAction::AudioSlider(AudioControl::Sfx)),
     ("settings.mute", MenuAction::AudioMute),
+    ("settings.voice-blips", MenuAction::VoiceBlips),
     ("settings.reset-audio", MenuAction::AudioReset),
     ("settings.text-speed", MenuAction::TextSpeed),
     ("settings.auto", MenuAction::PlayAuto),

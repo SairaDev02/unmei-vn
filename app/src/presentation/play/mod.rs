@@ -9,6 +9,7 @@
 //! chrome that is not a surface, the startup error screen and the sync systems
 //! — and re-exports the items callers and the app's tests already use.
 
+mod blips;
 mod chrome;
 mod error_screen;
 mod frame;
@@ -26,6 +27,7 @@ use bevy::prelude::*;
 use crate::PresentationSet;
 use crate::Runtime;
 
+pub(crate) use blips::BlipClock;
 pub(crate) use chrome::{setup_ui, sync_notice};
 pub(crate) use error_screen::draw_error_screen;
 pub(crate) use frame::PlayFrame;
@@ -66,6 +68,7 @@ pub(crate) fn init(app: &mut App) {
         .init_resource::<AppliedUi>()
         .init_resource::<PlayFrame>()
         .init_resource::<TextReveal>()
+        .init_resource::<BlipClock>()
         .init_resource::<interface::InterfaceSoundRequests>()
         .init_resource::<interface::InterfaceVoices>();
 }

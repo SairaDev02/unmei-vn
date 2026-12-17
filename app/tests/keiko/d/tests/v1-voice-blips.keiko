@@ -1,0 +1,22 @@
+keiko 1
+# V1 (the Voice blips row): the Settings walk reaches settings.voice-blips, the
+# schema's setting key applies `audio.voice_blips`, and activating the control
+# toggles the switch and focuses the row.
+setting audio.voice_blips false
+setting play.text_speed 0
+
+activate title.settings
+expect surface settings
+expect control settings.voice-blips enabled
+press ArrowDown
+press ArrowDown
+press ArrowDown
+press ArrowDown
+expect control settings.voice-blips focused
+expect control settings.voice-blips label "Voice blips"
+activate settings.voice-blips
+expect control settings.voice-blips focused
+press ArrowUp
+expect control settings.mute focused
+press Escape
+expect surface title

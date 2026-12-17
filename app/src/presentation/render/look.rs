@@ -103,6 +103,20 @@ impl UiLook {
             .find_map(|(key, style)| cast.applies(key, speaker).then_some(style))
     }
 
+    /// Every `blip` file the plugin in force's `speakers` entries name, in key
+    /// order and each once: the files its voice blips play (sounds and speaker
+    /// style spec §6).
+    pub(crate) fn blip_files(&self) -> impl Iterator<Item = &str> {
+        let files: BTreeSet<&str> = self
+            .plugin
+            .tokens
+            .speakers
+            .values()
+            .filter_map(|style| style.blip.as_deref())
+            .collect();
+        files.into_iter()
+    }
+
     /// The resolved `components` token `name` of the plugin in force.
     pub(crate) fn component(&self, name: &str) -> Option<&Component> {
         self.plugin.tokens.components.get(name)

@@ -154,7 +154,11 @@ fn a_plugins_sound_is_requested_for_its_event() {
 fn every_event_name_is_one_of_the_engines_eleven() {
     let mut named: Vec<&str> = InterfaceEvent::ALL
         .iter()
-        .map(|event| event.name())
+        .map(|event| {
+            event
+                .name()
+                .expect("a manifest event names its `sounds` key")
+        })
         .collect();
     named.sort_unstable();
     let mut events = unmei_engine::ui::EVENTS;
