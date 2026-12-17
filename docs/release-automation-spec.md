@@ -91,7 +91,7 @@ Version 1.0.0 is outside this spec: it still needs the evidence that the runbook
 
 ## 7. Open facts to confirm in the build
 
-Each is confirmed in the build's first rehearsal (§9) and recorded in its closing comment:
+Facts 1–4 are confirmed in the build with a local `release-plz update` run that is not committed. Fact 5 is confirmed by the first real release (§9). Each result is recorded in the closing comment of the ticket that confirms it:
 
 1. That release-plz treats a `!` title in 0.x as a minor bump. Its documentation states this only for breaks cargo-semver-checks finds. If it does not, set `custom_minor_increment_regex` to match `!:` and `BREAKING CHANGE`.
 2. That `version_group` keeps `version.workspace = true` in the member manifests instead of writing a literal version into each one.
@@ -109,8 +109,8 @@ Each is confirmed in the build's first rehearsal (§9) and recorded in its closi
 ## 9. Done rules
 
 1. A pull request titled `Update stuff` fails the title check, and the same pull request retitled `docs: update stuff` passes it. The ruleset lists the check as required.
-2. A rehearsal on a fork or a throwaway branch shows the release pull request opening with the bumped version, the moved Guide links and a changelog section, and the required checks running on it.
-3. Merging the rehearsal's release pull request creates `v<version>` on the merge commit and starts one `candidate.yml` run for that commit, and nothing is published.
+2. After the build merges to `main`, the release pull request opens with the bumped version, the moved Guide links and a changelog section, and the required checks run on it.
+3. *Decided 2026-12-17: the first real release is the rehearsal; no copy repository is used.* Merging that release pull request creates `v<version>` on the merge commit and starts one `candidate.yml` run for that commit, and nothing is published until the maintainer approves `publish.yml`. If the run fails before publication, the version is used up (ADR 0017) and the fix ships as the next patch. #333 closes after this rule passes.
 4. `CHANGELOG.md` holds 0.1.0 and 0.2.0, and `python3 scripts/docs.py check` passes.
 5. §7's facts are each confirmed or resolved.
 6. §8's page changes are made.
