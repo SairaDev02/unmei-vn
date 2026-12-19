@@ -441,6 +441,7 @@ pub(super) fn sync_npc_visuals(
     commands: &mut Commands,
     runtime: &Runtime,
     stage: &Stage,
+    look: Treatment,
     preview: Option<&StagePositionsPreview>,
     speaking: Option<&str>,
     applied: &mut AppliedVisuals,
@@ -489,7 +490,7 @@ pub(super) fn sync_npc_visuals(
                         stage.placed(&preview.npc_id, position),
                         image.clone(),
                         None,
-                        stage.sprite_treatment(&preview.npc_id, speaking),
+                        stage.sprite_treatment(&preview.npc_id, speaking).combine(look),
                     );
                 }
             }
@@ -523,7 +524,7 @@ pub(super) fn sync_npc_visuals(
                     placement,
                     image,
                     None,
-                    stage.sprite_treatment(npc_id, speaking),
+                    stage.sprite_treatment(npc_id, speaking).combine(look),
                 );
             }
         }
@@ -683,7 +684,7 @@ pub(super) fn sync_npc_visuals(
                 placement,
                 image,
                 animation,
-                stage.sprite_treatment(npc_id, speaking),
+                stage.sprite_treatment(npc_id, speaking).combine(look),
             );
         }
     }

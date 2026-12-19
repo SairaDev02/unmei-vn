@@ -12,6 +12,7 @@ use crate::read_log::ReadLogState;
 use crate::session_lines;
 use crate::slots::PendingAutosave;
 use crate::{InterfaceEvent, Runtime};
+use unmei_engine::stage::Stage;
 
 /// Step the runner until it parks, staging as it goes; if it parks on a decision,
 /// start the (async) call or resolve the fallback when no resolver is configured.
@@ -25,9 +26,12 @@ pub(crate) fn drive_script(
     mut read_log: ResMut<ReadLogState>,
     mut skip: ResMut<SkipState>,
     mut fx: Option<ResMut<StageFxCues>>,
+    stage: Option<Res<crate::core::StageLook>>,
     mut interface: MessageWriter<InterfaceEvent>,
     mut failures: Failures,
 ) {
+    let reference = Stage::reference();
+    let stage = stage.as_deref().map_or(&reference, |look| &look.0);
     // A held answer applies the moment the overlay closes; the runner then
     // continues to its next wait in this same call, before the autosave writes.
     if let Some(resolved) = held.0.take() {
@@ -58,7 +62,7 @@ pub(crate) fn drive_script(
                 return;
             }
         };
-        runtime.staging.apply_all(&outcome.staged);
+        runtime.staging.apply_with(stage, &outcome.staged);
         if let Some(fx) = fx.as_deref_mut() {
             fx.enqueue(&outcome.staged);
         }
@@ -127,7 +131,7 @@ pub(crate) fn drive_script(
                         return;
                     }
                 };
-                runtime.staging.apply_all(&outcome.staged);
+                runtime.staging.apply_with(stage, &outcome.staged);
                 if let Some(fx) = fx.as_deref_mut() {
                     fx.enqueue(&outcome.staged);
                 }

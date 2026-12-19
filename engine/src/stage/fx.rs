@@ -52,15 +52,20 @@ pub fn fx_findings(pack: &Pack, stage: Option<&Stage>) -> Vec<Finding> {
                         ));
                         continue;
                     };
-                    match effect.kind {
-                        EffectKind::Stage => {
+                    match &effect.kind {
+                        EffectKind::Stage
+                        | EffectKind::AmbientOn { .. }
+                        | EffectKind::AmbientOff { .. }
+                        | EffectKind::LookOn { .. }
+                        | EffectKind::LookOff => {
                             if !args.is_empty() {
                                 findings.push(Finding::at_line(
                                     &file,
                                     source,
                                     rules::STAGE_FX_TARGET,
                                     format!(
-                                        "`fx {name}` is a `stage` effect and takes no NPC id; found {}",
+                                        "`fx {name}` is a `{}` effect and takes no NPC id; found {}",
+                                        effect.kind.name(),
                                         list(args)
                                     ),
                                 ));

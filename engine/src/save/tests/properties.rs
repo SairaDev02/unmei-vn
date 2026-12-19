@@ -24,13 +24,17 @@ fn staging() -> impl Strategy<Value = StagingState> {
         prop::collection::btree_map(text(), text(), 0..4),
         prop::collection::btree_map(text(), text(), 0..4),
         prop::option::of(text()),
+        prop::collection::btree_set(text(), 0..4),
+        prop::option::of(text()),
     )
         .prop_map(
-            |(background, sprites, sprite_positions, bgm)| StagingState {
+            |(background, sprites, sprite_positions, bgm, ambients, look)| StagingState {
                 background,
                 sprites,
                 sprite_positions,
                 bgm,
+                ambients,
+                look,
             },
         )
 }

@@ -59,6 +59,12 @@ fn stage_with_focus(focus: &str) -> String {
         .replace("    auto:", &format!("    focus: {focus},\n    auto:"))
 }
 
+/// The reference-positions stage file with `extra` sections inserted before
+/// `auto`.
+fn stage_with_sections(extra: &str) -> String {
+    stage_file(&reference_positions(), AUTO).replace("    auto:", &format!("{extra}    auto:"))
+}
+
 fn stage_with(positions: &[(&str, String)]) -> StageOutcome {
     let text = stage_file(positions, AUTO);
     stage::load_from(&stage::MemorySource::from_text(
@@ -700,13 +706,14 @@ fn a_plugins_npcs_map_records_offsets_and_flip_opt_out() {
     let loaded = outcome.stage().expect("the plugin loads");
     assert_eq!(
         loaded.npc("ace"),
-        stage::NpcEntry {
+        &stage::NpcEntry {
             offset: stage::Offset { x: 10.0, y: -20.0 },
             flip: false,
+            idle: None,
         }
     );
-    assert_eq!(loaded.npc("mira"), stage::NpcEntry::default());
-    assert_eq!(loaded.npc("zed"), stage::NpcEntry::default());
+    assert_eq!(loaded.npc("mira"), &stage::NpcEntry::default());
+    assert_eq!(loaded.npc("zed"), &stage::NpcEntry::default());
     assert_eq!(loaded.npcs.len(), 2);
 
     let without = stage_with(&reference_positions());
@@ -1077,4 +1084,290 @@ fn a_background_key_no_script_uses_warns_and_keeps_the_plugin_loaded() {
             unmei_engine::Severity::Warning
         )]
     );
+}
+
+/// Spec §6: a `looks` entry is a named stage-wide treatment, with the same
+/// fields and ranges as a background's, and the reference stage has none.
+#[test]
+fn looks_entries_load_a_named_stage_treatment() {
+    let text = stage_with_sections(
+        r#"    looks: {
+        "sepia": (
+            tint: (r: 1.0, g: 0.9, b: 0.7, a: 1.0),
+            brightness: 0.9,
+            saturation: 0.3,
+            vignette: 0.4,
+        ),
+        "plain": (),
+    },
+"#,
+    );
+    let outcome = stage_with_bytes(&[("stage.ron", text.into_bytes())]);
+    assert_eq!(reported(&outcome), [], "{}", messages(&outcome));
+    let stage = outcome.stage().expect("the plugin loads");
+    assert_eq!(stage.looks.len(), 2);
+    let sepia = stage.looks.get("sepia").copied().expect("sepia is defined");
+    assert_eq!((sepia.tint.r, sepia.tint.g, sepia.tint.b), (1.0, 0.9, 0.7));
+    assert_eq!((sepia.brightness, sepia.saturation), (0.9, 0.3));
+    assert_eq!(sepia.vignette, 0.4);
+    assert_eq!(stage.looks.active(Some("sepia")), sepia);
+    assert_eq!(stage.looks.active(Some("dusk")), stage::Treatment::NEUTRAL);
+    assert_eq!(stage.looks.active(None), stage::Treatment::NEUTRAL);
+    assert_eq!(stage::Stage::reference().looks.len(), 0);
+}
+
+#[test]
+fn an_invalid_look_and_the_looks_cap_are_reported() {
+    for (looks, path, rule) in [
+        (
+            r#"{ "sepia": (vignette: 1.5) }"#,
+            "looks.sepia.vignette",
+            "stage.parse",
+        ),
+        (
+            r#"{ "sepia": (tint: (r: 1.0, g: 1.0, b: 1.0, a: 2.0)) }"#,
+            "looks.sepia.tint.a",
+            "stage.parse",
+        ),
+        (r#"{ "sepia": (glow: 1.0) }"#, "looks.sepia", "stage.parse"),
+    ] {
+        let text = stage_with_sections(&format!("    looks: {looks},\n"));
+        let outcome = stage_with_bytes(&[("stage.ron", text.into_bytes())]);
+        let got = reported(&outcome);
+        assert_eq!(got.len(), 1, "{looks}: {}", messages(&outcome));
+        assert_eq!(got[0].0, "stage/stage.ron", "{looks}");
+        assert_eq!(got[0].1, path, "{looks}");
+        assert_eq!(got[0].2, rule, "{looks}");
+    }
+
+    let entries: Vec<String> = (0..=64)
+        .map(|index| format!("\"look{index}\": ()"))
+        .collect();
+    let text = stage_with_sections(&format!("    looks: {{ {} }},\n", entries.join(", ")));
+    let outcome = stage_with_bytes(&[("stage.ron", text.into_bytes())]);
+    let got = reported(&outcome);
+    assert_eq!(got.len(), 1, "{}", messages(&outcome));
+    assert_eq!(got[0].1, "looks");
+    assert_eq!(got[0].2, "stage.cap");
+}
+
+/// Spec §5, §6: a look combines with a background's own treatment by
+/// multiplying tint, brightness and saturation, and screening the vignettes so
+/// the result stays within 0..1.
+#[test]
+fn a_look_combines_with_a_treatment_by_multiplying_and_screening() {
+    let background = stage::Treatment {
+        tint: stage::Color {
+            r: 1.0,
+            g: 0.5,
+            b: 0.5,
+            a: 0.8,
+        },
+        brightness: 0.5,
+        saturation: 0.5,
+        vignette: 0.5,
+    };
+    let look = stage::Treatment {
+        tint: stage::Color {
+            r: 0.5,
+            g: 1.0,
+            b: 0.5,
+            a: 1.0,
+        },
+        brightness: 0.75,
+        saturation: 0.5,
+        vignette: 0.5,
+    };
+    let combined = background.combine(look);
+    assert_eq!(
+        combined.tint,
+        stage::Color {
+            r: 0.5,
+            g: 0.5,
+            b: 0.25,
+            a: 0.8,
+        }
+    );
+    assert_eq!(combined.brightness, 0.375);
+    assert_eq!(combined.saturation, 0.25);
+    assert!((combined.vignette - 0.75).abs() < 1e-6, "{combined:?}");
+    assert_eq!(
+        background.combine(stage::Treatment::NEUTRAL),
+        background,
+        "the neutral treatment leaves a treatment unchanged"
+    );
+    assert_eq!(
+        stage::Treatment::NEUTRAL.combine(background),
+        background,
+        "combining is commutative"
+    );
+}
+
+/// Spec §9, §11: an `ambients` entry names a PNG inside `stage/` and a loop;
+/// the background's `ambient` list must name entries the map defines.
+#[test]
+fn ambients_entries_load_their_image_and_loop_and_backgrounds_list_them() {
+    let text = stage_with_sections(
+        r#"    ambients: {
+        "rain": (
+            image: "rain.png",
+            period_ms: 800,
+            easing: "ease-in-out",
+            keyframes: [(opacity: 0.4), (opacity: 1.0)],
+        ),
+    },
+    backgrounds: {
+        "gate": (fit: "cover", ambient: ["rain"]),
+    },
+"#,
+    );
+    let outcome = stage_with_bytes(&[
+        ("stage.ron", text.into_bytes()),
+        ("rain.png", png_header(2)),
+    ]);
+    assert_eq!(reported(&outcome), [], "{}", messages(&outcome));
+    let stage = outcome.stage().expect("the plugin loads");
+    let rain = stage.ambients.get("rain").expect("rain is defined");
+    assert_eq!(rain.image, "rain.png");
+    assert_eq!(rain.motion.period_ms, 800);
+    assert_eq!(
+        rain.motion.easing,
+        unmei_engine::motion::Easing::EaseInOut
+    );
+    assert_eq!(rain.motion.keyframes.len(), 2);
+    assert_eq!(stage.backgrounds.style("gate").ambient, ["rain"]);
+    assert_eq!(
+        stage::Stage::reference().ambients.len(),
+        0,
+        "the reference stage has no ambients"
+    );
+}
+
+#[test]
+fn an_ambient_image_and_a_backgrounds_ambient_name_are_checked() {
+    let text = stage_with_sections(
+        r#"    ambients: {
+        "rain": (image: "missing.png", period_ms: 800, easing: "linear", keyframes: [()]),
+    },
+"#,
+    );
+    let outcome = stage_with_bytes(&[("stage.ron", text.into_bytes())]);
+    let got = reported(&outcome);
+    assert_eq!(got.len(), 1, "{}", messages(&outcome));
+    assert_eq!(got[0].1, "ambients.rain.image");
+    assert_eq!(got[0].2, "stage.file.read");
+
+    let text = stage_with_sections(
+        r#"    ambients: {
+        "rain": (image: "../rain.png", period_ms: 800, easing: "linear", keyframes: [()]),
+    },
+"#,
+    );
+    let outcome = stage_with_bytes(&[("stage.ron", text.into_bytes())]);
+    let got = reported(&outcome);
+    assert_eq!(got.len(), 1, "{}", messages(&outcome));
+    assert_eq!(got[0].1, "ambients.rain.image");
+    assert_eq!(got[0].2, "stage.path.escape");
+
+    let text = stage_with_sections(
+        r#"    ambients: {
+        "rain": (image: "rain.png", period_ms: 800, easing: "linear", keyframes: [()]),
+    },
+    backgrounds: {
+        "gate": (ambient: ["snow"]),
+    },
+"#,
+    );
+    let outcome = stage_with_bytes(&[
+        ("stage.ron", text.into_bytes()),
+        ("rain.png", png_header(2)),
+    ]);
+    let got = reported(&outcome);
+    assert_eq!(got.len(), 1, "{}", messages(&outcome));
+    assert_eq!(got[0].1, "backgrounds.gate.ambient");
+    assert_eq!(got[0].2, "stage.parse");
+}
+
+/// Spec §9, §11, rule 20: a loop's period floor, keyframe cap and flash cap
+/// are judged for both an ambient's loop and an NPC's idle loop.
+#[test]
+fn an_ambient_or_idle_loop_obeys_the_period_keyframe_and_flash_rules() {
+    let text = stage_with_sections(
+        r#"    ambients: {
+        "short": (image: "rain.png", period_ms: 200, easing: "linear", keyframes: [(opacity: 0.5), ()]),
+    },
+"#,
+    );
+    let outcome = stage_with_bytes(&[
+        ("stage.ron", text.into_bytes()),
+        ("rain.png", png_header(2)),
+    ]);
+    let got = reported(&outcome);
+    assert_eq!(got.len(), 1, "{}", messages(&outcome));
+    assert_eq!(got[0].1, "ambients.short.period_ms");
+    assert_eq!(got[0].2, "stage.parse");
+
+    let text = stage_with_sections(
+        r#"    ambients: {
+        "strobe": (
+            image: "rain.png",
+            period_ms: 1000,
+            easing: "linear",
+            keyframes: [(opacity: 1.0), (opacity: 0.0), (opacity: 1.0), (opacity: 0.0), (opacity: 1.0), (opacity: 0.0), (opacity: 1.0), (opacity: 0.0), (opacity: 1.0)],
+        ),
+    },
+"#,
+    );
+    let outcome = stage_with_bytes(&[
+        ("stage.ron", text.into_bytes()),
+        ("rain.png", png_header(2)),
+    ]);
+    let got = reported(&outcome);
+    assert_eq!(got.len(), 1, "{}", messages(&outcome));
+    assert_eq!(got[0].1, "ambients.strobe");
+    assert_eq!(got[0].2, "stage.motion.flash");
+
+    let text = stage_with_sections(
+        r#"    npcs: {
+        "ace": (
+            offset: (x: 0.0, y: 0.0),
+            idle: (
+                period_ms: 1000,
+                easing: "linear",
+                keyframes: [(opacity: 1.0), (opacity: 0.0), (opacity: 1.0), (opacity: 0.0), (opacity: 1.0), (opacity: 0.0), (opacity: 1.0), (opacity: 0.0), (opacity: 1.0)],
+            ),
+        ),
+    },
+"#,
+    );
+    let outcome = stage_with_bytes(&[("stage.ron", text.into_bytes())]);
+    let got = reported(&outcome);
+    assert_eq!(got.len(), 1, "{}", messages(&outcome));
+    assert_eq!(got[0].1, "npcs.ace.idle");
+    assert_eq!(got[0].2, "stage.motion.flash");
+}
+
+/// Spec §9: an NPC's `idle` entry is an inline loop on the NPC entry, and the
+/// stage exposes it by NPC id; an NPC with no entry has no idle loop.
+#[test]
+fn an_npcs_idle_entry_loads_a_loop_on_that_npc() {
+    let npcs = r#"{
+        "ace": (
+            idle: (
+                period_ms: 1200,
+                easing: "ease-in-out",
+                keyframes: [(y: 4.0), (), (y: 4.0)],
+            ),
+        ),
+        "mira": (offset: (x: 10.0, y: 0.0)),
+    }"#;
+    let outcome = stage_with_npcs(&reference_positions(), npcs);
+    assert_eq!(reported(&outcome), [], "{}", messages(&outcome));
+    let stage = outcome.stage().expect("the plugin loads");
+    let idle = stage.idle("ace").expect("ace has an idle loop");
+    assert_eq!(idle.period_ms, 1200);
+    assert_eq!(idle.keyframes.len(), 3);
+    assert!(stage.idle("mira").is_none());
+    assert!(stage.idle("zed").is_none());
+    assert_eq!(stage.npc("ace").offset, stage::Offset { x: 0.0, y: 0.0 });
 }

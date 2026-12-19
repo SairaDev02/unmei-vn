@@ -111,6 +111,9 @@ pub(crate) struct AppliedVisuals {
     /// The NPC id of the sprite the parked say-line speaks through, while
     /// speaker focus dims the other sprites; `None` leaves them unfocused.
     pub(super) speaking: Option<String>,
+    /// The active look's name the sprites were last drawn with, so a changed
+    /// look repaints their materials without rebuilding them.
+    pub(super) look: Option<String>,
     /// Counts the replay requests, so one-shot stage effects can tell that a
     /// load or reset replaced the session and drop what was running.
     pub(super) replay_serial: u64,
@@ -126,6 +129,7 @@ impl FromWorld for AppliedVisuals {
             sprite_positions: BTreeMap::new(),
             preview: None,
             speaking: None,
+            look: None,
             replay_serial: 0,
             force: false,
             initialized: false,
@@ -204,6 +208,7 @@ pub(crate) fn request_replay(
         sprite_positions: BTreeMap::new(),
         preview: None,
         speaking: None,
+        look: None,
         replay_serial,
         force: true,
         initialized: false,

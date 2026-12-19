@@ -209,7 +209,7 @@ fn duration(
     Some(number as u32)
 }
 
-fn easing(
+pub(super) fn easing(
     fields: &mut BTreeMap<String, ron::Value>,
     path: &str,
     file: &str,
@@ -255,7 +255,7 @@ fn easing(
     }
 }
 
-fn keyframes(
+pub(super) fn keyframes(
     value: ron::Value,
     path: &str,
     file: &str,
@@ -436,7 +436,7 @@ fn check_duration(path: &str, duration_ms: u32, file: &str, findings: &mut Vec<F
     }
 }
 
-fn number(value: ron::Value, path: &str, file: &str, findings: &mut Vec<Finding>) -> Option<f64> {
+pub(super) fn number(value: ron::Value, path: &str, file: &str, findings: &mut Vec<Finding>) -> Option<f64> {
     match value {
         ron::Value::Number(number) => {
             let number = number.into_f64();

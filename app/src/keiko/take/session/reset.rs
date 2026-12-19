@@ -354,6 +354,14 @@ const ENTITY_KINDS: &[EntityKind] = &[
         fate: EntityFate::Despawn,
     },
     EntityKind {
+        matches: has::<crate::presentation::play::AmbientOverlay>,
+        fate: EntityFate::Despawn,
+    },
+    EntityKind {
+        matches: has::<crate::presentation::play::IdlePlayback>,
+        fate: EntityFate::Despawn,
+    },
+    EntityKind {
         matches: has::<Observer>,
         fate: EntityFate::Keep("registered once, when the player starts"),
     },

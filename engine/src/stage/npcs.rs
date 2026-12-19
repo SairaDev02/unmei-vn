@@ -1,6 +1,6 @@
-//! The stage's `npcs` map: per-NPC offsets and mirroring opt-outs, the map's
-//! entry cap and the pack-aware warning for a key that names no NPC (stage
-//! plugin spec §2, §11, §13).
+//! The stage's `npcs` map: per-NPC offsets, mirroring opt-outs and idle loops,
+//! the map's entry cap and the pack-aware warning for a key that names no NPC
+//! (stage plugin spec §2, §9, §11, §13).
 
 use std::collections::BTreeMap;
 
@@ -9,6 +9,8 @@ use crate::finding::{rules, Finding, Location};
 
 use super::caps::MAX_NPC_ENTRIES;
 use super::description::{NpcEntry, Offset, Stage};
+use super::loops;
+use super::treatment::some;
 use super::FOLDER;
 
 /// One `npcs` entry as `stage.ron` writes it.
@@ -19,6 +21,8 @@ pub(super) struct RawNpc {
     offset: RawOffset,
     #[serde(default = "flip_default")]
     flip: bool,
+    #[serde(default, deserialize_with = "some")]
+    idle: Option<ron::Value>,
 }
 
 impl Default for RawNpc {
@@ -26,6 +30,7 @@ impl Default for RawNpc {
         RawNpc {
             offset: RawOffset::default(),
             flip: flip_default(),
+            idle: None,
         }
     }
 }
@@ -79,7 +84,16 @@ pub(super) fn map(
                     RawNpcEntry::Empty(()) => RawNpc::default(),
                     RawNpcEntry::Named(entry) => entry,
                 };
-                (
+                let idle = match entry.idle {
+                    Some(value) => {
+                        let path = format!("npcs.{key}.idle");
+                        let motion = loops::parse(value, &path, file, findings)?;
+                        loops::check(&format!("idle of `{key}`"), &motion, &path, file, findings);
+                        Some(motion)
+                    }
+                    None => None,
+                };
+                Some((
                     key,
                     NpcEntry {
                         offset: Offset {
@@ -87,10 +101,11 @@ pub(super) fn map(
                             y: entry.offset.y,
                         },
                         flip: entry.flip,
+                        idle,
                     },
-                )
+                ))
             })
-            .collect(),
+            .collect::<Option<BTreeMap<_, _>>>()?,
     )
 }
 

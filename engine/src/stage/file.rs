@@ -14,17 +14,20 @@
 use std::collections::BTreeMap;
 
 use crate::finding::{rules, Finding, Location};
-use crate::plugin_folder::{check_relative, Source};
+use crate::plugin_folder::Source;
 
+use super::ambients::{self, Ambients};
 use super::caps::MAX_BACKGROUND_ENTRIES;
 use super::description::{
-    AutoArrangement, BackgroundFrame, BackgroundStyle, Backgrounds, Color, Fit, Placement,
-    Position, Positions, Stage, Tracks, Treatment,
+    AutoArrangement, BackgroundFrame, BackgroundStyle, Backgrounds, Fit, Placement, Position,
+    Positions, Stage, Tracks,
 };
 use super::effects::{self, Effects};
 use super::focus::Focus;
 use super::images;
+use super::looks::{self, Looks};
 use super::npcs::RawNpcEntry;
+use super::treatment::{self, RawColor, RawTreatment};
 use super::FOLDER;
 
 /// The stage file, relative to the plugin folder.
@@ -57,7 +60,7 @@ struct RawStage {
     npcs: BTreeMap<String, RawNpcEntry>,
     #[serde(default)]
     backgrounds: BTreeMap<String, RawBackground>,
-    #[serde(default, deserialize_with = "some")]
+    #[serde(default, deserialize_with = "treatment::some")]
     focus: Option<RawFocus>,
 }
 
@@ -86,37 +89,18 @@ enum RawBackground {
 struct RawBackgroundFields {
     #[serde(default)]
     fit: Fit,
-    #[serde(default, deserialize_with = "some")]
+    #[serde(default, deserialize_with = "treatment::some")]
     image: Option<String>,
-    #[serde(default, deserialize_with = "some")]
+    #[serde(default, deserialize_with = "treatment::some")]
     tint: Option<RawColor>,
-    #[serde(default, deserialize_with = "some")]
+    #[serde(default, deserialize_with = "treatment::some")]
     brightness: Option<f32>,
-    #[serde(default, deserialize_with = "some")]
+    #[serde(default, deserialize_with = "treatment::some")]
     saturation: Option<f32>,
-    #[serde(default, deserialize_with = "some")]
+    #[serde(default, deserialize_with = "treatment::some")]
     vignette: Option<f32>,
-}
-
-/// Read an optional field authored as its bare value: `vignette: 0.5` rather
-/// than RON's `Some(0.5)`, as the UI manifest's `text_speed` does.
-fn some<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
-where
-    D: serde::Deserializer<'de>,
-    T: serde::Deserialize<'de>,
-{
-    T::deserialize(deserializer).map(Some)
-}
-
-/// A colour literal as the UI plugin's token table writes one: all four
-/// channels, each from 0 to 1.
-#[derive(serde::Deserialize)]
-#[serde(deny_unknown_fields)]
-struct RawColor {
-    r: f32,
-    g: f32,
-    b: f32,
-    a: f32,
+    #[serde(default)]
+    ambient: Vec<String>,
 }
 
 /// One position as the file writes it: every field but `flip` is required, and
@@ -173,12 +157,14 @@ pub(super) fn check(source: &dyn Source, findings: &mut Vec<Finding>) -> Option<
     }
 
     let mut value = value;
-    let (track_value, effect_value) = match &mut value {
+    let (track_value, effect_value, ambient_value, look_value) = match &mut value {
         ron::Value::Map(map) => (
             map.remove(&ron::Value::String("tracks".to_string())),
             map.remove(&ron::Value::String("effects".to_string())),
+            map.remove(&ron::Value::String("ambients".to_string())),
+            map.remove(&ron::Value::String("looks".to_string())),
         ),
-        _ => (None, None),
+        _ => (None, None, None, None),
     };
     let raw: RawStage = match value.into_rust() {
         Ok(raw) => raw,
@@ -188,18 +174,26 @@ pub(super) fn check(source: &dyn Source, findings: &mut Vec<Finding>) -> Option<
         }
     };
     let positions = positions(&raw.positions, &file, findings)?;
+    let ambients = match ambient_value {
+        Some(value) => ambients::parse(value, source, &file, findings),
+        None => Some(Ambients::empty()),
+    }?;
+    let looks = match look_value {
+        Some(value) => looks::parse(value, &file, findings),
+        None => Some(Looks::empty()),
+    }?;
     let npcs = super::npcs::map(raw.npcs, &file, findings)?;
-    let backgrounds = backgrounds(&raw.backgrounds, source, &file, findings);
+    let backgrounds = backgrounds(&raw.backgrounds, &ambients, source, &file, findings)?;
     let focus = focus_entry(raw.focus.as_ref(), &file, findings)?;
     let tracks = match track_value {
         Some(value) => super::motion::parse(value, &file, findings),
         None => Some(Tracks::NONE),
-    };
+    }?;
     let effects = match effect_value {
-        Some(value) => effects::parse(value, &file, findings),
+        Some(value) => effects::parse(value, &file, &ambients, &looks, findings),
         None => Some(Effects::empty()),
-    };
-    Some(Stage {
+    }?;
+    let stage = Stage {
         background: BackgroundFrame::STAGE,
         positions,
         auto: AutoArrangement {
@@ -209,11 +203,17 @@ pub(super) fn check(source: &dyn Source, findings: &mut Vec<Finding>) -> Option<
             layer: raw.auto.layer,
         },
         npcs,
-        backgrounds: backgrounds?,
-        tracks: tracks?,
+        backgrounds,
+        tracks,
         focus,
-        effects: effects?,
-    })
+        effects,
+        looks,
+        ambients,
+    };
+    if super::stops(findings) {
+        return None;
+    }
+    Some(stage)
 }
 
 /// The optional `focus` entry: both values must be finite numbers (spec §6).
@@ -251,6 +251,7 @@ fn focus_entry(
 /// never feeds the entry rules.
 fn backgrounds(
     raw: &BTreeMap<String, RawBackground>,
+    ambients: &Ambients,
     source: &dyn Source,
     file: &str,
     findings: &mut Vec<Finding>,
@@ -285,10 +286,29 @@ fn backgrounds(
                 brightness: fields.brightness,
                 saturation: fields.saturation,
                 vignette: fields.vignette,
+                ambient: fields.ambient.clone(),
             },
         };
         match background(raw, &path, source, file, findings) {
-            Some(style) => map.insert(id.clone(), style),
+            Some(style) => {
+                let mut ok = true;
+                for name in &style.ambient {
+                    if !ambients.contains(name) {
+                        findings.push(field_finding(
+                            file,
+                            &format!("{path}.ambient"),
+                            rules::STAGE_PARSE,
+                            format!("`{name}` names no ambient loop of the stage"),
+                        ));
+                        ok = false;
+                    }
+                }
+                if ok {
+                    map.insert(id.clone(), style);
+                } else {
+                    valid = false;
+                }
+            }
             None => valid = false,
         }
     }
@@ -308,102 +328,35 @@ fn background(
     let mut ok = true;
     let mut style = BackgroundStyle {
         fit: raw.fit,
+        ambient: raw.ambient,
         ..BackgroundStyle::default()
     };
     if let Some(image) = raw.image {
-        let property = format!("{path}.image");
-        match check_relative(&image) {
-            Err(reason) => {
-                findings.push(field_finding(
-                    file,
-                    &property,
-                    rules::STAGE_PATH_ESCAPE,
-                    reason,
-                ));
-                ok = false;
-            }
-            Ok(()) if !source.paths().iter().any(|listed| listed == &image) => {
-                findings.push(field_finding(
-                    file,
-                    &property,
-                    rules::STAGE_FILE_READ,
-                    format!("`{image}` is not a file in `stage/`"),
-                ));
-                ok = false;
-            }
-            Ok(()) if image == FILE || !images::is_png(&image) => {
-                findings.push(field_finding(
-                    file,
-                    &property,
-                    rules::STAGE_IMAGE_FORMAT,
-                    format!("`{image}` is not a PNG; every stage image has a `.png` name"),
-                ));
-                ok = false;
-            }
-            Ok(()) => style.image = Some(image),
+        match images::reference(
+            image,
+            &format!("{path}.image"),
+            source,
+            file,
+            findings,
+        ) {
+            Some(image) => style.image = Some(image),
+            None => ok = false,
         }
     }
-    let mut treatment = Treatment::default();
-    if let Some(tint) = raw.tint {
-        let property = format!("{path}.tint");
-        let mut color = Color::default();
-        let mut valid = true;
-        for (channel, value, slot) in [
-            ("r", tint.r, &mut color.r),
-            ("g", tint.g, &mut color.g),
-            ("b", tint.b, &mut color.b),
-            ("a", tint.a, &mut color.a),
-        ] {
-            if !(0.0..=1.0).contains(&value) || !value.is_finite() {
-                findings.push(field_finding(
-                    file,
-                    &format!("{property}.{channel}"),
-                    rules::STAGE_PARSE,
-                    format!("a colour channel runs from 0 to 1, found {value}"),
-                ));
-                valid = false;
-            } else {
-                *slot = value;
-            }
-        }
-        if valid {
-            treatment.tint = color;
-        } else {
-            ok = false;
-        }
+    match treatment::parse(
+        RawTreatment {
+            tint: raw.tint,
+            brightness: raw.brightness,
+            saturation: raw.saturation,
+            vignette: raw.vignette,
+        },
+        path,
+        file,
+        findings,
+    ) {
+        Some(parsed) => style.treatment = parsed,
+        None => ok = false,
     }
-    for (name, value, slot) in [
-        ("brightness", raw.brightness, &mut treatment.brightness),
-        ("saturation", raw.saturation, &mut treatment.saturation),
-    ] {
-        if let Some(value) = value {
-            if value.is_finite() {
-                *slot = value;
-            } else {
-                findings.push(field_finding(
-                    file,
-                    &format!("{path}.{name}"),
-                    rules::STAGE_PARSE,
-                    format!("expected a finite number, found {value}"),
-                ));
-                ok = false;
-            }
-        }
-    }
-    if let Some(vignette) = raw.vignette {
-        if (0.0..=1.0).contains(&vignette) {
-            treatment.vignette = vignette;
-        } else {
-            findings.push(field_finding(
-                file,
-                &format!("{path}.vignette"),
-                rules::STAGE_PARSE,
-                format!("a vignette strength runs from 0 to 1, found {vignette}"),
-            ));
-            ok = false;
-        }
-    }
-    style.treatment = treatment;
     ok.then_some(style)
 }
 

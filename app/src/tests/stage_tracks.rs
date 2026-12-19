@@ -27,6 +27,8 @@ fn stage_with(tracks: Tracks) -> Stage {
         tracks,
         focus: reference.focus,
         effects: reference.effects,
+        looks: reference.looks,
+        ambients: reference.ambients,
     }
 }
 
@@ -54,6 +56,8 @@ fn staging(
             .map(|(npc, position)| ((*npc).to_string(), (*position).to_string()))
             .collect(),
         bgm: None,
+        ambients: Default::default(),
+        look: None,
     }
 }
 

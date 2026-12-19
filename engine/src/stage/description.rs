@@ -11,6 +11,10 @@
 
 use crate::motion::{Easing, Keyframe};
 
+use super::ambients::Ambients;
+use super::looks::Looks;
+use super::loops::Loop;
+
 /// One keyframed sprite track (stage plugin spec §7): its duration, easing and
 /// evenly spaced keyframes. Omitted keyframe properties are neutral.
 #[derive(Clone, Debug, PartialEq)]
@@ -160,23 +164,33 @@ pub struct Offset {
 }
 
 /// One entry of the stage's `npcs` map: an `offset` added at every named
-/// position and whether the NPC mirrors where its position asks. The offset
-/// applies to the five named positions only; unplaced sprites take the `auto`
+/// position, whether the NPC mirrors where its position asks and the optional
+/// idle loop its sprite repeats while it is on stage (§9). The offset applies
+/// to the five named positions only; unplaced sprites take the `auto`
 /// arrangement unchanged and never flip.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct NpcEntry {
     /// The translation added at every named position.
     pub offset: Offset,
     /// `false` opts the NPC out of a position's mirroring.
     pub flip: bool,
+    /// The loop the sprite repeats on real time while it is on stage.
+    pub idle: Option<Loop>,
+}
+
+impl NpcEntry {
+    /// The entry an NPC the map does not name takes: no offset, mirrors where
+    /// the position asks and no idle loop.
+    pub const DEFAULT: NpcEntry = NpcEntry {
+        offset: Offset { x: 0.0, y: 0.0 },
+        flip: true,
+        idle: None,
+    };
 }
 
 impl Default for NpcEntry {
     fn default() -> Self {
-        NpcEntry {
-            offset: Offset::default(),
-            flip: true,
-        }
+        NpcEntry::DEFAULT
     }
 }
 
@@ -341,6 +355,24 @@ impl Treatment {
         saturation: 1.0,
         vignette: 0.0,
     };
+
+    /// This treatment with `other` applied on top of it: the tints,
+    /// brightnesses and saturations multiply, and the vignette strengths
+    /// screen together (`1 - (1 - a)(1 - b)`), so a sum of strengths stays
+    /// within 0..1 and either one alone is unchanged.
+    pub fn combine(self, other: Treatment) -> Treatment {
+        Treatment {
+            tint: Color {
+                r: self.tint.r * other.tint.r,
+                g: self.tint.g * other.tint.g,
+                b: self.tint.b * other.tint.b,
+                a: self.tint.a * other.tint.a,
+            },
+            brightness: self.brightness * other.brightness,
+            saturation: self.saturation * other.saturation,
+            vignette: (1.0 - (1.0 - self.vignette) * (1.0 - other.vignette)).clamp(0.0, 1.0),
+        }
+    }
 }
 
 impl Default for Treatment {
@@ -398,13 +430,16 @@ impl<'de> serde::Deserialize<'de> for Fit {
 }
 
 /// One `backgrounds` entry: its fit, an optional PNG inside `stage/` drawn
-/// instead of the pack's own background, and its treatment (spec §5).
+/// instead of the pack's own background, its treatment and the ambient loops
+/// that run while it shows (spec §5, §9).
 #[derive(Clone, Debug, PartialEq)]
 pub struct BackgroundStyle {
     pub fit: Fit,
     /// A path inside `stage/` replacing `assets/backgrounds/<id>.png`.
     pub image: Option<String>,
     pub treatment: Treatment,
+    /// The names of the ambient loops that run while this background shows.
+    pub ambient: Vec<String>,
 }
 
 impl Default for BackgroundStyle {
@@ -413,6 +448,7 @@ impl Default for BackgroundStyle {
             fit: Fit::Stretch,
             image: None,
             treatment: Treatment::NEUTRAL,
+            ambient: Vec::new(),
         }
     }
 }
@@ -487,6 +523,10 @@ pub struct Stage {
     pub focus: Option<Focus>,
     /// The named one-shot tracks a script's `fx` cues run (spec §8).
     pub effects: Effects,
+    /// The named stage-wide treatments an `fx` switches on (spec §6).
+    pub looks: Looks,
+    /// The named overlay loops a background or an `fx` runs (spec §9).
+    pub ambients: Ambients,
 }
 
 impl Stage {
@@ -509,13 +549,21 @@ impl Stage {
             tracks: Tracks::NONE,
             focus: None,
             effects: Effects::empty(),
+            looks: Looks::empty(),
+            ambients: Ambients::empty(),
         }
     }
 
     /// The entry for `npc_id`, or the defaults (no offset, mirrors where the
-    /// position asks) when the plugin names no entry for it.
-    pub fn npc(&self, npc_id: &str) -> NpcEntry {
-        self.npcs.get(npc_id).copied().unwrap_or_default()
+    /// position asks, no idle loop) when the plugin names no entry for it.
+    pub fn npc(&self, npc_id: &str) -> &NpcEntry {
+        self.npcs.get(npc_id).unwrap_or(&NpcEntry::DEFAULT)
+    }
+
+    /// The idle loop `npc_id`'s sprite repeats while it is on stage, when the
+    /// plugin gives the NPC one (spec §9).
+    pub fn idle(&self, npc_id: &str) -> Option<&Loop> {
+        self.npc(npc_id).idle.as_ref()
     }
 
     /// The placement of one named position, before any NPC entry.
@@ -611,6 +659,7 @@ mod tests {
                 NpcEntry {
                     offset: Offset { x: 12.0, y: -8.0 },
                     flip: false,
+                    idle: None,
                 },
             )]),
             ..Stage::reference()

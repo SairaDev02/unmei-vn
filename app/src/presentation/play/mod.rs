@@ -15,6 +15,7 @@ mod error_screen;
 mod frame;
 mod fx;
 mod interface;
+mod loops;
 mod reveal;
 mod sounds;
 mod staging;
@@ -41,6 +42,7 @@ pub(crate) use interface::play_interface_sound;
 #[cfg(test)]
 pub(crate) use interface::SoundRequest;
 pub(crate) use interface::{InterfaceSoundRequests, InterfaceVoices};
+pub(crate) use loops::{sync_ambient_loops, sync_idle_loops, AmbientOverlay, IdlePlayback};
 pub(crate) use reveal::{line_speed, TextReveal};
 pub(crate) use sounds::{resolve_interface_sounds, InterfaceSounds};
 pub(crate) use state::{request_replay, AppliedAudio, AppliedUi, AppliedVisuals, AppliedVolume};
@@ -97,6 +99,8 @@ pub(crate) fn register(app: &mut App) {
             (
                 sync_staging_visuals,
                 sync_stage_quads,
+                sync_ambient_loops,
+                sync_idle_loops,
                 sync_stage_fx,
                 sync_audio_volume,
                 sync_audio,

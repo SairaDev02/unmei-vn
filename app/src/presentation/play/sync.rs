@@ -104,6 +104,7 @@ pub(crate) fn sync_staging_visuals(
         applied.sprite_positions.clear();
         applied.preview = None;
         applied.speaking = None;
+        applied.look = None;
         applied.force = false;
         applied.initialized = false;
         return;
@@ -117,6 +118,8 @@ pub(crate) fn sync_staging_visuals(
             &reference
         }
     };
+    let look_treatment = stage.looks.active(runtime.staging.look.as_deref());
+    let look_changed = applied.look != runtime.staging.look;
     let speaking = if positions_preview.is_none() && !menu.as_deref().is_some_and(|menu| menu.open)
     {
         let speakers = unmei_engine::Speakers::new(&runtime.runner.pack().npcs);
@@ -131,10 +134,11 @@ pub(crate) fn sync_staging_visuals(
         None
     };
     let want_bg = runtime.staging.background.clone();
-    if applied.force || applied.bg != want_bg {
+    if applied.force || applied.bg != want_bg || look_changed {
         despawn_backgrounds(&mut commands, &mut draw, &backgrounds, &vignettes);
         if let Some(id) = &want_bg {
-            let style = stage.backgrounds.style(id);
+            let mut style = stage.backgrounds.style(id);
+            style.treatment = style.treatment.combine(look_treatment);
             let frame = stage.background;
             // Row 3: a missing or undecodable background leaves nothing drawn
             // and logs once; the next `bg` replaces it.
@@ -179,6 +183,7 @@ pub(crate) fn sync_staging_visuals(
             &mut commands,
             &runtime,
             stage,
+            look_treatment,
             positions_preview.as_deref(),
             speaking.as_deref(),
             &mut applied,
@@ -194,12 +199,21 @@ pub(crate) fn sync_staging_visuals(
             &mut npcs,
         );
     }
-    if applied.speaking != speaking {
+    if applied.speaking != speaking || look_changed {
         if let Some(draw) = draw.as_mut() {
             let sprites = npc_queries.p1();
-            apply_sprite_focus(draw.materials, &sprites, stage, speaking.as_deref());
+            apply_sprite_focus(
+                draw.materials,
+                &sprites,
+                stage,
+                speaking.as_deref(),
+                look_treatment,
+            );
         }
         applied.speaking = speaking;
+    }
+    if look_changed {
+        applied.look = runtime.staging.look.clone();
     }
     applied.force = false;
 }

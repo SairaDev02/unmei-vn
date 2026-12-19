@@ -16,8 +16,8 @@ use bevy::prelude::*;
 use unmei_engine::motion::{eased, Keyframe};
 use unmei_engine::runner::StageCommand;
 use unmei_engine::stage::{
-    color_layer_alpha, Color as StageColor, Effect, EffectKind, Stage, Track, Treatment,
-    STAGE_HEIGHT, STAGE_WIDTH,
+    color_layer_alpha, Color as StageColor, EffectKind, Stage, Track, Treatment, STAGE_HEIGHT,
+    STAGE_WIDTH,
 };
 
 use crate::core::{SkipState, StageLook};
@@ -51,7 +51,8 @@ enum FxTarget {
 
 #[derive(Clone, Debug)]
 struct RunningFx {
-    effect: Effect,
+    track: Track,
+    color: Option<StageColor>,
     elapsed_ms: f32,
 }
 
@@ -291,7 +292,7 @@ pub(crate) fn sync_stage_fx(
             continue;
         }
         running.elapsed_ms += delta_ms;
-        if running.elapsed_ms >= running.effect.track.duration_ms as f32 {
+        if running.elapsed_ms >= running.track.duration_ms as f32 {
             ended.push(target.clone());
         }
     }
@@ -313,7 +314,7 @@ pub(crate) fn sync_stage_fx(
             let Some(effect) = stage.effects.get(&cue.name) else {
                 continue;
             };
-            let target = match effect.kind {
+            let target = match &effect.kind {
                 EffectKind::Stage => FxTarget::Stage,
                 EffectKind::Sprite => {
                     let Some(npc_id) = cue.target.clone() else {
@@ -328,6 +329,13 @@ pub(crate) fn sync_stage_fx(
                     }
                     FxTarget::Sprite(npc_id)
                 }
+                EffectKind::AmbientOn { .. }
+                | EffectKind::AmbientOff { .. }
+                | EffectKind::LookOn { .. }
+                | EffectKind::LookOff => continue,
+            };
+            let Some(track) = effect.track.clone() else {
+                continue;
             };
             if cut_all {
                 continue;
@@ -335,7 +343,8 @@ pub(crate) fn sync_stage_fx(
             cues.running.insert(
                 target,
                 RunningFx {
-                    effect: effect.clone(),
+                    track,
+                    color: effect.color,
                     elapsed_ms: 0.0,
                 },
             );
@@ -349,12 +358,12 @@ pub(crate) fn sync_stage_fx(
     let stage_delta = cues
         .running
         .get(&FxTarget::Stage)
-        .filter(|running| running.effect.color.is_none())
-        .map(|running| Delta::of(keyframe_at(&running.effect.track, running.elapsed_ms)))
+        .filter(|running| running.color.is_none())
+        .map(|running| Delta::of(keyframe_at(&running.track, running.elapsed_ms)))
         .unwrap_or(Delta::NEUTRAL);
     let layer_pose = cues.running.get(&FxTarget::Stage).and_then(|running| {
-        let color = running.effect.color?;
-        let frame = keyframe_at(&running.effect.track, running.elapsed_ms);
+        let color = running.color?;
+        let frame = keyframe_at(&running.track, running.elapsed_ms);
         Some((color, color_layer_alpha(color, frame), frame))
     });
 
@@ -364,7 +373,7 @@ pub(crate) fn sync_stage_fx(
         for (entity, npc, mut transform, material) in entities.iter_mut() {
             let sprite_delta = npc
                 .and_then(|npc| cues.running.get(&FxTarget::Sprite(npc.npc_id.clone())))
-                .map(|running| Delta::of(keyframe_at(&running.effect.track, running.elapsed_ms)))
+                .map(|running| Delta::of(keyframe_at(&running.track, running.elapsed_ms)))
                 .unwrap_or(Delta::NEUTRAL);
             let delta = stage_delta.then(sprite_delta);
             let current = *transform;

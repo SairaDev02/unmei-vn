@@ -43,6 +43,8 @@ fn three_sprites() -> StagingState {
         .into(),
         sprite_positions: Default::default(),
         bgm: None,
+        ambients: Default::default(),
+        look: None,
     }
 }
 
@@ -161,6 +163,8 @@ fn each_of_the_five_positions_draws_at_its_own_placement() {
         sprites,
         sprite_positions: positions,
         bgm: None,
+        ambients: Default::default(),
+        look: None,
     };
     let mut app = staging_app(crate::core::StageLook(Stage::reference()), staging);
     app.world_mut()
@@ -192,6 +196,8 @@ fn unplaced_sprites_are_arranged_among_themselves_around_placed_ones() {
         .into(),
         sprite_positions: [("ace".to_string(), "left".to_string())].into(),
         bgm: None,
+        ambients: Default::default(),
+        look: None,
     };
     let mut app = staging_app(crate::core::StageLook(Stage::reference()), staging);
     app.world_mut()
@@ -236,12 +242,16 @@ fn a_plugins_placement_numbers_draw_the_sprite() {
         tracks: unmei_engine::stage::Tracks::NONE,
         focus: None,
         effects: unmei_engine::stage::Effects::empty(),
+        looks: unmei_engine::stage::Looks::empty(),
+        ambients: unmei_engine::stage::Ambients::empty(),
     };
     let staging = StagingState {
         background: None,
         sprites: [("ace".to_string(), "neutral".to_string())].into(),
         sprite_positions: [("ace".to_string(), "center".to_string())].into(),
         bgm: None,
+        ambients: Default::default(),
+        look: None,
     };
     let mut app = staging_app(crate::core::StageLook(stage), staging);
     app.world_mut()
@@ -282,6 +292,7 @@ fn a_flipped_position_mirrors_its_sprite_and_an_npc_opts_out() {
             NpcEntry {
                 offset: Offset::default(),
                 flip: false,
+                idle: None,
             },
         )]),
         ..Stage::reference()
@@ -299,6 +310,8 @@ fn a_flipped_position_mirrors_its_sprite_and_an_npc_opts_out() {
         ]
         .into(),
         bgm: None,
+        ambients: Default::default(),
+        look: None,
     };
     let mut app = staging_app(crate::core::StageLook(stage), staging);
     app.world_mut()
@@ -327,6 +340,7 @@ fn an_npcs_offset_is_added_at_every_position() {
             NpcEntry {
                 offset: Offset { x: 25.0, y: -15.0 },
                 flip: true,
+                idle: None,
             },
         );
     }
@@ -339,6 +353,8 @@ fn an_npcs_offset_is_added_at_every_position() {
         sprites,
         sprite_positions: positions,
         bgm: None,
+        ambients: Default::default(),
+        look: None,
     };
     let mut app = staging_app(crate::core::StageLook(stage), staging);
     app.world_mut()
@@ -377,6 +393,7 @@ fn unplaced_sprites_never_flip_and_keep_the_auto_arrangement() {
             NpcEntry {
                 offset: Offset { x: 30.0, y: -40.0 },
                 flip: true,
+                idle: None,
             },
         )]),
         ..Stage::reference()
@@ -386,6 +403,8 @@ fn unplaced_sprites_never_flip_and_keep_the_auto_arrangement() {
         sprites: [("ace".to_string(), "neutral".to_string())].into(),
         sprite_positions: BTreeMap::new(),
         bgm: None,
+        ambients: Default::default(),
+        look: None,
     };
     let mut app = staging_app(crate::core::StageLook(stage), staging);
     app.world_mut()
@@ -417,6 +436,7 @@ fn a_stage_positions_preview_applies_the_npcs_offset_and_opt_out() {
             NpcEntry {
                 offset: Offset { x: 10.0, y: -5.0 },
                 flip: false,
+                idle: None,
             },
         )]),
         ..Stage::reference()
@@ -426,6 +446,8 @@ fn a_stage_positions_preview_applies_the_npcs_offset_and_opt_out() {
         sprites: BTreeMap::new(),
         sprite_positions: BTreeMap::new(),
         bgm: None,
+        ambients: Default::default(),
+        look: None,
     };
     let mut app = staging_app(crate::core::StageLook(stage), staging);
     app.insert_resource(crate::presentation::play::StagePositionsPreview {
@@ -511,6 +533,8 @@ fn a_stage_positions_preview_draws_five_placed_sprites() {
         sprites: BTreeMap::new(),
         sprite_positions: BTreeMap::new(),
         bgm: None,
+        ambients: Default::default(),
+        look: None,
     };
     let mut app = staging_app(crate::core::StageLook(Stage::reference()), staging);
     app.insert_resource(crate::presentation::play::StagePositionsPreview {
@@ -910,6 +934,8 @@ fn a_speaker_with_no_sprite_on_stage_leaves_every_sprite_unfocused() {
         .into(),
         sprite_positions: Default::default(),
         bgm: None,
+        ambients: Default::default(),
+        look: None,
     };
     let mut app = focus_app(demo_pack_root(), focus_stage(), staging);
     park_on(&mut app, say("Ace"));

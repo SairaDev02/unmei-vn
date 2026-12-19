@@ -16,6 +16,7 @@
 //! when it found an error, so a folder that breaks a cap is never read on and a
 //! version this build does not read is never judged further.
 
+mod ambients;
 mod caps;
 mod description;
 mod effects;
@@ -23,9 +24,12 @@ mod file;
 mod focus;
 mod fx;
 mod images;
+mod looks;
+mod loops;
 mod motion;
 mod npcs;
 mod positions;
+mod treatment;
 
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -48,8 +52,11 @@ pub use self::effects::{color_layer_alpha, Effect, EffectKind, Effects};
 pub use self::file::FORMAT_VERSION;
 pub use self::focus::Focus;
 pub use self::fx::fx_findings;
+pub use self::looks::Looks;
+pub use self::loops::{Loop, MIN_PERIOD_MS};
 pub use self::npcs::npc_findings;
 pub use self::positions::position_findings;
+pub use self::ambients::{Ambient, Ambients};
 pub use crate::plugin_folder::{MemorySource, Source};
 
 /// The folder a stage plugin lives in, relative to the pack root: its name, the

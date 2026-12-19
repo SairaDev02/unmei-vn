@@ -8,9 +8,10 @@
 //! file; a file the cap rejected is never read for it.
 
 use crate::finding::{rules, Finding, Location};
-use crate::plugin_folder::{extension, Source};
+use crate::plugin_folder::{check_relative, extension, Source};
 
 use super::caps::MAX_IMAGE_SIDE;
+use super::file;
 
 /// The eight bytes every PNG starts with.
 pub(super) const PNG_SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a];
@@ -19,6 +20,50 @@ pub(super) const PNG_SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0
 /// read.
 pub(super) fn is_png(path: &str) -> bool {
     extension(path).is_some_and(|extension| extension.eq_ignore_ascii_case("png"))
+}
+
+/// Judge one authored reference to an image in `stage/` — a background's or an
+/// ambient's `image` — reporting at `property`: the path must stay inside the
+/// folder, name a file the folder lists and be a PNG. Returns the path when it
+/// passed.
+pub(super) fn reference(
+    image: String,
+    property: &str,
+    source: &dyn Source,
+    file: &str,
+    findings: &mut Vec<Finding>,
+) -> Option<String> {
+    let finding = |findings: &mut Vec<Finding>, rule: &str, message: String| {
+        findings.push(Finding::new(
+            file.to_string(),
+            Location::Field(property.to_string()),
+            rule,
+            message,
+        ));
+    };
+    match check_relative(&image) {
+        Err(reason) => {
+            finding(findings, rules::STAGE_PATH_ESCAPE, reason);
+            None
+        }
+        Ok(()) if !source.paths().iter().any(|listed| listed == &image) => {
+            finding(
+                findings,
+                rules::STAGE_FILE_READ,
+                format!("`{image}` is not a file in `stage/`"),
+            );
+            None
+        }
+        Ok(()) if image == file::FILE || !is_png(&image) => {
+            finding(
+                findings,
+                rules::STAGE_IMAGE_FORMAT,
+                format!("`{image}` is not a PNG; every stage image has a `.png` name"),
+            );
+            None
+        }
+        Ok(()) => Some(image),
+    }
 }
 
 /// Judge one file of the folder that is not `stage.ron`: its name and bytes
