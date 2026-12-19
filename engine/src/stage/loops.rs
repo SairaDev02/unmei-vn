@@ -196,7 +196,6 @@ mod tests {
     #[test]
     fn a_loop_flashing_over_three_a_second_is_flagged() {
         let mut findings = Vec::new();
-        // Four flashes in one second: 1 -> 0 -> 1 four times inside 1000 ms.
         let fast = loop_of(1000, &[1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0]);
         check("rain", &fast, "ambients.rain", "stage/stage.ron", &mut findings);
         assert_eq!(findings.len(), 1, "{findings:?}");
@@ -204,7 +203,6 @@ mod tests {
         assert_eq!(findings[0].path, crate::finding::Location::Field("ambients.rain".into()));
 
         let mut slow_findings = Vec::new();
-        // Three flashes in two seconds is 1.5 a second, under the cap.
         let slow = loop_of(2000, &[1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0]);
         check("rain", &slow, "ambients.rain", "stage/stage.ron", &mut slow_findings);
         assert!(slow_findings.is_empty(), "{slow_findings:?}");

@@ -183,7 +183,8 @@ impl Expectation {
 /// survive a Windows checkout (`core.symlinks=false`); the escape case adds the
 /// link to a temp copy below. `stage-motion-rest` gives `appear` a last
 /// keyframe that is not neutral, and `stage-motion-flash` flashes four times in
-/// one second (stage plugin spec §7, §10, §13). `stage-fx-unknown` names an
+/// one second (stage plugin spec §7, §10, §13); `stage-motion-flash-ambient`
+/// does the same in an ambient loop (stage plugin spec §9, §10). `stage-fx-unknown` names an
 /// effect the plugin defines and `stage-fx-unknown-no-stage` names one in a
 /// pack with no `stage/` folder; `stage-fx-target` gives a `stage` effect an
 /// NPC argument, a `sprite` effect none, and a `sprite` effect two, while
@@ -615,6 +616,12 @@ const EXPECTATIONS: &[Expectation] = &[
     },
     Expectation {
         pack: "stage-motion-flash",
+        errors: 1,
+        warnings: 0,
+        findings: &[("stage/stage.ron", "stage.motion.flash")],
+    },
+    Expectation {
+        pack: "stage-motion-flash-ambient",
         errors: 1,
         warnings: 0,
         findings: &[("stage/stage.ron", "stage.motion.flash")],
@@ -1150,6 +1157,7 @@ fn two_runs_over_the_same_pack_give_byte_identical_json() {
         "stage-position-shared",
         "stage-motion-rest",
         "stage-motion-flash",
+        "stage-motion-flash-ambient",
         "stage-fx-unknown",
         "stage-fx-unknown-no-stage",
         "stage-fx-target",

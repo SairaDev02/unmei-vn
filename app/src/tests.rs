@@ -82,6 +82,7 @@ mod settings_file;
 mod settings_tree;
 mod stage;
 mod stage_fx;
+mod stage_loops;
 mod stage_tracks;
 mod support;
 mod timeline;

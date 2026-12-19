@@ -59,6 +59,13 @@ pub(crate) struct AmbientOverlay {
     material: Handle<StageMaterial>,
 }
 
+#[cfg(test)]
+impl AmbientOverlay {
+    pub(crate) fn name(&self) -> &str {
+        &self.name
+    }
+}
+
 /// The ambient loops that should be running now, in name order: the current
 /// background's listed ambients plus the toggled ones the plugin defines.
 fn wanted_ambients(runtime: &Runtime, stage: &Stage) -> BTreeSet<String> {
@@ -450,11 +457,16 @@ mod tests {
             ],
         );
         assert_eq!(loop_frame(&motion, 0.0), Keyframe::REST);
-        let halfway = loop_frame(&motion, 500.0);
-        assert!((halfway.x - 20.0).abs() < 1e-4, "{halfway:?}");
-        assert_eq!(loop_frame(&motion, 1000.0), Keyframe::REST);
+        let quarter = loop_frame(&motion, 250.0);
+        assert!((quarter.x - 20.0).abs() < 1e-4, "{quarter:?}");
+        let half = loop_frame(&motion, 500.0);
+        assert!((half.x - 40.0).abs() < 1e-4, "the second keyframe: {half:?}");
         let three_quarters = loop_frame(&motion, 750.0);
-        assert!((three_quarters.x - 20.0).abs() < 1e-4, "{three_quarters:?}");
+        assert!(
+            (three_quarters.x - 20.0).abs() < 1e-4,
+            "the ring closes back from the last keyframe: {three_quarters:?}"
+        );
+        assert_eq!(loop_frame(&motion, 1000.0), Keyframe::REST);
     }
 
     #[test]

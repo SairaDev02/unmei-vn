@@ -1303,6 +1303,13 @@ fn a_stage_plugin_previews_one_frame_per_background_entry() {
         "the vignette darkens the corners: centre {centre:?}, corner {corner:?}"
     );
 
+    let ambient = background("ambient");
+    let top = pixel(&ambient, 640, 100);
+    assert!(
+        top[0] < 80 && top[1] > 160 && top[2] > 90,
+        "the background's ambient overlay draws at its first keyframe over the plain background: {top:?}"
+    );
+
     let gallery = frame_image(&out.join("contents-gallery.png"));
     let red_pixels = gallery
         .pixels()
