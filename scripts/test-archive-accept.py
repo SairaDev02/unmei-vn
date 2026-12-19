@@ -43,6 +43,11 @@ def player_entries(stem=PLAYER, readme=None):
         packaging.ArchiveEntry(f"{stem}/IBMPlexSans-license.txt", 0o644, False, b"form"),
         packaging.ArchiveEntry(f"{stem}/FiraMono-OFL.txt", 0o644, False, b"form"),
         packaging.ArchiveEntry(f"{stem}/FiraMono-LICENSE", 0o644, False, b"form"),
+        packaging.ArchiveEntry(f"{stem}/NotoSans-OFL.txt", 0o644, False, b"form"),
+        packaging.ArchiveEntry(f"{stem}/NotoSansCJK-OFL.txt", 0o644, False, b"form"),
+        packaging.ArchiveEntry(f"{stem}/NotoSansThai-OFL.txt", 0o644, False, b"form"),
+        packaging.ArchiveEntry(f"{stem}/NotoSansDevanagari-OFL.txt", 0o644, False, b"form"),
+        packaging.ArchiveEntry(f"{stem}/NotoSansArabic-OFL.txt", 0o644, False, b"form"),
         packaging.ArchiveEntry(f"{stem}/demo-pack", 0o755, True, b""),
         packaging.ArchiveEntry(f"{stem}/demo-pack/pack.ron", 0o644, False, b"(pack)"),
     ]

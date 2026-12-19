@@ -19,13 +19,15 @@ mod validation;
 pub use self::pattern::{MAX_MESSAGE_CHARS, MAX_REGEX_BYTES, MAX_REGEX_CHARS};
 
 use std::borrow::Cow;
+use std::collections::BTreeMap;
 
 use crate::content::{Line, Pack, Speakers};
-use crate::finding::{rules, sort_findings, Finding};
+use crate::finding::{rules, sort_findings, Finding, Location};
+use crate::lang::LangOutcome;
 
 use self::pattern::Pattern;
 use self::punctuation::Punctuation;
-use super::profile::Profile;
+use super::profile::{Profile, Rule};
 use super::AuthorProfile;
 
 /// One rule a say-line breaks: the rule's finding id and the message the check
@@ -77,6 +79,21 @@ impl<'a> Linter<'a> {
             speakers: Speakers::new(&pack.npcs),
             rules: &profile.validated,
         }
+    }
+
+    /// The rules of one translation language's entry, ready to judge a
+    /// translated line of `pack`, or `None` when the profile has no entry for
+    /// that tag.
+    pub fn translation(
+        profile: &'a AuthorProfile,
+        tag: &str,
+        pack: &'a Pack,
+    ) -> Option<Linter<'a>> {
+        let translation = profile.translations.get(tag)?;
+        Some(Linter {
+            speakers: Speakers::new(&pack.npcs),
+            rules: &translation.validated,
+        })
     }
 
     /// What one say-line breaks under every rule whose filters apply, the ones
@@ -228,6 +245,22 @@ fn quoted_keys(keys: &[String]) -> String {
         .join(", ")
 }
 
+/// The source rules and every translation's rules, compiled when the profile
+/// loaded.
+pub(super) struct ValidatedRules {
+    pub(super) source: Vec<ValidatedRule>,
+    pub(super) translations: BTreeMap<String, Vec<ValidatedRule>>,
+}
+
+fn validated(rule: &Rule, kind: Kind) -> ValidatedRule {
+    ValidatedRule {
+        kind,
+        only_speakers: rule.speakers.clone(),
+        only_scenes: rule.scenes.clone(),
+        in_check: rule.in_check,
+    }
+}
+
 /// Judge every rule of a profile whose other rules passed, returning them ready
 /// to judge a line or the findings that make the profile fail. `pack` is `None`
 /// when the caller holds no loaded pack; §3's `scenes` entries are then not
@@ -237,24 +270,42 @@ pub(super) fn validate(
     pack: Option<&Pack>,
     file: &str,
     findings: &mut Vec<Finding>,
-) -> Option<Vec<ValidatedRule>> {
-    let mut rules = Vec::with_capacity(profile.rules.len());
+) -> Option<ValidatedRules> {
+    let mut source = Vec::with_capacity(profile.rules.len());
     for (index, rule) in profile.rules.iter().enumerate() {
-        let Some(kind) = validation::check(index, rule, pack, file, findings) else {
+        let Some(kind) =
+            validation::check(index, rule, pack, file, validation::Scope::Source, findings)
+        else {
             continue;
         };
-        rules.push(ValidatedRule {
-            kind,
-            only_speakers: rule.speakers.clone(),
-            only_scenes: rule.scenes.clone(),
-            in_check: rule.in_check,
-        });
+        source.push(validated(rule, kind));
+    }
+    let mut translations = BTreeMap::new();
+    for (tag, translation) in &profile.translations {
+        let mut rules = Vec::with_capacity(translation.rules.len());
+        for (index, rule) in translation.rules.iter().enumerate() {
+            let Some(kind) = validation::check(
+                index,
+                rule,
+                pack,
+                file,
+                validation::Scope::Translation(tag),
+                findings,
+            ) else {
+                continue;
+            };
+            rules.push(validated(rule, kind));
+        }
+        translations.insert(tag.clone(), rules);
     }
     if !findings.is_empty() {
         sort_findings(findings);
         return None;
     }
-    Some(rules)
+    Some(ValidatedRules {
+        source,
+        translations,
+    })
 }
 
 /// The lint findings a loaded pack gives a loaded profile (spec §3, §6): every
@@ -276,6 +327,40 @@ pub(super) fn findings(profile: &AuthorProfile, pack: &Pack) -> Vec<Finding> {
                     broken.rule,
                     broken.message,
                 ));
+            }
+        }
+    }
+    sort_findings(&mut findings);
+    findings
+}
+
+/// The lint findings a loaded set of languages gives a loaded profile:
+/// each valid `lang/<tag>/scenes/*.ron` say-line is linted by the rules of
+/// `translations.<tag>` in check (language-pack spec §11, §14 rule 13).
+pub(super) fn translation_findings(
+    profile: &AuthorProfile,
+    pack: &Pack,
+    languages: &LangOutcome,
+) -> Vec<Finding> {
+    let Some(languages) = languages.languages() else {
+        return Vec::new();
+    };
+    let mut findings = Vec::new();
+    for (tag, language) in languages {
+        let Some(linter) = Linter::translation(profile, tag, pack) else {
+            continue;
+        };
+        for (scene_id, translation) in &language.scenes {
+            let file = format!("lang/{tag}/scenes/{scene_id}.ron");
+            for ((speaker, source_text), text) in &translation.say {
+                for broken in linter.judge_in_check(scene_id, speaker, text) {
+                    findings.push(Finding::warning(
+                        file.clone(),
+                        Location::Field(format!("say[\"{speaker}\", \"{source_text}\"]")),
+                        broken.rule,
+                        broken.message,
+                    ));
+                }
             }
         }
     }

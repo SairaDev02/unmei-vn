@@ -1,0 +1,6 @@
+Ace: Hello {mood}.
+choice
+  "Stay silent" -> done
+end
+label done
+Narrator: Bye.

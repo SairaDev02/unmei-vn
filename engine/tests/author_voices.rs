@@ -46,6 +46,7 @@ fn pack(npcs: &[(&str, &str)], scenes: &[&[&str]]) -> Pack {
         manifest: Manifest {
             name: "voices".to_string(),
             entry: "main".to_string(),
+            language: "en-US".to_string(),
             tagline: None,
             title_backdrop: None,
             scenes: Vec::new(),

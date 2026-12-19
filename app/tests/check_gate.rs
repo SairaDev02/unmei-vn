@@ -661,6 +661,101 @@ const EXPECTATIONS: &[Expectation] = &[
         warnings: 0,
         findings: &[("scenes/main.unmei", "stage.transition.unknown")],
     },
+    Expectation {
+        pack: "lang-source-tag-invalid",
+        errors: 1,
+        warnings: 0,
+        findings: &[("pack.ron", "pack.manifest")],
+    },
+    Expectation {
+        pack: "lang-file-read",
+        errors: 1,
+        warnings: 0,
+        findings: &[("lang/ja/lang.ron", "lang.file.read")],
+    },
+    Expectation {
+        pack: "lang-parse",
+        errors: 1,
+        warnings: 0,
+        findings: &[("lang/ja/lang.ron", "lang.parse")],
+    },
+    Expectation {
+        pack: "lang-version",
+        errors: 1,
+        warnings: 0,
+        findings: &[("lang/ja/lang.ron", "lang.version")],
+    },
+    Expectation {
+        pack: "lang-path-escape",
+        errors: 0,
+        warnings: 0,
+        findings: &[],
+    },
+    Expectation {
+        pack: "lang-cap",
+        errors: 1,
+        warnings: 0,
+        findings: &[("lang/ja/lang.ron", "lang.cap")],
+    },
+    Expectation {
+        pack: "lang-cap-limit",
+        errors: 0,
+        warnings: 0,
+        findings: &[],
+    },
+    Expectation {
+        pack: "lang-tag-invalid",
+        errors: 1,
+        warnings: 0,
+        findings: &[("lang/EN_us/", "lang.tag.invalid")],
+    },
+    Expectation {
+        pack: "lang-tag-duplicate-source",
+        errors: 1,
+        warnings: 0,
+        findings: &[("lang/en-US/", "lang.tag.duplicate-source")],
+    },
+    Expectation {
+        pack: "lang-copy-unknown",
+        errors: 1,
+        warnings: 0,
+        findings: &[("lang/ja/lang.ron", "lang.copy.unknown")],
+    },
+    Expectation {
+        pack: "lang-placeholder",
+        errors: 1,
+        warnings: 0,
+        findings: &[("lang/ja/scenes/main.ron", "lang.placeholder")],
+    },
+    Expectation {
+        pack: "lang-partial",
+        errors: 0,
+        warnings: 1,
+        findings: &[("lang/ja/lang.ron", "lang.partial")],
+    },
+    Expectation {
+        pack: "lang-stale",
+        errors: 0,
+        warnings: 7,
+        findings: &[
+            ("lang/ja/lang.ron", "lang.stale"),
+            ("lang/ja/lang.ron", "lang.stale"),
+            ("lang/ja/lang.ron", "lang.stale"),
+            ("lang/ja/lang.ron", "lang.stale"),
+            ("lang/ja/scenes/ghost.ron", "lang.stale"),
+            ("lang/ja/scenes/main.ron", "lang.stale"),
+            ("lang/ja/scenes/main.ron", "lang.stale"),
+        ],
+    },
+    Expectation {
+        pack: "lang-author-lint",
+        errors: 0,
+        warnings: 2,
+        findings: &[
+            ("lang/ja/scenes/main.ron", "author.lint.banned"),
+            ("scenes/main.unmei", "author.lint.banned"),
+        ],
+    },
 ];
 
 #[test]
@@ -1170,6 +1265,7 @@ fn two_runs_over_the_same_pack_give_byte_identical_json() {
         "author-lint-pattern",
         "author-rule-invalid",
         "author-unloaded",
+        "lang-author-lint",
         "ui-no-manifest",
         "ui-version",
         "ui-parse",
@@ -1336,6 +1432,24 @@ fn a_speaker_style_failure_is_reported_at_its_tokens_entry() {
     }
 }
 
+#[test]
+fn translation_lint_warnings_point_at_the_translation_key() {
+    let output = check_json(&fixture_pack("lang-author-lint"));
+    assert_eq!(output.status.code(), Some(0), "{}", stdout(&output));
+    let text = stdout(&output);
+    let document: Value = serde_json::from_str(&text)
+        .unwrap_or_else(|error| panic!("one JSON document: {error}\n{text}"));
+    let warning = document["findings"]
+        .as_array()
+        .unwrap_or_else(|| panic!("a findings list: {text}"))
+        .iter()
+        .find(|finding| finding["file"] == "lang/ja/scenes/main.ron")
+        .unwrap_or_else(|| panic!("a translation lint finding: {text}"));
+    assert_eq!(warning["path"], "say[\"Ace Tanaka\", \"Say okay to me.\"]");
+    assert_eq!(warning["rule"], "author.lint.banned");
+    assert_eq!(warning["severity"], "warning");
+}
+
 fn symlink(target: &Path, link: &Path) -> std::io::Result<()> {
     #[cfg(unix)]
     {
@@ -1381,6 +1495,33 @@ fn a_stage_link_out_of_the_folder_escapes() {
         [(
             "stage/escaped.png".to_string(),
             "stage.path.escape".to_string()
+        )],
+        "only the escape is reported, so the file behind it was never read"
+    );
+}
+
+/// Language-pack spec §8's confinement rule at the binary: a link out of
+/// `lang/<tag>/` is `lang.path.escape`, and the language is dropped alone.
+#[test]
+fn a_lang_link_out_of_its_folder_escapes() {
+    let dir = tempfile::tempdir().unwrap();
+    let pack = dir.path().join("lang-path-escape");
+    copy_dir(&fixture_pack("lang-path-escape"), &pack);
+    let bait = dir.path().join("bait.ron");
+    std::fs::write(&bait, "(this is not valid ron").unwrap();
+    let link = pack.join("lang/ja/scenes/escaped.ron");
+    if let Err(error) = symlink(&bait, &link) {
+        eprintln!("skipped: the platform refused a symlink: {error}");
+        return;
+    }
+
+    let output = check_json(&pack);
+    assert_eq!(output.status.code(), Some(1), "{}", stdout(&output));
+    assert_eq!(
+        reported(&output),
+        [(
+            "lang/ja/scenes/escaped.ron".to_string(),
+            "lang.path.escape".to_string()
         )],
         "only the escape is reported, so the file behind it was never read"
     );

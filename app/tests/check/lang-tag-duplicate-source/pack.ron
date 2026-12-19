@@ -1,0 +1,6 @@
+(
+    name: "check lang: duplicate source",
+    entry: "main",
+    language: "en-US",
+    tagline: "A tagline",
+)

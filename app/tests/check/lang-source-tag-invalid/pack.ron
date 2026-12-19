@@ -1,0 +1,6 @@
+(
+    name: "check lang: source tag",
+    entry: "main",
+    language: "english",
+    tagline: "A tagline",
+)

@@ -51,16 +51,47 @@ pub struct FileCaps {
 /// One plugin folder: the name findings report, the rules it reports and the
 /// caps its files obey. Two formats may hold a folder of the same shape at
 /// different names without the reader knowing either format.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Folder {
-    name: &'static str,
+    name: Name,
     rules: Rules,
     caps: FileCaps,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Name {
+    Static(&'static str),
+    Owned(String),
+}
+
+impl Name {
+    fn as_str(&self) -> &str {
+        match self {
+            Name::Static(name) => name,
+            Name::Owned(name) => name,
+        }
+    }
+}
+
 impl Folder {
     pub const fn new(name: &'static str, rules: Rules, caps: FileCaps) -> Folder {
-        Folder { name, rules, caps }
+        Folder {
+            name: Name::Static(name),
+            rules,
+            caps,
+        }
+    }
+
+    pub fn named(name: impl Into<String>, rules: Rules, caps: FileCaps) -> Folder {
+        Folder {
+            name: Name::Owned(name.into()),
+            rules,
+            caps,
+        }
+    }
+
+    pub fn name(&self) -> &str {
+        self.name.as_str()
     }
 
     /// The rules this folder reports.
@@ -88,14 +119,14 @@ impl Folder {
     /// The pack-relative name of a file in the folder, or of the folder itself
     /// for the empty path: `ui/surfaces/play.ron`, `ui/`.
     pub fn display(&self, path: &str) -> String {
-        format!("{}/{path}", self.name)
+        format!("{}/{path}", self.name.as_str())
     }
 
     /// Read the folder `pack_root` holds under this folder's name. `None` is a
     /// pack without it, which is not a failure; `Err` holds the findings that
     /// stopped the walk.
     pub fn open(&self, pack_root: &Path) -> Result<Option<DirSource>, Vec<Finding>> {
-        let folder = pack_root.join(self.name);
+        let folder = pack_root.join(self.name());
         match std::fs::metadata(&folder) {
             Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
             Err(error) => Err(vec![self.read_finding(

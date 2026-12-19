@@ -14,6 +14,7 @@
 //! this module introduces no second reader or metric formula.
 
 pub(crate) mod assets;
+pub(crate) mod fallback_fonts;
 pub(crate) mod gallery;
 pub(crate) mod overlay;
 pub(crate) mod play;

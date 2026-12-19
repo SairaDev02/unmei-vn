@@ -124,7 +124,7 @@ impl DirSource {
         }
 
         let mut walk = Walk {
-            folder: *folder,
+            folder: folder.clone(),
             root: root.clone(),
             visited: BTreeSet::from([root.clone()]),
             files: Vec::new(),
@@ -144,7 +144,7 @@ impl DirSource {
             entries.insert(path, entry);
         }
         Ok(DirSource {
-            folder: *folder,
+            folder: folder.clone(),
             paths,
             entries,
         })
@@ -345,7 +345,7 @@ impl MemorySource {
         let files: BTreeMap<String, Vec<u8>> = files.into_iter().collect();
         let paths = files.keys().cloned().collect();
         MemorySource {
-            folder: *folder,
+            folder: folder.clone(),
             paths,
             files,
         }

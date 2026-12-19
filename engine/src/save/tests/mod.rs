@@ -118,6 +118,7 @@ fn conditional_pack() -> Pack {
         manifest: crate::content::Manifest {
             name: "test".to_string(),
             entry: "scene".to_string(),
+            language: "en-US".to_string(),
             tagline: None,
             title_backdrop: None,
             scenes: Vec::new(),
