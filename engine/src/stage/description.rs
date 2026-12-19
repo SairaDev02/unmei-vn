@@ -95,6 +95,36 @@ impl Placement {
     }
 }
 
+/// A per-NPC translation, in stage pixels, added to every named position.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Offset {
+    /// Pixels from the stage's centre, positive rightwards.
+    pub x: f32,
+    /// Pixels from the stage's centre, positive upwards.
+    pub y: f32,
+}
+
+/// One entry of the stage's `npcs` map: an `offset` added at every named
+/// position and whether the NPC mirrors where its position asks. The offset
+/// applies to the five named positions only; unplaced sprites take the `auto`
+/// arrangement unchanged and never flip.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct NpcEntry {
+    /// The translation added at every named position.
+    pub offset: Offset,
+    /// `false` opts the NPC out of a position's mirroring.
+    pub flip: bool,
+}
+
+impl Default for NpcEntry {
+    fn default() -> Self {
+        NpcEntry {
+            offset: Offset::default(),
+            flip: true,
+        }
+    }
+}
+
 /// The place of each of the five positions, always all five.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Positions([Placement; 5]);
@@ -390,6 +420,8 @@ pub struct Stage {
     pub positions: Positions,
     /// The arrangement unplaced sprites take.
     pub auto: AutoArrangement,
+    /// Per-NPC offsets and mirroring opt-outs, keyed by NPC id.
+    pub npcs: BTreeMap<String, NpcEntry>,
     /// The per-background fit, image override and treatment.
     pub backgrounds: Backgrounds,
     /// The brightness and saturation the sprites that are not speaking draw
@@ -413,18 +445,40 @@ impl Stage {
                 scale: 1.0,
                 layer: 0,
             },
+            npcs: BTreeMap::new(),
             backgrounds: Backgrounds::empty(),
             focus: None,
         }
     }
 
-    /// The placement of one named position.
+    /// The entry for `npc_id`, or the defaults (no offset, mirrors where the
+    /// position asks) when the plugin names no entry for it.
+    pub fn npc(&self, npc_id: &str) -> NpcEntry {
+        self.npcs.get(npc_id).copied().unwrap_or_default()
+    }
+
+    /// The placement of one named position, before any NPC entry.
     pub fn placement(&self, at: Position) -> Placement {
         self.positions.of(at)
     }
 
+    /// The final placement of `npc_id` at the named position `at`: the
+    /// position's placement with the NPC's offset added and its `flip: false`
+    /// opting out of mirroring.
+    pub fn placed(&self, npc_id: &str, at: Position) -> Placement {
+        let base = self.positions.of(at);
+        let entry = self.npc(npc_id);
+        Placement {
+            x: base.x + entry.offset.x,
+            y: base.y + entry.offset.y,
+            flip: base.flip && entry.flip,
+            ..base
+        }
+    }
+
     /// The placement of the unplaced sprite at `index` of `count` sprites in
-    /// NPC-id order.
+    /// NPC-id order. Unplaced sprites never flip, and an NPC entry's offset
+    /// applies only to the five named positions.
     pub fn arranged(&self, index: usize, count: usize) -> Placement {
         self.auto.arrange(index, count)
     }
@@ -469,6 +523,52 @@ mod tests {
             }
         );
         assert_eq!(stage.background.z(), 0.0);
+        assert!(
+            stage.npcs.is_empty(),
+            "the reference stage has no npcs entries"
+        );
+    }
+
+    /// Spec §2: an NPC's offset is added at every named position, while a
+    /// position's `flip` mirrors the sprite unless the NPC's entry opts out.
+    #[test]
+    fn an_npc_offset_is_added_at_every_position_and_flip_false_opts_out() {
+        let mut placements = [Placement {
+            x: 0.0,
+            y: -120.0,
+            scale: 1.0,
+            layer: 0,
+            flip: true,
+        }; 5];
+        for (index, placement) in placements.iter_mut().enumerate() {
+            placement.x = index as f32 * 240.0;
+        }
+        let stage = Stage {
+            positions: Positions::new(placements),
+            npcs: BTreeMap::from([(
+                "ace".to_string(),
+                NpcEntry {
+                    offset: Offset { x: 12.0, y: -8.0 },
+                    flip: false,
+                },
+            )]),
+            ..Stage::reference()
+        };
+        for position in Position::ALL {
+            let base = stage.placement(position);
+            let ace = stage.placed("ace", position);
+            assert_eq!(ace.x, base.x + 12.0, "{position:?} x");
+            assert_eq!(ace.y, base.y - 8.0, "{position:?} y");
+            assert_eq!((ace.scale, ace.layer), (base.scale, base.layer));
+            assert!(!ace.flip, "ace opts out at {position:?}");
+            let mira = stage.placed("mira", position);
+            assert_eq!((mira.x, mira.y), (base.x, base.y));
+            assert!(mira.flip, "an NPC with no entry mirrors at {position:?}");
+        }
+        let unplaced = stage.arranged(0, 1);
+        assert!(!unplaced.flip, "unplaced sprites never flip");
+        assert_eq!(unplaced.x, 0.0, "auto ignores an NPC offset");
+        assert_eq!(unplaced.y, -120.0);
     }
 
     /// Unplaced sprites are centred on x = 0 in NPC-id order: one at the

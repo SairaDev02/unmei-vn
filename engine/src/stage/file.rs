@@ -23,6 +23,7 @@ use super::description::{
 };
 use super::focus::Focus;
 use super::images;
+use super::npcs::RawNpcEntry;
 use super::FOLDER;
 
 /// The stage file, relative to the plugin folder.
@@ -51,6 +52,8 @@ struct RawStage {
     format_version: u32,
     positions: BTreeMap<String, RawPlacement>,
     auto: RawAuto,
+    #[serde(default)]
+    npcs: BTreeMap<String, RawNpcEntry>,
     #[serde(default)]
     backgrounds: BTreeMap<String, RawBackground>,
     #[serde(default, deserialize_with = "some")]
@@ -176,6 +179,7 @@ pub(super) fn check(source: &dyn Source, findings: &mut Vec<Finding>) -> Option<
         }
     };
     let positions = positions(&raw.positions, &file, findings)?;
+    let npcs = super::npcs::map(raw.npcs, &file, findings)?;
     let backgrounds = backgrounds(&raw.backgrounds, source, &file, findings)?;
     let focus = focus_entry(raw.focus.as_ref(), &file, findings)?;
     Some(Stage {
@@ -187,6 +191,7 @@ pub(super) fn check(source: &dyn Source, findings: &mut Vec<Finding>) -> Option<
             scale: raw.auto.scale,
             layer: raw.auto.layer,
         },
+        npcs,
         backgrounds,
         focus,
     })

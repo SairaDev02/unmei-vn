@@ -154,7 +154,7 @@ pub(crate) fn sync_staging_visuals(
                 sprite_asset_path(&preview.npc_id, &preview.pose),
             ) {
                 for position in Position::ALL {
-                    let placement = stage.placement(position);
+                    let placement = stage.placed(&preview.npc_id, position);
                     match draw.as_mut() {
                         Some(draw) => spawn_sprite(
                             &mut commands,
@@ -202,7 +202,7 @@ pub(crate) fn sync_staging_visuals(
                 .iter()
                 .map(|(npc_id, pose)| {
                     let placement = match positioned(npc_id) {
-                        Some(position) => stage.placement(position),
+                        Some(position) => stage.placed(npc_id, position),
                         None => {
                             let placement = stage.arranged(unplaced_index, unplaced);
                             unplaced_index += 1;

@@ -66,6 +66,7 @@ pub fn run(pack_root: &Path, format: Format) -> u8 {
     }
     if let (Some(stage), Some(pack)) = (stage_plugin.as_ref(), pack.as_ref()) {
         findings.extend(unmei_engine::stage::background_findings(stage, pack));
+        findings.extend(unmei_engine::stage::npc_findings(stage, pack));
     }
     if let Some(pack) = pack.as_ref() {
         findings.extend(unmei_engine::flow::findings(pack));

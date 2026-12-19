@@ -67,6 +67,15 @@ fn stage_with(positions: &[(&str, String)]) -> StageOutcome {
     ))
 }
 
+fn stage_with_npcs(positions: &[(&str, String)], npcs: &str) -> StageOutcome {
+    let text =
+        stage_file(positions, AUTO).replace("    auto:", &format!("    npcs: {npcs},\n    auto:"));
+    stage::load_from(&stage::MemorySource::from_text(
+        &stage::FOLDER,
+        &[("stage.ron", text.as_str())],
+    ))
+}
+
 fn stage_with_bytes(files: &[(&str, Vec<u8>)]) -> StageOutcome {
     let files: Vec<(String, Vec<u8>)> = files
         .iter()
@@ -670,6 +679,127 @@ fn a_memory_source_runs_the_same_rules() {
             "stage.version"
         )]
     );
+}
+
+/// Spec §2: an `npcs` entry may set an `offset` and opt out of mirroring with
+/// `flip: false`; an entry that sets neither takes offset (0, 0) and flips
+/// where its position asks, and an omitted map holds no entries.
+#[test]
+fn a_plugins_npcs_map_records_offsets_and_flip_opt_out() {
+    let npcs = r#"{
+        "ace": (offset: (x: 10.0, y: -20.0), flip: false),
+        "mira": (),
+    }"#;
+    let outcome = stage_with_npcs(&reference_positions(), npcs);
+    assert_eq!(
+        reported(&outcome),
+        [],
+        "a valid npcs map reports nothing: {}",
+        messages(&outcome)
+    );
+    let loaded = outcome.stage().expect("the plugin loads");
+    assert_eq!(
+        loaded.npc("ace"),
+        stage::NpcEntry {
+            offset: stage::Offset { x: 10.0, y: -20.0 },
+            flip: false,
+        }
+    );
+    assert_eq!(loaded.npc("mira"), stage::NpcEntry::default());
+    assert_eq!(loaded.npc("zed"), stage::NpcEntry::default());
+    assert_eq!(loaded.npcs.len(), 2);
+
+    let without = stage_with(&reference_positions());
+    let loaded = without.stage().expect("the plugin loads");
+    assert!(loaded.npcs.is_empty(), "an omitted npcs map is empty");
+}
+
+/// A field the `npcs` map or an entry does not accept is `stage.parse`.
+#[test]
+fn a_field_the_npcs_entry_does_not_accept_is_stage_parse() {
+    let typo = r#"{
+        "ace": (flpi: false),
+    }"#;
+    let outcome = stage_with_npcs(&reference_positions(), typo);
+    assert_eq!(
+        reported(&outcome),
+        [("stage/stage.ron", String::new(), "stage.parse")],
+        "{}",
+        messages(&outcome)
+    );
+
+    let offset_typo = r#"{
+        "ace": (offset: (x: 1.0, z: 2.0)),
+    }"#;
+    let outcome = stage_with_npcs(&reference_positions(), offset_typo);
+    assert_eq!(
+        reported(&outcome),
+        [("stage/stage.ron", String::new(), "stage.parse")],
+        "{}",
+        messages(&outcome)
+    );
+}
+
+/// §11: the `npcs` map holds at most 128 entries, and the 129th fails the
+/// plugin with `stage.cap` at the map's field.
+#[test]
+fn the_npcs_entry_cap_passes_at_the_limit_and_fails_one_over() {
+    let entries = |count: usize| -> String {
+        let rows: Vec<String> = (0..count)
+            .map(|index| format!("        \"npc{index:03}\": (),"))
+            .collect();
+        format!("{{\n{}\n    }}", rows.join("\n"))
+    };
+    let at_limit = entries(stage::MAX_NPC_ENTRIES);
+    let outcome = stage_with_npcs(&reference_positions(), &at_limit);
+    assert_eq!(
+        reported(&outcome),
+        [],
+        "the cap is inclusive: {}",
+        messages(&outcome)
+    );
+
+    let over = entries(stage::MAX_NPC_ENTRIES + 1);
+    let outcome = stage_with_npcs(&reference_positions(), &over);
+    assert_eq!(
+        reported(&outcome),
+        [("stage/stage.ron", "npcs".to_string(), "stage.cap")],
+        "{}",
+        messages(&outcome)
+    );
+    let message = messages(&outcome);
+    assert!(
+        message.contains(&stage::MAX_NPC_ENTRIES.to_string()),
+        "the message names the cap: {message}"
+    );
+}
+
+/// Spec §2, §13: an `npcs` key that names no NPC in the pack warns, and the
+/// pack and its stage plugin still load.
+#[test]
+fn an_npcs_key_naming_no_npc_warns_and_never_fails_the_pack() {
+    let npc = "(id: \"ace\", name: \"Ace\", decisions: {},)";
+    let dir = pack(&[("npcs/ace.ron", npc.as_bytes())]);
+    let text = stage_file(&reference_positions(), AUTO).replace(
+        "    auto:",
+        "    npcs: {\n        \"ace\": (offset: (x: 5.0, y: 0.0)),\n        \"ghost\": (flip: false),\n    },\n    auto:",
+    );
+    write(dir.path(), "stage/stage.ron", text.as_bytes());
+    let loaded = unmei_engine::load_pack(dir.path()).expect("the pack still loads");
+    let stage = loaded.stage.stage().expect("the stage plugin still loads");
+    let findings = stage::npc_findings(stage, &loaded.pack);
+    assert_eq!(findings.len(), 1, "{findings:?}");
+    assert_eq!(findings[0].rule, "stage.npc.unknown");
+    assert_eq!(
+        findings[0].severity,
+        unmei_engine::finding::Severity::Warning
+    );
+    assert_eq!(findings[0].file, "stage/stage.ron");
+    assert_eq!(
+        findings[0].path,
+        unmei_engine::finding::Location::Field("npcs.ghost".to_string())
+    );
+    assert!(findings[0].message.contains("ghost"), "{findings:?}");
 }
 
 /// Spec §5: a `backgrounds` entry carries its fit, its `stage/` image override,
