@@ -189,13 +189,67 @@ fn more_than_three_flashes_a_second_is_stage_motion_flash() {
     );
     assert_eq!(
         findings(&outcome),
+        [],
+        "a track shorter than a second compares its whole two flashes to the cap of three"
+    );
+}
+
+#[test]
+fn a_short_track_compares_its_whole_flash_count_to_three() {
+    let three = load(
+        r#"(
+    appear: (
+        duration_ms: 300,
+        easing: "linear",
+        keyframes: [
+            (opacity: 1.0), (opacity: 0.0), (opacity: 1.0), (opacity: 0.0),
+            (opacity: 1.0), (opacity: 0.0), (opacity: 1.0),
+        ],
+    ),
+)"#,
+    );
+    assert_eq!(
+        findings(&three),
+        [],
+        "three flashes in 300 ms compare as three to the whole-length cap"
+    );
+
+    let four = load(
+        r#"(
+    appear: (
+        duration_ms: 300,
+        easing: "linear",
+        keyframes: [
+            (opacity: 1.0), (opacity: 0.0), (opacity: 1.0), (opacity: 0.0),
+            (opacity: 1.0), (opacity: 0.0), (opacity: 1.0), (opacity: 0.0),
+            (opacity: 1.0),
+        ],
+    ),
+)"#,
+    );
+    assert_eq!(
+        findings(&four),
         [(
             "stage/stage.ron",
             "tracks.appear".to_string(),
             "stage.motion.flash"
         )],
-        "a track shorter than a second counts its whole length"
+        "four flashes in 300 ms exceed the whole-length cap of three"
     );
+}
+
+#[test]
+fn a_single_fade_in_a_short_track_has_no_flash() {
+    for duration in [100, 300, 1000] {
+        let outcome = load(&format!(
+            r#"(hide: (duration_ms: {duration}, easing: "linear", keyframes: [(), (opacity: 0.0)]))"#
+        ));
+        assert_eq!(
+            findings(&outcome),
+            [],
+            "one fade over {duration} ms is no flash"
+        );
+    }
 }
 
 #[test]

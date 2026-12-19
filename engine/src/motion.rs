@@ -104,12 +104,30 @@ const MIN_FLASH_STEP: f32 = 0.2;
 /// and an author writing 1.0 and 0.8 means the boundary, not a miss.
 const STEP_TOLERANCE: f32 = 1e-6;
 
-/// Whether `flashes` in `span_ms` is more than [`MAX_FLASHES_PER_SECOND`]. The
-/// rate compares as integers, keeping the cap exact at its boundary; a span
-/// shorter than a second counts its whole length.
-pub fn exceeds_flash_cap(flashes: usize, span_ms: u32) -> bool {
+/// Whether a one-shot track's `flashes` over `duration_ms` exceed
+/// [`MAX_FLASHES_PER_SECOND`] (stage plugin spec §10).
+///
+/// A track shorter than a second compares its whole flash count to the cap
+/// without scaling. A track of a second or longer compares the per-second rate
+/// as integers, keeping the cap exact at its boundary.
+pub fn exceeds_flash_cap(flashes: usize, duration_ms: u32) -> bool {
     let flashes = flashes as u64;
-    flashes * 1000 > MAX_FLASHES_PER_SECOND * u64::from(span_ms)
+    if duration_ms < 1000 {
+        flashes > MAX_FLASHES_PER_SECOND
+    } else {
+        flashes * 1000 > MAX_FLASHES_PER_SECOND * u64::from(duration_ms)
+    }
+}
+
+/// Whether a loop's `flashes` in one `period_ms` cycle exceed
+/// [`MAX_FLASHES_PER_SECOND`] (UI plugin spec §6, stage plugin spec §9).
+///
+/// A loop repeats, so its rate scales any period to one second, including a
+/// period under a second; the rate compares as integers, keeping the cap exact
+/// at its boundary.
+pub fn exceeds_loop_flash_cap(flashes: usize, period_ms: u32) -> bool {
+    let flashes = flashes as u64;
+    flashes * 1000 > MAX_FLASHES_PER_SECOND * u64::from(period_ms)
 }
 
 /// The flashes per second `flashes` in `span_ms` represents.
@@ -120,15 +138,14 @@ pub fn flash_rate(flashes: usize, span_ms: u32) -> f64 {
     flashes as f64 * 1000.0 / f64::from(span_ms)
 }
 
-/// The flashes in one keyframe cycle (UI plugin spec §6).
+/// The flashes in one keyframe cycle of a loop (UI plugin spec §6).
 ///
 /// The list is a ring, because a loop repeats from its last keyframe back to
-/// its first and a one-shot track is judged by the same definition. Consecutive
-/// steps in one direction join into one change, so a fade drawn as many small
-/// steps is one change rather than many; a change under [`MIN_FLASH_STEP`] is
-/// dropped; and each pair of opposing changes is one flash. That is why a fade
-/// written as `[0, 1]` and one written as `[0, 1, 0]` both count once: the
-/// implied closing keyframe adds no change.
+/// its first. Consecutive steps in one direction join into one change, so a
+/// fade drawn as many small steps is one change rather than many; a change
+/// under [`MIN_FLASH_STEP`] is dropped; and each pair of opposing changes is
+/// one flash. That is why a fade written as `[0, 1]` and one written as
+/// `[0, 1, 0]` both count once: the implied closing keyframe adds no change.
 pub fn flashes_in_one_period(keyframes: &[Keyframe]) -> usize {
     let count = keyframes.len();
     if count < 2 {
@@ -167,9 +184,64 @@ pub fn flashes_in_one_period(keyframes: &[Keyframe]) -> usize {
     reversals / 2
 }
 
+/// The flashes along a one-shot track from its first keyframe to its last
+/// (stage plugin spec §10).
+///
+/// The keyframes are a line, not a ring: no closing step joins the last
+/// keyframe back to the first, so a single fade from `1` to `0` is one change
+/// and no flash. Consecutive steps in one direction join into one change, a
+/// change under [`MIN_FLASH_STEP`] is dropped and any same-direction changes
+/// it separated join, and each pair of opposing changes is one flash: `n`
+/// alternating changes are `n ÷ 2` flashes, rounded down.
+pub fn flashes_in_track(keyframes: &[Keyframe]) -> usize {
+    let mut changes: Vec<f32> = Vec::new();
+    let mut run = 0.0_f32;
+    for pair in keyframes.windows(2) {
+        let step = pair[1].opacity - pair[0].opacity;
+        if step == 0.0 {
+            continue;
+        }
+        if run != 0.0 && run.signum() == step.signum() {
+            run += step;
+        } else {
+            if run != 0.0 {
+                changes.push(run);
+            }
+            run = step;
+        }
+    }
+    if run != 0.0 {
+        changes.push(run);
+    }
+    let mut kept: Vec<f32> = Vec::new();
+    for change in changes {
+        if change.abs() < MIN_FLASH_STEP - STEP_TOLERANCE {
+            continue;
+        }
+        if let Some(last) = kept.last_mut() {
+            if last.signum() == change.signum() {
+                *last += change;
+                continue;
+            }
+        }
+        kept.push(change);
+    }
+    kept.len() / 2
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn frames(opacities: &[f32]) -> Vec<Keyframe> {
+        opacities
+            .iter()
+            .map(|&opacity| Keyframe {
+                opacity,
+                ..Keyframe::REST
+            })
+            .collect()
+    }
 
     #[test]
     fn a_keyframe_midway_between_two_frames_interpolates() {
@@ -185,5 +257,55 @@ mod tests {
         assert_eq!(sample(&frames, 400, Easing::Linear, 400.0), Keyframe::REST);
         assert_eq!(sample(&[], 400, Easing::Linear, 100.0), Keyframe::REST);
         assert_eq!(sample(&[mid], 400, Easing::Linear, 100.0), mid);
+    }
+
+    #[test]
+    fn a_single_fade_is_no_flash_before_its_next_opposite_change() {
+        assert_eq!(flashes_in_track(&frames(&[1.0, 0.0])), 0);
+        assert_eq!(flashes_in_track(&frames(&[0.0, 1.0])), 0);
+        assert_eq!(flashes_in_track(&frames(&[1.0, 0.8])), 0);
+        assert_eq!(flashes_in_one_period(&frames(&[1.0, 0.0])), 1);
+    }
+
+    #[test]
+    fn a_track_line_halves_its_alternating_changes_and_rounds_down() {
+        assert_eq!(
+            flashes_in_track(&frames(&[1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0])),
+            3
+        );
+        assert_eq!(
+            flashes_in_track(&frames(&[0.0, 1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0, 0.0])),
+            4
+        );
+        assert_eq!(flashes_in_track(&frames(&[1.0, 0.0, 1.0])), 1);
+        assert_eq!(flashes_in_track(&frames(&[1.0, 0.0, 1.0, 0.0, 1.0])), 2);
+    }
+
+    #[test]
+    fn a_change_under_two_tenths_is_dropped_from_a_track_line() {
+        assert_eq!(flashes_in_track(&frames(&[1.0, 0.0, 0.15, 0.0, 1.0])), 1);
+        assert_eq!(flashes_in_track(&frames(&[0.0, 0.8, 0.76, 1.0])), 0);
+    }
+
+    #[test]
+    fn a_short_track_counts_whole_flashes_and_a_longer_track_scales() {
+        assert!(!exceeds_flash_cap(3, 300));
+        assert!(exceeds_flash_cap(4, 300));
+        assert!(!exceeds_flash_cap(3, 999));
+        assert!(exceeds_flash_cap(4, 999));
+        assert!(!exceeds_flash_cap(3, 1000));
+        assert!(exceeds_flash_cap(4, 1000));
+        assert!(!exceeds_flash_cap(6, 2000));
+        assert!(exceeds_flash_cap(7, 2000));
+        assert!(!exceeds_flash_cap(0, 0));
+        assert!(exceeds_flash_cap(4, 0));
+    }
+
+    #[test]
+    fn a_loop_keeps_its_per_second_rate_below_one_second() {
+        assert!(!exceeds_loop_flash_cap(1, 400));
+        assert!(exceeds_loop_flash_cap(2, 400));
+        assert!(!exceeds_loop_flash_cap(3, 1000));
+        assert!(exceeds_loop_flash_cap(4, 1000));
     }
 }

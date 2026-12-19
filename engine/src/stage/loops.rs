@@ -107,7 +107,7 @@ pub(super) fn check(
         return;
     }
     let flashes = crate::motion::flashes_in_one_period(&motion.keyframes);
-    if crate::motion::exceeds_flash_cap(flashes, motion.period_ms) {
+    if crate::motion::exceeds_loop_flash_cap(flashes, motion.period_ms) {
         let rate = crate::motion::flash_rate(flashes, motion.period_ms);
         push(
             findings,

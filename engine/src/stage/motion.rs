@@ -368,7 +368,7 @@ pub(super) fn check_track_limits(
             ),
         );
     }
-    let flashes = motion::flashes_in_one_period(&track.keyframes);
+    let flashes = motion::flashes_in_track(&track.keyframes);
     if motion::exceeds_flash_cap(flashes, track.duration_ms) {
         let rate = motion::flash_rate(flashes, track.duration_ms);
         push(
@@ -524,10 +524,18 @@ mod tests {
     }
 
     #[test]
-    fn a_track_flash_over_three_a_second_is_flagged() {
+    fn a_short_track_compares_its_whole_flash_count_to_three() {
         let mut findings = Vec::new();
         let value = ron::from_str(
             "(appear: (duration_ms: 400, easing: \"linear\", keyframes: [(opacity: 1.0), (opacity: 0.0), (opacity: 1.0), (opacity: 0.0), (opacity: 1.0)]))",
+        )
+        .unwrap();
+        assert!(parse(value, "stage/stage.ron", &mut findings).is_some());
+        assert!(findings.is_empty(), "{findings:?}");
+
+        let mut findings = Vec::new();
+        let value = ron::from_str(
+            "(appear: (duration_ms: 300, easing: \"linear\", keyframes: [(opacity: 1.0), (opacity: 0.0), (opacity: 1.0), (opacity: 0.0), (opacity: 1.0), (opacity: 0.0), (opacity: 1.0), (opacity: 0.0), (opacity: 1.0)]))",
         )
         .unwrap();
         assert!(parse(value, "stage/stage.ron", &mut findings).is_none());

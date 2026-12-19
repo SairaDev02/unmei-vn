@@ -311,8 +311,7 @@ mod tests {
 
     #[test]
     fn a_transition_track_flashing_over_three_a_second_is_stage_motion_flash() {
-        let frames =
-            "[(opacity: 1.0), (opacity: 0.0), (opacity: 1.0), (opacity: 0.0), (opacity: 1.0)]";
+        let frames = "[(opacity: 1.0), (opacity: 0.0), (opacity: 1.0), (opacity: 0.0), (opacity: 1.0), (opacity: 0.0), (opacity: 1.0), (opacity: 0.0), (opacity: 1.0)]";
         let text = format!(
             r#"{{ "strobe": (from: (duration_ms: 400, easing: "linear", keyframes: {frames}), to: (duration_ms: 400, easing: "linear", keyframes: [()])) }}"#
         );

@@ -274,7 +274,7 @@ fn fast_flash(motion: &Motion) -> Option<String> {
         return None;
     }
     let flashes = motion::flashes_in_one_period(&motion.keyframes);
-    if !motion::exceeds_flash_cap(flashes, motion.period_ms) {
+    if !motion::exceeds_loop_flash_cap(flashes, motion.period_ms) {
         return None;
     }
     let rate = motion::flash_rate(flashes, motion.period_ms);

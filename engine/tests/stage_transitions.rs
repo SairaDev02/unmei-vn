@@ -135,7 +135,7 @@ fn a_transition_track_flashing_over_three_a_second_is_stage_motion_flash() {
     let outcome = load(
         r#"    transitions: {
         "strobe": (
-            from: (duration_ms: 400, easing: "linear", keyframes: [(opacity: 1.0), (opacity: 0.0), (opacity: 1.0), (opacity: 0.0), (opacity: 1.0)]),
+            from: (duration_ms: 400, easing: "linear", keyframes: [(opacity: 1.0), (opacity: 0.0), (opacity: 1.0), (opacity: 0.0), (opacity: 1.0), (opacity: 0.0), (opacity: 1.0), (opacity: 0.0), (opacity: 1.0)]),
             to: (duration_ms: 400, easing: "linear", keyframes: [(), ()]),
         ),
     },"#,
@@ -149,6 +149,55 @@ fn a_transition_track_flashing_over_three_a_second_is_stage_motion_flash() {
         )]
     );
     assert_eq!(outcome.stage(), None);
+}
+
+#[test]
+fn a_short_fade_transition_loads_clean() {
+    let outcome = load(
+        r#"    transitions: {
+        "fade": (
+            from: (duration_ms: 100, easing: "linear", keyframes: [(opacity: 1.0), (opacity: 0.0)]),
+            to: (duration_ms: 100, easing: "linear", keyframes: [(opacity: 0.0), (opacity: 1.0)]),
+        ),
+    },"#,
+    );
+    assert_eq!(findings(&outcome), []);
+    assert!(outcome.stage().is_some());
+}
+
+#[test]
+fn a_short_transition_compares_its_whole_flash_count_to_three() {
+    let three = load(
+        r#"    transitions: {
+        "three": (
+            from: (duration_ms: 300, easing: "linear", keyframes: [(opacity: 0.0), (opacity: 1.0), (opacity: 0.0), (opacity: 1.0), (opacity: 0.0), (opacity: 1.0), (opacity: 0.0)]),
+            to: (duration_ms: 300, easing: "linear", keyframes: [(), ()]),
+        ),
+    },"#,
+    );
+    assert_eq!(
+        findings(&three),
+        [],
+        "six alternating changes in 300 ms are three flashes and load clean"
+    );
+
+    let four = load(
+        r#"    transitions: {
+        "four": (
+            from: (duration_ms: 300, easing: "linear", keyframes: [(opacity: 0.0), (opacity: 1.0), (opacity: 0.0), (opacity: 1.0), (opacity: 0.0), (opacity: 1.0), (opacity: 0.0), (opacity: 1.0), (opacity: 0.0)]),
+            to: (duration_ms: 300, easing: "linear", keyframes: [(), ()]),
+        ),
+    },"#,
+    );
+    assert_eq!(
+        findings(&four),
+        [(
+            "stage/stage.ron",
+            "transitions.four.from".to_string(),
+            "stage.motion.flash"
+        )],
+        "eight alternating changes in 300 ms are four flashes"
+    );
 }
 
 #[test]
