@@ -1,0 +1,11 @@
+(
+    say: {
+        ("Ace", "Hello {mood}."): "こんにちは、{mood}。",
+        ("Narrator", "Bye."): "またね。",
+        ("Ace", "Missing."): "ない。",
+    },
+    choices: {
+        "Stay silent": "黙っている",
+        "Gone": "なし",
+    },
+)

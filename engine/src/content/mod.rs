@@ -46,6 +46,14 @@ pub struct Npc {
     pub decisions: HashMap<String, DecisionConfig>,
 }
 
+fn default_language() -> String {
+    crate::lang::DEFAULT_LANGUAGE.to_string()
+}
+
+fn is_default_language(language: &String) -> bool {
+    language == crate::lang::DEFAULT_LANGUAGE
+}
+
 /// Pack manifest (`pack.ron`) — minimal by decision: name + entry scene, plus
 /// the optional `tagline`, `title_backdrop` and declared `scenes` order.
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize, PartialEq)]
@@ -53,6 +61,11 @@ pub struct Npc {
 pub struct Manifest {
     pub name: String,
     pub entry: String,
+    #[serde(
+        default = "default_language",
+        skip_serializing_if = "is_default_language"
+    )]
+    pub language: String,
     /// Optional title tagline: authored as a plain RON string or omitted,
     /// never `Some(…)` (the same bridge as an NPC's pinned `model`). Normalised
     /// at load: trimmed of surrounding ASCII spaces, empty means none, a

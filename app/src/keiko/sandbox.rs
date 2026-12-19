@@ -151,6 +151,7 @@ impl Sandbox {
             manifest: unmei_engine::Manifest {
                 name: String::new(),
                 entry: String::new(),
+                language: "en-US".to_string(),
                 tagline: None,
                 title_backdrop: None,
                 scenes: Vec::new(),

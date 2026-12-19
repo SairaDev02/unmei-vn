@@ -1,0 +1,5 @@
+(
+    name: "check lang: file read",
+    entry: "main",
+    tagline: "A tagline",
+)

@@ -272,6 +272,7 @@ fn facts_pack() -> Pack {
         manifest: Manifest {
             name: "test".to_string(),
             entry: "first".to_string(),
+            language: "en-US".to_string(),
             tagline: None,
             title_backdrop: None,
             scenes: Vec::new(),
