@@ -197,6 +197,7 @@ This section covers the **title screen**: what is true while it is up, what each
   - the title's Settings has no Resume control.
 - **`Exit to title` appears in the Settings left rail only when the door is the overlay** — there is no live session to leave when the door is the title. It joins Resume as a session-scoped rail control, so the Decisions group keeps its settled position as the last group; the rail control is the walk's one stop past it when the overlay's door shows it (the `↑`/`↓` walk reaches it after `Clear key`).
 - Leaving Settings still flushes the settings file (the existing dirty-state rule); the title itself writes nothing.
+- The shared Settings view's Play group carries the **Reduce motion** switch after Fullscreen, stored as `play.reduce_motion` — off by default, written only when on ([stage plugin spec §10](stage-plugin-spec.md#10-never-blocking-skip-and-reduce-motion-s5s7)). *(Added 2026-12-19.)*
 
 ### 5. Exit to title
 
@@ -268,6 +269,7 @@ Amendments to this section are dated and made **in place**, with a note here say
 - **2026-10-14**: the settled banner above now reads **Built** — the section shipped. No rule changed.
 - **2026-11-18**: §4 and §7's walk rule now includes the overlay Settings rail's `Exit to title` as the walk's one stop past the Decisions group, so a keyboard (and Keiko) route reaches the control and its confirm; the title's door still draws no rail control.
 - **2026-12-17**: §1's "the title is silent" rule now covers BGM only. Interface sounds may play on the title and its doors, and no BGM plays before play; [UI sounds and speaker style spec §1](ui-sounds-speaker-style-spec.md#1-interface-events-u1-u3-u4).
+- **2026-12-19**: §4's Settings view gains the Play group's **Reduce motion** switch, stored as `play.reduce_motion`, [stage plugin spec §10](stage-plugin-spec.md#10-never-blocking-skip-and-reduce-motion-s5s7).
 
 ### Out of scope for this section
 

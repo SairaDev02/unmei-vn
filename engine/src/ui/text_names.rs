@@ -41,6 +41,7 @@ const TEXT: &[&str] = &[
     "settings.text-speed",
     "settings.auto",
     "settings.fullscreen",
+    "settings.reduce-motion",
     "settings.reset-play",
     "settings.key",
     "settings.clear-key",

@@ -41,6 +41,7 @@ pub fn focus_ids() -> Vec<(MenuFocus, &'static str)> {
         (MenuFocus::TextSpeed, "settings.text-speed"),
         (MenuFocus::PlayAuto, "settings.auto"),
         (MenuFocus::PlayFullscreen, "settings.fullscreen"),
+        (MenuFocus::ReduceMotion, "settings.reduce-motion"),
         (MenuFocus::PlayReset, "settings.reset-play"),
         (MenuFocus::KeyRow, "settings.key"),
         (MenuFocus::CopyKeyPath, "settings.copy-path"),

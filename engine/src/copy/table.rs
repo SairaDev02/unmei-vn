@@ -292,6 +292,11 @@ pub const KEYS: &[CopyKey] = &[
         text: "Fullscreen",
     },
     CopyKey {
+        id: "settings.control.reduce-motion",
+        placeholders: &[],
+        text: "Reduce motion",
+    },
+    CopyKey {
         id: "settings.control.reset-play",
         placeholders: &[],
         text: "Reset play",

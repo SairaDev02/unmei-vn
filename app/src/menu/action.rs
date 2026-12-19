@@ -53,6 +53,8 @@ pub enum MenuAction {
     PlayAuto,
     /// Toggle `play.fullscreen`.
     PlayFullscreen,
+    /// Toggle `play.reduce_motion`.
+    ReduceMotion,
     /// Open the play-only Reset confirmation.
     PlayReset,
     /// The play frame's quick row: open the contents page on Save.
@@ -148,6 +150,7 @@ pub(crate) fn action_for_focus(focus: MenuFocus) -> MenuAction {
         MenuFocus::TextSpeed => MenuAction::TextSpeed,
         MenuFocus::PlayAuto => MenuAction::PlayAuto,
         MenuFocus::PlayFullscreen => MenuAction::PlayFullscreen,
+        MenuFocus::ReduceMotion => MenuAction::ReduceMotion,
         MenuFocus::PlayReset => MenuAction::PlayReset,
         MenuFocus::QuickSave => MenuAction::QuickSave,
         MenuFocus::QuickLoad => MenuAction::QuickLoad,
@@ -403,6 +406,12 @@ pub(super) fn apply(
             if menu.view == MenuView::Settings && menu.confirm.is_none() {
                 menu.focus = MenuFocus::PlayFullscreen;
                 settings.toggle_fullscreen();
+            }
+        }
+        MenuAction::ReduceMotion => {
+            if menu.view == MenuView::Settings && menu.confirm.is_none() {
+                menu.focus = MenuFocus::ReduceMotion;
+                settings.toggle_reduce_motion();
             }
         }
         MenuAction::PlayReset => {
