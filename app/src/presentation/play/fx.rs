@@ -13,11 +13,11 @@
 use std::collections::BTreeMap;
 
 use bevy::prelude::*;
-use unmei_engine::motion::{eased, Keyframe};
+use unmei_engine::motion::Keyframe;
 use unmei_engine::runner::StageCommand;
 use unmei_engine::stage::{
-    color_layer_alpha, Color as StageColor, EffectKind, Stage, Track, Treatment, STAGE_HEIGHT,
-    STAGE_WIDTH,
+    color_layer_alpha, colour_layer_z, Color as StageColor, EffectKind, Stage, Track, Treatment,
+    STAGE_HEIGHT, STAGE_WIDTH,
 };
 
 use crate::core::{SkipState, StageLook};
@@ -25,13 +25,10 @@ use crate::menu::MenuState;
 use crate::presentation::stage::StageMaterial;
 use crate::settings::SettingsState;
 
+use super::placement::top_sprite_z;
 use super::staging::StageDraw;
 use super::state::{AppliedVisuals, BackgroundSprite, NpcSprite};
 use super::sync::StageAssets;
-
-/// The z the full-stage colour layer draws at: above every sprite layer and
-/// below the player's UI, which the layer never touches.
-const FX_LAYER_Z: f32 = 100.0;
 
 /// The marker on the spawned full-stage colour layer entity.
 #[derive(Component)]
@@ -150,28 +147,8 @@ impl Delta {
     }
 }
 
-fn keyframe_at(track: &Track, elapsed_ms: f32) -> Keyframe {
-    let frames = &track.keyframes;
-    match frames.as_slice() {
-        [] => Keyframe::REST,
-        [only] => *only,
-        _ => {
-            let count = frames.len();
-            let progress = if track.duration_ms == 0 {
-                1.0
-            } else {
-                (elapsed_ms / track.duration_ms as f32).clamp(0.0, 1.0)
-            };
-            let scaled = progress * (count - 1) as f32;
-            let index = (scaled.floor() as usize).min(count - 2);
-            let along = eased(scaled - index as f32, track.easing);
-            frames[index].lerp(frames[index + 1], along)
-        }
-    }
-}
-
-fn layer_transform(frame: Keyframe) -> Transform {
-    Transform::from_xyz(frame.x, frame.y, FX_LAYER_Z)
+fn layer_transform(frame: Keyframe, z: f32) -> Transform {
+    Transform::from_xyz(frame.x, frame.y, z)
         .with_scale(Vec3::new(
             STAGE_WIDTH * frame.scale,
             STAGE_HEIGHT * frame.scale,
@@ -204,6 +181,7 @@ fn spawn_layer(
     color: StageColor,
     alpha: f32,
     frame: Keyframe,
+    z: f32,
 ) -> (Entity, Handle<StageMaterial>) {
     let texture = draw.cache.white(draw.images);
     let mut material = StageMaterial::new(texture, Treatment::NEUTRAL);
@@ -215,7 +193,7 @@ fn spawn_layer(
             StageFxLayer,
             Mesh2d(quad_mesh),
             MeshMaterial2d(material.clone()),
-            layer_transform(frame),
+            layer_transform(frame, z),
         ))
         .id();
     (entity, material)
@@ -359,11 +337,11 @@ pub(crate) fn sync_stage_fx(
         .running
         .get(&FxTarget::Stage)
         .filter(|running| running.color.is_none())
-        .map(|running| Delta::of(keyframe_at(&running.track, running.elapsed_ms)))
+        .map(|running| Delta::of(running.track.frame_at(running.elapsed_ms)))
         .unwrap_or(Delta::NEUTRAL);
     let layer_pose = cues.running.get(&FxTarget::Stage).and_then(|running| {
         let color = running.color?;
-        let frame = keyframe_at(&running.track, running.elapsed_ms);
+        let frame = running.track.frame_at(running.elapsed_ms);
         Some((color, color_layer_alpha(color, frame), frame))
     });
 
@@ -373,7 +351,7 @@ pub(crate) fn sync_stage_fx(
         for (entity, npc, mut transform, material) in entities.iter_mut() {
             let sprite_delta = npc
                 .and_then(|npc| cues.running.get(&FxTarget::Sprite(npc.npc_id.clone())))
-                .map(|running| Delta::of(keyframe_at(&running.track, running.elapsed_ms)))
+                .map(|running| Delta::of(running.track.frame_at(running.elapsed_ms)))
                 .unwrap_or(Delta::NEUTRAL);
             let delta = stage_delta.then(sprite_delta);
             let current = *transform;
@@ -425,12 +403,22 @@ pub(crate) fn sync_stage_fx(
         }
     }
 
+    let layer_z = {
+        let mut entities = quads.p0();
+        colour_layer_z(top_sprite_z(
+            entities
+                .iter_mut()
+                .filter(|(_, npc, ..)| npc.is_some())
+                .map(|(_, _, transform, _)| transform.translation.z),
+        ))
+    };
     match (layer_pose, draw.as_mut()) {
         (Some((color, alpha, frame)), Some(draw)) => {
             let (entity, material) = match cues.layer.clone() {
                 Some(layer) => (layer.entity, layer.material),
                 None => {
-                    let (entity, material) = spawn_layer(&mut commands, draw, color, alpha, frame);
+                    let (entity, material) =
+                        spawn_layer(&mut commands, draw, color, alpha, frame, layer_z);
                     cues.layer = Some(LayerQuad {
                         entity,
                         material: material.clone(),
@@ -445,7 +433,7 @@ pub(crate) fn sync_stage_fx(
                 }
             }
             if let Ok((_, mut transform)) = quads.p1().get_mut(entity) {
-                let next = layer_transform(frame);
+                let next = layer_transform(frame, layer_z);
                 if *transform != next {
                     *transform = next;
                 }
@@ -502,23 +490,5 @@ mod tests {
             }
         );
         assert!(Delta::NEUTRAL.then(Delta::NEUTRAL).is_neutral());
-    }
-
-    #[test]
-    fn a_keyframe_midway_between_two_frames_interpolates() {
-        let track = Track {
-            duration_ms: 400,
-            easing: unmei_engine::motion::Easing::Linear,
-            keyframes: vec![
-                Keyframe {
-                    x: 40.0,
-                    ..Keyframe::REST
-                },
-                Keyframe::REST,
-            ],
-        };
-        let mid = keyframe_at(&track, 200.0);
-        assert!((mid.x - 20.0).abs() < 1e-4);
-        assert_eq!(keyframe_at(&track, 400.0), Keyframe::REST);
     }
 }

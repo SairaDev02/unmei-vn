@@ -17,6 +17,7 @@
 //! version this build does not read is never judged further.
 
 mod ambients;
+mod backgrounds;
 mod caps;
 mod description;
 mod effects;
@@ -24,11 +25,13 @@ mod file;
 mod focus;
 mod fx;
 mod images;
+mod layers;
 mod looks;
 mod loops;
 mod motion;
 mod npcs;
 mod positions;
+mod tracks;
 mod transitions;
 mod treatment;
 
@@ -40,24 +43,26 @@ use crate::finding::{rules, sort_findings, Finding, Location, Severity};
 use crate::plugin_folder::{FileCaps, Folder, Rules};
 
 pub use self::ambients::{Ambient, Ambients};
+pub use self::backgrounds::{BackgroundFrame, BackgroundStyle, Backgrounds, Color, Fit, Treatment};
 pub use self::caps::{
     MAX_AMBIENT_ENTRIES, MAX_BACKGROUND_ENTRIES, MAX_EFFECT_ENTRIES, MAX_FILES, MAX_FILE_BYTES,
     MAX_IMAGE_SIDE, MAX_KEYFRAMES, MAX_LOOK_ENTRIES, MAX_NPC_ENTRIES, MAX_TOTAL_BYTES,
     MAX_TRACK_MS, MAX_TRANSITION_ENTRIES,
 };
 pub use self::description::{
-    AutoArrangement, BackgroundFrame, BackgroundStyle, Backgrounds, Color, Fit, MoveTrack,
-    NpcEntry, Offset, Placement, Position, Positions, Stage, Track, Tracks, Transition,
-    Transitions, Treatment, SPRITE_Z_BASE, STAGE_HEIGHT, STAGE_WIDTH,
+    AutoArrangement, NpcEntry, Offset, Placement, Position, Positions, Stage, SPRITE_Z_BASE,
+    STAGE_HEIGHT, STAGE_WIDTH,
 };
 pub use self::effects::{color_layer_alpha, Effect, EffectKind, Effects};
 pub use self::file::FORMAT_VERSION;
 pub use self::focus::Focus;
 pub use self::fx::fx_findings;
+pub use self::layers::{ambient_z, colour_layer_z, sprite_z};
 pub use self::looks::Looks;
 pub use self::loops::{Loop, MIN_PERIOD_MS};
 pub use self::npcs::npc_findings;
 pub use self::positions::position_findings;
+pub use self::tracks::{MoveTrack, Track, Tracks, Transition, Transitions};
 pub use self::transitions::transition_findings;
 pub use crate::plugin_folder::{MemorySource, Source};
 

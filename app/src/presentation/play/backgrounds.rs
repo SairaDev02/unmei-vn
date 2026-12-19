@@ -10,7 +10,7 @@
 //! nothing.
 
 use bevy::prelude::*;
-use unmei_engine::motion::{sample, Keyframe};
+use unmei_engine::motion::Keyframe;
 use unmei_engine::stage::{BackgroundFrame, BackgroundStyle, Stage, Track, Transition, Treatment};
 
 use crate::failure::FailureRow;
@@ -18,6 +18,7 @@ use crate::presentation::assets::{background_asset_path, AssetWatch};
 use crate::presentation::stage::{BackgroundVignette, StageMaterial, StageQuad};
 use crate::Runtime;
 
+use super::pose::{apply_pose as apply_stage_pose, QuadScale, StagePose};
 use super::staging::{remove_material, spawn_background, StageDraw};
 use super::state::{AppliedVisuals, BackgroundRequest, BackgroundSprite, NpcSprite};
 
@@ -203,12 +204,7 @@ fn advance(
         } else {
             fade.elapsed_ms += delta_ms;
         }
-        let keyframe = sample(
-            &fade.track.keyframes,
-            fade.track.duration_ms,
-            fade.track.easing,
-            fade.elapsed_ms,
-        );
+        let keyframe = fade.track.frame_at(fade.elapsed_ms);
         apply_pose(
             frame,
             keyframe,
@@ -267,12 +263,7 @@ fn start_transition(
         remove_background(commands, draw, entity, material.as_ref(), vignettes);
     }
     if let Some(old) = keep {
-        let keyframe = sample(
-            &transition.from.keyframes,
-            transition.from.duration_ms,
-            transition.from.easing,
-            0.0,
-        );
+        let keyframe = transition.from.frame_at(0.0);
         if let Ok((_, mut transform, mut sprite, mut quad, material, fade)) =
             backgrounds.get_mut(old)
         {
@@ -357,14 +348,9 @@ fn spawn_new(
             spawn_background(commands, draw, frame, &style, texture, fade);
         }
         None => {
-            let keyframe = fade.as_ref().map_or(Keyframe::REST, |fade| {
-                sample(
-                    &fade.track.keyframes,
-                    fade.track.duration_ms,
-                    fade.track.easing,
-                    0.0,
-                )
-            });
+            let keyframe = fade
+                .as_ref()
+                .map_or(Keyframe::REST, |fade| fade.track.frame_at(0.0));
             let mut entity = commands.spawn((
                 BackgroundSprite,
                 Sprite {
@@ -386,7 +372,7 @@ fn spawn_new(
 
 #[allow(
     clippy::too_many_arguments,
-    reason = "one pose application touches the transform and whichever draw shape the app carries"
+    reason = "one background pose application touches the frame, the keyframe's offsets and whichever draw shape the app carries"
 )]
 fn apply_pose(
     frame: BackgroundFrame,
@@ -398,29 +384,24 @@ fn apply_pose(
     transform: &mut Transform,
     draw: &mut Option<StageDraw>,
 ) {
-    transform.translation = Vec3::new(frame.x + keyframe.x, frame.y + keyframe.y, frame.z());
-    transform.rotation = Quat::from_rotation_z(keyframe.rotation_deg.to_radians());
-    if let Some(sprite) = sprite {
-        transform.scale = Vec3::splat(keyframe.scale);
-        sprite.color = Color::srgba(1.0, 1.0, 1.0, keyframe.opacity);
-        return;
-    }
-    let (Some(quad), Some(material)) = (quad, material) else {
-        return;
-    };
-    let image_size = draw
-        .as_ref()
-        .and_then(|draw| draw.images.get(&quad.image).map(|image| image.size_f32()));
-    let mut asset = draw
-        .as_mut()
-        .and_then(|draw| draw.materials.get_mut(&material.0));
-    quad.apply(image_size, transform, asset.as_deref_mut());
-    if let Some((size, _)) = quad.geometry(image_size) {
-        transform.scale = Vec3::new(size.x * keyframe.scale, size.y * keyframe.scale, 1.0);
-    }
-    if let Some(mut asset) = asset {
-        asset.tint = asset.tint.with_alpha(base_alpha * keyframe.opacity);
-    }
+    apply_stage_pose(
+        StagePose {
+            x: frame.x + keyframe.x,
+            y: frame.y + keyframe.y,
+            z: frame.z(),
+            scale: keyframe.scale,
+            rotation_deg: keyframe.rotation_deg,
+            opacity: keyframe.opacity,
+            flip: false,
+        },
+        base_alpha,
+        QuadScale::Background,
+        sprite,
+        quad,
+        material,
+        transform,
+        draw,
+    );
 }
 
 fn apply_vignette(

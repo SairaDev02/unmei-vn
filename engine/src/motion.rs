@@ -166,3 +166,24 @@ pub fn flashes_in_one_period(keyframes: &[Keyframe]) -> usize {
         .count();
     reversals / 2
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_keyframe_midway_between_two_frames_interpolates() {
+        let frames = [
+            Keyframe {
+                x: 40.0,
+                ..Keyframe::REST
+            },
+            Keyframe::REST,
+        ];
+        let mid = sample(&frames, 400, Easing::Linear, 200.0);
+        assert!((mid.x - 20.0).abs() < 1e-4);
+        assert_eq!(sample(&frames, 400, Easing::Linear, 400.0), Keyframe::REST);
+        assert_eq!(sample(&[], 400, Easing::Linear, 100.0), Keyframe::REST);
+        assert_eq!(sample(&[mid], 400, Easing::Linear, 100.0), mid);
+    }
+}

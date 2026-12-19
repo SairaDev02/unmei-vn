@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use unmei_engine::runner::{StageCommand, Wait};
 use unmei_engine::stage::Placement;
 
-use super::tracks::SpriteAnimation;
+use super::placement::SpriteAnimation;
 
 #[derive(Component)]
 pub(crate) struct NoticeText;
@@ -59,6 +59,7 @@ pub(crate) struct NpcSprite {
     pub(crate) npc_id: String,
     pub(super) pose: String,
     pub(super) placement: Placement,
+    pub(super) z: f32,
     pub(super) animation: Option<SpriteAnimation>,
     pub(super) hiding: bool,
 }

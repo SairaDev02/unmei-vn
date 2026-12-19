@@ -13,22 +13,18 @@ use std::collections::BTreeSet;
 
 use bevy::prelude::*;
 use unmei_engine::motion::{eased, Keyframe};
-use unmei_engine::stage::{Loop, Stage, Treatment, STAGE_HEIGHT, STAGE_WIDTH};
+use unmei_engine::stage::{ambient_z, Loop, Stage, Treatment, STAGE_HEIGHT, STAGE_WIDTH};
 
 use crate::core::StageLook;
 use crate::menu::MenuState;
 use crate::settings::SettingsState;
 use crate::Runtime;
 
+use super::placement::top_sprite_z;
 use super::staging::StageDraw;
 use super::state::NpcSprite;
 use super::sync::StageAssets;
 use crate::presentation::stage::StageMaterial;
-
-/// The z an ambient overlay draws at: above every sprite layer's z and below
-/// the full-stage `fx` colour layer, so it sits between the cast and the text
-/// box.
-const AMBIENT_Z: f32 = 10.0;
 
 /// The keyframe a loop holds at `elapsed_ms`: the keyframes are evenly spaced
 /// and the last closes the ring back to the first, as a UI loop's do.
@@ -87,8 +83,8 @@ fn wanted_ambients(runtime: &Runtime, stage: &Stage) -> BTreeSet<String> {
     names
 }
 
-fn ambient_transform(frame: Keyframe) -> Transform {
-    Transform::from_xyz(frame.x, frame.y, AMBIENT_Z)
+fn ambient_transform(frame: Keyframe, z: f32) -> Transform {
+    Transform::from_xyz(frame.x, frame.y, z)
         .with_scale(Vec3::new(
             STAGE_WIDTH * frame.scale,
             STAGE_HEIGHT * frame.scale,
@@ -116,12 +112,16 @@ pub(crate) fn sync_ambient_loops(
     time: Option<Res<Time>>,
     settings: Option<Res<SettingsState>>,
     mut assets: StageAssets,
-    mut overlays: Query<(
-        Entity,
-        &mut AmbientOverlay,
-        &mut Transform,
-        &MeshMaterial2d<StageMaterial>,
-    )>,
+    mut overlays: Query<
+        (
+            Entity,
+            &mut AmbientOverlay,
+            &mut Transform,
+            &MeshMaterial2d<StageMaterial>,
+        ),
+        With<AmbientOverlay>,
+    >,
+    sprites: Query<&Transform, (With<NpcSprite>, Without<AmbientOverlay>)>,
 ) {
     let Some(runtime) = runtime else {
         return;
@@ -159,6 +159,9 @@ pub(crate) fn sync_ambient_loops(
     };
     let wanted = wanted_ambients(&runtime, stage);
     let look = stage.looks.active(runtime.staging.look.as_deref());
+    let layer_z = ambient_z(top_sprite_z(
+        sprites.iter().map(|transform| transform.translation.z),
+    ));
     for (entity, overlay, _, _) in &mut overlays {
         if wanted.contains(&overlay.name) {
             continue;
@@ -187,7 +190,7 @@ pub(crate) fn sync_ambient_loops(
             overlay.elapsed_ms
         };
         let frame = loop_frame(&overlay.motion, elapsed);
-        let next = ambient_transform(frame);
+        let next = ambient_transform(frame, layer_z);
         if *transform != next {
             *transform = next;
         }
@@ -240,7 +243,7 @@ pub(crate) fn sync_ambient_loops(
             },
             Mesh2d(quad),
             MeshMaterial2d(material),
-            ambient_transform(frame),
+            ambient_transform(frame, layer_z),
         ));
     }
 }

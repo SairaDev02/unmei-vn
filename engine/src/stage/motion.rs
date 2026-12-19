@@ -12,7 +12,7 @@ use crate::finding::{rules, Finding, Location};
 use crate::motion::{self, Easing, Keyframe};
 
 use super::caps;
-use super::description::{MoveTrack, Track, Tracks};
+use super::tracks::{MoveTrack, Track, Tracks};
 
 const UNKNOWN_PROPERTY: &str = "unknown property";
 const MISSING: &str = "missing";

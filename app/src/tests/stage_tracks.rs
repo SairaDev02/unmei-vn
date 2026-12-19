@@ -17,19 +17,9 @@ use crate::presentation::play::{
 use crate::settings::{Settings, SettingsState};
 
 fn stage_with(tracks: Tracks) -> Stage {
-    let reference = Stage::reference();
     Stage {
-        background: reference.background,
-        positions: reference.positions,
-        auto: reference.auto,
-        npcs: reference.npcs,
-        backgrounds: reference.backgrounds,
         tracks,
-        transitions: reference.transitions,
-        focus: reference.focus,
-        effects: reference.effects,
-        looks: reference.looks,
-        ambients: reference.ambients,
+        ..Stage::reference()
     }
 }
 

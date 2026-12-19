@@ -3,7 +3,6 @@
 //! system so each file stays within the source-size budget.
 
 use bevy::prelude::*;
-use unmei_engine::motion::sample;
 use unmei_engine::stage::{BackgroundFrame, BackgroundStyle, Stage, Treatment};
 
 use super::backgrounds::BackgroundFade;
@@ -43,12 +42,7 @@ pub(super) fn spawn_background(
     let keyframe = fade
         .as_ref()
         .map_or(unmei_engine::motion::Keyframe::REST, |fade| {
-            sample(
-                &fade.track.keyframes,
-                fade.track.duration_ms,
-                fade.track.easing,
-                0.0,
-            )
+            fade.track.frame_at(0.0)
         });
     let base_alpha = fade
         .as_ref()

@@ -12,8 +12,8 @@ use std::collections::BTreeMap;
 
 use crate::finding::{rules, Finding};
 
+use super::backgrounds::Treatment;
 use super::caps::MAX_LOOK_ENTRIES;
-use super::description::Treatment;
 use super::motion::{entries, push};
 use super::treatment::{self, RawTreatment};
 

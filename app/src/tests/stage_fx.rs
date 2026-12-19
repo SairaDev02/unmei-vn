@@ -332,7 +332,14 @@ fn a_colour_layer_stage_effect_flashes_the_full_stage_and_leaves_entities_still(
     assert_eq!(running(&app), 1);
 
     let (entity, transform, alpha) = layer(&mut app).expect("the colour layer is spawned");
-    assert_eq!(transform.translation, Vec3::new(0.0, 0.0, 100.0));
+    assert_eq!(
+        (transform.translation.x, transform.translation.y),
+        (0.0, 0.0)
+    );
+    assert!(
+        transform.translation.z > rest.ace.translation.z.max(rest.mira.translation.z),
+        "the colour layer draws above every sprite: {transform:?}"
+    );
     assert_eq!(transform.scale, Vec3::new(1280.0, 720.0, 1.0));
     assert!(
         close(alpha, 0.8),

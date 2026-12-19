@@ -10,7 +10,8 @@
 use crate::content::Speakers;
 use crate::runner::Wait;
 
-use super::description::{Color, Stage, Treatment};
+use super::backgrounds::{Color, Treatment};
+use super::description::Stage;
 
 /// The brightness and saturation a stage's `focus` gives the sprites that are
 /// not speaking (spec §6).

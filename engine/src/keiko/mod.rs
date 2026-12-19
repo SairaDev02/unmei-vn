@@ -10,6 +10,7 @@
 mod controls;
 mod model;
 mod parse;
+mod parse_expect;
 mod parse_step;
 mod text;
 mod validate;
@@ -25,6 +26,6 @@ pub use model::{
     StepLine, WriteTarget,
 };
 pub use parse::{parse_case, parse_duration, CASE_VERSION};
-pub use parse_step::SURFACES;
+pub use parse_expect::SURFACES;
 pub use text::{exact, normalize};
 pub use validate::{is_confined, parse_state_value, slot_of, validate, Facts};

@@ -17,6 +17,8 @@ mod frame;
 mod fx;
 mod interface;
 mod loops;
+mod placement;
+mod pose;
 mod reveal;
 mod sounds;
 mod staging;

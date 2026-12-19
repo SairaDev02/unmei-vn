@@ -104,13 +104,21 @@ fn a_pack_with_no_stage_folder_draws_todays_layout() {
         drawn
     };
     assert_eq!(
-        sprites,
+        sprites
+            .iter()
+            .map(|(x, y, _, scale)| (*x, *y, *scale))
+            .collect::<Vec<_>>(),
         [
-            (-240.0, -120.0, 1.0, Vec3::ONE),
-            (0.0, -120.0, 1.0, Vec3::ONE),
-            (240.0, -120.0, 1.0, Vec3::ONE),
+            (-240.0, -120.0, Vec3::ONE),
+            (0.0, -120.0, Vec3::ONE),
+            (240.0, -120.0, Vec3::ONE),
         ],
-        "three unplaced sprites stand 240 px apart at y = -120 on z = 1"
+        "three unplaced sprites stand 240 px apart at y = -120 at scale 1"
+    );
+    assert_eq!(sprites[0].2, 1.0, "layer 0 draws at z 1");
+    assert!(
+        sprites[0].2 < sprites[1].2 && sprites[1].2 < sprites[2].2,
+        "equal layers draw in NPC-id order: {sprites:?}"
     );
 }
 
@@ -170,15 +178,24 @@ fn each_of_the_five_positions_draws_at_its_own_placement() {
     app.world_mut()
         .run_system_once(crate::presentation::play::sync_staging_visuals)
         .expect("the staging sync runs");
+    let drawn = drawn_npcs(&mut app);
     assert_eq!(
-        drawn_npcs(&mut app),
+        drawn
+            .iter()
+            .map(|(x, y, _, scale)| (*x, *y, *scale))
+            .collect::<Vec<_>>(),
         [
-            (-480.0, -120.0, 1.0, Vec3::ONE),
-            (-240.0, -120.0, 1.0, Vec3::ONE),
-            (0.0, -120.0, 1.0, Vec3::ONE),
-            (240.0, -120.0, 1.0, Vec3::ONE),
-            (480.0, -120.0, 1.0, Vec3::ONE),
+            (-480.0, -120.0, Vec3::ONE),
+            (-240.0, -120.0, Vec3::ONE),
+            (0.0, -120.0, Vec3::ONE),
+            (240.0, -120.0, Vec3::ONE),
+            (480.0, -120.0, Vec3::ONE),
         ]
+    );
+    assert_eq!(drawn[0].2, 1.0, "layer 0 draws at z 1");
+    assert!(
+        drawn.windows(2).all(|pair| pair[0].2 < pair[1].2),
+        "the five sprites share layer 0 and draw in NPC-id order: {drawn:?}"
     );
 }
 
@@ -203,14 +220,22 @@ fn unplaced_sprites_are_arranged_among_themselves_around_placed_ones() {
     app.world_mut()
         .run_system_once(crate::presentation::play::sync_staging_visuals)
         .expect("the staging sync runs");
+    let drawn = drawn_npcs(&mut app);
     assert_eq!(
-        drawn_npcs(&mut app),
+        drawn
+            .iter()
+            .map(|(x, y, _, scale)| (*x, *y, *scale))
+            .collect::<Vec<_>>(),
         [
-            (-240.0, -120.0, 1.0, Vec3::ONE),
-            (-120.0, -120.0, 1.0, Vec3::ONE),
-            (120.0, -120.0, 1.0, Vec3::ONE),
+            (-240.0, -120.0, Vec3::ONE),
+            (-120.0, -120.0, Vec3::ONE),
+            (120.0, -120.0, Vec3::ONE),
         ],
         "ace is placed at left; mira and zed share the auto layout centred on 0"
+    );
+    assert!(
+        drawn[0].2 < drawn[1].2 && drawn[1].2 < drawn[2].2,
+        "placed and unplaced sprites on one layer still draw in NPC-id order: {drawn:?}"
     );
 }
 
@@ -234,17 +259,8 @@ fn a_plugins_placement_numbers_draw_the_sprite() {
     }; 5];
     placements[2] = custom;
     let stage = Stage {
-        background: Stage::reference().background,
         positions: Positions::new(placements),
-        auto: Stage::reference().auto,
-        npcs: BTreeMap::new(),
-        backgrounds: Stage::reference().backgrounds,
-        tracks: unmei_engine::stage::Tracks::NONE,
-        transitions: unmei_engine::stage::Transitions::empty(),
-        focus: None,
-        effects: unmei_engine::stage::Effects::empty(),
-        looks: unmei_engine::stage::Looks::empty(),
-        ambients: unmei_engine::stage::Ambients::empty(),
+        ..Stage::reference()
     };
     let staging = StagingState {
         background: None,
@@ -361,15 +377,23 @@ fn an_npcs_offset_is_added_at_every_position() {
     app.world_mut()
         .run_system_once(crate::presentation::play::sync_staging_visuals)
         .expect("the staging sync runs");
+    let drawn = drawn_npcs(&mut app);
     assert_eq!(
-        drawn_npcs(&mut app),
+        drawn
+            .iter()
+            .map(|(x, y, _, scale)| (*x, *y, *scale))
+            .collect::<Vec<_>>(),
         [
-            (-455.0, -135.0, 1.0, Vec3::ONE),
-            (-215.0, -135.0, 1.0, Vec3::ONE),
-            (25.0, -135.0, 1.0, Vec3::ONE),
-            (265.0, -135.0, 1.0, Vec3::ONE),
-            (505.0, -135.0, 1.0, Vec3::ONE),
+            (-455.0, -135.0, Vec3::ONE),
+            (-215.0, -135.0, Vec3::ONE),
+            (25.0, -135.0, Vec3::ONE),
+            (265.0, -135.0, Vec3::ONE),
+            (505.0, -135.0, Vec3::ONE),
         ]
+    );
+    assert!(
+        drawn.windows(2).all(|pair| pair[0].2 < pair[1].2),
+        "the offset moves the sprite without leaving layer 0's NPC-id order: {drawn:?}"
     );
 }
 

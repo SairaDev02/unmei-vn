@@ -406,7 +406,10 @@ fn the_toggle_effects_switch_ambient_overlays_and_the_look() {
     assert_eq!(drawn.len(), 1, "the ambient overlay is drawn");
     let (name, transform, (_, _, _, alpha)) = &drawn[0];
     assert_eq!(name, "rain");
-    assert_eq!(transform.translation.z, 10.0, "above sprites, below fx");
+    assert!(
+        transform.translation.z > npc(&mut app, "ace").translation.z,
+        "the ambient overlay draws above the sprites: {transform:?}"
+    );
     assert_eq!(transform.scale.x, 1280.0);
     assert_eq!(transform.scale.y, 720.0);
     assert!(close(*alpha, 0.5), "the first keyframe's opacity: {alpha}");

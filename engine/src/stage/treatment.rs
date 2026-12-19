@@ -5,7 +5,7 @@
 
 use crate::finding::{rules, Finding};
 
-use super::description::{Color, Treatment};
+use super::backgrounds::{Color, Treatment};
 use super::motion::push;
 
 /// One treatment's authored fields, each optional so an omitted field keeps

@@ -22,10 +22,11 @@ use crate::finding::{rules, Finding};
 use crate::motion::Keyframe;
 
 use super::ambients::Ambients;
+use super::backgrounds::Color;
 use super::caps::MAX_EFFECT_ENTRIES;
-use super::description::{Color, Track};
 use super::looks::Looks;
 use super::motion::{self, entries, keyframed, kind, push};
+use super::tracks::Track;
 
 /// What a `fx` entry does (stage plugin spec §8).
 #[derive(Clone, Debug, PartialEq, Eq)]

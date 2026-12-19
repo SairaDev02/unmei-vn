@@ -17,16 +17,15 @@ use crate::finding::{rules, Finding, Location};
 use crate::plugin_folder::Source;
 
 use super::ambients::{self, Ambients};
+use super::backgrounds::{BackgroundFrame, BackgroundStyle, Backgrounds, Fit};
 use super::caps::MAX_BACKGROUND_ENTRIES;
-use super::description::{
-    AutoArrangement, BackgroundFrame, BackgroundStyle, Backgrounds, Fit, Placement, Position,
-    Positions, Stage, Tracks,
-};
+use super::description::{AutoArrangement, Placement, Position, Positions, Stage};
 use super::effects::{self, Effects};
 use super::focus::Focus;
 use super::images;
 use super::looks::{self, Looks};
 use super::npcs::RawNpcEntry;
+use super::tracks::Tracks;
 use super::treatment::{self, RawColor, RawTreatment};
 use super::FOLDER;
 

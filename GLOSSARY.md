@@ -216,6 +216,22 @@ _Avoid_: filter, palette, color theme
 A named looping PNG overlay in a stage plugin's `ambients` map, drawn above the sprites and below the text box on a period of at least 400 ms. It runs while a background that lists it shows or after an `ambient_on` effect until an `ambient_off`, runs on real time, and is held at its first keyframe while Reduce motion is on.
 _Avoid_: weather effect, particle layer, background animation
 
+**Idle loop**:
+One NPC's `idle` loop in a stage plugin's `npcs` entry: a UI-plugin loop that poses that NPC's sprite while the sprite is on stage, on the period, keyframes and easing a loop states, and held at its first keyframe while Reduce motion is on.
+_Avoid_: idle animation, breathing loop, blink loop
+
+**Sprite track**:
+One of the three one-shot tracks a stage plugin defines for sprites: `appear` plays when a sprite first enters the stage and must end at rest, `hide` starts at rest and removes the sprite at its end, and `move` slides a placed sprite to its new position. Each is evenly spaced keyframes with a duration and a `linear` or `ease-in-out` easing; a pose change stays instant, and a key press, text skip and Reduce motion cut the track to its end.
+_Avoid_: sprite animation, sprite effect, tween
+
+**Transition**:
+A named pair of tracks in a stage plugin's `transitions` map: `from` plays on the outgoing background and `to` on the incoming one, with the stage's clear colour behind both. `bg <id> with <name>` picks one, `bg <id>` uses `default_transition`, and an unknown name is `stage.transition.unknown`.
+_Avoid_: background fade, crossfade, wipe
+
+**Speaker focus**:
+A stage plugin's optional `focus` entry: the brightness and saturation the sprites that are not speaking draw with while a say-line whose speaker matches a sprite on stage is shown. Narration, an unmatched speaker, a choice and every menu leave every sprite unfocused, and the reference stage has no focus.
+_Avoid_: dimming, highlight, active speaker
+
 ### Failures
 
 **Dev mode**:

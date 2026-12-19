@@ -12,8 +12,9 @@ use crate::content::{Line, Pack, Scene};
 use crate::finding::{rules, Finding, Location};
 
 use super::caps::MAX_TRANSITION_ENTRIES;
-use super::description::{Stage, Track, Transition, Transitions};
+use super::description::Stage;
 use super::motion;
+use super::tracks::{Track, Transition, Transitions};
 
 /// Parse the `transitions` map and the `default_transition` naming one of its
 /// entries. A `default_transition` naming no entry is `stage.transition.unknown`,
