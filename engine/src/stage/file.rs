@@ -21,7 +21,9 @@ use super::description::{
     AutoArrangement, BackgroundFrame, BackgroundStyle, Backgrounds, Color, Fit, Placement,
     Position, Positions, Stage, Tracks, Treatment,
 };
+use super::focus::Focus;
 use super::images;
+use super::npcs::RawNpcEntry;
 use super::FOLDER;
 
 /// The stage file, relative to the plugin folder.
@@ -51,7 +53,20 @@ struct RawStage {
     positions: BTreeMap<String, RawPlacement>,
     auto: RawAuto,
     #[serde(default)]
+    npcs: BTreeMap<String, RawNpcEntry>,
+    #[serde(default)]
     backgrounds: BTreeMap<String, RawBackground>,
+    #[serde(default, deserialize_with = "some")]
+    focus: Option<RawFocus>,
+}
+
+/// The `focus` entry as the file writes it: the brightness and saturation the
+/// sprites that are not speaking draw with (spec §6).
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawFocus {
+    brightness: f32,
+    saturation: f32,
 }
 
 /// One `backgrounds` entry as the file writes it: either empty `()`, which is
@@ -169,7 +184,9 @@ pub(super) fn check(source: &dyn Source, findings: &mut Vec<Finding>) -> Option<
         }
     };
     let positions = positions(&raw.positions, &file, findings)?;
+    let npcs = super::npcs::map(raw.npcs, &file, findings)?;
     let backgrounds = backgrounds(&raw.backgrounds, source, &file, findings);
+    let focus = focus_entry(raw.focus.as_ref(), &file, findings)?;
     let tracks = match track_value {
         Some(value) => super::motion::parse(value, &file, findings),
         None => Some(Tracks::NONE),
@@ -183,9 +200,41 @@ pub(super) fn check(source: &dyn Source, findings: &mut Vec<Finding>) -> Option<
             scale: raw.auto.scale,
             layer: raw.auto.layer,
         },
+        npcs,
         backgrounds: backgrounds?,
         tracks: tracks?,
+        focus,
     })
+}
+
+/// The optional `focus` entry: both values must be finite numbers (spec §6).
+fn focus_entry(
+    raw: Option<&RawFocus>,
+    file: &str,
+    findings: &mut Vec<Finding>,
+) -> Option<Option<Focus>> {
+    let Some(raw) = raw else {
+        return Some(None);
+    };
+    let mut valid = true;
+    for (name, value) in [
+        ("brightness", raw.brightness),
+        ("saturation", raw.saturation),
+    ] {
+        if !value.is_finite() {
+            findings.push(field_finding(
+                file,
+                &format!("focus.{name}"),
+                rules::STAGE_PARSE,
+                format!("expected a finite number, found {value}"),
+            ));
+            valid = false;
+        }
+    }
+    valid.then_some(Some(Focus {
+        brightness: raw.brightness,
+        saturation: raw.saturation,
+    }))
 }
 
 /// Read every `backgrounds` entry, reporting each bad field at its own path.

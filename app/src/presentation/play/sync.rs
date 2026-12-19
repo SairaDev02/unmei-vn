@@ -9,7 +9,9 @@ use super::super::assets::{audio_asset_path, background_asset_path, AssetWatch};
 use super::super::stage::{BackgroundVignette, StageImages, StageMaterial, StageQuad};
 use super::blips::{self, BlipClock};
 use super::reveal::{line_speed, TextReveal};
-use super::staging::{despawn_backgrounds, remove_material, spawn_background, StageDraw};
+use super::staging::{
+    apply_sprite_focus, despawn_backgrounds, remove_material, spawn_background, StageDraw,
+};
 use super::state::{
     AppliedAudio, AppliedVisuals, AppliedVolume, BackgroundSprite, Bgm, NpcSprite, Sfx,
     StagePositionsPreview,
@@ -34,7 +36,11 @@ pub(crate) struct StageAssets<'w> {
 }
 
 /// Rebuild background + NPC sprite entities whenever the staging snapshot changes.
-#[allow(clippy::too_many_arguments)]
+#[allow(
+    clippy::too_many_arguments,
+    clippy::type_complexity,
+    reason = "one staging sync reads every draw input and both sprite query shapes through one exclusive ParamSet"
+)]
 pub(crate) fn sync_staging_visuals(
     mut commands: Commands,
     runtime: Res<Runtime>,
@@ -50,17 +56,20 @@ pub(crate) fn sync_staging_visuals(
     asset_server: Res<AssetServer>,
     mut assets: StageAssets,
     backgrounds: Query<(Entity, Option<&MeshMaterial2d<StageMaterial>>), With<BackgroundSprite>>,
-    mut npcs: Query<
-        (
-            Entity,
-            &mut NpcSprite,
-            &mut Transform,
-            Option<&mut Sprite>,
-            Option<&mut StageQuad>,
-            Option<&MeshMaterial2d<StageMaterial>>,
-        ),
-        With<NpcSprite>,
-    >,
+    mut npc_queries: ParamSet<(
+        Query<
+            (
+                Entity,
+                &mut NpcSprite,
+                &mut Transform,
+                Option<&mut Sprite>,
+                Option<&mut StageQuad>,
+                Option<&MeshMaterial2d<StageMaterial>>,
+            ),
+            With<NpcSprite>,
+        >,
+        Query<(&NpcSprite, &MeshMaterial2d<StageMaterial>)>,
+    )>,
     vignettes: Query<&MeshMaterial2d<StageMaterial>, With<BackgroundVignette>>,
 ) {
     let mut draw = match (
@@ -83,14 +92,18 @@ pub(crate) fn sync_staging_visuals(
     // bookkeeping is reset so entering play rebuilds them.
     if menu.as_deref().is_some_and(MenuState::title_surface_up) {
         despawn_backgrounds(&mut commands, &mut draw, &backgrounds, &vignettes);
-        for (entity, _, _, _, _, material) in npcs.iter_mut() {
-            remove_material(&mut draw, material);
-            commands.entity(entity).despawn();
+        {
+            let mut npcs = npc_queries.p0();
+            for (entity, _, _, _, _, material) in npcs.iter_mut() {
+                remove_material(&mut draw, material);
+                commands.entity(entity).despawn();
+            }
         }
         applied.bg = None;
         applied.sprites.clear();
         applied.sprite_positions.clear();
         applied.preview = None;
+        applied.speaking = None;
         applied.force = false;
         applied.initialized = false;
         return;
@@ -103,6 +116,19 @@ pub(crate) fn sync_staging_visuals(
             reference = Stage::reference();
             &reference
         }
+    };
+    let speaking = if positions_preview.is_none() && !menu.as_deref().is_some_and(|menu| menu.open)
+    {
+        let speakers = unmei_engine::Speakers::new(&runtime.runner.pack().npcs);
+        stage
+            .speaking_sprite(
+                &speakers,
+                runtime.runner.wait(),
+                runtime.staging.sprites.keys().map(String::as_str),
+            )
+            .map(str::to_string)
+    } else {
+        None
     };
     let want_bg = runtime.staging.background.clone();
     if applied.force || applied.bg != want_bg {
@@ -147,23 +173,34 @@ pub(crate) fn sync_staging_visuals(
     let finish_running = track_requests
         .as_deref_mut()
         .is_some_and(StageTrackRequests::take_finish_running);
-    tracks::sync_npc_visuals(
-        &mut commands,
-        &runtime,
-        stage,
-        positions_preview.as_deref(),
-        &mut applied,
-        &mut watch,
-        &asset_server,
-        &mut draw,
-        time.as_deref(),
-        skip.as_deref().is_some_and(SkipState::is_on),
-        settings
-            .as_deref()
-            .is_some_and(SettingsState::reduce_motion),
-        finish_running,
-        &mut npcs,
-    );
+    {
+        let mut npcs = npc_queries.p0();
+        tracks::sync_npc_visuals(
+            &mut commands,
+            &runtime,
+            stage,
+            positions_preview.as_deref(),
+            speaking.as_deref(),
+            &mut applied,
+            &mut watch,
+            &asset_server,
+            &mut draw,
+            time.as_deref(),
+            skip.as_deref().is_some_and(SkipState::is_on),
+            settings
+                .as_deref()
+                .is_some_and(SettingsState::reduce_motion),
+            finish_running,
+            &mut npcs,
+        );
+    }
+    if applied.speaking != speaking {
+        if let Some(draw) = draw.as_mut() {
+            let sprites = npc_queries.p1();
+            apply_sprite_focus(draw.materials, &sprites, stage, speaking.as_deref());
+        }
+        applied.speaking = speaking;
+    }
     applied.force = false;
 }
 

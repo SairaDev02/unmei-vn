@@ -19,8 +19,10 @@
 mod caps;
 mod description;
 mod file;
+mod focus;
 mod images;
 mod motion;
+mod npcs;
 mod positions;
 
 use std::collections::BTreeSet;
@@ -37,10 +39,12 @@ pub use self::caps::{
 };
 pub use self::description::{
     AutoArrangement, BackgroundFrame, BackgroundStyle, Backgrounds, Color, Fit, MoveTrack,
-    Placement, Position, Positions, Stage, Track, Tracks, Treatment, SPRITE_Z_BASE, STAGE_HEIGHT,
-    STAGE_WIDTH,
+    NpcEntry, Offset, Placement, Position, Positions, Stage, Track, Tracks, Treatment,
+    SPRITE_Z_BASE, STAGE_HEIGHT, STAGE_WIDTH,
 };
 pub use self::file::FORMAT_VERSION;
+pub use self::focus::Focus;
+pub use self::npcs::npc_findings;
 pub use self::positions::position_findings;
 pub use crate::plugin_folder::{MemorySource, Source};
 
@@ -67,6 +71,10 @@ pub const FOLDER: Folder = Folder::new(
 /// the stage plugin's alone; the pack still plays and the UI plugin still
 /// loads.
 #[derive(Clone, Debug, PartialEq)]
+#[allow(
+    clippy::large_enum_variant,
+    reason = "the loaded stage description is the common value and keeps its direct access"
+)]
 pub enum StageOutcome {
     /// The pack has no `stage/` folder, which is not a failure.
     Absent,

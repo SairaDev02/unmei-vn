@@ -1,11 +1,13 @@
 use super::*;
 
+use std::collections::HashMap;
 use std::time::Duration;
 
 use bevy::ecs::system::RunSystemOnce;
 use bevy::math::EulerRot;
 use unmei_engine::motion::{Easing, Keyframe};
-use unmei_engine::stage::{MoveTrack, Placement, Stage, Track, Tracks};
+use unmei_engine::runner::Wait;
+use unmei_engine::stage::{Focus, MoveTrack, Placement, Positions, Stage, Track, Tracks};
 
 use crate::core::{SkipState, StageLook};
 use crate::menu::MenuView;
@@ -20,8 +22,10 @@ fn stage_with(tracks: Tracks) -> Stage {
         background: reference.background,
         positions: reference.positions,
         auto: reference.auto,
+        npcs: reference.npcs,
         backgrounds: reference.backgrounds,
         tracks,
+        focus: reference.focus,
     }
 }
 
@@ -62,6 +66,9 @@ fn track_app(stage: Stage, staging: StagingState) -> App {
             ..default()
         })
         .init_asset::<Image>()
+        .init_asset::<Mesh>()
+        .init_asset::<crate::presentation::stage::StageMaterial>()
+        .init_resource::<crate::presentation::stage::StageImages>()
         .init_asset::<bevy_kira_audio::AudioSource>()
         .insert_resource(Runtime {
             runner: ScriptRunner::new(loaded.pack),
@@ -78,6 +85,7 @@ fn track_app(stage: Stage, staging: StagingState) -> App {
         .init_resource::<SkipState>()
         .insert_resource(SettingsState::new(root, Settings::default()))
         .insert_resource(StageLook(stage));
+    preload_sprite_images(&mut app);
     app
 }
 
@@ -94,12 +102,16 @@ fn play_control_app(stage: Stage) -> (App, tempfile::TempDir) {
             ..default()
         })
         .init_asset::<Image>()
+        .init_asset::<Mesh>()
+        .init_asset::<crate::presentation::stage::StageMaterial>()
+        .init_resource::<crate::presentation::stage::StageImages>()
         .init_resource::<ButtonInput<KeyCode>>()
         .init_resource::<ButtonInput<MouseButton>>()
         .init_resource::<AssetWatch>()
         .insert_resource(RuntimeConfig::new(root, None).with_dev_mode(true))
         .add_plugins(RuntimeCorePlugin);
     app.update();
+    preload_sprite_images(&mut app);
     enter_play(&mut app);
     app.world_mut().resource_mut::<StageLook>().0 = stage;
     (app, dir)
@@ -118,6 +130,42 @@ fn advance(app: &mut App, seconds: f32) {
     sync(app);
 }
 
+const TEST_IMAGE_SIDE: f32 = 16.0;
+
+fn test_sprite_image() -> Image {
+    use bevy::asset::RenderAssetUsages;
+    use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
+    Image::new(
+        Extent3d {
+            width: TEST_IMAGE_SIDE as u32,
+            height: TEST_IMAGE_SIDE as u32,
+            depth_or_array_layers: 1,
+        },
+        TextureDimension::D2,
+        vec![255; (TEST_IMAGE_SIDE as usize) * (TEST_IMAGE_SIDE as usize) * 4],
+        TextureFormat::Rgba8UnormSrgb,
+        RenderAssetUsages::default(),
+    )
+}
+
+fn preload_sprite_images(app: &mut App) {
+    let paths = [
+        "sprites/ace/neutral.png",
+        "sprites/ace/happy.png",
+        "sprites/mira/neutral.png",
+    ];
+    let handles: Vec<Handle<Image>> = {
+        let server = app.world().resource::<AssetServer>();
+        paths.iter().map(|path| server.load(*path)).collect()
+    };
+    let mut images = app.world_mut().resource_mut::<Assets<Image>>();
+    for handle in handles {
+        images
+            .insert(&handle, test_sprite_image())
+            .expect("the test image inserts");
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Drawn {
     x: f32,
@@ -128,16 +176,38 @@ struct Drawn {
 }
 
 fn drawn(app: &mut App, npc_id: &str) -> Option<Drawn> {
-    let world = app.world_mut();
-    let mut query = world.query::<(&NpcSprite, &Sprite, &Transform)>();
-    query.iter(world).find_map(|(npc, sprite, transform)| {
-        (npc.npc_id() == npc_id).then(|| Drawn {
-            x: transform.translation.x,
-            y: transform.translation.y,
-            scale: transform.scale.x,
-            rotation_deg: transform.rotation.to_euler(EulerRot::XYZ).2.to_degrees(),
-            alpha: sprite.color.alpha(),
-        })
+    let row = {
+        let world = app.world_mut();
+        let mut query = world.query::<(
+            &NpcSprite,
+            &Transform,
+            &MeshMaterial2d<crate::presentation::stage::StageMaterial>,
+        )>();
+        query
+            .iter(world)
+            .find(|(npc, ..)| npc.npc_id() == npc_id)
+            .map(|(_, transform, material)| {
+                (
+                    transform.translation.x,
+                    transform.translation.y,
+                    transform.scale.x,
+                    transform.rotation.to_euler(EulerRot::XYZ).2.to_degrees(),
+                    material.0.id(),
+                )
+            })
+    }?;
+    let (x, y, scaled_side, rotation_deg, material_id) = row;
+    let alpha = app
+        .world()
+        .resource::<Assets<crate::presentation::stage::StageMaterial>>()
+        .get(material_id)
+        .map_or(1.0, |material| material.tint.alpha());
+    Some(Drawn {
+        x,
+        y,
+        scale: scaled_side / TEST_IMAGE_SIDE,
+        rotation_deg,
+        alpha,
     })
 }
 
@@ -378,11 +448,11 @@ fn a_pose_change_swaps_instantly_without_a_move() {
     };
     let before_image = {
         let world = app.world_mut();
-        let mut query = world.query::<(&NpcSprite, &Sprite)>();
+        let mut query = world.query::<(&NpcSprite, &crate::presentation::stage::StageQuad)>();
         query
             .iter(world)
             .find(|(npc, _)| npc.npc_id() == "ace")
-            .map(|(_, sprite)| sprite.image.clone())
+            .map(|(_, quad)| quad.image.clone())
             .expect("ace has an image")
     };
 
@@ -393,12 +463,34 @@ fn a_pose_change_swaps_instantly_without_a_move() {
         .insert("ace".to_string(), "happy".to_string());
     sync(&mut app);
 
-    let world = app.world_mut();
-    let mut query = world.query::<(Entity, &NpcSprite, &Sprite, &Transform)>();
-    let (entity, npc, sprite, transform) = query
-        .iter(world)
-        .find(|(_, npc, _, _)| npc.npc_id() == "ace")
-        .expect("ace stays drawn");
+    let (entity, npc, quad_image, texture, transform_xy) = {
+        let world = app.world_mut();
+        let mut query = world.query::<(
+            Entity,
+            &NpcSprite,
+            &crate::presentation::stage::StageQuad,
+            &MeshMaterial2d<crate::presentation::stage::StageMaterial>,
+            &Transform,
+        )>();
+        let (found_entity, found_npc, image, material_id, found_xy) = query
+            .iter(world)
+            .find(|(_, npc, ..)| npc.npc_id() == "ace")
+            .map(|(entity, npc, quad, material, transform)| {
+                (
+                    entity,
+                    npc,
+                    quad.image.clone(),
+                    material.0.id(),
+                    (transform.translation.x, transform.translation.y),
+                )
+            })
+            .expect("ace stays drawn");
+        let texture = world
+            .resource::<Assets<crate::presentation::stage::StageMaterial>>()
+            .get(material_id)
+            .map(|material| material.texture.clone());
+        (found_entity, found_npc, image, texture, found_xy)
+    };
     assert_eq!(entity, before_entity, "the entity is not rebuilt");
     assert_eq!(npc.pose(), "happy");
     assert_eq!(
@@ -411,11 +503,9 @@ fn a_pose_change_swaps_instantly_without_a_move() {
             flip: false,
         }
     );
-    assert_ne!(sprite.image, before_image);
-    assert_eq!(
-        (transform.translation.x, transform.translation.y),
-        (-240.0, -120.0)
-    );
+    assert_ne!(quad_image, before_image);
+    assert_eq!(texture, Some(quad_image));
+    assert_eq!(transform_xy, (-240.0, -120.0));
     assert!(!npc.is_animating());
 }
 
@@ -684,4 +774,128 @@ fn a_load_and_a_title_rebuild_show_end_states_without_replaying_tracks() {
         !has_animation(&mut app, "ace"),
         "returning to play draws the end state without a new appear track"
     );
+}
+
+#[test]
+fn track_pose_composes_with_focus_treatment_and_placement_flip_on_material_quads() {
+    let mut placements = [Placement {
+        x: 0.0,
+        y: -120.0,
+        scale: 1.0,
+        layer: 0,
+        flip: false,
+    }; 5];
+    placements[2] = Placement {
+        x: 120.0,
+        y: -140.0,
+        scale: 1.0,
+        layer: 1,
+        flip: true,
+    };
+    let stage = Stage {
+        positions: Positions::new(placements),
+        focus: Some(Focus {
+            brightness: 0.5,
+            saturation: 0.25,
+        }),
+        tracks: Tracks {
+            appear: Some(appear_track()),
+            hide: None,
+            move_track: None,
+        },
+        ..Stage::reference()
+    };
+    let mut app = track_app(stage, staging(None, &[], &[]));
+    sync(&mut app);
+    {
+        let mut runtime = app.world_mut().resource_mut::<Runtime>();
+        runtime
+            .runner
+            .restore_position(
+                "first_meeting".to_string(),
+                1,
+                HashMap::new(),
+                Some(Wait::Say {
+                    speaker: "Ace".to_string(),
+                    text: "a line".to_string(),
+                }),
+            )
+            .expect("the demo pack has its entry scene");
+        runtime
+            .staging
+            .sprites
+            .insert("ace".to_string(), "neutral".to_string());
+        runtime
+            .staging
+            .sprites
+            .insert("mira".to_string(), "neutral".to_string());
+        runtime
+            .staging
+            .sprite_positions
+            .insert("ace".to_string(), "center".to_string());
+        runtime
+            .staging
+            .sprite_positions
+            .insert("mira".to_string(), "center".to_string());
+    }
+    sync(&mut app);
+
+    let spoke = drawn(&mut app, "ace").expect("ace is drawn");
+    assert_eq!(
+        spoke,
+        Drawn {
+            x: 80.0,
+            y: -120.0,
+            scale: 0.5,
+            rotation_deg: 90.0,
+            alpha: 0.0,
+        }
+    );
+    let other = drawn(&mut app, "mira").expect("mira is drawn");
+    assert_eq!(
+        other,
+        Drawn {
+            x: 80.0,
+            y: -120.0,
+            scale: 0.5,
+            rotation_deg: 90.0,
+            alpha: 0.0,
+        }
+    );
+
+    let material = |app: &mut App, npc_id: &str| -> (bool, f32, f32, f32) {
+        let world = app.world_mut();
+        let mut query = world.query::<(
+            &NpcSprite,
+            &crate::presentation::stage::StageQuad,
+            &MeshMaterial2d<crate::presentation::stage::StageMaterial>,
+        )>();
+        let (flip, id) = query
+            .iter(world)
+            .find(|(npc, ..)| npc.npc_id() == npc_id)
+            .map(|(_, quad, material)| {
+                let flip = match quad.kind {
+                    crate::presentation::stage::QuadKind::Sprite { flip, .. } => flip,
+                    _ => panic!("sprite quad"),
+                };
+                (flip, material.0.id())
+            })
+            .expect("sprite drawn");
+        let drawn = world
+            .resource::<Assets<crate::presentation::stage::StageMaterial>>()
+            .get(id)
+            .expect("sprite material");
+        (flip, drawn.brightness, drawn.saturation, drawn.tint.alpha())
+    };
+    assert_eq!(material(&mut app, "ace"), (true, 1.0, 1.0, 0.0));
+    assert_eq!(material(&mut app, "mira"), (true, 0.5, 0.25, 0.0));
+
+    advance(&mut app, 0.2);
+    let other = drawn(&mut app, "mira").expect("mira is drawn");
+    assert!((other.x - 100.0).abs() < 1e-4, "{other:?}");
+    assert!((other.y - (-130.0)).abs() < 1e-4, "{other:?}");
+    assert!((other.scale - 0.75).abs() < 1e-4, "{other:?}");
+    assert!((other.rotation_deg - 45.0).abs() < 1e-3, "{other:?}");
+    assert!((other.alpha - 0.5).abs() < 1e-4, "{other:?}");
+    assert_eq!(material(&mut app, "mira"), (true, 0.5, 0.25, 0.5));
 }

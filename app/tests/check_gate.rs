@@ -596,6 +596,12 @@ const EXPECTATIONS: &[Expectation] = &[
         findings: &[("scenes/main.unmei", "stage.position.shared")],
     },
     Expectation {
+        pack: "stage-npc-unknown",
+        errors: 0,
+        warnings: 1,
+        findings: &[("stage/stage.ron", "stage.npc.unknown")],
+    },
+    Expectation {
         pack: "stage-motion-rest",
         errors: 1,
         warnings: 0,
@@ -1105,6 +1111,7 @@ fn two_runs_over_the_same_pack_give_byte_identical_json() {
         "stage-cap",
         "stage-image-format",
         "stage-path-escape",
+        "stage-npc-unknown",
         "stage-background-unknown",
         "stage-position-shared",
         "stage-motion-rest",

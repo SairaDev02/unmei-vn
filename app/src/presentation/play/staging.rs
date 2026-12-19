@@ -4,9 +4,9 @@
 
 use bevy::prelude::*;
 
-use super::state::BackgroundSprite;
+use super::state::{BackgroundSprite, NpcSprite};
 use crate::presentation::stage::{BackgroundVignette, StageImages, StageMaterial, StageQuad};
-use unmei_engine::stage::{BackgroundFrame, BackgroundStyle};
+use unmei_engine::stage::{BackgroundFrame, BackgroundStyle, Stage};
 
 /// The z the vignette overlay draws at: above the background's z = 0 and below
 /// every sprite layer's z = 1.
@@ -86,5 +86,24 @@ pub(super) fn spawn_background(
                 Transform::from_xyz(0.0, 0.0, VIGNETTE_Z),
             ));
         });
+    }
+}
+
+/// Write the speaker-focus treatment into every drawn sprite's material in
+/// place, so a changed speaking line never rebuilds a sprite entity or asset
+/// (stage plugin spec §6).
+pub(super) fn apply_sprite_focus(
+    materials: &mut Assets<StageMaterial>,
+    sprites: &Query<(&NpcSprite, &MeshMaterial2d<StageMaterial>)>,
+    stage: &Stage,
+    speaking: Option<&str>,
+) {
+    for (sprite, material) in sprites {
+        let Some(mut drawn) = materials.get_mut(&material.0) else {
+            continue;
+        };
+        let treatment = stage.sprite_treatment(&sprite.npc_id, speaking);
+        drawn.brightness = treatment.brightness;
+        drawn.saturation = treatment.saturation;
     }
 }

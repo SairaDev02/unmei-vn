@@ -39,6 +39,8 @@ impl StageTrackRequests {
     }
 }
 
+type HidingSprites = BTreeMap<String, Vec<(Entity, Option<Handle<StageMaterial>>)>>;
+
 /// One sprite's running track.
 #[derive(Clone, Debug)]
 pub(super) enum SpriteAnimation {
@@ -270,7 +272,7 @@ pub(super) fn resolved_placements(
     let mut placements = BTreeMap::new();
     for npc_id in staging.sprites.keys() {
         let placement = match positioned(npc_id) {
-            Some(position) => stage.placement(position),
+            Some(position) => stage.placed(npc_id, position),
             None => {
                 let placement = stage.arranged(unplaced_index, unplaced);
                 unplaced_index += 1;
@@ -282,6 +284,10 @@ pub(super) fn resolved_placements(
     placements
 }
 
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the spawn carries the command, draw assets, identity, placement, image, animation and focus treatment in one place"
+)]
 fn spawn_sprite(
     commands: &mut Commands,
     draw: &mut Option<StageDraw>,
@@ -290,6 +296,7 @@ fn spawn_sprite(
     placement: Placement,
     image: Handle<Image>,
     animation: Option<SpriteAnimation>,
+    treatment: Treatment,
 ) {
     let npc = NpcSprite {
         npc_id: npc_id.to_string(),
@@ -302,7 +309,7 @@ fn spawn_sprite(
     let rotation = Quat::from_rotation_z(drawn.rotation_deg.to_radians());
     if let Some(draw) = draw.as_mut() {
         let quad_mesh = draw.cache.quad(draw.meshes);
-        let mut material = StageMaterial::new(image.clone(), Treatment::NEUTRAL);
+        let mut material = StageMaterial::new(image.clone(), treatment);
         material.tint = material.tint.with_alpha(drawn.opacity);
         let mut quad = StageQuad::sprite(image.clone(), drawn.scale, drawn.flip);
         let mut transform = Transform::from_xyz(drawn.x, drawn.y, drawn.z).with_rotation(rotation);
@@ -330,6 +337,10 @@ fn spawn_sprite(
     }
 }
 
+#[allow(
+    clippy::type_complexity,
+    reason = "the query is the one sprite query shape shared by the track sync helpers"
+)]
 fn despawn_all(
     commands: &mut Commands,
     draw: &mut Option<StageDraw>,
@@ -351,6 +362,10 @@ fn despawn_all(
     }
 }
 
+#[allow(
+    clippy::type_complexity,
+    reason = "the query is the one sprite query shape shared by the track sync helpers"
+)]
 fn advance_animations(
     npcs: &mut Query<
         (
@@ -419,6 +434,7 @@ fn advance_animations(
 
 #[allow(
     clippy::too_many_arguments,
+    clippy::type_complexity,
     reason = "each parameter is a distinct fact the sprite sync reads: the staging snapshot, the stage description, the presentation caches, asset loading and the cut conditions"
 )]
 pub(super) fn sync_npc_visuals(
@@ -426,6 +442,7 @@ pub(super) fn sync_npc_visuals(
     runtime: &Runtime,
     stage: &Stage,
     preview: Option<&StagePositionsPreview>,
+    speaking: Option<&str>,
     applied: &mut AppliedVisuals,
     watch: &mut AssetWatch,
     asset_server: &AssetServer,
@@ -469,9 +486,10 @@ pub(super) fn sync_npc_visuals(
                         draw,
                         &preview.npc_id,
                         &preview.pose,
-                        stage.placement(position),
+                        stage.placed(&preview.npc_id, position),
                         image.clone(),
                         None,
+                        stage.sprite_treatment(&preview.npc_id, speaking),
                     );
                 }
             }
@@ -497,7 +515,16 @@ pub(super) fn sync_npc_visuals(
                 FailureRow::SpriteAsset,
                 sprite_asset_path(npc_id, pose),
             ) {
-                spawn_sprite(commands, draw, npc_id, pose, placement, image, None);
+                spawn_sprite(
+                    commands,
+                    draw,
+                    npc_id,
+                    pose,
+                    placement,
+                    image,
+                    None,
+                    stage.sprite_treatment(npc_id, speaking),
+                );
             }
         }
         applied.sprites = runtime.staging.sprites.clone();
@@ -515,8 +542,7 @@ pub(super) fn sync_npc_visuals(
 
     let placements = resolved_placements(stage, &runtime.staging);
     let mut active: BTreeMap<String, Entity> = BTreeMap::new();
-    let mut hiding: BTreeMap<String, Vec<(Entity, Option<Handle<StageMaterial>>)>> =
-        BTreeMap::new();
+    let mut hiding = HidingSprites::new();
     for (entity, npc, _, _, _, material) in npcs.iter_mut() {
         if despawn.contains(&entity) {
             continue;
@@ -650,7 +676,14 @@ pub(super) fn sync_npc_visuals(
                 None
             };
             spawn_sprite(
-                commands, draw, npc_id, new_pose, placement, image, animation,
+                commands,
+                draw,
+                npc_id,
+                new_pose,
+                placement,
+                image,
+                animation,
+                stage.sprite_treatment(npc_id, speaking),
             );
         }
     }

@@ -136,6 +136,7 @@ Every finding the loader, the check and the preview produce carries one id from 
 | `stage.path.escape` | error | A path in `stage/` that resolves outside it: it names `..`, is absolute, or is a link out of the folder or out of the pack ([stage plugin spec §11](stage-plugin-spec.md#11-confinement-and-caps)). |
 | `stage.cap` | error | A §11 cap exceeded: the files in `stage/`, one file's size, the folder's total, or an image over 4096 px on a side ([stage plugin spec §11](stage-plugin-spec.md#11-confinement-and-caps)). |
 | `stage.image.format` | error | A file in `stage/` that is not a PNG: another extension, or a `.png` whose bytes are not PNG ([stage plugin spec §11](stage-plugin-spec.md#11-confinement-and-caps)). |
+| `stage.npc.unknown` | warning | An `npcs` key that names no NPC in the pack ([stage plugin spec §2](stage-plugin-spec.md#2-positions-and-arrangement-s2), [§13](stage-plugin-spec.md#13-rule-ids)). |
 | `stage.background.unknown` | warning | A `backgrounds` key no script's `bg <id>` uses ([stage plugin spec §5](stage-plugin-spec.md#5-backgrounds-s3), [§13](stage-plugin-spec.md#13-rule-ids)). |
 | `stage.position.shared` | warning | Two sprites placed at one position in a straight run (no label, jump, `if` or `choice` between them) ([stage plugin spec §2](stage-plugin-spec.md#2-positions-and-arrangement-s2), [§13](stage-plugin-spec.md#13-rule-ids)). |
 | `stage.motion.rest` | error | A track that must end or start at rest does not: `appear` ends at rest and `hide` starts at rest ([stage plugin spec §7](stage-plugin-spec.md#7-tracks-appear-hide-and-move-s5), [§13](stage-plugin-spec.md#13-rule-ids)). |
@@ -145,7 +146,7 @@ The `author.*` ids are the authoring profile's, and each profile ticket adds its
 
 The `ui.*` ids are the UI plugin's, and each plugin ticket adds its family's ids here as it builds them ([UI plugin spec §8](ui-plugin-spec.md#8-findings-and-the-plugin-outcome-r14-r15-r21)). *(Amended 2026-12-17: every `ui.sound.*` and `ui.speaker.*` id is built and this table is the set `--check` reports, with the `ui.cap` and `ui.parse` additions above; [sounds and speaker style spec §11](ui-sounds-speaker-style-spec.md#11-rule-ids).)*
 
-The `stage.*` ids are the stage plugin's, and each stage ticket adds its family's ids here as it builds them ([stage plugin spec §13](stage-plugin-spec.md#13-rule-ids)). The ten above are the folder's rules, `stage.background.unknown` is the `backgrounds` map's warning, the position rules are the placements' and the motion rules are the tracks'; the effect, transition, look and ambient families join them with the later tickets.
+The `stage.*` ids are the stage plugin's, and each stage ticket adds its family's ids here as it builds them ([stage plugin spec §13](stage-plugin-spec.md#13-rule-ids)). The ten above are the folder's and motion rules, `stage.npc.unknown` and `stage.background.unknown` are the `npcs` and `backgrounds` maps' warnings, and `stage.position.shared` is the placements' warning; the effect, transition, look and ambient families join them with the later tickets.
 
 A `.keiko` case reports Keiko's own ids ([Keiko spec §10.2](keiko-spec.md#102-rule-ids)) as errors (§7).
 

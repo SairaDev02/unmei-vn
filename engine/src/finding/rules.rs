@@ -91,6 +91,7 @@ pub const STAGE_VERSION: &str = "stage.version";
 pub const STAGE_PATH_ESCAPE: &str = "stage.path.escape";
 pub const STAGE_CAP: &str = "stage.cap";
 pub const STAGE_IMAGE_FORMAT: &str = "stage.image.format";
+pub const STAGE_NPC_UNKNOWN: &str = "stage.npc.unknown";
 pub const STAGE_BACKGROUND_UNKNOWN: &str = "stage.background.unknown";
 pub const STAGE_POSITION_SHARED: &str = "stage.position.shared";
 pub const STAGE_MOTION_REST: &str = "stage.motion.rest";
