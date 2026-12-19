@@ -13,6 +13,8 @@ keywords:
 
 **Built (2026-10-14).** Sections §1–§9 are implemented: run addressing and `--list`, the one-shot draft, structured output with its retry and free-text fallback and the interactive session all shipped. §10's attempt seam was implemented 2026-10-15; its own status marker and the residuals below remain binding.
 
+**Translation drafting.** [Language-pack spec §11](language-pack-spec.md#11-translation-guidance-and-unmei-author-translate-a2-a4-l10-l11) owns `unmei author translate` (its scene and `--meta` forms, `--all`, `--status`, interactive per-entry review, prompt context, validation gate and atomic write). This page covers scene-prose drafting only.
+
 This is the written contract for drafting `.unmei` prose with the authoring model: what `unmei author draft` accepts, generates, validates, and writes. It lifts the [§8 non-goal](author-cli.md#8-non-goals-this-slice) of [`docs/author-cli.md`](author-cli.md) — *drafting dialogue or scene text with the LLM* — and its drafting rules follow the research on LLM drafting of Unmei prose, with the demand case in [`examples/demo-pack/`](../examples/demo-pack/). It shares the provider, retry, and preview/write core with the rest of the author CLI; **this is a contract, not an implementation** — the builds implemented against it.
 
 ## 1. Command surface

@@ -14,9 +14,11 @@ pub use crate::terminal::Terminal;
 
 mod draft;
 mod npc;
+mod translate;
 
 pub use draft::{run_draft, DraftCommand};
 pub use npc::{run_npc, NpcCommand};
+pub use translate::{run_translate, TranslateCommand};
 
 /// What the runner did. `Discarded` still printed its existing
 /// acknowledgement; both variants leave main to exit 0.
@@ -36,11 +38,18 @@ pub enum RunnerError {
     Npc(#[from] gen::GenerationError),
     #[error("provider error: {0}")]
     DraftProvider(ProviderError),
+    #[error("provider error: {0}")]
+    TranslateProvider(ProviderError),
     #[error(
         "all {limit} attempts failed validation — nothing was written",
         limit = gen::RETRY_LIMIT
     )]
     DraftExhausted,
+    #[error(
+        "all {limit} attempts failed validation — nothing was written",
+        limit = gen::RETRY_LIMIT
+    )]
+    TranslateExhausted,
     /// The pack's authoring profile has an error finding, so the command stopped
     /// before any provider call (authoring-profile spec §4, §11 rule 14). The
     /// findings themselves already printed, in the check's text form.
