@@ -65,6 +65,7 @@ fn simple() -> impl Strategy<Value = Stmt> {
             Line::Sprite { npc_id, pose }
         )),
         id().prop_map(|id| Stmt::Simple(format!("hide {id}"), Line::Hide(id))),
+        Just(Stmt::Simple("hide all".into(), Line::HideAll)),
         id().prop_map(|id| Stmt::Simple(format!("play {id}"), Line::Play(id))),
         id().prop_map(|id| Stmt::Simple(format!("stop {id}"), Line::Stop(id))),
         (key(), literal()).prop_map(|(name, (text, value))| Stmt::Simple(

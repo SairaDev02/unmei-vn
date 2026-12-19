@@ -1,0 +1,661 @@
+//! The stage plugin's static rules (stage plugin spec §1, §2, §11, §13): the
+//! reference stage, the `stage/` folder's outcome, its format version, the five
+//! positions, the folder's confinement, its caps and the PNG rule.
+//!
+//! Each fixture is a synthetic pack in a temp dir or a memory source, so a rule
+//! is asserted independently of the demo pack. A pack that holds `stage/` always
+//! loads: the plugin's outcome is the pack's own field, never a load error.
+
+use std::fs;
+use std::path::Path;
+
+use unmei_engine::stage::{self, StageOutcome};
+
+const PACK_RON: &str = "(name: \"stage plugin\", entry: \"main\")";
+const STATE_RON: &str = "(met_ace: false,)";
+const MAIN_SCENE: &str = "Narrator: A clean line.\n";
+
+const PNG_SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a];
+
+const AUTO: &str = "(spacing: 240.0, y: -120.0, scale: 1.0, layer: 0)";
+
+fn placement(x: f32, y: f32, scale: f32, layer: i32, flip: bool) -> String {
+    format!("(x: {x:?}, y: {y:?}, scale: {scale:?}, layer: {layer}, flip: {flip})")
+}
+
+fn stage_file(positions: &[(&str, String)], auto: &str) -> String {
+    let entries: Vec<String> = positions
+        .iter()
+        .map(|(name, body)| format!("        \"{name}\": {body},"))
+        .collect();
+    format!(
+        "(\n    format_version: 1,\n    positions: {{\n{}\n    }},\n    auto: {auto},\n)",
+        entries.join("\n")
+    )
+}
+
+fn reference_positions() -> Vec<(&'static str, String)> {
+    [
+        ("far_left", -480.0),
+        ("left", -240.0),
+        ("center", 0.0),
+        ("right", 240.0),
+        ("far_right", 480.0),
+    ]
+    .into_iter()
+    .map(|(name, x)| (name, placement(x, -120.0, 1.0, 0, false)))
+    .collect()
+}
+
+fn stage_with(positions: &[(&str, String)]) -> StageOutcome {
+    let text = stage_file(positions, AUTO);
+    stage::load_from(&stage::MemorySource::from_text(
+        &stage::FOLDER,
+        &[("stage.ron", text.as_str())],
+    ))
+}
+
+fn stage_with_bytes(files: &[(&str, Vec<u8>)]) -> StageOutcome {
+    let files: Vec<(String, Vec<u8>)> = files
+        .iter()
+        .map(|(path, bytes)| ((*path).to_string(), bytes.clone()))
+        .collect();
+    stage::load_from(&stage::MemorySource::new(&stage::FOLDER, files))
+}
+
+fn reported(outcome: &StageOutcome) -> Vec<(&str, String, &str)> {
+    outcome
+        .findings()
+        .iter()
+        .map(|finding| {
+            (
+                finding.file.as_str(),
+                finding.path.to_string(),
+                finding.rule.as_str(),
+            )
+        })
+        .collect()
+}
+
+fn messages(outcome: &StageOutcome) -> String {
+    outcome
+        .findings()
+        .iter()
+        .map(|finding| finding.message.as_str())
+        .collect::<Vec<_>>()
+        .join(" | ")
+}
+
+/// Write one fixture pack: a pack that loads on its own, plus `files`.
+fn pack(files: &[(&str, &[u8])]) -> tempfile::TempDir {
+    let dir = tempfile::tempdir().expect("a temp dir");
+    for (rel, text) in [
+        ("pack.ron", PACK_RON),
+        ("state.ron", STATE_RON),
+        ("scenes/main.unmei", MAIN_SCENE),
+    ] {
+        write(dir.path(), rel, text.as_bytes());
+    }
+    fs::create_dir_all(dir.path().join("npcs")).expect("the npcs folder");
+    for (rel, bytes) in files {
+        write(dir.path(), rel, bytes);
+    }
+    dir
+}
+
+fn write(root: &Path, rel: &str, bytes: &[u8]) {
+    let path = root.join(rel);
+    fs::create_dir_all(path.parent().expect("a parent")).expect("the parent");
+    fs::write(path, bytes).expect("the file");
+}
+
+/// A PNG header claiming `side`x`side`, and no pixel data. Both the format rule
+/// and the cap read the header alone.
+fn png_header(side: u32) -> Vec<u8> {
+    let mut bytes = PNG_SIGNATURE.to_vec();
+    bytes.extend_from_slice(&13u32.to_be_bytes());
+    bytes.extend_from_slice(b"IHDR");
+    bytes.extend_from_slice(&side.to_be_bytes());
+    bytes.extend_from_slice(&side.to_be_bytes());
+    bytes.extend_from_slice(&[8, 6, 0, 0, 0]);
+    bytes.extend_from_slice(&0u32.to_be_bytes());
+    bytes
+}
+
+/// A rounded PNG-shaped file of `size` bytes: the header says 2x2, and the
+/// bytes past it are zeros the caps never read.
+fn sized_png(root: &Path, rel: &str, size: u64) {
+    let path = root.join(rel);
+    fs::create_dir_all(path.parent().expect("a parent")).expect("the parent");
+    let mut file = fs::File::create(&path).expect("the file");
+    std::io::Write::write_all(&mut file, &png_header(2)).expect("the header");
+    file.set_len(size).expect("the size");
+}
+
+fn symlink(target: &Path, link: &Path) -> std::io::Result<()> {
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(target, link)
+    }
+    #[cfg(windows)]
+    {
+        std::os::windows::fs::symlink_file(target, link)
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        let _ = (target, link);
+        Err(std::io::Error::from(std::io::ErrorKind::Unsupported))
+    }
+}
+
+fn directory_link(target: &Path, link: &Path) -> std::io::Result<()> {
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(target, link)
+    }
+    #[cfg(windows)]
+    {
+        std::os::windows::fs::symlink_dir(target, link)
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        let _ = (target, link);
+        Err(std::io::Error::from(std::io::ErrorKind::Unsupported))
+    }
+}
+
+/// Link `target` at `link`, as a folder link when `directory` asks for one.
+/// Windows without Developer Mode or the symlink privilege refuses to create
+/// one, and a test that cannot make its link skips rather than failing; the CI
+/// gate and every other platform run the case for real.
+fn linked(target: &Path, link: &Path, directory: bool) -> bool {
+    let made = if directory {
+        directory_link(target, link)
+    } else {
+        symlink(target, link)
+    };
+    match made {
+        Ok(()) => true,
+        Err(error) => {
+            eprintln!("skipped: the platform refused a symlink: {error}");
+            false
+        }
+    }
+}
+
+/// Rule 1: a pack with no `stage/` has no plugin and no finding, and its stage
+/// is the reference stage.
+#[test]
+fn a_pack_with_no_stage_folder_has_no_plugin() {
+    let dir = pack(&[]);
+    let loaded = unmei_engine::load_pack(dir.path()).expect("the pack loads");
+    assert_eq!(loaded.stage, StageOutcome::Absent);
+    assert_eq!(reported(&loaded.stage), []);
+    assert_eq!(stage::load(dir.path()), StageOutcome::Absent);
+}
+
+/// A stage plugin that writes the reference stage's numbers loads them, and
+/// the folder's own `stage.ron` is not judged as an image.
+#[test]
+fn a_valid_stage_plugin_loads_its_positions_and_auto() {
+    let outcome = stage_with(&reference_positions());
+    assert_eq!(
+        reported(&outcome),
+        [],
+        "a clean plugin reports nothing: {}",
+        messages(&outcome)
+    );
+    assert_eq!(outcome.stage(), Some(&stage::Stage::reference()));
+}
+
+/// A plugin's own position and `auto` numbers reach the stage description, and
+/// an omitted `flip` is no mirroring.
+#[test]
+fn a_plugins_own_numbers_are_the_stage_it_draws() {
+    let positions = vec![
+        (
+            "far_left",
+            "(x: -500, y: -100, scale: 0.8, layer: 1, flip: true)".to_string(),
+        ),
+        (
+            "left",
+            "(x: -250.0, y: -110.0, scale: 0.9, layer: 0)".to_string(),
+        ),
+        (
+            "center",
+            "(x: 5.0, y: -130.0, scale: 1.1, layer: 2)".to_string(),
+        ),
+        (
+            "right",
+            "(x: 250.0, y: -110.0, scale: 0.9, layer: 0)".to_string(),
+        ),
+        (
+            "far_right",
+            "(x: 500.0, y: -100.0, scale: 0.8, layer: 1, flip: true)".to_string(),
+        ),
+    ];
+    let auto = "(spacing: 200.0, y: -90.0, scale: 0.75, layer: 3)";
+    let text = stage_file(&positions, auto);
+    let outcome = stage::load_from(&stage::MemorySource::from_text(
+        &stage::FOLDER,
+        &[("stage.ron", text.as_str())],
+    ));
+    let loaded = outcome.stage().expect("the plugin loads");
+    let far_left = loaded.placement(stage::Position::FarLeft);
+    assert_eq!(
+        (
+            far_left.x,
+            far_left.y,
+            far_left.scale,
+            far_left.layer,
+            far_left.flip
+        ),
+        (-500.0, -100.0, 0.8, 1, true)
+    );
+    let left = loaded.placement(stage::Position::Left);
+    assert_eq!((left.x, left.scale, left.flip), (-250.0, 0.9, false));
+    let center = loaded.placement(stage::Position::Center);
+    assert_eq!((center.x, center.layer), (5.0, 2));
+    assert_eq!(loaded.auto.spacing, 200.0);
+    assert_eq!(loaded.auto.y, -90.0);
+    assert_eq!(loaded.auto.scale, 0.75);
+    assert_eq!(loaded.auto.layer, 3);
+    assert_eq!(
+        loaded.arranged(0, 2).x,
+        -100.0,
+        "a spacing of 200 centres two sprites 100 px either side"
+    );
+}
+
+/// A `stage/` with no `stage.ron` is a failed plugin, and the pack still loads.
+#[test]
+fn a_stage_folder_without_the_file_fails_the_plugin_only() {
+    let dir = pack(&[("stage/backdrop.png", &png_header(2))]);
+    let loaded = unmei_engine::load_pack(dir.path()).expect("the pack still loads");
+    assert_eq!(
+        reported(&loaded.stage),
+        [("stage/stage.ron", String::new(), "stage.file.read")]
+    );
+    assert!(loaded.stage.stage().is_none(), "no stage is loaded");
+}
+
+/// A `stage.ron` that is not RON is `stage.parse`.
+#[test]
+fn a_stage_file_that_is_not_ron_is_stage_parse() {
+    let outcome = stage::load_from(&stage::MemorySource::from_text(
+        &stage::FOLDER,
+        &[("stage.ron", "format_version = 1")],
+    ));
+    assert_eq!(
+        reported(&outcome),
+        [("stage/stage.ron", String::new(), "stage.parse")]
+    );
+}
+
+/// Version 1 is the only version this build reads, and the version is judged
+/// before the rest of the file's shape: a later version's fields are not
+/// reported as parse errors.
+#[test]
+fn a_later_format_version_is_stage_version() {
+    let outcome = stage::load_from(&stage::MemorySource::from_text(
+        &stage::FOLDER,
+        &[(
+            "stage.ron",
+            "(format_version: 2, looks: {\"sepia\": ()}, positions: {})",
+        )],
+    ));
+    assert_eq!(
+        reported(&outcome),
+        [(
+            "stage/stage.ron",
+            "format_version".to_string(),
+            "stage.version"
+        )]
+    );
+    assert!(
+        messages(&outcome).contains("version 1"),
+        "the message names version 1: {}",
+        messages(&outcome)
+    );
+}
+
+/// Spec §2: every one of the five positions is required, and a missing one is
+/// `stage.parse` at that position's own field.
+#[test]
+fn every_one_of_the_five_positions_is_required() {
+    let positions = reference_positions();
+    for (index, (name, _)) in positions.iter().enumerate() {
+        let mut missing = positions.clone();
+        missing.remove(index);
+        let outcome = stage_with(&missing);
+        assert_eq!(
+            reported(&outcome),
+            [(
+                "stage/stage.ron",
+                format!("positions.{name}"),
+                "stage.parse"
+            )],
+            "omitting `{name}` leaves one finding, at its field: {}",
+            messages(&outcome)
+        );
+    }
+}
+
+/// A position name outside the fixed list is `stage.parse` at its key, and the
+/// five real positions still load.
+#[test]
+fn a_position_outside_the_fixed_list_is_stage_parse() {
+    let mut positions = reference_positions();
+    positions.push(("middle", placement(10.0, -120.0, 1.0, 0, false)));
+    let outcome = stage_with(&positions);
+    assert_eq!(
+        reported(&outcome),
+        [(
+            "stage/stage.ron",
+            "positions.middle".to_string(),
+            "stage.parse"
+        )]
+    );
+    assert!(
+        messages(&outcome).contains("far_left"),
+        "the message names the five positions: {}",
+        messages(&outcome)
+    );
+}
+
+/// A field the stage format does not accept is `stage.parse`, at every level.
+#[test]
+fn a_field_the_format_does_not_accept_is_stage_parse() {
+    let positions = reference_positions();
+    let unknown_top_level = stage_file(&positions, AUTO).replace(
+        "    format_version: 1,",
+        "    format_version: 1,\n    velocity: 3,",
+    );
+    let outcome = stage::load_from(&stage::MemorySource::from_text(
+        &stage::FOLDER,
+        &[("stage.ron", unknown_top_level.as_str())],
+    ));
+    assert_eq!(
+        reported(&outcome),
+        [("stage/stage.ron", String::new(), "stage.parse")],
+        "{}",
+        messages(&outcome)
+    );
+
+    let mut typo = reference_positions();
+    typo[0].1 = "(x: -480.0, y: -120.0, scale: 1.0, layer: 0, flpi: true)".to_string();
+    let outcome = stage_with(&typo);
+    assert_eq!(
+        reported(&outcome),
+        [("stage/stage.ron", String::new(), "stage.parse")],
+        "{}",
+        messages(&outcome)
+    );
+
+    let mut no_auto = stage_file(&positions, AUTO);
+    no_auto = no_auto.replace(
+        "    auto: (spacing: 240.0, y: -120.0, scale: 1.0, layer: 0),\n",
+        "",
+    );
+    let outcome = stage::load_from(&stage::MemorySource::from_text(
+        &stage::FOLDER,
+        &[("stage.ron", no_auto.as_str())],
+    ));
+    assert_eq!(
+        reported(&outcome),
+        [("stage/stage.ron", String::new(), "stage.parse")],
+        "{}",
+        messages(&outcome)
+    );
+}
+
+/// A source that lists a path outside its root is refused like a folder's link
+/// out: confinement is a rule of the pass, not a promise of one source.
+#[test]
+fn a_memory_source_path_outside_the_root_escapes() {
+    let text = stage_file(&reference_positions(), AUTO);
+    let source = stage::MemorySource::from_text(&stage::FOLDER, &[("../stage.ron", text.as_str())]);
+    assert_eq!(
+        reported(&stage::load_from(&source)),
+        [("stage/../stage.ron", String::new(), "stage.path.escape")]
+    );
+}
+
+/// A symlink out of `stage/` is an escape, and the file behind it is not read.
+/// The file behind it is bait: an image the cap would reject, so a plugin that
+/// read it would report `stage.cap` beside the escape.
+#[test]
+fn a_symlink_out_of_the_stage_folder_escapes() {
+    let bait = png_header(9000);
+    let dir = pack(&[("pit/secret.png", &bait)]);
+    let secret = dir.path().join("pit/secret.png");
+    let link = dir.path().join("stage/link.png");
+    fs::create_dir_all(link.parent().expect("a parent")).expect("the parent");
+    if !linked(&secret, &link, false) {
+        return;
+    }
+    write(
+        dir.path(),
+        "stage/stage.ron",
+        stage_file(&reference_positions(), AUTO).as_bytes(),
+    );
+
+    let outcome = stage::load(dir.path());
+    assert_eq!(
+        reported(&outcome),
+        [("stage/link.png", String::new(), "stage.path.escape")],
+        "only the escape is reported, so the file behind it was never read"
+    );
+}
+
+/// A `stage/` that is a link to a folder outside the pack is an escape, and
+/// nothing inside its target is read. The target holds a valid plugin, so a
+/// build that followed the link would load it instead of reporting one finding.
+#[test]
+fn a_stage_folder_that_links_out_of_the_pack_fails() {
+    let outside = tempfile::tempdir().expect("a temp dir");
+    write(
+        outside.path(),
+        "stage.ron",
+        stage_file(&reference_positions(), AUTO).as_bytes(),
+    );
+    let dir = pack(&[]);
+    if !linked(outside.path(), &dir.path().join("stage"), true) {
+        return;
+    }
+
+    let outcome = stage::load(dir.path());
+    assert_eq!(
+        reported(&outcome),
+        [("stage/", String::new(), "stage.path.escape")],
+        "the folder's own escape is the only finding, so its target was never listed"
+    );
+}
+
+/// §11: every image is PNG. Another extension and PNG-named non-PNG bytes each
+/// fail with `stage.image.format`, and the message names the file.
+#[test]
+fn an_image_that_is_not_png_is_stage_image_format() {
+    let stage_ron = stage_file(&reference_positions(), AUTO);
+    let jpeg = b"\xFF\xD8\xFF\xE0 not a png";
+    let outcome = stage_with_bytes(&[
+        ("stage.ron", stage_ron.clone().into_bytes()),
+        ("rain.jpg", jpeg.to_vec()),
+    ]);
+    assert_eq!(
+        reported(&outcome),
+        [("stage/rain.jpg", String::new(), "stage.image.format")],
+        "{}",
+        messages(&outcome)
+    );
+    assert!(
+        messages(&outcome).contains("rain.jpg"),
+        "the message names the file: {}",
+        messages(&outcome)
+    );
+
+    let outcome = stage_with_bytes(&[
+        ("stage.ron", stage_ron.into_bytes()),
+        ("rain.png", jpeg.to_vec()),
+    ]);
+    assert_eq!(
+        reported(&outcome),
+        [("stage/rain.png", String::new(), "stage.image.format")],
+        "{}",
+        messages(&outcome)
+    );
+}
+
+/// §11's image cap: a PNG at 4096 px on a side passes, one pixel over fails,
+/// and a valid PNG beside a valid `stage.ron` adds no finding.
+#[test]
+fn the_image_cap_passes_at_the_limit_and_fails_one_pixel_over() {
+    let stage_ron = stage_file(&reference_positions(), AUTO).into_bytes();
+    let outcome = stage_with_bytes(&[
+        ("stage.ron", stage_ron.clone()),
+        ("big.png", png_header(stage::MAX_IMAGE_SIDE)),
+    ]);
+    assert_eq!(reported(&outcome), [], "a PNG at the cap passes");
+
+    let outcome = stage_with_bytes(&[
+        ("stage.ron", stage_ron),
+        ("big.png", png_header(stage::MAX_IMAGE_SIDE + 1)),
+    ]);
+    assert_eq!(
+        reported(&outcome),
+        [("stage/big.png", String::new(), "stage.cap")],
+        "one pixel over fails"
+    );
+    assert!(
+        messages(&outcome).contains(&stage::MAX_IMAGE_SIDE.to_string()),
+        "the message names the cap: {}",
+        messages(&outcome)
+    );
+}
+
+/// §11's caps are the spec's numbers: the three file-level ones, the image
+/// side, the entry counts of the later fields and the motion limits.
+#[test]
+fn the_caps_are_the_specs_numbers() {
+    let caps = stage::FOLDER.caps();
+    assert_eq!(caps.files, 256);
+    assert_eq!(caps.file_bytes, 16 * 1024 * 1024);
+    assert_eq!(caps.total_bytes, 64 * 1024 * 1024);
+    assert_eq!(stage::MAX_IMAGE_SIDE, 4096);
+    assert_eq!(stage::MAX_NPC_ENTRIES, 128);
+    assert_eq!(stage::MAX_BACKGROUND_ENTRIES, 128);
+    assert_eq!(stage::MAX_EFFECT_ENTRIES, 64);
+    assert_eq!(stage::MAX_TRANSITION_ENTRIES, 64);
+    assert_eq!(stage::MAX_AMBIENT_ENTRIES, 64);
+    assert_eq!(stage::MAX_LOOK_ENTRIES, 64);
+    assert_eq!(stage::MAX_KEYFRAMES, 64);
+    assert_eq!(stage::MAX_TRACK_MS, 10_000);
+}
+
+/// One file over the file-count cap fails the folder, and one fewer passes.
+#[test]
+fn the_file_count_cap_passes_at_the_limit_and_fails_one_over() {
+    let dir = pack(&[(
+        "stage/stage.ron",
+        stage_file(&reference_positions(), AUTO).as_bytes(),
+    )]);
+    let tiny = png_header(2);
+    for index in 1..stage::MAX_FILES {
+        write(dir.path(), &format!("stage/extra-{index:04}.png"), &tiny);
+    }
+    assert_eq!(
+        reported(&stage::load(dir.path())),
+        [],
+        "{} files is the cap",
+        stage::MAX_FILES
+    );
+
+    write(dir.path(), "stage/one-more.png", &tiny);
+    let outcome = stage::load(dir.path());
+    assert_eq!(reported(&outcome), [("stage/", String::new(), "stage.cap")]);
+    let message = messages(&outcome);
+    assert!(
+        message.contains(&stage::MAX_FILES.to_string())
+            && message.contains(&(stage::MAX_FILES + 1).to_string()),
+        "the message names the cap and the count found: {message}"
+    );
+}
+
+/// One file over the per-file cap fails it, and the file at the cap passes.
+#[test]
+fn the_file_size_cap_passes_at_the_limit_and_fails_one_byte_over() {
+    let dir = pack(&[(
+        "stage/stage.ron",
+        stage_file(&reference_positions(), AUTO).as_bytes(),
+    )]);
+    sized_png(dir.path(), "stage/padding.png", stage::MAX_FILE_BYTES);
+    assert_eq!(
+        reported(&stage::load(dir.path())),
+        [],
+        "the cap is inclusive"
+    );
+
+    sized_png(dir.path(), "stage/padding.png", stage::MAX_FILE_BYTES + 1);
+    let outcome = stage::load(dir.path());
+    assert_eq!(
+        reported(&outcome),
+        [("stage/padding.png", String::new(), "stage.cap")]
+    );
+    let message = messages(&outcome);
+    assert!(
+        message.contains(&stage::MAX_FILE_BYTES.to_string()),
+        "the message names the cap: {message}"
+    );
+}
+
+/// The folder's total is a cap of its own, beside the per-file one.
+#[test]
+fn the_total_size_cap_passes_at_the_limit_and_fails_one_byte_over() {
+    let stage_ron = stage_file(&reference_positions(), AUTO).into_bytes();
+    let dir = pack(&[("stage/stage.ron", &stage_ron)]);
+    for index in 0..3 {
+        sized_png(
+            dir.path(),
+            &format!("stage/big-{index}.png"),
+            stage::MAX_FILE_BYTES,
+        );
+    }
+    let manifest = u64::try_from(stage_ron.len()).expect("a small stage file");
+    let remainder = stage::MAX_TOTAL_BYTES - 3 * stage::MAX_FILE_BYTES - manifest;
+    sized_png(dir.path(), "stage/rest.png", remainder);
+    assert_eq!(
+        reported(&stage::load(dir.path())),
+        [],
+        "the total is the cap exactly"
+    );
+
+    sized_png(dir.path(), "stage/rest.png", remainder + 1);
+    let outcome = stage::load(dir.path());
+    assert_eq!(reported(&outcome), [("stage/", String::new(), "stage.cap")]);
+    let message = messages(&outcome);
+    assert!(
+        message.contains(&stage::MAX_TOTAL_BYTES.to_string()),
+        "the message names the cap: {message}"
+    );
+}
+
+/// A memory source accepts and rejects exactly what a folder does.
+#[test]
+fn a_memory_source_runs_the_same_rules() {
+    let clean = stage_with(&reference_positions());
+    assert_eq!(reported(&clean), []);
+    assert!(clean.stage().is_some());
+
+    let bad_version = stage::load_from(&stage::MemorySource::from_text(
+        &stage::FOLDER,
+        &[("stage.ron", "(format_version: 3)")],
+    ));
+    assert_eq!(
+        reported(&bad_version),
+        [(
+            "stage/stage.ron",
+            "format_version".to_string(),
+            "stage.version"
+        )]
+    );
+}

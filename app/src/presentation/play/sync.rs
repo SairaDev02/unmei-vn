@@ -13,12 +13,13 @@ use super::reveal::{line_speed, TextReveal};
 use super::state::{
     AppliedAudio, AppliedVisuals, AppliedVolume, BackgroundSprite, Bgm, NpcSprite, Sfx,
 };
-use crate::core::SkipState;
+use crate::core::{SkipState, StageLook};
 use crate::failure::{Failure, FailureRow, Failures};
 use crate::menu::MenuState;
 use crate::presentation::render::UiLook;
 use crate::settings::{self, SettingsState};
 use crate::{Runtime, VoiceBlip};
+use unmei_engine::stage::Stage;
 
 /// Rebuild background + NPC sprite entities whenever the staging snapshot changes.
 #[allow(clippy::too_many_arguments)]
@@ -26,6 +27,7 @@ pub(crate) fn sync_staging_visuals(
     mut commands: Commands,
     runtime: Res<Runtime>,
     menu: Option<Res<MenuState>>,
+    stage: Option<Res<StageLook>>,
     mut applied: ResMut<AppliedVisuals>,
     mut watch: ResMut<AssetWatch>,
     asset_server: Res<AssetServer>,
@@ -48,6 +50,7 @@ pub(crate) fn sync_staging_visuals(
         return;
     }
 
+    let stage = stage.map_or(Stage::reference(), |look| look.0);
     let want_bg = runtime.staging.background.clone();
     if applied.force || applied.bg != want_bg {
         for entity in &backgrounds {
@@ -61,14 +64,15 @@ pub(crate) fn sync_staging_visuals(
                 FailureRow::BackgroundAsset,
                 background_asset_path(id),
             ) {
+                let frame = stage.background;
                 commands.spawn((
                     BackgroundSprite,
                     Sprite {
                         image,
-                        custom_size: Some(Vec2::new(1280.0, 720.0)),
+                        custom_size: Some(Vec2::new(frame.width, frame.height)),
                         ..default()
                     },
-                    Transform::from_xyz(0.0, 0.0, 0.0),
+                    Transform::from_xyz(frame.x, frame.y, frame.z()),
                 ));
             }
         }
@@ -80,8 +84,8 @@ pub(crate) fn sync_staging_visuals(
             commands.entity(entity).despawn();
         }
         let count = runtime.staging.sprites.len();
-        for (position, (npc_id, pose)) in runtime.staging.sprites.iter().enumerate() {
-            let x = (position as f32 - (count.saturating_sub(1)) as f32 / 2.0) * 240.0;
+        for (index, (npc_id, pose)) in runtime.staging.sprites.iter().enumerate() {
+            let placement = stage.arranged(index, count);
             // Row 4: only the failed pose is absent; the other sprites stay.
             if let Some(image) = watch.watch_image(
                 &asset_server,
@@ -93,7 +97,8 @@ pub(crate) fn sync_staging_visuals(
                         npc_id: npc_id.clone(),
                     },
                     Sprite::from_image(image),
-                    Transform::from_xyz(x, -120.0, 1.0),
+                    Transform::from_xyz(placement.x, placement.y, placement.z())
+                        .with_scale(Vec3::splat(placement.scale)),
                 ));
             }
         }

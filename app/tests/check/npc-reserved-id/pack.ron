@@ -1,0 +1,4 @@
+(
+    name: "check reserved npc",
+    entry: "main",
+)

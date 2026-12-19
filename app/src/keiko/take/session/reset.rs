@@ -177,6 +177,7 @@ const RESOURCES: &[Rule] = &[
     Rule::reset::<bevy::input_focus::InputFocusVisible>(),
     Rule::remove::<Runtime>(),
     Rule::remove::<PackPlugin>(),
+    Rule::remove::<crate::core::StageLook>(),
     Rule::remove::<crate::core::DecisionChannel>(),
     Rule::remove::<crate::failure::StartupFailure>(),
     Rule::remove::<crate::failure::PluginFailure>(),

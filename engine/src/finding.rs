@@ -479,4 +479,16 @@ mod tests {
         assert_eq!(rules::UI_SPEAKER_UNMATCHED, "ui.speaker.unmatched");
         assert_eq!(rules::UI_SPEAKER_NO_TAB, "ui.speaker.no_tab");
     }
+
+    /// The stage plugin's folder ids, spelled as the stage plugin spec §13
+    /// table spells them.
+    #[test]
+    fn the_stage_rule_ids_match_the_spec_table() {
+        assert_eq!(rules::STAGE_FILE_READ, "stage.file.read");
+        assert_eq!(rules::STAGE_PARSE, "stage.parse");
+        assert_eq!(rules::STAGE_VERSION, "stage.version");
+        assert_eq!(rules::STAGE_PATH_ESCAPE, "stage.path.escape");
+        assert_eq!(rules::STAGE_CAP, "stage.cap");
+        assert_eq!(rules::STAGE_IMAGE_FORMAT, "stage.image.format");
+    }
 }

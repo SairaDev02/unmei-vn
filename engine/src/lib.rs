@@ -52,6 +52,7 @@ pub mod read_log;
 pub mod runner;
 pub mod save;
 pub mod sidecar;
+pub mod stage;
 pub mod ui;
 
 pub use content::{

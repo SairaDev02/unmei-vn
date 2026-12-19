@@ -169,7 +169,19 @@ impl Expectation {
 /// rows sit: `author-cap` is §7's caps, reported before any rule is read, so its
 /// one finding is the cap alone, and `author-unloaded` is a pack whose manifest
 /// does not decode beside a profile at the wrong format version: the profile's
-/// finding still reports (spec §6).
+/// finding still reports (spec §6). `npc-reserved-id` names its NPC `all`, which
+/// is reserved by `hide all`, so `pack.npc` reports at `npcs/all.ron` (stage
+/// plugin spec §16 rule 7).
+///
+/// The `stage-*` packs are the stage plugin's folder rules (stage plugin spec
+/// §1, §2, §11, §13). Each fails the stage plugin alone with one finding while
+/// the pack itself still loads: `stage-no-manifest` has a valid image but no
+/// `stage.ron`, `stage-parse` omits the `far_right` position, `stage-version`
+/// writes `format_version: 2`, `stage-cap` ships a PNG header claiming
+/// 4097x4097 and `stage-image-format` ships a `.jpg`. `stage-path-escape`'s
+/// folder is clean in the repository, because a committed symlink does not
+/// survive a Windows checkout (`core.symlinks=false`); the escape case adds the
+/// link to a temp copy below.
 const EXPECTATIONS: &[Expectation] = &[
     Expectation {
         pack: "demo",
@@ -182,6 +194,12 @@ const EXPECTATIONS: &[Expectation] = &[
         errors: 0,
         warnings: 1,
         findings: &[("pack.ron", "pack.manifest.tagline-length")],
+    },
+    Expectation {
+        pack: "npc-reserved-id",
+        errors: 1,
+        warnings: 0,
+        findings: &[("npcs/all.ron", "pack.npc")],
     },
     Expectation {
         pack: "cases",
@@ -526,6 +544,42 @@ const EXPECTATIONS: &[Expectation] = &[
             ("pack.ron", "pack.manifest"),
             ("ui/plugin.ron", "ui.version"),
         ],
+    },
+    Expectation {
+        pack: "stage-no-manifest",
+        errors: 1,
+        warnings: 0,
+        findings: &[("stage/stage.ron", "stage.file.read")],
+    },
+    Expectation {
+        pack: "stage-parse",
+        errors: 1,
+        warnings: 0,
+        findings: &[("stage/stage.ron", "stage.parse")],
+    },
+    Expectation {
+        pack: "stage-version",
+        errors: 1,
+        warnings: 0,
+        findings: &[("stage/stage.ron", "stage.version")],
+    },
+    Expectation {
+        pack: "stage-cap",
+        errors: 1,
+        warnings: 0,
+        findings: &[("stage/wide.png", "stage.cap")],
+    },
+    Expectation {
+        pack: "stage-image-format",
+        errors: 1,
+        warnings: 0,
+        findings: &[("stage/art.jpg", "stage.image.format")],
+    },
+    Expectation {
+        pack: "stage-path-escape",
+        errors: 0,
+        warnings: 0,
+        findings: &[],
     },
 ];
 
@@ -1019,6 +1073,12 @@ fn two_runs_over_the_same_pack_give_byte_identical_json() {
         "ui-voice-blips-ok",
         "ui-reduce-motion-missing",
         "ui-unloaded",
+        "stage-no-manifest",
+        "stage-parse",
+        "stage-version",
+        "stage-cap",
+        "stage-image-format",
+        "stage-path-escape",
     ] {
         let pack = pack(name);
         let first = check_json(&pack);
@@ -1146,4 +1206,54 @@ fn a_speaker_style_failure_is_reported_at_its_tokens_entry() {
         assert_eq!(findings[0]["path"], "speakers.ace", "{name}: {text}");
         assert_eq!(findings[0]["rule"], rule, "{name}: {text}");
     }
+}
+
+fn symlink(target: &Path, link: &Path) -> std::io::Result<()> {
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(target, link)
+    }
+    #[cfg(windows)]
+    {
+        std::os::windows::fs::symlink_file(target, link)
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        let _ = (target, link);
+        Err(std::io::Error::from(std::io::ErrorKind::Unsupported))
+    }
+}
+
+/// Stage plugin spec §11's confinement rule at the binary: a link out of
+/// `stage/` is `stage.path.escape`, and the stage plugin fails alone while the
+/// pack still checks otherwise clean. The fixture pack's own folder is clean,
+/// so the link is added to a temp copy; the link target is a valid PNG outside
+/// the pack, so a build that read it would report no image finding either.
+#[test]
+fn a_stage_link_out_of_the_folder_escapes() {
+    let dir = tempfile::tempdir().unwrap();
+    let pack = dir.path().join("stage-path-escape");
+    copy_dir(&fixture_pack("stage-path-escape"), &pack);
+    let outside = dir.path().join("outside.png");
+    let png = [
+        0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, b'I', b'H', b'D', b'R', 0, 0,
+        0, 2, 0, 0, 0, 2, 8, 6, 0, 0, 0, 0, 0, 0, 0,
+    ];
+    std::fs::write(&outside, png).unwrap();
+    let link = pack.join("stage/escaped.png");
+    if let Err(error) = symlink(&outside, &link) {
+        eprintln!("skipped: the platform refused a symlink: {error}");
+        return;
+    }
+
+    let output = check_json(&pack);
+    assert_eq!(output.status.code(), Some(1), "{}", stdout(&output));
+    assert_eq!(
+        reported(&output),
+        [(
+            "stage/escaped.png".to_string(),
+            "stage.path.escape".to_string()
+        )],
+        "only the escape is reported, so the file behind it was never read"
+    );
 }

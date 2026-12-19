@@ -40,12 +40,14 @@ pub fn run(pack_root: &Path, format: Format) -> u8 {
     let pack = match unmei_engine::load_pack(pack_root) {
         Ok(loaded) => {
             findings.extend(loaded.warnings);
+            findings.extend_from_slice(loaded.stage.findings());
             plugin = Some(loaded.plugin);
             Some(loaded.pack)
         }
         Err(errors) => {
             findings.extend(errors);
             findings.extend_from_slice(unmei_engine::ui::load(pack_root).findings());
+            findings.extend_from_slice(unmei_engine::stage::load(pack_root).findings());
             None
         }
     };

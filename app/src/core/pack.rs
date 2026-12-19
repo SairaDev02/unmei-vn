@@ -3,6 +3,7 @@
 use bevy::prelude::*;
 use unmei_engine::runner::RunnerError;
 use unmei_engine::save::StagingState;
+use unmei_engine::stage::{Stage, StageOutcome};
 use unmei_engine::{load_pack, ScriptRunner};
 
 use crate::failure::{Failure, FailureRow, Failures, StartupFailure};
@@ -17,6 +18,24 @@ use crate::RuntimeConfig;
 /// keeps playing whatever the outcome was.
 #[derive(Resource, Clone, Debug)]
 pub(crate) struct PackPlugin(pub unmei_engine::ui::PluginOutcome);
+
+/// The stage description the play surface draws every background and sprite
+/// from (stage plugin spec §1, §2): the pack's stage plugin when it loaded, and
+/// the reference stage for a pack without `stage/` or one whose plugin failed
+/// (plugin family F3).
+#[derive(Resource, Clone, Copy, Debug, PartialEq)]
+pub(crate) struct StageLook(pub(crate) Stage);
+
+impl StageLook {
+    /// The stage a boot draws with. A failed plugin drops the whole plugin for
+    /// the reference stage; what it reported is logged at the load site.
+    pub(crate) fn choose(outcome: &StageOutcome) -> StageLook {
+        match outcome {
+            StageOutcome::Loaded(stage) => StageLook(*stage),
+            StageOutcome::Absent | StageOutcome::Failed(_) => StageLook(Stage::reference()),
+        }
+    }
+}
 
 /// Load the pack and start the runner. A bad pack no longer exits: record the
 /// canonicalised path, the whole error list and how the path was chosen for the
@@ -61,6 +80,15 @@ pub(crate) fn setup_pack(
     }
 
     commands.insert_resource(PackPlugin(loaded.plugin));
+    if let StageOutcome::Failed(findings) = &loaded.stage {
+        for finding in findings {
+            warn!(
+                "the stage plugin is not used; the reference stage draws: {}",
+                finding.text_line()
+            );
+        }
+    }
+    commands.insert_resource(StageLook::choose(&loaded.stage));
     let pack_root = loaded.pack.root.clone();
     let asset_root = config.asset_root.clone();
     let mut runtime = Runtime {

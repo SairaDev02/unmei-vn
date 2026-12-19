@@ -21,6 +21,9 @@ pub use script::{Line, Scene};
 pub use speaker::Speakers;
 pub use state::{CondOp, Condition, Literal, StateValue};
 
+/// The reserved NPC id named by `hide all`; `npcs/all.ron` is `pack.npc`.
+pub(crate) const RESERVED_NPC_ID: &str = "all";
+
 /// An NPC's structured definition (`npcs/<id>.ron`) — everything the author CLI
 /// generates/edits lives in this one file.
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize, PartialEq)]

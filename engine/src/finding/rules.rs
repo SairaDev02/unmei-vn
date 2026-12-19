@@ -85,6 +85,13 @@ pub const UI_SPEAKER_INVALID: &str = "ui.speaker.invalid";
 pub const UI_SPEAKER_UNMATCHED: &str = "ui.speaker.unmatched";
 pub const UI_SPEAKER_NO_TAB: &str = "ui.speaker.no_tab";
 
+pub const STAGE_FILE_READ: &str = "stage.file.read";
+pub const STAGE_PARSE: &str = "stage.parse";
+pub const STAGE_VERSION: &str = "stage.version";
+pub const STAGE_PATH_ESCAPE: &str = "stage.path.escape";
+pub const STAGE_CAP: &str = "stage.cap";
+pub const STAGE_IMAGE_FORMAT: &str = "stage.image.format";
+
 /// The finding rule a failure row the pack causes is filed under.
 pub fn log_row(row: u32) -> String {
     format!("keiko.log.row-{row}")
