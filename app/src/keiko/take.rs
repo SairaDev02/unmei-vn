@@ -25,6 +25,7 @@ use crate::Runtime;
 mod sample;
 mod session;
 mod settle;
+mod stage_sample;
 mod support;
 use settle::settle;
 use support::*;
@@ -191,6 +192,9 @@ fn step_once(
         })?;
     if let Some(sample) = &request.sample {
         sample::hold(app, sample);
+    }
+    if let Some(sample) = &request.stage_background {
+        stage_sample::hold(app, sample);
     }
     match applied {
         Applied::Input => settle_with_step(app, state, request, line)?,

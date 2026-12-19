@@ -47,6 +47,13 @@ fn reference_positions() -> Vec<(&'static str, String)> {
     .collect()
 }
 
+fn stage_with_backgrounds(backgrounds: &str) -> String {
+    stage_file(&reference_positions(), AUTO).replace(
+        "    auto:",
+        &format!("    backgrounds: {{{backgrounds}}},\n    auto:"),
+    )
+}
+
 fn stage_with(positions: &[(&str, String)]) -> StageOutcome {
     let text = stage_file(positions, AUTO);
     stage::load_from(&stage::MemorySource::from_text(
@@ -788,4 +795,225 @@ fn an_npcs_key_naming_no_npc_warns_and_never_fails_the_pack() {
         unmei_engine::finding::Location::Field("npcs.ghost".to_string())
     );
     assert!(findings[0].message.contains("ghost"), "{findings:?}");
+}
+
+/// Spec §5: a `backgrounds` entry carries its fit, its `stage/` image override,
+/// its treatment fields and its vignette, and every omitted field keeps today's
+/// background.
+#[test]
+fn backgrounds_entries_load_their_fit_image_treatment_and_vignette() {
+    let backgrounds = r#"
+        "gate": (
+            fit: "cover",
+            image: "gate_blurred.png",
+            tint: (r: 1.0, g: 0.5, b: 0.25, a: 0.8),
+            brightness: 0.75,
+            saturation: 0.5,
+            vignette: 0.6,
+        ),
+        "plain": (),
+    "#;
+    let text = stage_with_backgrounds(backgrounds);
+    let outcome = stage_with_bytes(&[
+        ("stage.ron", text.into_bytes()),
+        ("gate_blurred.png", png_header(2)),
+    ]);
+    assert_eq!(reported(&outcome), [], "{}", messages(&outcome));
+    let stage = outcome.stage().expect("the plugin loads");
+    assert_eq!(stage.backgrounds.len(), 2);
+
+    let gate = stage.backgrounds.style("gate");
+    assert_eq!(gate.fit, stage::Fit::Cover);
+    assert_eq!(gate.image.as_deref(), Some("gate_blurred.png"));
+    assert_eq!(
+        gate.treatment.tint,
+        stage::Color {
+            r: 1.0,
+            g: 0.5,
+            b: 0.25,
+            a: 0.8,
+        }
+    );
+    assert_eq!(gate.treatment.brightness, 0.75);
+    assert_eq!(gate.treatment.saturation, 0.5);
+    assert_eq!(gate.treatment.vignette, 0.6);
+
+    let plain = stage.backgrounds.style("plain");
+    assert_eq!(plain, stage::BackgroundStyle::default());
+    assert_eq!(plain.fit, stage::Fit::Stretch);
+    assert_eq!(plain.image, None);
+    assert_eq!(plain.treatment, stage::Treatment::default());
+    assert_eq!(
+        stage.backgrounds.style("missing"),
+        stage::BackgroundStyle::default(),
+        "an unlisted background keeps today's stretch and neutral treatment"
+    );
+}
+
+/// A field the entry format does not accept, a fit outside the three, and a
+/// treatment value out of range are `stage.parse`.
+#[test]
+fn an_invalid_background_entry_is_stage_parse() {
+    for (backgrounds, path) in [
+        (r#""gate": (flpi: "cover"),"#, ""),
+        (r#""gate": (fit: "fill"),"#, ""),
+        (r#""gate": (vignette: 1.5),"#, "backgrounds.gate.vignette"),
+        (r#""gate": (vignette: -0.1),"#, "backgrounds.gate.vignette"),
+        (
+            r#""gate": (brightness: NaN),"#,
+            "backgrounds.gate.brightness",
+        ),
+        (
+            r#""gate": (tint: (r: 1.5, g: 0.0, b: 0.0, a: 1.0)),"#,
+            "backgrounds.gate.tint.r",
+        ),
+    ] {
+        let text = stage_with_backgrounds(backgrounds);
+        let outcome = stage_with_bytes(&[("stage.ron", text.into_bytes())]);
+        let got = reported(&outcome);
+        assert_eq!(
+            got.len(),
+            1,
+            "{backgrounds}: expected one finding: {}",
+            messages(&outcome)
+        );
+        assert_eq!(got[0].0, "stage/stage.ron", "{backgrounds}");
+        assert_eq!(got[0].1, path, "{backgrounds}");
+        assert_eq!(got[0].2, "stage.parse", "{backgrounds}");
+    }
+}
+
+/// A background `image` is confined to `stage/` (`stage.path.escape`), must be
+/// a file the folder holds (`stage.file.read`), and must be a PNG
+/// (`stage.image.format`).
+#[test]
+fn a_background_image_obeys_the_stage_path_file_and_png_rules() {
+    let escaped = stage_with_bytes(&[(
+        "stage.ron",
+        stage_with_backgrounds(r#""gate": (image: "../outside.png"),"#).into_bytes(),
+    )]);
+    assert_eq!(
+        reported(&escaped),
+        [(
+            "stage/stage.ron",
+            "backgrounds.gate.image".to_string(),
+            "stage.path.escape"
+        )],
+        "{}",
+        messages(&escaped)
+    );
+
+    let missing = stage_with_bytes(&[(
+        "stage.ron",
+        stage_with_backgrounds(r#""gate": (image: "missing.png"),"#).into_bytes(),
+    )]);
+    assert_eq!(
+        reported(&missing),
+        [(
+            "stage/stage.ron",
+            "backgrounds.gate.image".to_string(),
+            "stage.file.read"
+        )],
+        "{}",
+        messages(&missing)
+    );
+
+    let jpeg = stage_with_backgrounds(r#""gate": (image: "art.jpg"),"#);
+    let outcome = stage_with_bytes(&[
+        ("stage.ron", jpeg.into_bytes()),
+        ("art.jpg", b"\xFF\xD8\xFF\xE0 not a png".to_vec()),
+    ]);
+    assert_eq!(
+        reported(&outcome),
+        [("stage/art.jpg", String::new(), "stage.image.format")],
+        "{}",
+        messages(&outcome)
+    );
+
+    let manifest_as_image = stage_with_backgrounds(r#""gate": (image: "stage.ron"),"#);
+    assert_eq!(
+        reported(&stage_with_bytes(&[(
+            "stage.ron",
+            manifest_as_image.into_bytes()
+        )])),
+        [(
+            "stage/stage.ron",
+            "backgrounds.gate.image".to_string(),
+            "stage.image.format"
+        )]
+    );
+}
+
+/// The `backgrounds` map is capped at 128 entries; the 129th is `stage.cap`.
+#[test]
+fn the_background_entries_cap_passes_at_the_limit_and_fails_one_over() {
+    let entries = |count: usize| -> String {
+        (0..count)
+            .map(|index| format!("\"bg_{index}\": (fit: \"stretch\"),"))
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    let at_cap = stage_with_bytes(&[(
+        "stage.ron",
+        stage_with_backgrounds(&entries(stage::MAX_BACKGROUND_ENTRIES)).into_bytes(),
+    )]);
+    assert_eq!(reported(&at_cap), [], "{}", messages(&at_cap));
+
+    let over = stage_with_bytes(&[(
+        "stage.ron",
+        stage_with_backgrounds(&entries(stage::MAX_BACKGROUND_ENTRIES + 1)).into_bytes(),
+    )]);
+    assert_eq!(
+        reported(&over),
+        [("stage/stage.ron", String::new(), "stage.cap")],
+        "{}",
+        messages(&over)
+    );
+}
+
+/// The pack facts rule: a `backgrounds` key no script's `bg` uses is
+/// `stage.background.unknown`, a warning; a key that one uses is silent.
+#[test]
+fn a_background_key_no_script_uses_warns_and_keeps_the_plugin_loaded() {
+    let backgrounds = r#"
+        "gate": (fit: "cover"),
+        "unused": (vignette: 0.5),
+    "#;
+    let dir = pack(&[
+        (
+            "stage/stage.ron",
+            stage_with_backgrounds(backgrounds).as_bytes(),
+        ),
+        ("stage/gate_blur.png", &png_header(2)),
+    ]);
+    fs::write(
+        dir.path().join("scenes/main.unmei"),
+        "bg gate\nNarrator: A clean line.\n",
+    )
+    .expect("the scene");
+    let loaded = unmei_engine::load_pack(dir.path()).expect("the pack loads");
+    let stage = loaded.stage.stage().expect("the stage plugin loads");
+    assert_eq!(
+        stage.backgrounds.style("gate").fit,
+        stage::Fit::Cover,
+        "the warning does not drop the plugin"
+    );
+    let findings = unmei_engine::stage::background_findings(stage, &loaded.pack);
+    assert_eq!(
+        findings
+            .iter()
+            .map(|finding| (
+                finding.file.as_str(),
+                finding.path.to_string(),
+                finding.rule.as_str(),
+                finding.severity
+            ))
+            .collect::<Vec<_>>(),
+        [(
+            "stage/stage.ron",
+            "backgrounds.unused".to_string(),
+            "stage.background.unknown",
+            unmei_engine::Severity::Warning
+        )]
+    );
 }

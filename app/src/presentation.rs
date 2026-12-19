@@ -19,6 +19,7 @@ pub(crate) mod overlay;
 pub(crate) mod play;
 pub(crate) mod render;
 pub(crate) mod settings_view;
+pub(crate) mod stage;
 pub(crate) mod style;
 pub(crate) mod timeline;
 pub(crate) mod title;
@@ -216,6 +217,7 @@ pub(crate) fn register(app: &mut App) {
             .chain()
             .in_set(PresentationSet),
     );
+    stage::register(app);
     render::register(app);
     play::register(app);
     title::register(app);

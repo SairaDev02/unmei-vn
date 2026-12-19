@@ -35,6 +35,7 @@ pub(crate) fn judge_states(
             name,
             outcome,
             speaker,
+            stage_background,
             stage_positions: _,
         } = fixture;
         match outcome {
@@ -54,6 +55,7 @@ pub(crate) fn judge_states(
                     reference_look: false,
                     layout: true,
                     sample: speaker.clone(),
+                    stage_background: stage_background.clone(),
                     stage_positions: None,
                 });
                 match result.outcome {

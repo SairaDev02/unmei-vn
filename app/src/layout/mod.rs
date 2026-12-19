@@ -58,10 +58,22 @@ pub fn boot_findings(pack_root: &Path) -> Vec<Finding> {
     let Ok(loaded) = unmei_engine::load_pack(pack_root) else {
         return Vec::new();
     };
-    let fixtures = crate::states::slate(&loaded.pack, &crate::states::Plan::default())
-        .into_iter()
-        .filter(|fixture| fixture.name.starts_with("title-"))
-        .collect();
+    let stage_backgrounds: Vec<String> = loaded
+        .stage
+        .stage()
+        .map(|stage| stage.backgrounds.ids().cloned().collect())
+        .unwrap_or_default();
+    let fixtures = crate::states::slate(
+        &loaded.pack,
+        &crate::states::Plan {
+            stage_backgrounds,
+            stage_positions: loaded.stage.stage().is_some(),
+            ..Default::default()
+        },
+    )
+    .into_iter()
+    .filter(|fixture| fixture.name.starts_with("title-"))
+    .collect();
     plugin_findings(pack_root, &loaded.pack, &loaded.plugin, fixtures)
 }
 

@@ -69,6 +69,7 @@ pub enum Plan {
 pub fn plan(
     pack: &Pack,
     speakers: &[String],
+    stage_backgrounds: &[String],
     request: &PreviewRequest,
     stage_positions: bool,
 ) -> Result<Plan, Finding> {
@@ -79,6 +80,7 @@ pub fn plan(
                 state: request.state.clone(),
                 picks: request.picks.clone(),
                 speakers: speakers.to_vec(),
+                stage_backgrounds: stage_backgrounds.to_vec(),
                 stage_positions,
             },
         )));

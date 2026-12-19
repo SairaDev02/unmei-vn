@@ -92,6 +92,7 @@ pub const STAGE_PATH_ESCAPE: &str = "stage.path.escape";
 pub const STAGE_CAP: &str = "stage.cap";
 pub const STAGE_IMAGE_FORMAT: &str = "stage.image.format";
 pub const STAGE_NPC_UNKNOWN: &str = "stage.npc.unknown";
+pub const STAGE_BACKGROUND_UNKNOWN: &str = "stage.background.unknown";
 pub const STAGE_POSITION_SHARED: &str = "stage.position.shared";
 
 /// The finding rule a failure row the pack causes is filed under.

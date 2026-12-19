@@ -82,6 +82,7 @@ fn settled_line(pack: &Pack, root: &std::path::Path, request: &PreviewRequest) -
         reference_look: false,
         layout: false,
         sample: None,
+        stage_background: None,
         stage_positions: None,
     });
     assert_eq!(result.outcome, Ok(()), "{:?}", result.outcome);

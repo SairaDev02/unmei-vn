@@ -137,13 +137,14 @@ Every finding the loader, the check and the preview produce carries one id from 
 | `stage.cap` | error | A §11 cap exceeded: the files in `stage/`, one file's size, the folder's total, or an image over 4096 px on a side ([stage plugin spec §11](stage-plugin-spec.md#11-confinement-and-caps)). |
 | `stage.image.format` | error | A file in `stage/` that is not a PNG: another extension, or a `.png` whose bytes are not PNG ([stage plugin spec §11](stage-plugin-spec.md#11-confinement-and-caps)). |
 | `stage.npc.unknown` | warning | An `npcs` key that names no NPC in the pack ([stage plugin spec §2](stage-plugin-spec.md#2-positions-and-arrangement-s2), [§13](stage-plugin-spec.md#13-rule-ids)). |
+| `stage.background.unknown` | warning | A `backgrounds` key no script's `bg <id>` uses ([stage plugin spec §5](stage-plugin-spec.md#5-backgrounds-s3), [§13](stage-plugin-spec.md#13-rule-ids)). |
 | `stage.position.shared` | warning | Two sprites placed at one position in a straight run (no label, jump, `if` or `choice` between them) ([stage plugin spec §2](stage-plugin-spec.md#2-positions-and-arrangement-s2), [§13](stage-plugin-spec.md#13-rule-ids)). |
 
 The `author.*` ids are the authoring profile's, and each profile ticket adds its family's ids here as it builds them ([authoring profile spec §8](authoring-profile-spec.md#8-rule-ids)). *(Amended 2026-12-13: every id in the group is built — the folder's, the voices' and the five lint kinds' — so this table is the set `--check` and the draft gate report ([authoring profile spec §10](authoring-profile-spec.md#10-amendments)).)*
 
 The `ui.*` ids are the UI plugin's, and each plugin ticket adds its family's ids here as it builds them ([UI plugin spec §8](ui-plugin-spec.md#8-findings-and-the-plugin-outcome-r14-r15-r21)). *(Amended 2026-12-17: every `ui.sound.*` and `ui.speaker.*` id is built and this table is the set `--check` reports, with the `ui.cap` and `ui.parse` additions above; [sounds and speaker style spec §11](ui-sounds-speaker-style-spec.md#11-rule-ids).)*
 
-The `stage.*` ids are the stage plugin's, and each stage ticket adds its family's ids here as it builds them ([stage plugin spec §13](stage-plugin-spec.md#13-rule-ids)). The folder's rules and the `stage.npc.unknown` and `stage.position.shared` warnings are built; the motion, effect, transition, look and ambient families join them with the later tickets.
+The `stage.*` ids are the stage plugin's, and each stage ticket adds its family's ids here as it builds them ([stage plugin spec §13](stage-plugin-spec.md#13-rule-ids)). The folder's rules and the `stage.npc.unknown`, `stage.background.unknown` and `stage.position.shared` warnings are built; the motion, effect, transition, look and ambient families join them with the later tickets.
 
 A `.keiko` case reports Keiko's own ids ([Keiko spec §10.2](keiko-spec.md#102-rule-ids)) as errors (§7).
 
