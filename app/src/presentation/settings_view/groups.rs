@@ -25,13 +25,15 @@ use super::super::render::tree::{Bind, ControlState, Rendered, Surface, Words};
 use super::super::render::UiLook;
 use super::super::style::TextFaces;
 use super::controls::{
-    audio_control_key, mount_audio_row, mount_switch, mount_text_speed, SettingsLabelKind,
+    audio_control_key, mount_audio_row, mount_language, mount_switch, mount_text_speed,
+    SettingsLabelKind,
 };
 use super::decisions::mount_decisions;
 use super::SettingsBody;
 use crate::credentials::{self, CredentialsState, KeyRow};
 use crate::menu::{MenuAction, MenuOrigin, MenuState};
 use crate::settings::{AudioControl, SettingsState};
+use unmei_engine::copy;
 
 /// The surface's id, as the plugin folder names it.
 const SURFACE: &str = "settings";
@@ -75,6 +77,7 @@ pub(in crate::presentation) fn settings_body(
         settings,
         credentials,
         back_label,
+        look: Some(look),
     };
     let surface = Surface {
         look,
@@ -99,6 +102,7 @@ pub(in crate::presentation) fn settings_body(
     mount_audio_rows(parent, &surface, &rendered, settings);
     mount_switch(
         parent,
+        look,
         &rendered,
         "settings.mute",
         SettingsLabelKind::Mute,
@@ -107,6 +111,7 @@ pub(in crate::presentation) fn settings_body(
     );
     mount_switch(
         parent,
+        look,
         &rendered,
         "settings.voice-blips",
         SettingsLabelKind::VoiceBlips,
@@ -115,6 +120,7 @@ pub(in crate::presentation) fn settings_body(
     );
     mount_switch(
         parent,
+        look,
         &rendered,
         "settings.auto",
         SettingsLabelKind::Auto,
@@ -123,6 +129,7 @@ pub(in crate::presentation) fn settings_body(
     );
     mount_switch(
         parent,
+        look,
         &rendered,
         "settings.fullscreen",
         SettingsLabelKind::Fullscreen,
@@ -131,6 +138,7 @@ pub(in crate::presentation) fn settings_body(
     );
     mount_switch(
         parent,
+        look,
         &rendered,
         "settings.reduce-motion",
         SettingsLabelKind::ReduceMotion,
@@ -138,7 +146,8 @@ pub(in crate::presentation) fn settings_body(
         faces,
     );
     mount_text_speed(parent, look, &rendered, settings, faces);
-    mount_decisions(parent, &rendered, faces, credentials);
+    mount_language(parent, look, &rendered, faces);
+    mount_decisions(parent, look, &rendered, faces, credentials);
     Some(rendered)
 }
 
@@ -225,6 +234,7 @@ struct Settings<'a> {
     settings: Option<&'a SettingsState>,
     credentials: Option<&'a CredentialsState>,
     back_label: &'a str,
+    look: Option<&'a UiLook>,
 }
 
 impl Settings<'_> {
@@ -234,6 +244,13 @@ impl Settings<'_> {
         self.credentials
             .map(|state| state.row.clone())
             .unwrap_or_default()
+    }
+
+    fn copy(&self, id: &str) -> String {
+        match self.look {
+            Some(look) => look.copy(id).to_string(),
+            None => copy::text(id).to_string(),
+        }
     }
 }
 
@@ -245,14 +262,16 @@ impl Bind for Settings<'_> {
             "settings.voice-blips" => Some(Words::new("settings.voice-blips")),
             "settings.reset-audio" => Some(Words::new("settings.control.reset-audio")),
             "settings.text-speed" => Some(Words::new("settings.control.text-speed")),
+            "settings.language" => Some(Words::new("settings.control.language")),
             "settings.auto" => Some(Words::new("settings.control.auto")),
             "settings.fullscreen" => Some(Words::new("settings.control.fullscreen")),
             "settings.reduce-motion" => Some(Words::new("settings.control.reduce-motion")),
             "settings.reset-play" => Some(Words::new("settings.control.reset-play")),
-            "settings.key-state" => Some(Words::text(self.row().row_text())),
+            "settings.key-state" => Some(Words::text(self.row().row_text_in(&|id| self.copy(id)))),
             "settings.key-placeholder" => Some(Words::new("settings.key.placeholder")),
-            "settings.key-path" => Some(Words::text(credentials::path_line(
+            "settings.key-path" => Some(Words::text(credentials::path_line_in(
                 self.credentials.and_then(|state| state.path.as_deref()),
+                &|id| self.copy(id),
             ))),
             "settings.copy-path-label" | "settings.copy-path" => {
                 Some(Words::new("settings.control.copy-path"))
@@ -266,6 +285,7 @@ impl Bind for Settings<'_> {
     fn shows(&self, name: &str) -> bool {
         match name {
             "settings.back" => self.menu.settings_origin == MenuOrigin::Title,
+            "settings.language" => self.menu.language_available,
             _ => true,
         }
     }
@@ -277,6 +297,7 @@ impl Bind for Settings<'_> {
             "settings.voice-blips" => Some(MenuAction::VoiceBlips),
             "settings.reset-audio" => Some(MenuAction::AudioReset),
             "settings.text-speed" => Some(MenuAction::TextSpeed),
+            "settings.language" => Some(MenuAction::Language),
             "settings.auto" => Some(MenuAction::PlayAuto),
             "settings.fullscreen" => Some(MenuAction::PlayFullscreen),
             "settings.reduce-motion" => Some(MenuAction::ReduceMotion),

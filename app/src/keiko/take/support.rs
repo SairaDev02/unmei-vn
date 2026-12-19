@@ -93,6 +93,9 @@ pub(super) fn apply_setting(
         crate::settings::SettingKind::Toggle if value.parse::<bool>().is_err() => {
             return Err(format!("`{value}` is not a value for `{key}`"));
         }
+        crate::settings::SettingKind::String if value.is_empty() => {
+            return Err(format!("`{value}` is not a value for `{key}`"));
+        }
         _ => {}
     }
     let invalid = || format!("`{value}` is not a value for `{key}`");
@@ -108,6 +111,7 @@ pub(super) fn apply_setting(
         "play.reduce_motion" => {
             settings.play.reduce_motion = value.parse().map_err(|_| invalid())?
         }
+        "language" => settings.play.language = Some(value.to_string()),
         other => return Err(format!("unknown settings key `{other}`")),
     }
     Ok(())
@@ -371,6 +375,7 @@ mod tests {
             let value = match kind {
                 crate::settings::SettingKind::Number => "0.5",
                 crate::settings::SettingKind::Toggle => "true",
+                crate::settings::SettingKind::String => "ja",
             };
             let mut settings = crate::settings::Settings::default();
             assert!(

@@ -9,6 +9,7 @@ use super::controls::{settings_label_text, SettingsBar, SettingsLabel};
 use super::SettingsBody;
 use super::SettingsTree;
 use crate::input::InputOwnership;
+use crate::language::PackLanguages;
 use crate::menu::{action_for_focus, MenuAction, MenuFocus, MenuOrigin, MenuState, MenuView};
 use crate::settings::{self, SettingsState};
 
@@ -16,6 +17,7 @@ use crate::settings::{self, SettingsState};
 /// Runs every frame; writes only where the value differs.
 pub(crate) fn sync_settings_labels(
     settings: Option<Res<SettingsState>>,
+    languages: Option<Res<PackLanguages>>,
     mut labels: Query<(&SettingsLabel, &mut Text)>,
     mut bars: Query<(&SettingsBar, &mut Node)>,
 ) {
@@ -23,7 +25,7 @@ pub(crate) fn sync_settings_labels(
         return;
     };
     for (label, mut text) in &mut labels {
-        let want = settings_label_text(label.kind, &settings);
+        let want = settings_label_text(label.kind, &settings, languages.as_deref());
         if **text != want {
             **text = want;
         }

@@ -79,6 +79,18 @@ pub(crate) fn setup_pack(
         failures.report(Failure::new(FailureRow::PackWarning, warning.to_string()));
     }
 
+    let plugin_copy = loaded
+        .plugin
+        .plugin()
+        .map(|plugin| plugin.manifest.copy.clone())
+        .unwrap_or_default();
+    let languages = loaded.lang.languages().cloned().unwrap_or_default();
+    menu.language_available = !languages.is_empty();
+    commands.insert_resource(crate::language::PackLanguages::new(
+        loaded.pack.manifest.language.clone(),
+        languages,
+        plugin_copy,
+    ));
     commands.insert_resource(PackPlugin(loaded.plugin));
     if let StageOutcome::Failed(findings) = &loaded.stage {
         for finding in findings {

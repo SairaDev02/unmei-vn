@@ -35,6 +35,9 @@ pub(in crate::presentation) fn build_title_settings(
     look: Option<&super::super::render::UiLook>,
 ) {
     let backdrop = runtime.runner.pack().manifest.title_backdrop.clone();
+    let back = look
+        .map(|look| look.copy("settings.back.title").to_string())
+        .unwrap_or_else(|| copy::text("settings.back.title").to_string());
     commands
         .spawn((
             MenuRoot,
@@ -88,15 +91,9 @@ pub(in crate::presentation) fn build_title_settings(
                 // The tree's own split is the viewport: the box holding the
                 // heading and the groups scrolls, and the back control beside it
                 // stays on screen at any scroll position.
-                let Some(rendered) = settings_body(
-                    panel,
-                    look,
-                    faces,
-                    menu,
-                    settings,
-                    credentials,
-                    copy::text("settings.back.title"),
-                ) else {
+                let Some(rendered) =
+                    settings_body(panel, look, faces, menu, settings, credentials, &back)
+                else {
                     return;
                 };
                 settings_scroll(&mut panel.commands(), &rendered);

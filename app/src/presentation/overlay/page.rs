@@ -288,7 +288,14 @@ pub(in crate::presentation) fn build_page(
     let Some(look) = look else {
         return;
     };
-    let pack_name = runtime.runner.pack().manifest.name.clone();
+    let manifest = &runtime.runner.pack().manifest;
+    let pack_name = match look.catalog() {
+        Some(catalog) => catalog
+            .pack_name(look.active_language(), &manifest.name)
+            .to_string(),
+        None => manifest.name.clone(),
+    };
+    let copy = |id: &str| look.copy(id).to_string();
     let scene = runtime.runner.scene_id().to_string();
     let backlog_empty = backlog.is_none_or(BacklogState::is_empty);
     let page = Page {
@@ -303,7 +310,7 @@ pub(in crate::presentation) fn build_page(
         bind: &page,
     };
     let ledger = if menu.view == MenuView::Slots {
-        menu::card_models(menu)
+        menu::card_models_in(menu, &copy)
     } else {
         Vec::new()
     };
@@ -399,7 +406,7 @@ pub(in crate::presentation) fn build_page(
             );
         });
     }
-    backlog_mount(commands, &surface, &bound, menu, backlog);
+    backlog_mount(commands, &surface, &bound, menu, runtime, backlog);
     if menu.confirm.is_some() || menu.picker.is_some() {
         if let Some(root) = bound.root {
             commands.entity(root).with_children(|parent| {
@@ -454,6 +461,9 @@ fn section_body(
     timeline_scroll: Option<Vec2>,
     look: Option<&UiLook>,
 ) {
+    let back = look
+        .map(|look| look.copy("settings.back.slots").to_string())
+        .unwrap_or_else(|| copy::text("settings.back.slots").to_string());
     match menu.view {
         MenuView::Gallery => {
             gallery_surface(parent, faces, menu, runtime, asset_server, watch, look);
@@ -470,15 +480,9 @@ fn section_body(
             );
         }
         MenuView::Settings => {
-            let Some(rendered) = settings_body(
-                parent,
-                look,
-                faces,
-                menu,
-                settings,
-                credentials,
-                copy::text("settings.back.slots"),
-            ) else {
+            let Some(rendered) =
+                settings_body(parent, look, faces, menu, settings, credentials, &back)
+            else {
                 return;
             };
             settings_scroll(&mut parent.commands(), &rendered);

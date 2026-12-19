@@ -10,6 +10,7 @@ use bevy::ui_widgets::ScrollArea;
 use super::super::render::tree::{self, Bind, Rendered, Surface, Words};
 use crate::backlog::{self, BacklogBody, BacklogEntryItem, BacklogState, RenderedEntry};
 use crate::menu::{MenuAction, MenuState, MenuView};
+use crate::Runtime;
 
 const ENTRIES: &str = "backlog.entries";
 const LEDGER: &str = "contents.ledger";
@@ -19,6 +20,7 @@ pub(crate) fn mount(
     surface: &Surface,
     bound: &Rendered,
     menu: &MenuState,
+    runtime: &Runtime,
     backlog: Option<&BacklogState>,
 ) {
     let Some(body) = bound.lists.get(ENTRIES).copied() else {
@@ -74,11 +76,17 @@ pub(crate) fn mount(
     let Some(item) = bound.items.get(ENTRIES).cloned() else {
         return;
     };
+    let look = surface.look;
+    let active = look.active_language();
+    let catalog = look.catalog();
+    let pack = runtime.runner.pack();
     commands.entity(body).with_children(|list| {
         for (index, entry) in entries.iter().enumerate() {
-            let bind = EntryBind {
-                rendered: backlog::render_entry(entry),
+            let rendered = match catalog {
+                Some(catalog) => backlog::render_entry_in(entry, catalog, active, pack),
+                None => backlog::render_entry(entry),
             };
+            let bind = EntryBind { rendered };
             let drawn = surface.spawn_item(&item.node, list, &bind, None, item.opacity);
             if let Some(root) = drawn.root {
                 list.commands()

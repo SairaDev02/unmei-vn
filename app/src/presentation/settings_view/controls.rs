@@ -16,6 +16,7 @@ use unmei_engine::ui::{Node as PluginNode, NodeKind};
 use super::super::render::tree::{slot_holder, slot_style, Rendered, SlotHolder};
 use super::super::render::UiLook;
 use super::super::style::{TextFaces, TEXT};
+use crate::language::PackLanguages;
 use crate::settings::{AudioControl, SettingsState, TrackControl};
 
 /// One of the Settings view's live text labels: a slider's percentage, or the
@@ -32,6 +33,7 @@ pub(crate) enum SettingsLabelKind {
     Mute,
     VoiceBlips,
     TextSpeed,
+    Language,
     Auto,
     Fullscreen,
     ReduceMotion,
@@ -89,13 +91,36 @@ pub(super) fn audio_control_key(control: AudioControl) -> &'static str {
     }
 }
 
-/// `On` / `Off`, the shared rendering of every boolean Settings switch.
-pub(super) fn on_off(value: bool) -> &'static str {
-    if value {
-        copy::text("settings.value.on")
-    } else {
-        copy::text("settings.value.off")
+fn copy_in(settings: &SettingsState, languages: Option<&PackLanguages>, id: &str) -> String {
+    match languages {
+        Some(languages) => {
+            let active = languages
+                .catalog
+                .active_for(settings.settings.play.language.as_deref());
+            languages.catalog.copy(active.as_deref(), id).to_string()
+        }
+        None => copy::text(id).to_string(),
     }
+}
+
+fn on_off_in(settings: &SettingsState, languages: Option<&PackLanguages>, value: bool) -> String {
+    if value {
+        copy_in(settings, languages, "settings.value.on")
+    } else {
+        copy_in(settings, languages, "settings.value.off")
+    }
+}
+
+const TEXT_SPEED_KEYS: [&str; 5] = [
+    "settings.text-speed.instant",
+    "settings.text-speed.fast",
+    "settings.text-speed.normal",
+    "settings.text-speed.slow",
+    "settings.text-speed.slowest",
+];
+
+pub(super) fn text_speed_key(step: usize) -> &'static str {
+    TEXT_SPEED_KEYS[step.min(TEXT_SPEED_KEYS.len() - 1)]
 }
 
 /// The rendered value of one live Settings label, repainted in place by
@@ -103,15 +128,27 @@ pub(super) fn on_off(value: bool) -> &'static str {
 /// derive the same value; the switch states are the machine value alone, since
 /// the row's sans label is a separate node (`docs/title-and-menu.md`
 /// § Type system §2/§4).
-pub(super) fn settings_label_text(kind: SettingsLabelKind, settings: &SettingsState) -> String {
+pub(super) fn settings_label_text(
+    kind: SettingsLabelKind,
+    settings: &SettingsState,
+    languages: Option<&PackLanguages>,
+) -> String {
     match kind {
         SettingsLabelKind::Percent(control) => format!("{}%", settings.percent(control)),
-        SettingsLabelKind::TextSpeed => settings.text_speed_name().to_string(),
-        SettingsLabelKind::Mute => on_off(settings.muted()).to_string(),
-        SettingsLabelKind::VoiceBlips => on_off(settings.voice_blips()).to_string(),
-        SettingsLabelKind::Auto => on_off(settings.auto()).to_string(),
-        SettingsLabelKind::Fullscreen => on_off(settings.fullscreen()).to_string(),
-        SettingsLabelKind::ReduceMotion => on_off(settings.reduce_motion()).to_string(),
+        SettingsLabelKind::TextSpeed => copy_in(
+            settings,
+            languages,
+            text_speed_key(settings.text_speed_step()),
+        ),
+        SettingsLabelKind::Language => match languages {
+            Some(languages) => languages.catalog.label(settings.language()),
+            None => "en-US".to_string(),
+        },
+        SettingsLabelKind::Mute => on_off_in(settings, languages, settings.muted()),
+        SettingsLabelKind::VoiceBlips => on_off_in(settings, languages, settings.voice_blips()),
+        SettingsLabelKind::Auto => on_off_in(settings, languages, settings.auto()),
+        SettingsLabelKind::Fullscreen => on_off_in(settings, languages, settings.fullscreen()),
+        SettingsLabelKind::ReduceMotion => on_off_in(settings, languages, settings.reduce_motion()),
     }
 }
 
@@ -174,6 +211,7 @@ pub(super) fn mount_audio_row(
 /// string, so the value the toggle turns is the app's node.
 pub(super) fn mount_switch(
     parent: &mut ChildSpawnerCommands,
+    look: &UiLook,
     spawned: &Rendered,
     slot: &str,
     kind: SettingsLabelKind,
@@ -183,7 +221,12 @@ pub(super) fn mount_switch(
     let Some(control) = spawned.controls.get(slot).copied() else {
         return;
     };
-    let words = on_off(value).to_string();
+    let words = if value {
+        look.copy("settings.value.on")
+    } else {
+        look.copy("settings.value.off")
+    }
+    .to_string();
     shape_row_control(&mut parent.commands(), control);
     parent.commands().entity(control).with_children(|node| {
         node.spawn((
@@ -191,6 +234,32 @@ pub(super) fn mount_switch(
             Text::new(words),
             faces.mono(SETTINGS_VALUE_SIZE),
             TextColor::from(slot_tone(spawned, slot)),
+            Node {
+                margin: UiRect::left(Val::Px(SETTINGS_SWITCH_GAP)),
+                ..default()
+            },
+        ));
+    });
+}
+
+pub(super) fn mount_language(
+    parent: &mut ChildSpawnerCommands,
+    look: &UiLook,
+    spawned: &Rendered,
+    faces: &TextFaces,
+) {
+    let Some(control) = spawned.controls.get("settings.language").copied() else {
+        return;
+    };
+    shape_row_control(&mut parent.commands(), control);
+    parent.commands().entity(control).with_children(|node| {
+        node.spawn((
+            SettingsLabel {
+                kind: SettingsLabelKind::Language,
+            },
+            Text::new(look.language_label()),
+            faces.mono(SETTINGS_VALUE_SIZE),
+            TextColor::from(slot_tone(spawned, "settings.language")),
             Node {
                 margin: UiRect::left(Val::Px(SETTINGS_SWITCH_GAP)),
                 ..default()
@@ -222,8 +291,11 @@ pub(super) fn mount_text_speed(
         .map(|state| state.text_speed_percent())
         .unwrap_or(0);
     let name = settings
-        .map(|state| state.text_speed_name().to_string())
-        .unwrap_or_else(|| copy::text("settings.text-speed.instant").to_string());
+        .map(|state| {
+            look.copy(text_speed_key(state.text_speed_step()))
+                .to_string()
+        })
+        .unwrap_or_else(|| look.copy("settings.text-speed.instant").to_string());
     parent
         .commands()
         .entity(track)

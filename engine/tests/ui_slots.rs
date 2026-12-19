@@ -142,7 +142,12 @@ fn spec_children(spec: &SurfaceSpec, optional: bool) -> Vec<String> {
     if optional {
         children.extend(spec.optional_slots.iter().map(|name| slot(name)));
     }
-    for control in spec.controls.iter().chain(spec.blip_controls.iter()) {
+    for control in spec
+        .controls
+        .iter()
+        .chain(spec.blip_controls.iter())
+        .chain(spec.lang_controls.iter())
+    {
         // A control a placed list's item template carries is placed there, and
         // one that is also a required slot is already placed above.
         let in_list = spec
@@ -207,7 +212,12 @@ fn every_surface_has_one_table_in_the_surface_order() {
 #[test]
 fn the_tables_name_keiko_controls_and_required_slots() {
     for spec in ui::SURFACES {
-        for control in spec.controls.iter().chain(spec.blip_controls.iter()) {
+        for control in spec
+            .controls
+            .iter()
+            .chain(spec.blip_controls.iter())
+            .chain(spec.lang_controls.iter())
+        {
             assert!(
                 unmei_engine::keiko::is_control_id(control),
                 "{} names the control `{control}`, which Keiko does not have",
@@ -272,6 +282,7 @@ fn no_table_lists_one_name_twice() {
             spec.optional_slots,
             spec.controls,
             spec.blip_controls,
+            spec.lang_controls,
             spec.copy_keys,
         ] {
             let mut seen = BTreeSet::new();
@@ -1000,4 +1011,45 @@ fn content_in_an_engine_slot_fails() {
         "the message names the slots that do take content: {}",
         messages(&outcome)
     );
+}
+
+/// A pack with a `lang/` folder requires `settings.language` on both Settings
+/// surfaces; a single-language pack accepts a tree that omits it, keeping
+/// format version 1 plugins valid (language-pack spec §6, §14 rule 9).
+#[test]
+fn settings_language_is_required_only_when_the_pack_has_a_language_folder() {
+    for id in ["settings", "title-settings"] {
+        let spec = spec(id);
+        let mut children: Vec<String> = spec.slots.iter().map(|name| slot(name)).collect();
+        for control in spec.controls.iter().chain(spec.blip_controls.iter()) {
+            if !spec.slots.contains(control) {
+                children.push(slot(control));
+            }
+        }
+        let tree = root(&children);
+        let files = vec![
+            ("plugin.ron".to_string(), MANIFEST.as_bytes().to_vec()),
+            ("tokens.ron".to_string(), TOKENS.as_bytes().to_vec()),
+            (format!("surfaces/{id}.ron"), tree.as_bytes().to_vec()),
+        ];
+        let source = ui::MemorySource::new(&ui::FOLDER, files);
+        let single = ui::load_from_with(&source, false);
+        assert_eq!(reported(&single), [], "{id}: {}", messages(&single));
+        let language_pack = ui::load_from_with(&source, true);
+        assert_eq!(
+            reported(&language_pack),
+            [(
+                format!("ui/surfaces/{id}.ron"),
+                String::new(),
+                "ui.slot.missing".to_string()
+            )],
+            "{id}: {}",
+            messages(&language_pack)
+        );
+        assert!(
+            messages(&language_pack).contains("settings.language"),
+            "{id}: {}",
+            messages(&language_pack)
+        );
+    }
 }

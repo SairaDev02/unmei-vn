@@ -114,6 +114,14 @@ pub struct PlaySettings {
     /// older file without the key loads with Reduce motion off.
     #[serde(skip_serializing_if = "is_false")]
     pub reduce_motion: bool,
+    /// Language-pack spec §6: `None` selects the pack's source language and is
+    /// omitted from the file.
+    #[serde(
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "some",
+        serialize_with = "bare"
+    )]
+    pub language: Option<String>,
 }
 
 /// Read the pace the key holds directly, so the file authors `text_speed: 0.04`
@@ -152,6 +160,7 @@ impl PlaySettings {
 pub enum SettingKind {
     Number,
     Toggle,
+    String,
 }
 
 /// Every settings key a Keiko `setting` header may name, and its kind. This is
@@ -168,6 +177,7 @@ pub const SETTING_SCHEMA: &[(&str, SettingKind)] = &[
     ("play.auto", SettingKind::Toggle),
     ("play.fullscreen", SettingKind::Toggle),
     ("play.reduce_motion", SettingKind::Toggle),
+    ("language", SettingKind::String),
 ];
 
 /// Every settings key a Keiko `setting` header may name.

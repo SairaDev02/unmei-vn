@@ -14,6 +14,7 @@
 //! [`load_pack`]: unmei_engine::load_pack
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use bevy::asset::RenderAssetUsages;
 use bevy::image::{CompressedImageFormats, ImageSampler, ImageType};
@@ -24,6 +25,7 @@ use unmei_engine::ui::{
 use unmei_engine::Speakers;
 
 use crate::core::PackPlugin;
+use crate::language::LanguageCatalog;
 use crate::reference_plugin;
 use crate::{Runtime, RuntimeConfig};
 
@@ -43,6 +45,8 @@ pub(crate) struct UiLook {
     /// plugin, or a failed one, so the reference look standing in is never
     /// counted as the pack's.
     own: BTreeSet<String>,
+    language: Option<Arc<LanguageCatalog>>,
+    active_language: Option<String>,
 }
 
 impl UiLook {
@@ -133,9 +137,33 @@ impl UiLook {
         self.images.get(file).cloned()
     }
 
-    /// The plugin's words for the copy key `id`: its override when the manifest
-    /// holds one, else the copy table's own text (spec §5).
+    /// Install the language catalog and active tag (language-pack spec §6).
+    pub(crate) fn set_language(
+        &mut self,
+        language: Option<Arc<LanguageCatalog>>,
+        active: Option<String>,
+    ) {
+        self.language = language;
+        self.active_language = active;
+    }
+
+    pub(crate) fn active_language(&self) -> Option<&str> {
+        self.active_language.as_deref()
+    }
+
+    pub(crate) fn catalog(&self) -> Option<&LanguageCatalog> {
+        self.language.as_deref()
+    }
+
+    pub(crate) fn catalog_arc(&self) -> Option<Arc<LanguageCatalog>> {
+        self.language.clone()
+    }
+
+    /// The words for the copy key `id` in the active language.
     pub(crate) fn copy(&self, id: &str) -> &str {
+        if let Some(catalog) = self.language.as_deref() {
+            return catalog.copy(self.active_language.as_deref(), id);
+        }
         self.plugin
             .manifest
             .copy
@@ -157,6 +185,16 @@ impl UiLook {
             }
         }
     }
+
+    pub(crate) fn language_label(&self) -> String {
+        match self.language.as_deref() {
+            Some(catalog) => catalog.label(self.active_language.as_deref()),
+            None => self
+                .active_language
+                .clone()
+                .unwrap_or_else(|| "en-US".to_string()),
+        }
+    }
 }
 
 /// Pick the look a boot draws with, and make its fonts and images, once.
@@ -169,11 +207,17 @@ impl UiLook {
 /// A failed plugin is dropped whole (spec §10): never one surface from each
 /// look. The boot's judgement reaches this through [`RuntimeConfig`], and a
 /// preview take says so the same way through the config it was built with.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the pack, plugin, config, language catalog, startup settings, fonts and images are distinct boot inputs"
+)]
 pub(crate) fn load_look(
     mut commands: Commands,
     runtime: Option<Res<Runtime>>,
     config: Option<Res<RuntimeConfig>>,
     pack: Option<Res<PackPlugin>>,
+    languages: Option<Res<crate::language::PackLanguages>>,
+    settings: Option<Res<crate::settings::SettingsState>>,
     fonts: Option<ResMut<Assets<Font>>>,
     images: Option<ResMut<Assets<Image>>>,
 ) {
@@ -204,12 +248,24 @@ pub(crate) fn load_look(
     if let Some(mut assets) = images {
         decoded = shipped_images(&plugin, source.as_ref(), &mut assets);
     }
+    let catalog = languages
+        .as_deref()
+        .map(|languages| languages.catalog.clone());
+    let active_language = catalog.as_ref().and_then(|catalog| {
+        catalog.active_for(
+            settings
+                .as_deref()
+                .and_then(|settings| settings.settings.play.language.as_deref()),
+        )
+    });
     commands.insert_resource(UiLook {
         plugin,
         reference,
         fonts: shipped,
         images: decoded,
         own,
+        language: catalog,
+        active_language,
     });
 }
 

@@ -283,6 +283,7 @@ fn register_frame_schedules(app: &mut App) {
                 // matches the screen before the autosave captures.
                 slots::write_pending_autosave,
                 interface::announce_surface_changes,
+                crate::language::sync_language,
             )
                 .chain()
                 .in_set(crate::RuntimeCoreSet)

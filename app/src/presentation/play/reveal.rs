@@ -7,6 +7,7 @@ use unmei_engine::copy;
 use unmei_engine::runner::Wait;
 use unmei_engine::Speakers;
 
+use crate::language::RenderedSay;
 use crate::presentation::render::UiLook;
 use crate::settings::{self, SettingsState};
 use crate::Runtime;
@@ -64,11 +65,20 @@ impl TextReveal {
 
     /// How many `chars()` of the current line are drawn at `speed`. `speed <= 0`
     /// is Instant, and a `None`/stale reveal is treated as whole by the caller.
+    #[cfg(test)]
     pub(crate) fn chars_shown(&self, speed: f32) -> usize {
+        let total = self
+            .line
+            .as_ref()
+            .map(|line| line.text.chars().count())
+            .unwrap_or(0);
+        self.chars_shown_for(speed, total)
+    }
+
+    pub(crate) fn chars_shown_for(&self, speed: f32, total: usize) -> usize {
         let Some(line) = &self.line else {
             return 0;
         };
-        let total = line.text.chars().count();
         if line.completed || speed <= 0.0 {
             return total;
         }
@@ -86,22 +96,25 @@ impl TextReveal {
     }
 
     /// Whether every char of the current line is drawn.
+    #[cfg(test)]
     pub(crate) fn is_complete(&self, speed: f32) -> bool {
         match &self.line {
-            Some(line) => self.chars_shown(speed) >= line.text.chars().count(),
+            Some(line) => {
+                self.chars_shown_for(speed, line.text.chars().count()) >= line.text.chars().count()
+            }
             None => true,
         }
     }
 
-    /// Whether the reveal for `wait` is finished at `speed`: Instant is always
-    /// finished, a reveal armed for a different line is not (the new line has
-    /// not been armed yet), and a current line is finished when every char is
-    /// drawn. This is the auto dwell's gate.
-    pub(crate) fn is_whole_for(&self, wait: &Wait, speed: f32) -> bool {
+    pub(crate) fn is_complete_for(&self, speed: f32, total: usize) -> bool {
+        self.line.is_none() || self.chars_shown_for(speed, total) >= total
+    }
+
+    pub(crate) fn is_whole_for_text(&self, wait: &Wait, speed: f32, total: usize) -> bool {
         if speed <= 0.0 {
             return true;
         }
-        self.is_current(wait) && self.is_complete(speed)
+        self.is_current(wait) && self.is_complete_for(speed, total)
     }
 
     /// Age the reveal by `delta` unpaused seconds; a no-op unless `wait` is the
@@ -162,26 +175,34 @@ pub(crate) fn line_speed(
     settings::paced_text_speed(base, pace)
 }
 
-/// A parked say-line as the frame draws it: the speaker the name tab shows and
-/// the prose revealed at `speed`. A narration line carries no speaker, so its
-/// prose is drawn alone (Default look §1); a park that is not a say-line answers
-/// `None` and draws its own line.
+pub(crate) fn displayed_say(look: Option<&UiLook>, runtime: &Runtime) -> Option<RenderedSay> {
+    let look = look?;
+    let catalog = look.catalog()?;
+    catalog.runner_say(
+        look.active_language(),
+        runtime.runner.pack(),
+        &runtime.runner,
+    )
+}
+
 pub(crate) fn say_parts(
     wait: &Wait,
+    rendered: &RenderedSay,
     reveal: &TextReveal,
     speed: f32,
-) -> Option<(Option<String>, String)> {
-    let Wait::Say { speaker, text } = wait else {
-        return None;
+) -> (Option<String>, String) {
+    let Wait::Say { .. } = wait else {
+        return (rendered.speaker_tab.clone(), rendered.prose.clone());
     };
+    let total = rendered.prose.chars().count();
     let shown = if reveal.is_current(wait) {
-        reveal.chars_shown(speed)
+        reveal.chars_shown_for(speed, total)
     } else {
-        text.chars().count()
+        total
     };
-    let prose: String = text.chars().take(shown).collect();
-    let speaker = (speaker != NARRATOR).then(|| speaker.clone());
-    Some((speaker, prose))
+    let prose: String = rendered.prose.chars().take(shown).collect();
+    let speaker = rendered.speaker_tab.clone().filter(|name| name != NARRATOR);
+    (speaker, prose)
 }
 
 /// The speaker a say-line attributes itself to when nobody speaks: the app draws

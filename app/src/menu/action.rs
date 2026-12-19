@@ -49,6 +49,8 @@ pub enum MenuAction {
     AudioReset,
     /// Focus (and, under a drag, step) the Text-speed control.
     TextSpeed,
+    /// Focus the Language control; the arrow keys cycle its value.
+    Language,
     /// Toggle `play.auto`.
     PlayAuto,
     /// Toggle `play.fullscreen`.
@@ -151,6 +153,7 @@ pub(crate) fn action_for_focus(focus: MenuFocus) -> MenuAction {
         MenuFocus::VoiceBlips => MenuAction::VoiceBlips,
         MenuFocus::AudioReset => MenuAction::AudioReset,
         MenuFocus::TextSpeed => MenuAction::TextSpeed,
+        MenuFocus::Language => MenuAction::Language,
         MenuFocus::PlayAuto => MenuAction::PlayAuto,
         MenuFocus::PlayFullscreen => MenuAction::PlayFullscreen,
         MenuFocus::ReduceMotion => MenuAction::ReduceMotion,
@@ -407,6 +410,11 @@ pub(super) fn apply(
         MenuAction::TextSpeed => {
             if menu.view == MenuView::Settings && menu.confirm.is_none() {
                 menu.focus = MenuFocus::TextSpeed;
+            }
+        }
+        MenuAction::Language => {
+            if menu.view == MenuView::Settings && menu.confirm.is_none() {
+                menu.focus = MenuFocus::Language;
             }
         }
         MenuAction::PlayAuto => {

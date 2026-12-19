@@ -84,7 +84,6 @@
   "app/src/menu/input.rs": "04842e0b 097b06ee 09ba1185 0ca916f0 11161b6d 13df67ef 187989c1 336695a1 3f16a2e0 494438b9 52a8044b 5a8f0f0c 62c4c80e 73c0b996 793488d2 793488d2 7ac08966 84ba9b22 84ba9b22 97785875 ac16dd04 ac7af388 aed0239f b194e755 b3fbc4f4 bd24cf56 d29c7101 d363bc4f d99566da dd514357 df6dd16f e2d87e07 f54ecf03 f80ab23a",
   "app/src/menu/key_field.rs": "00212a8a 26365be0 596d0708 7588f568 7808db9a 7a88a935 83fd33c6 8ded76c9 d863fd3d",
   "app/src/menu/mod.rs": "9035f837",
-  "app/src/menu/state.rs": "09841605 d865fce1",
   "app/src/menu/transition.rs": "2226527d 6d3672b1 80669399 8f266212 9cedbe14 b7d5cd9a c605662b d20820eb dc6e54ce",
   "app/src/monitor/capture.rs": "65a1c22b 885b82b0 b45bd1f1 c7617111 df3f07e1 ed6fb736 f0b39781 f70763af",
   "app/src/monitor/history.rs": "7d80657b 99c29d6b",

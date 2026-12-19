@@ -39,6 +39,7 @@ pub mod failure;
 mod input;
 mod interface;
 pub mod keiko;
+pub mod language;
 pub mod launch;
 pub mod layout;
 pub mod menu;

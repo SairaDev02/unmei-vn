@@ -40,6 +40,7 @@ pub fn focus_ids() -> Vec<(MenuFocus, &'static str)> {
         (MenuFocus::VoiceBlips, "settings.voice-blips"),
         (MenuFocus::AudioReset, "settings.reset-audio"),
         (MenuFocus::TextSpeed, "settings.text-speed"),
+        (MenuFocus::Language, "settings.language"),
         (MenuFocus::PlayAuto, "settings.auto"),
         (MenuFocus::PlayFullscreen, "settings.fullscreen"),
         (MenuFocus::ReduceMotion, "settings.reduce-motion"),

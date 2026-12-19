@@ -3,9 +3,9 @@
 //!
 //! The history is one app resource capped at 200 entries. It is appended by
 //! the play path at park transitions and replacements, cleared only by a
-//! successful position replacement, and never saved. [`render_entry`] is the
-//! rendering seam: slice 1 renders the source keys directly, and a later
-//! language slice can replace that lookup without changing the entries.
+//! successful position replacement, and never saved. [`render_entry_in`]
+//! resolves entries through the active language and falls back to source text
+//! when a translation is missing or stale.
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -19,6 +19,7 @@ use unmei_engine::StateValue;
 
 use crate::core::SkipState;
 use crate::input::{app_input_ready, InputOwnership, InputQuarantine};
+use crate::language::LanguageCatalog;
 use crate::menu::{self, MenuState, MenuView};
 use crate::Runtime;
 
@@ -176,8 +177,7 @@ fn render_template(template: &str, captured: &BTreeMap<String, StateValue>) -> S
     copy::fill(template, &values)
 }
 
-/// Render one recorded entry for display. The source keys are the only input;
-/// live language rendering can replace this lookup without changing entries.
+/// Render one recorded entry for the source language.
 pub fn render_entry(entry: &BacklogEntry) -> RenderedEntry {
     match entry {
         BacklogEntry::Say {
@@ -194,6 +194,43 @@ pub fn render_entry(entry: &BacklogEntry) -> RenderedEntry {
         },
         BacklogEntry::Decision { npc_id } => RenderedEntry::Decision {
             npc: npc_id.clone(),
+        },
+    }
+}
+
+pub fn render_entry_in(
+    entry: &BacklogEntry,
+    catalog: &LanguageCatalog,
+    active: Option<&str>,
+    pack: &unmei_engine::Pack,
+) -> RenderedEntry {
+    match entry {
+        BacklogEntry::Say {
+            scene_id,
+            speaker,
+            source_template,
+            captured_vars,
+        } => {
+            let raw = speaker.as_deref().unwrap_or("Narrator");
+            let state: HashMap<String, StateValue> = captured_vars
+                .iter()
+                .map(|(name, value)| (name.clone(), value.clone()))
+                .collect();
+            let fallback = render_template(source_template, captured_vars);
+            let prose = catalog.say_text(active, scene_id, raw, source_template, &state, &fallback);
+            let speaker = speaker
+                .as_deref()
+                .map(|name| catalog.speaker_name(active, pack, name));
+            RenderedEntry::Say { speaker, prose }
+        }
+        BacklogEntry::Choice {
+            scene_id,
+            source_text,
+        } => RenderedEntry::Choice {
+            text: catalog.choice_text(active, scene_id, source_text),
+        },
+        BacklogEntry::Decision { npc_id } => RenderedEntry::Decision {
+            npc: catalog.speaker_name(active, pack, npc_id),
         },
     }
 }

@@ -210,17 +210,26 @@ fn view_ids(
                 "settings.voice-blips",
                 "settings.reset-audio",
                 "settings.text-speed",
-                "settings.auto",
-                "settings.fullscreen",
-                "settings.reduce-motion",
-                "settings.reset-play",
-                "settings.key",
-                "settings.copy-path",
-                "settings.clear-key",
             ]
             .into_iter()
             .map(str::to_string)
             .collect();
+            if menu.language_available {
+                ids.push("settings.language".to_string());
+            }
+            ids.extend(
+                [
+                    "settings.auto",
+                    "settings.fullscreen",
+                    "settings.reduce-motion",
+                    "settings.reset-play",
+                    "settings.key",
+                    "settings.copy-path",
+                    "settings.clear-key",
+                ]
+                .into_iter()
+                .map(str::to_string),
+            );
             if menu.title_surface_up() {
                 ids.push("settings.back".to_string());
             }

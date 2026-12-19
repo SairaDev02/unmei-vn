@@ -27,7 +27,12 @@ use super::FOLDER;
 /// whether the plugin's `speakers` map sets a `blip`, which makes a surface's
 /// [`SurfaceSpec::blip_controls`] required of its tree (sounds and speaker style
 /// spec §7).
-pub(super) fn check(surfaces: &BTreeMap<String, Node>, blips: bool, findings: &mut Vec<Finding>) {
+pub(super) fn check(
+    surfaces: &BTreeMap<String, Node>,
+    blips: bool,
+    has_lang: bool,
+    findings: &mut Vec<Finding>,
+) {
     for (id, tree) in surfaces {
         let Some(spec) = interface::surface(id) else {
             // A tree for a surface this format version has no table for already
@@ -38,7 +43,7 @@ pub(super) fn check(surfaces: &BTreeMap<String, Node>, blips: bool, findings: &m
         let file = FOLDER.display(&format!("surfaces/{id}.ron"));
         let mut placed = Placed::default();
         walk(spec, tree, "root", &mut placed, &file, findings);
-        missing(spec, &placed, blips, &file, findings);
+        missing(spec, &placed, blips, has_lang, &file, findings);
     }
 }
 
@@ -118,7 +123,8 @@ fn place(
     let known = spec.slots.contains(&name)
         || spec.optional_slots.contains(&name)
         || spec.controls.contains(&name)
-        || spec.blip_controls.contains(&name);
+        || spec.blip_controls.contains(&name)
+        || spec.lang_controls.contains(&name);
     if !known {
         report(
             file,
@@ -389,6 +395,7 @@ fn missing(
     spec: &SurfaceSpec,
     placed: &Placed,
     blips: bool,
+    has_lang: bool,
     file: &str,
     findings: &mut Vec<Finding>,
 ) {
@@ -404,7 +411,13 @@ fn missing(
         }
     }
     let blip_required = if blips { spec.blip_controls } else { &[] };
-    for control in spec.controls.iter().chain(blip_required) {
+    let lang_required = if has_lang { spec.lang_controls } else { &[] };
+    for control in spec
+        .controls
+        .iter()
+        .chain(blip_required)
+        .chain(lang_required)
+    {
         // A control that is also a required slot is one name, and the slot's own
         // finding already names it.
         if spec.slots.contains(control) {

@@ -151,6 +151,19 @@
                 ),
                 (kind: "box",
                     component: "row",
+                    height: 36.0,
+                    children: [
+                        (kind: "slot", slot: "settings.language",
+                            position: "absolute",
+                            left: 0.0,
+                            top: 0.0,
+                            width: "fill",
+                            height: "fill",
+                            focused: (border: (width: 2.0, color: "{colors.focus}"))),
+                    ],
+                ),
+                (kind: "box",
+                    component: "row",
                     children: [
                         // The control covers the row, so its ring frames the panel and the
                         // label it draws sits on the row's line with the value beside it.

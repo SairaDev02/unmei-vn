@@ -2,9 +2,10 @@
 //! caches that make each sync write only on change.
 
 use bevy::prelude::*;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use unmei_engine::runner::{StageCommand, Wait};
 use unmei_engine::stage::Placement;
+use unmei_engine::StateValue;
 
 use super::placement::SpriteAnimation;
 
@@ -175,6 +176,15 @@ impl FromWorld for AppliedVisuals {
     }
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct SayMemory {
+    pub(crate) scene_id: String,
+    pub(crate) speaker: String,
+    pub(crate) source_template: String,
+    pub(crate) state: HashMap<String, StateValue>,
+    pub(crate) fallback: String,
+}
+
 /// What the dialogue/choice UI last showed, so it is rebuilt only on change.
 #[derive(Resource)]
 pub(crate) struct AppliedUi {
@@ -184,7 +194,7 @@ pub(crate) struct AppliedUi {
     /// question its options answer (Default look §2). A load clears it with the
     /// rest of the replay caches, so a save restored onto a choice-wait shows an
     /// empty box.
-    pub(super) say: Option<(String, String)>,
+    pub(super) say: Option<SayMemory>,
 }
 
 impl FromWorld for AppliedUi {

@@ -1,6 +1,8 @@
 //! Reuse one player start across cases of one mode, resetting its world to each
 //! case's start between them.
 
+#[cfg(test)]
+mod language_tests;
 mod reset;
 
 use std::collections::HashMap;

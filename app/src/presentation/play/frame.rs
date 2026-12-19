@@ -17,12 +17,12 @@
 
 use bevy::prelude::*;
 use bevy::ui::Display;
-use unmei_engine::copy;
 use unmei_engine::runner::Wait;
 
-use super::reveal::{line_speed, say_parts, TextReveal, NARRATOR};
-use super::state::{AppliedUi, ChoiceButton};
+use super::reveal::{displayed_say, line_speed, say_parts, TextReveal, NARRATOR};
+use super::state::{AppliedUi, ChoiceButton, SayMemory};
 use crate::core::SkipState;
+use crate::language::RenderedSay;
 use crate::menu::{MenuAction, MenuState};
 use crate::presentation::render::numbered::numbered_item;
 use crate::presentation::render::tree::EffectiveOpacity;
@@ -51,6 +51,8 @@ const QUICK_ROW: [&str; 6] = [
 #[derive(Resource, Default)]
 pub(crate) struct PlayFrame {
     bound: Option<Rendered>,
+    container: Option<Entity>,
+    language: Option<String>,
     shown: PlayShown,
     applied_style: Option<SpeakerStyle>,
     options: Vec<Entity>,
@@ -66,7 +68,7 @@ struct PlayShown {
     prose: String,
     advance: bool,
     deciding: Option<String>,
-    scene_end: Option<String>,
+    scene_end: bool,
     options: Vec<String>,
     auto_lit: bool,
     skip_lit: bool,
@@ -108,7 +110,7 @@ impl Bind for Frame<'_> {
                 .deciding
                 .as_deref()
                 .map(|npc| Words::with("play.deciding", &[("npc", npc)])),
-            "scene-end" => self.shown.scene_end.clone().map(Words::text),
+            "scene-end" => Some(Words::new("play.end-of-scene")),
             "play.save" => Some(Words::new("play.quick.save")),
             "play.load" => Some(Words::new("play.quick.load")),
             "play.auto" => Some(Words::new("play.quick.auto")),
@@ -125,7 +127,7 @@ impl Bind for Frame<'_> {
             "speaker" => self.shown.speaker.is_some(),
             "advance-marker" => self.shown.advance,
             "deciding" | "deciding-marker" => self.shown.deciding.is_some(),
-            "scene-end" => self.shown.scene_end.is_some(),
+            "scene-end" => self.shown.scene_end,
             _ => true,
         }
     }
@@ -192,12 +194,20 @@ pub(crate) fn spawn_play_frame(
     let (Some(look), Some(faces)) = (look, faces) else {
         return;
     };
-    if frame.bound.is_some() {
+    let language = look.active_language().map(str::to_string);
+    if frame.bound.is_some() && frame.language == language {
         return;
     }
+    if let Some(container) = frame.container.take() {
+        commands.entity(container).despawn();
+    }
+    frame.bound = None;
+    frame.options.clear();
+    frame.option_texts.clear();
+    frame.applied_style = None;
     let shown = PlayShown {
         hidden: true,
-        ..default()
+        ..frame.shown.clone()
     };
     let bind = Frame { shown: &shown };
     let surface = Surface {
@@ -205,18 +215,21 @@ pub(crate) fn spawn_play_frame(
         faces: &faces,
         bind: &bind,
     };
-    commands
+    let container = commands
         .spawn(Node {
             position_type: PositionType::Absolute,
             width: Val::Percent(100.0),
             height: Val::Percent(100.0),
             ..default()
         })
-        .with_children(|parent| {
-            if let Some(bound) = surface.spawn(SURFACE, parent) {
-                frame.bound = Some(bound);
-            }
-        });
+        .id();
+    let mut bound = None;
+    commands.entity(container).with_children(|parent| {
+        bound = surface.spawn(SURFACE, parent);
+    });
+    frame.bound = bound;
+    frame.container = Some(container);
+    frame.language = language;
     frame.shown = shown;
 }
 
@@ -267,32 +280,88 @@ pub(crate) fn read_play_frame(
         applied.wait = wait.clone();
         applied.ready = true;
     }
+    let pack = runtime.runner.pack();
+    let catalog = look.as_deref().and_then(UiLook::catalog);
+    let active = look.as_deref().and_then(UiLook::active_language);
+    let rendered_say = displayed_say(look.as_deref(), runtime);
     let mut shown = PlayShown::default();
     if menu.as_deref().is_some_and(|menu| menu.open) {
         shown.hidden = true;
     } else {
         match &wait {
             Some(say @ Wait::Say { speaker, text }) => {
-                if let Some((tab, prose)) = say_parts(say, reveal, speed) {
-                    shown.speaker = tab;
-                    shown.prose = prose;
-                }
-                shown.advance = reveal.is_whole_for(say, speed);
-                shown.speaker_style = style(speaker);
-                applied.say = Some((speaker.clone(), text.clone()));
+                let rendered = rendered_say.unwrap_or_else(|| RenderedSay {
+                    raw_speaker: speaker.clone(),
+                    speaker_tab: (speaker != NARRATOR).then(|| speaker.clone()),
+                    prose: text.clone(),
+                });
+                let (tab, prose) = say_parts(say, &rendered, reveal, speed);
+                shown.speaker = tab;
+                shown.prose = prose;
+                shown.advance =
+                    reveal.is_whole_for_text(say, speed, rendered.prose.chars().count());
+                shown.speaker_style = style(&rendered.raw_speaker);
+                let (scene_id, mem_speaker, source_template) = runtime
+                    .runner
+                    .source_say_line()
+                    .map(|(scene_id, speaker, template)| {
+                        (
+                            scene_id.to_string(),
+                            speaker.to_string(),
+                            template.to_string(),
+                        )
+                    })
+                    .unwrap_or_else(|| {
+                        (
+                            runtime.runner.scene_id().to_string(),
+                            speaker.clone(),
+                            text.clone(),
+                        )
+                    });
+                applied.say = Some(SayMemory {
+                    scene_id,
+                    speaker: mem_speaker,
+                    source_template,
+                    state: runtime.runner.state().clone(),
+                    fallback: text.clone(),
+                });
             }
             Some(Wait::Choice { options }) => {
-                shown.options = options.iter().map(|(text, _)| text.clone()).collect();
-                if let Some((speaker, text)) = &applied.say {
-                    shown.prose = text.clone();
-                    shown.speaker = Some(speaker.clone()).filter(|name| name != NARRATOR);
-                    shown.speaker_style = style(speaker);
+                shown.options = match (catalog, active) {
+                    (Some(catalog), active) => catalog
+                        .runner_choice_texts(active, &runtime.runner)
+                        .unwrap_or_else(|| options.iter().map(|(text, _)| text.clone()).collect()),
+                    _ => options.iter().map(|(text, _)| text.clone()).collect(),
+                };
+                if let Some(memory) = &applied.say {
+                    let prose = match (catalog, active) {
+                        (Some(catalog), active) => catalog.say_text(
+                            active,
+                            &memory.scene_id,
+                            &memory.speaker,
+                            &memory.source_template,
+                            &memory.state,
+                            &memory.fallback,
+                        ),
+                        _ => memory.fallback.clone(),
+                    };
+                    shown.prose = prose;
+                    shown.speaker = (memory.speaker != NARRATOR).then(|| match (catalog, active) {
+                        (Some(catalog), active) => {
+                            catalog.speaker_name(active, pack, &memory.speaker)
+                        }
+                        _ => memory.speaker.clone(),
+                    });
+                    shown.speaker_style = style(&memory.speaker);
                 }
             }
             Some(Wait::Decision { npc_id, .. }) => {
-                shown.deciding = Some(npc_id.clone());
+                shown.deciding = Some(match (catalog, active) {
+                    (Some(catalog), active) => catalog.speaker_name(active, pack, npc_id),
+                    _ => npc_id.clone(),
+                });
             }
-            None => shown.scene_end = Some(copy::text("play.end-of-scene").to_string()),
+            None => shown.scene_end = true,
         }
     }
     let skip_on = skip.as_deref().is_some_and(SkipState::is_on);

@@ -10,7 +10,7 @@ use crate::core::{ctrl_down, ctrl_just_pressed, SkipState};
 use crate::failure::{DefensiveHold, Failures};
 use crate::menu::{self, MenuAction, MenuFocus, MenuMode, MenuState};
 use crate::presentation::play::{
-    line_speed, ChoiceButton, StageFxCues, StageTrackRequests, TextReveal,
+    displayed_say, line_speed, ChoiceButton, StageFxCues, StageTrackRequests, TextReveal,
 };
 use crate::presentation::render::UiLook;
 use crate::read_log::ReadLogState;
@@ -66,7 +66,13 @@ pub(crate) fn advance_say_input(
     skip.end();
 
     let speed = line_speed(settings.as_deref(), look.as_deref(), &runtime, Some(&wait));
-    if reveal.is_current(&wait) && !reveal.is_complete(speed) {
+    let total = displayed_say(look.as_deref(), &runtime)
+        .map(|rendered| rendered.prose.chars().count())
+        .unwrap_or_else(|| match &wait {
+            Wait::Say { text, .. } => text.chars().count(),
+            _ => 0,
+        });
+    if reveal.is_current(&wait) && !reveal.is_complete_for(speed, total) {
         reveal.complete(speed);
         return;
     }

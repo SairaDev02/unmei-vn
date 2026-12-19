@@ -96,6 +96,36 @@ pub const SETTINGS_ORDER: [MenuFocus; 14] = [
     MenuFocus::ClearKey,
 ];
 
+/// The Settings walk when the pack has translations: the same order with the
+/// Language control between Text speed and Auto.
+pub const SETTINGS_ORDER_WITH_LANGUAGE: [MenuFocus; 15] = [
+    MenuFocus::AudioMaster,
+    MenuFocus::AudioMusic,
+    MenuFocus::AudioSfx,
+    MenuFocus::AudioMute,
+    MenuFocus::VoiceBlips,
+    MenuFocus::AudioReset,
+    MenuFocus::TextSpeed,
+    MenuFocus::Language,
+    MenuFocus::PlayAuto,
+    MenuFocus::PlayFullscreen,
+    MenuFocus::ReduceMotion,
+    MenuFocus::PlayReset,
+    MenuFocus::KeyRow,
+    MenuFocus::CopyKeyPath,
+    MenuFocus::ClearKey,
+];
+
+/// The Settings walk order for a pack, with the Language row omitted on a
+/// single-language pack.
+pub fn settings_order(language_available: bool) -> &'static [MenuFocus] {
+    if language_available {
+        &SETTINGS_ORDER_WITH_LANGUAGE
+    } else {
+        &SETTINGS_ORDER
+    }
+}
+
 /// The track a focus points at — an audio slider or the stepped Text-speed
 /// control — or `None` for a row that is not a track.
 pub fn focus_track(focus: MenuFocus) -> Option<TrackControl> {

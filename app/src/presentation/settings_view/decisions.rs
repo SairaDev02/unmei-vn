@@ -15,10 +15,9 @@ use bevy::text::{EditableText, EditableTextFilter, TextEdit};
 use bevy::ui_widgets::SelectAllOnFocus;
 
 use super::super::render::tree::{ControlLabel, Rendered};
+use super::super::render::UiLook;
 use super::super::style::{TextFaces, FAINT, TEXT};
-use crate::credentials::{
-    self, ClipboardPort, CopyPathLabel, CredentialsState, KeyField, KeyRow, KEY_PLACEHOLDER,
-};
+use crate::credentials::{self, ClipboardPort, CopyPathLabel, CredentialsState, KeyField, KeyRow};
 use crate::input::InputOwnership;
 use crate::menu::{MenuAction, MenuState};
 use unmei_engine::copy;
@@ -46,6 +45,7 @@ pub(crate) struct CopyPathLabelText;
 /// (`docs/title-and-menu.md` § Decisions settings §4.1/§4.2).
 pub(super) fn mount_decisions(
     parent: &mut ChildSpawnerCommands,
+    look: &UiLook,
     rendered: &Rendered,
     faces: &TextFaces,
     credentials: Option<&CredentialsState>,
@@ -53,11 +53,12 @@ pub(super) fn mount_decisions(
     let row = credentials
         .map(|state| state.row.clone())
         .unwrap_or_default();
+    let copy = |id: &str| look.copy(id).to_string();
     if let Some(state_line) = rendered.slots.get("settings.key-state").copied() {
         parent.commands().entity(state_line).insert(KeyRowText);
     }
     if let Some(key) = rendered.controls.get("settings.key").copied() {
-        let label = key_label(&row, row == KeyRow::NotSet);
+        let label = key_label_in(&row, row == KeyRow::NotSet, &copy);
         parent.commands().entity(key).insert(ControlLabel(label));
     }
     if let Some(label) = rendered.slots.get("settings.copy-path-label").copied() {
@@ -213,6 +214,7 @@ pub(crate) fn discard_key_edit_on_outside_press(
 /// sibling slot, so the words a reader asks the control for are kept here.
 pub(crate) fn sync_key_row(
     credentials: Option<Res<CredentialsState>>,
+    look: Option<Res<UiLook>>,
     mut texts: Query<&mut Text, With<KeyRowText>>,
     fields: Query<&EditableText, With<KeyField>>,
     mut field_colors: Query<&mut TextColor, With<KeyField>>,
@@ -222,7 +224,11 @@ pub(crate) fn sync_key_row(
     let row = credentials
         .map(|state| state.row.clone())
         .unwrap_or_default();
-    let want = row.row_text();
+    let copy = |id: &str| match look.as_deref() {
+        Some(look) => look.copy(id).to_string(),
+        None => copy::text(id).to_string(),
+    };
+    let want = row.row_text_in(&copy);
     for mut text in &mut texts {
         if text.as_str() != want {
             **text = want.clone();
@@ -251,7 +257,7 @@ pub(crate) fn sync_key_row(
             Visibility::Hidden
         };
     }
-    let label = key_label(&row, show);
+    let label = key_label_in(&row, show, &copy);
     for (action, mut drawn) in &mut labels {
         if *action == MenuAction::KeyRow && drawn.0 != label {
             drawn.0 = label.clone();
@@ -265,11 +271,11 @@ pub(crate) fn sync_key_row(
 /// says finds both, as the hand-built row's children read before it. The row's
 /// own line breaks (the environment note's) collapse to single spaces, the way a
 /// reader of a control's words has always received them.
-fn key_label(row: &KeyRow, placeholder: bool) -> String {
-    let mut line = row.row_text();
+fn key_label_in(row: &KeyRow, placeholder: bool, copy: &dyn Fn(&str) -> String) -> String {
+    let mut line = row.row_text_in(copy);
     if placeholder {
         line.push(' ');
-        line.push_str(KEY_PLACEHOLDER);
+        line.push_str(&copy("settings.key.placeholder"));
     }
     line.split_whitespace().collect::<Vec<_>>().join(" ")
 }
@@ -279,6 +285,7 @@ fn key_label(row: &KeyRow, placeholder: bool) -> String {
 /// (`docs/title-and-menu.md` § Decisions settings §4.1).
 pub(crate) fn sync_copy_path_label(
     time: Res<Time>,
+    look: Option<Res<UiLook>>,
     mut label: ResMut<CopyPathLabel>,
     mut texts: Query<&mut Text, With<CopyPathLabelText>>,
     mut labels: Query<(&MenuAction, &mut ControlLabel)>,
@@ -286,19 +293,23 @@ pub(crate) fn sync_copy_path_label(
     if label.remaining > 0.0 {
         label.remaining = (label.remaining - time.delta_secs()).max(0.0);
     }
+    let copy = |id: &str| match look.as_deref() {
+        Some(look) => look.copy(id).to_string(),
+        None => copy::text(id).to_string(),
+    };
     let want = if label.remaining > 0.0 {
-        copy::text("settings.control.copy-path.copied")
+        copy("settings.control.copy-path.copied")
     } else {
-        copy::text("settings.control.copy-path")
+        copy("settings.control.copy-path")
     };
     for mut text in &mut texts {
         if text.as_str() != want {
-            **text = want.to_string();
+            **text = want.clone();
         }
     }
     for (action, mut drawn) in &mut labels {
         if *action == MenuAction::CopyKeyPath && drawn.0 != want {
-            drawn.0 = want.to_string();
+            drawn.0 = want.clone();
         }
     }
 }

@@ -72,6 +72,7 @@ pub(crate) struct MenuBuilt {
     /// for the one contain-fit entry and its caption strip.
     gallery_still: bool,
     backlog_revision: u64,
+    language: Option<String>,
 }
 
 fn focus_border(menu: &MenuState, action: MenuAction) -> Color {
@@ -114,6 +115,9 @@ pub(crate) fn sync_menu_ui(
         gallery_origin: Some(menu.gallery_origin),
         gallery_still: menu.gallery_still,
         backlog_revision: backlog.as_deref().map_or(0, |state| state.revision),
+        language: look
+            .as_deref()
+            .and_then(|look| look.active_language().map(str::to_string)),
     };
     if *built == signature {
         return;

@@ -340,21 +340,25 @@ impl KeyRow {
 
     /// The state line `docs/title-and-menu.md` § Decisions settings §4.1 fixes.
     pub fn state_line(&self) -> String {
+        self.state_line_in(&|id| copy::text(id).to_string())
+    }
+
+    pub fn state_line_in(&self, copy: &dyn Fn(&str) -> String) -> String {
         match self {
-            KeyRow::NotSet => copy::text("settings.key.not-set").to_string(),
-            KeyRow::Set { fingerprint } => render_fingerprint("settings.key.set", fingerprint),
+            KeyRow::NotSet => copy("settings.key.not-set"),
+            KeyRow::Set { fingerprint } => {
+                render_fingerprint_in(copy, "settings.key.set", fingerprint)
+            }
             KeyRow::SetUnchecked { fingerprint } => {
-                render_fingerprint("settings.key.set-unchecked", fingerprint)
+                render_fingerprint_in(copy, "settings.key.set-unchecked", fingerprint)
             }
-            KeyRow::Checking => copy::text("settings.key.checking").to_string(),
-            KeyRow::Invalid => copy::text("settings.key.invalid-shape").to_string(),
-            KeyRow::Rejected { .. } => copy::text("settings.key.invalid-rejected").to_string(),
-            KeyRow::OpenRouterKey => copy::text("settings.key.invalid-openrouter").to_string(),
-            KeyRow::FromEnvironmentOpenRouter => {
-                copy::text("settings.key.from-environment-openrouter").to_string()
-            }
+            KeyRow::Checking => copy("settings.key.checking"),
+            KeyRow::Invalid => copy("settings.key.invalid-shape"),
+            KeyRow::Rejected { .. } => copy("settings.key.invalid-rejected"),
+            KeyRow::OpenRouterKey => copy("settings.key.invalid-openrouter"),
+            KeyRow::FromEnvironmentOpenRouter => copy("settings.key.from-environment-openrouter"),
             KeyRow::FromEnvironment { fingerprint } => {
-                render_fingerprint("settings.key.from-environment", fingerprint)
+                render_fingerprint_in(copy, "settings.key.from-environment", fingerprint)
             }
         }
     }
@@ -363,11 +367,19 @@ impl KeyRow {
     /// while the variable wins (`docs/title-and-menu.md` § Decisions settings
     /// §4.1).
     pub fn row_text(&self) -> String {
+        self.row_text_in(&|id| copy::text(id).to_string())
+    }
+
+    pub fn row_text_in(&self, copy: &dyn Fn(&str) -> String) -> String {
         match self {
             KeyRow::FromEnvironment { .. } | KeyRow::FromEnvironmentOpenRouter => {
-                format!("{}\n{ENV_NOTE}", self.state_line())
+                format!(
+                    "{}\n{}",
+                    self.state_line_in(copy),
+                    copy("settings.key.env-note")
+                )
             }
-            _ => self.state_line(),
+            _ => self.state_line_in(copy),
         }
     }
 }
@@ -388,18 +400,19 @@ pub struct CredentialsState {
 /// The `Stored in <path>` line, or `Stored in —` when no directory could be
 /// derived.
 pub fn path_line(path: Option<&Path>) -> String {
+    path_line_in(path, &|id| copy::text(id).to_string())
+}
+
+pub fn path_line_in(path: Option<&Path>, copy: &dyn Fn(&str) -> String) -> String {
+    let text = copy("settings.key.path");
     match path {
-        Some(path) => copy::render(
-            "settings.key.path",
-            &[("path", &path.display().to_string())],
-        ),
-        None => copy::render("settings.key.path", &[("path", "\u{2014}")]),
+        Some(path) => copy::fill(&text, &[("path", &path.display().to_string())]),
+        None => copy::fill(&text, &[("path", "\u{2014}")]),
     }
 }
 
-/// A key row's state line with its fingerprint filled in.
-fn render_fingerprint(id: &str, fingerprint: &str) -> String {
-    copy::render(id, &[("fingerprint", fingerprint)])
+fn render_fingerprint_in(copy: &dyn Fn(&str) -> String, id: &str, fingerprint: &str) -> String {
+    copy::fill(&copy(id), &[("fingerprint", fingerprint)])
 }
 
 /// The launch read, preloaded by `main` before the app exists so the warning can

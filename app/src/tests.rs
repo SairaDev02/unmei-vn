@@ -70,6 +70,7 @@ mod input_ownership;
 mod interface_events;
 mod interface_sounds;
 mod key_row;
+mod language;
 mod legacy_picker_tree;
 mod monitor_drawer;
 mod monitor_reading;

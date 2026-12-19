@@ -328,21 +328,45 @@ pub fn observe(app: &mut App, log: Vec<LogLine>, live: bool) -> Observation {
             label = parked.1;
         }
         let wait = runtime.runner.wait().cloned();
+        let catalog = world
+            .get_resource::<crate::presentation::render::UiLook>()
+            .and_then(|look| look.catalog_arc());
+        let active = world
+            .get_resource::<crate::presentation::render::UiLook>()
+            .and_then(|look| look.active_language().map(str::to_string));
+        let pack = runtime.runner.pack();
         match &wait {
             Some(Wait::Say {
                 speaker: parked_speaker,
                 text: parked_text,
             }) => {
-                speaker = Some(parked_speaker.clone());
-                text = Some(parked_text.clone());
+                let rendered = catalog.as_deref().and_then(|catalog| {
+                    catalog.runner_say(active.as_deref(), pack, &runtime.runner)
+                });
+                let prose = rendered
+                    .as_ref()
+                    .map(|rendered| rendered.prose.clone())
+                    .unwrap_or_else(|| parked_text.clone());
+                let name = catalog
+                    .as_deref()
+                    .map(|catalog| catalog.speaker_name(active.as_deref(), pack, parked_speaker))
+                    .unwrap_or_else(|| parked_speaker.clone());
+                speaker = Some(name);
+                text = Some(prose.clone());
                 let drawn = drawn_prose(world);
-                revealed = drawn.as_deref() == Some(parked_text.as_str());
+                revealed = drawn.as_deref() == Some(prose.as_str());
             }
             Some(Wait::Choice { options }) => {
-                choices = options
+                let texts = catalog
+                    .as_deref()
+                    .and_then(|catalog| {
+                        catalog.runner_choice_texts(active.as_deref(), &runtime.runner)
+                    })
+                    .unwrap_or_else(|| options.iter().map(|(text, _)| text.clone()).collect());
+                choices = texts
                     .iter()
                     .enumerate()
-                    .map(|(index, (text, _))| Choice {
+                    .map(|(index, text)| Choice {
                         index: index + 1,
                         text: text.clone(),
                     })

@@ -88,10 +88,24 @@ pub(super) fn build_title(
         return;
     };
     let manifest = &runtime.runner.pack().manifest;
+    let active = look.active_language();
+    let catalog = look.catalog();
+    let name = catalog
+        .map(|catalog| catalog.pack_name(active, &manifest.name).to_string())
+        .unwrap_or_else(|| manifest.name.clone());
+    let tagline = match catalog {
+        Some(catalog) => catalog.tagline(active, manifest.tagline.as_deref()),
+        None => manifest.tagline.clone(),
+    };
+    let reason = if look.active_language().is_some() {
+        menu.continue_line_in(runtime.runner.scene_id(), &|id| look.copy(id).to_string())
+    } else {
+        menu.continue_line.clone()
+    };
     let bind = Title {
-        name: manifest.name.clone(),
-        tagline: manifest.tagline.clone(),
-        reason: menu.continue_line.clone(),
+        name,
+        tagline,
+        reason,
     };
     let bedrock = manifest.title_backdrop.clone();
     let surface = Surface {

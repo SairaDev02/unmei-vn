@@ -6,7 +6,7 @@ use unmei_engine::copy;
 use unmei_engine::save::{legacy_save, list_slots, Slot, SlotInfo, SlotStatus};
 use unmei_engine::Pack;
 
-use super::cards::{format_saved_at, slot_index};
+use super::cards::{format_saved_at_in, slot_index};
 
 /// Which surface the pause layer shows: the boot title, the contents page's
 /// Save or Load ledger, the Settings view, the gallery or the Timeline. The title
@@ -86,6 +86,9 @@ pub enum MenuFocus {
     AudioReset,
     /// The Settings view's stepped Text-speed control (`play.text_speed`).
     TextSpeed,
+    /// The Settings view's Language control (`play.language`), present only
+    /// when the pack has valid translations.
+    Language,
     /// The Settings view's Auto switch (`play.auto`).
     PlayAuto,
     /// The Settings view's Fullscreen switch (`play.fullscreen`).
@@ -207,6 +210,9 @@ pub struct MenuState {
     pub continue_line: String,
     /// Whether Continue is selectable (a live session, or a loadable autosave).
     pub continue_enabled: bool,
+    /// Whether the pack has at least one valid `lang/<tag>/` translation, which
+    /// makes the Settings Language row and its walk stop available.
+    pub language_available: bool,
 }
 
 impl Default for MenuState {
@@ -228,6 +234,7 @@ impl Default for MenuState {
             key_editing: false,
             continue_line: String::new(),
             continue_enabled: false,
+            language_available: false,
         }
     }
 }
@@ -285,36 +292,35 @@ impl MenuState {
     /// session resumes verbatim; otherwise the autosave is classified exactly
     /// as the overlay's card classifies it.
     pub fn refresh_continue(&mut self, live_scene: &str) {
+        self.refresh_continue_in(live_scene, &|id| copy::text(id).to_string());
+    }
+
+    pub fn refresh_continue_in(&mut self, live_scene: &str, copy: &dyn Fn(&str) -> String) {
+        self.continue_line = self.continue_line_in(live_scene, copy);
+        self.continue_enabled = live_session(self)
+            || matches!(
+                self.slots
+                    .get(slot_index(Slot::Autosave))
+                    .map(|info| &info.status),
+                Some(SlotStatus::Ok { .. })
+            );
+    }
+
+    pub fn continue_line_in(&self, live_scene: &str, copy: &dyn Fn(&str) -> String) -> String {
         if live_session(self) {
-            self.continue_line = live_scene.to_string();
-            self.continue_enabled = true;
-            return;
+            return live_scene.to_string();
         }
         match self.slots.get(slot_index(Slot::Autosave)) {
             Some(info) => match &info.status {
                 SlotStatus::Ok { scene_id, saved_at } => {
-                    let saved_at = format_saved_at(*saved_at);
-                    self.continue_line = copy::render(
-                        "title.continue.autosave",
-                        &[("scene", scene_id), ("saved_at", &saved_at)],
-                    );
-                    self.continue_enabled = true;
+                    let saved_at = format_saved_at_in(*saved_at, copy);
+                    let text = copy("title.continue.autosave");
+                    copy::fill(&text, &[("scene", scene_id), ("saved_at", &saved_at)])
                 }
-                SlotStatus::Unreadable { reason } => {
-                    // The engine's own string, verbatim — one source of truth
-                    // with the overlay's card.
-                    self.continue_line = reason.clone();
-                    self.continue_enabled = false;
-                }
-                SlotStatus::Empty => {
-                    self.continue_line = copy::text("title.continue.empty").to_string();
-                    self.continue_enabled = false;
-                }
+                SlotStatus::Unreadable { reason } => reason.clone(),
+                SlotStatus::Empty => copy("title.continue.empty"),
             },
-            None => {
-                self.continue_line = copy::text("title.continue.empty").to_string();
-                self.continue_enabled = false;
-            }
+            None => copy("title.continue.empty"),
         }
     }
 }

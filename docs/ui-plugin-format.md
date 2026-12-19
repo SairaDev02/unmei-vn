@@ -313,6 +313,7 @@ Settings opened from the title: the pack backdrop under a panel that draws the s
 | required control when blipping | `settings.voice-blips` | — | — | Voice blips on or off. Required only when a `speakers` entry sets `blip`; optional otherwise. |
 | required control | `settings.reset-audio` | — | — | Resets the audio settings, after a confirm. |
 | required control | `settings.text-speed` | — | — | The text-speed step. |
+| required control when the pack has a lang/ folder | `settings.language` | — | — | The Language row. Required only when the pack has a `lang/` folder; optional otherwise. |
 | required control | `settings.auto` | — | — | Auto on or off. |
 | required control | `settings.fullscreen` | — | — | Fullscreen on or off. |
 | required control | `settings.reduce-motion` | — | — | Reduce motion on or off. |
@@ -488,6 +489,8 @@ The box that holds `settings.heading` is the view's scroll viewport. The player 
 
 Each track's filled part is the player's: its width is the control's value, and it draws the plugin's `colors.focus`. The empty part is the tree's box, so the plugin sizes and paints it; a box with no size leaves nothing to drag. A plugin that names no `focus` colour draws the reference plugin's.
 
+The `settings.language` row is required only when the pack has a `lang/` folder; a single-language pack keeps its plugin valid without it. The player hides the row and skips it in the focus walk when the pack has no valid `lang/<tag>/` translation. Its label is copy key `settings.control.language` and a partial language's value renders through `settings.language.partial`. *(Added 2026-12-19, with language-pack spec §6.)*
+
 | Kind | Name | In list | Placeholders | Shows |
 | --- | --- | --- | --- | --- |
 | required slot | `settings.heading` | — | — | The view's heading. |
@@ -503,6 +506,7 @@ Each track's filled part is the player's: its width is the control's value, and 
 | required control when blipping | `settings.voice-blips` | — | — | Voice blips on or off. Required only when a `speakers` entry sets `blip`; optional otherwise. |
 | required control | `settings.reset-audio` | — | — | Resets the audio settings, after a confirm. |
 | required control | `settings.text-speed` | — | — | The text-speed step. |
+| required control when the pack has a lang/ folder | `settings.language` | — | — | The Language row. Required only when the pack has a `lang/` folder; optional otherwise. |
 | required control | `settings.auto` | — | — | Auto on or off. |
 | required control | `settings.fullscreen` | — | — | Fullscreen on or off. |
 | required control | `settings.reduce-motion` | — | — | Reduce motion on or off. |
