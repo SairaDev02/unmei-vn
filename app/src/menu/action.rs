@@ -49,7 +49,6 @@ pub enum MenuAction {
     AudioReset,
     /// Focus (and, under a drag, step) the Text-speed control.
     TextSpeed,
-    /// Focus the Language control; the arrow keys cycle its value.
     Language,
     /// Toggle `play.auto`.
     PlayAuto,
@@ -99,13 +98,9 @@ pub enum MenuAction {
     TimelineCard(usize),
     /// The gallery's door-aware back control.
     GalleryBack,
-    /// One card of the gallery grid, in entry order. Activation opens the still
-    /// view on that entry (`docs/title-and-menu.md` § Gallery `### Behavior`
-    /// §4/§5).
+    /// Opens the still view on this gallery entry.
     GalleryCard(usize),
-    /// The still view's inert click surface: one click anywhere closes back to
-    /// the grid, focused on the entry being shown
-    /// (`docs/title-and-menu.md` § Gallery `### Behavior` §5).
+    /// Closes the still view back to the grid on its focused entry.
     GalleryStillClose,
     /// The title's `Quit` row.
     Quit,
