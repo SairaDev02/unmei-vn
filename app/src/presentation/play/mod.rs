@@ -13,6 +13,7 @@ mod blips;
 mod chrome;
 mod error_screen;
 mod frame;
+mod fx;
 mod interface;
 mod reveal;
 mod sounds;
@@ -35,6 +36,7 @@ pub(crate) use chrome::{setup_ui, sync_notice};
 pub(crate) use error_screen::draw_error_screen;
 pub(crate) use frame::PlayFrame;
 pub(crate) use frame::{read_play_frame, spawn_play_frame, sync_play_frame, sync_play_options};
+pub(crate) use fx::{sync_stage_fx, StageFxCues, StageFxLayer};
 pub(crate) use interface::play_interface_sound;
 #[cfg(test)]
 pub(crate) use interface::SoundRequest;
@@ -74,6 +76,7 @@ pub(crate) fn init(app: &mut App) {
         .init_resource::<TextReveal>()
         .init_resource::<BlipClock>()
         .init_resource::<StageTrackRequests>()
+        .init_resource::<StageFxCues>()
         .init_resource::<interface::InterfaceSoundRequests>()
         .init_resource::<interface::InterfaceVoices>();
 }
@@ -94,6 +97,7 @@ pub(crate) fn register(app: &mut App) {
             (
                 sync_staging_visuals,
                 sync_stage_quads,
+                sync_stage_fx,
                 sync_audio_volume,
                 sync_audio,
                 play_interface_sound,

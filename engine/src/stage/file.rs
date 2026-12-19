@@ -21,6 +21,7 @@ use super::description::{
     AutoArrangement, BackgroundFrame, BackgroundStyle, Backgrounds, Color, Fit, Placement,
     Position, Positions, Stage, Tracks, Treatment,
 };
+use super::effects::{self, Effects};
 use super::focus::Focus;
 use super::images;
 use super::npcs::RawNpcEntry;
@@ -172,9 +173,12 @@ pub(super) fn check(source: &dyn Source, findings: &mut Vec<Finding>) -> Option<
     }
 
     let mut value = value;
-    let track_value = match &mut value {
-        ron::Value::Map(map) => map.remove(&ron::Value::String("tracks".to_string())),
-        _ => None,
+    let (track_value, effect_value) = match &mut value {
+        ron::Value::Map(map) => (
+            map.remove(&ron::Value::String("tracks".to_string())),
+            map.remove(&ron::Value::String("effects".to_string())),
+        ),
+        _ => (None, None),
     };
     let raw: RawStage = match value.into_rust() {
         Ok(raw) => raw,
@@ -191,6 +195,10 @@ pub(super) fn check(source: &dyn Source, findings: &mut Vec<Finding>) -> Option<
         Some(value) => super::motion::parse(value, &file, findings),
         None => Some(Tracks::NONE),
     };
+    let effects = match effect_value {
+        Some(value) => effects::parse(value, &file, findings),
+        None => Some(Effects::empty()),
+    };
     Some(Stage {
         background: BackgroundFrame::STAGE,
         positions,
@@ -204,6 +212,7 @@ pub(super) fn check(source: &dyn Source, findings: &mut Vec<Finding>) -> Option<
         backgrounds: backgrounds?,
         tracks: tracks?,
         focus,
+        effects: effects?,
     })
 }
 

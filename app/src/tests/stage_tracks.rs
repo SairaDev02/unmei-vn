@@ -26,6 +26,7 @@ fn stage_with(tracks: Tracks) -> Stage {
         backgrounds: reference.backgrounds,
         tracks,
         focus: reference.focus,
+        effects: reference.effects,
     }
 }
 

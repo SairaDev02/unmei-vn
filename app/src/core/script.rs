@@ -7,6 +7,7 @@ use unmei_engine::runner::Wait;
 use super::decision::{apply_resolution, start_decision, DecisionStart};
 use super::{DecisionChannel, HeldDecision, PendingDecision, SkipState};
 use crate::failure::{Failure, FailureRow, Failures};
+use crate::presentation::play::StageFxCues;
 use crate::read_log::ReadLogState;
 use crate::session_lines;
 use crate::slots::PendingAutosave;
@@ -23,6 +24,7 @@ pub(crate) fn drive_script(
     mut autosave: ResMut<PendingAutosave>,
     mut read_log: ResMut<ReadLogState>,
     mut skip: ResMut<SkipState>,
+    mut fx: Option<ResMut<StageFxCues>>,
     mut interface: MessageWriter<InterfaceEvent>,
     mut failures: Failures,
 ) {
@@ -57,6 +59,9 @@ pub(crate) fn drive_script(
             }
         };
         runtime.staging.apply_all(&outcome.staged);
+        if let Some(fx) = fx.as_deref_mut() {
+            fx.enqueue(&outcome.staged);
+        }
         // A `jump` that landed in a different scene file is an autosave write
         // point; the app has applied the staged commands, so the snapshot it
         // captures matches the screen.
@@ -123,6 +128,9 @@ pub(crate) fn drive_script(
                     }
                 };
                 runtime.staging.apply_all(&outcome.staged);
+                if let Some(fx) = fx.as_deref_mut() {
+                    fx.enqueue(&outcome.staged);
+                }
                 // A fallback resolve writes no autosave of its own, but a
                 // scene crossing it lands on still does.
                 autosave.arm_if_crossed(&outcome);

@@ -29,10 +29,10 @@ use unmei_engine::stage::Stage;
 /// the sync without a renderer.
 #[derive(bevy::ecs::system::SystemParam)]
 pub(crate) struct StageAssets<'w> {
-    meshes: Option<ResMut<'w, Assets<Mesh>>>,
-    materials: Option<ResMut<'w, Assets<StageMaterial>>>,
-    images: Option<ResMut<'w, Assets<Image>>>,
-    stage_images: Option<ResMut<'w, StageImages>>,
+    pub(super) meshes: Option<ResMut<'w, Assets<Mesh>>>,
+    pub(super) materials: Option<ResMut<'w, Assets<StageMaterial>>>,
+    pub(super) images: Option<ResMut<'w, Assets<Image>>>,
+    pub(super) stage_images: Option<ResMut<'w, StageImages>>,
 }
 
 /// Rebuild background + NPC sprite entities whenever the staging snapshot changes.

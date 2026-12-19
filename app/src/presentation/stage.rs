@@ -136,6 +136,7 @@ pub(crate) fn register(app: &mut App) {
 pub(crate) struct StageImages {
     quad: Option<Handle<Mesh>>,
     vignette: Option<Handle<Image>>,
+    white: Option<Handle<Image>>,
     stage_files: BTreeMap<String, Option<Handle<Image>>>,
 }
 
@@ -159,6 +160,26 @@ impl StageImages {
         let vignette = images.add(vignette_image());
         self.vignette = Some(vignette.clone());
         vignette
+    }
+
+    /// The one opaque white pixel the full-stage colour layer tints.
+    pub(crate) fn white(&mut self, images: &mut Assets<Image>) -> Handle<Image> {
+        if let Some(white) = &self.white {
+            return white.clone();
+        }
+        let white = images.add(Image::new(
+            Extent3d {
+                width: 1,
+                height: 1,
+                depth_or_array_layers: 1,
+            },
+            TextureDimension::D2,
+            vec![255, 255, 255, 255],
+            TextureFormat::Rgba8UnormSrgb,
+            RenderAssetUsages::RENDER_WORLD,
+        ));
+        self.white = Some(white.clone());
+        white
     }
 
     /// One PNG inside the pack's `stage/` folder, decoded once. A file the

@@ -65,6 +65,7 @@ impl Tracks {
 
 use std::collections::BTreeMap;
 
+use super::effects::Effects;
 use super::focus::Focus;
 
 /// The width of the 1280×720 stage, in pixels.
@@ -484,6 +485,8 @@ pub struct Stage {
     /// with while a matched say-line is shown (spec §6); `None` leaves every
     /// sprite unfocused, as the reference stage does.
     pub focus: Option<Focus>,
+    /// The named one-shot tracks a script's `fx` cues run (spec §8).
+    pub effects: Effects,
 }
 
 impl Stage {
@@ -505,6 +508,7 @@ impl Stage {
             backgrounds: Backgrounds::empty(),
             tracks: Tracks::NONE,
             focus: None,
+            effects: Effects::empty(),
         }
     }
 
