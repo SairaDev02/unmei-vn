@@ -77,36 +77,34 @@ pub(super) fn map(
         ));
         return None;
     }
-    Some(
-        raw.into_iter()
-            .map(|(key, raw)| {
-                let entry = match raw {
-                    RawNpcEntry::Empty(()) => RawNpc::default(),
-                    RawNpcEntry::Named(entry) => entry,
-                };
-                let idle = match entry.idle {
-                    Some(value) => {
-                        let path = format!("npcs.{key}.idle");
-                        let motion = loops::parse(value, &path, file, findings)?;
-                        loops::check(&format!("idle of `{key}`"), &motion, &path, file, findings);
-                        Some(motion)
-                    }
-                    None => None,
-                };
-                Some((
-                    key,
-                    NpcEntry {
-                        offset: Offset {
-                            x: entry.offset.x,
-                            y: entry.offset.y,
-                        },
-                        flip: entry.flip,
-                        idle,
+    raw.into_iter()
+        .map(|(key, raw)| {
+            let entry = match raw {
+                RawNpcEntry::Empty(()) => RawNpc::default(),
+                RawNpcEntry::Named(entry) => entry,
+            };
+            let idle = match entry.idle {
+                Some(value) => {
+                    let path = format!("npcs.{key}.idle");
+                    let motion = loops::parse(value, &path, file, findings)?;
+                    loops::check(&format!("idle of `{key}`"), &motion, &path, file, findings);
+                    Some(motion)
+                }
+                None => None,
+            };
+            Some((
+                key,
+                NpcEntry {
+                    offset: Offset {
+                        x: entry.offset.x,
+                        y: entry.offset.y,
                     },
-                ))
-            })
-            .collect::<Option<BTreeMap<_, _>>>()?,
-    )
+                    flip: entry.flip,
+                    idle,
+                },
+            ))
+        })
+        .collect::<Option<BTreeMap<_, _>>>()
 }
 
 /// The `stage.npc.unknown` warnings for a loaded stage plugin (spec §2, §13):

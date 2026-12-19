@@ -169,7 +169,9 @@ fn staging_ambients(app: &App) -> Vec<String> {
         .collect()
 }
 
-fn material(app: &App, id: bevy::asset::AssetId<StageMaterial>) -> (f32, f32, f32, f32) {
+type Tint = (f32, f32, f32, f32);
+
+fn material(app: &App, id: bevy::asset::AssetId<StageMaterial>) -> Tint {
     let asset = app
         .world()
         .resource::<Assets<StageMaterial>>()
@@ -196,7 +198,7 @@ fn material_treatment(app: &App, id: bevy::asset::AssetId<StageMaterial>) -> [f3
     ]
 }
 
-fn background_material(app: &mut App) -> (f32, f32, f32, f32) {
+fn background_material(app: &mut App) -> Tint {
     let world = app.world_mut();
     let mut query = world
         .query_filtered::<&MeshMaterial2d<StageMaterial>, With<crate::presentation::play::BackgroundSprite>>();
@@ -223,7 +225,7 @@ fn background_materials(app: &mut App) -> Vec<[f32; 6]> {
     rows
 }
 
-fn sprite_material(app: &mut App, npc_id: &str) -> (f32, f32, f32, f32) {
+fn sprite_material(app: &mut App, npc_id: &str) -> Tint {
     let world = app.world_mut();
     let mut query = world.query::<(
         &crate::presentation::play::NpcSprite,
@@ -237,7 +239,7 @@ fn sprite_material(app: &mut App, npc_id: &str) -> (f32, f32, f32, f32) {
     material(app, id)
 }
 
-fn overlays(app: &mut App) -> Vec<(String, Transform, (f32, f32, f32, f32))> {
+fn overlays(app: &mut App) -> Vec<(String, Transform, Tint)> {
     let world = app.world_mut();
     let mut query = world.query::<(
         &crate::presentation::play::AmbientOverlay,
@@ -674,8 +676,6 @@ fn a_load_restores_the_look_and_ambients_without_replay_and_drops_unknown_names(
     assert!(text.contains("ambients"), "{text}");
     assert!(text.contains("look"), "{text}");
 
-    // Walk away from the toggled state: a fresh session with no look or
-    // ambient, so the load has something to restore.
     app.world_mut()
         .run_system_once(|mut session: SessionInput| {
             session.transitions().new_game();
@@ -714,8 +714,6 @@ fn a_load_restores_the_look_and_ambients_without_replay_and_drops_unknown_names(
         "a load replays no track"
     );
 
-    // A save naming an ambient and a look the plugin lacks loads without them
-    // and logs one line.
     let mut foreign = {
         let runtime = app.world().resource::<Runtime>();
         SaveFile::capture(&runtime.runner, &runtime.staging)
