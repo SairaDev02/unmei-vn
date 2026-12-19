@@ -184,9 +184,20 @@ class PackageTests(unittest.TestCase):
             f"{stem}/IBMPlexSans-license.txt",
             f"{stem}/FiraMono-OFL.txt",
             f"{stem}/FiraMono-LICENSE",
+            f"{stem}/NotoSans-OFL.txt",
+            f"{stem}/NotoSansCJK-OFL.txt",
+            f"{stem}/NotoSansThai-OFL.txt",
+            f"{stem}/NotoSansDevanagari-OFL.txt",
+            f"{stem}/NotoSansArabic-OFL.txt",
         ):
             self.assertIn(expected, names)
         self.assertNotIn(f"{stem}/unmei", names)
+
+    def test_player_font_licenses_exist_in_the_asset_tree(self) -> None:
+        for font in self.pkg.FONT_LICENSES:
+            self.assertTrue(
+                (ROOT / "app" / "assets" / "fonts" / font).is_file(), font
+            )
 
     def test_cli_layout_uses_its_own_readme_and_no_font_licenses(self) -> None:
         plan = self.pkg.plan_archive("cli", "0.1.0", self.linux, ["pack.ron"])

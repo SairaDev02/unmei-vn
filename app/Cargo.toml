@@ -22,11 +22,10 @@ unmei-engine = { workspace = true, features = ["network"] }
 # Bevy's in-process fallback (`docs/title-and-menu.md` § Decisions settings
 # §4.1). Tests never read or write it: they drive the app-owned
 # `ClipboardPort::Memory` buffer instead.
-# `system_font_discovery` is the fallback for codepoints the bundled faces
-# lack (the overlay's `▶`, U+25B6, and `⚙`, U+2699, are fallback-only in every
-# face). It is best-effort and platform-dependent; no test asserts a fallback
-# glyph (`docs/title-and-menu.md` § Type system §1).
+# `system_font_discovery` stays the last-resort fallback beyond the embedded
+# Noto faces (`docs/title-and-menu.md` § Type system §1).
 bevy = { version = "0.19", features = ["system_clipboard", "system_font_discovery"] }
+parley = { version = "0.9", default-features = false, features = ["std"] }
 bevy_kira_audio = "0.26"
 log = "0.4"
 # The Monitor capture layer recovers a genuine `log`-bridge record's original

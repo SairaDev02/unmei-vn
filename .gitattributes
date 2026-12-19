@@ -21,6 +21,10 @@ cli/tests/fixtures/** -text -diff
 # whitespace-check its bytes. The upstream text carries a trailing space.
 app/assets/fonts/FiraMono-LICENSE -text -diff
 
+# The Noto OFL texts are compared by SHA-256 against their pinned revisions
+# (`app/assets/fonts/README.md`) and keep the upstream trailing space.
+app/assets/fonts/Noto*-OFL.txt -text -diff
+
 # Generated documentation indexes are compared byte-for-byte against the Git
 # index and committed trees, so a checkout must yield the LF bytes the generator
 # wrote regardless of core.autocrlf.

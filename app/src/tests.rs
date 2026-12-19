@@ -62,6 +62,7 @@ mod contents_page;
 mod decisions;
 mod failed_look;
 mod failure_posture;
+mod fallback_fonts;
 mod gallery;
 mod gallery_tree;
 mod input_ownership;
