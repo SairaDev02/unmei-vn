@@ -351,6 +351,7 @@ pub(super) fn action_for_id(id: &str) -> Option<MenuAction> {
         "settings.voice-blips" => MenuAction::VoiceBlips,
         "settings.reset-audio" => MenuAction::AudioReset,
         "settings.text-speed" => MenuAction::TextSpeed,
+        "settings.language" => MenuAction::Language,
         "settings.auto" => MenuAction::PlayAuto,
         "settings.fullscreen" => MenuAction::PlayFullscreen,
         "settings.reduce-motion" => MenuAction::ReduceMotion,

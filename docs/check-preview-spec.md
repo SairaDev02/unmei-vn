@@ -231,7 +231,7 @@ Each state is reached by Keiko steps over the pack under preview, from a fresh t
 | State | Reached by |
 |---|---|
 | `title-fresh` | Boot with nothing to continue, so `Continue` is disabled. |
-| `title-continue` | Play to the first say-line, `Esc`, `Tab`×5, `Enter`, `Exit to title`, then `Yes`, so `Continue` is enabled. |
+| `title-continue` | Play to the first say-line, `Esc`, `Tab`×6, `Enter`, `Exit to title`, then `Yes`, so `Continue` is enabled. |
 | `title-settings` | The title's own Settings door, by activating `title.settings`. |
 | `say` | The first say-line a speaker other than `Narrator` says, fully revealed. |
 | `narration` | The first say-line spoken by `Narrator`, fully revealed. |

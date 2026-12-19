@@ -7,6 +7,7 @@ use unmei_engine::{load_pack, Pack};
 use super::Session;
 use crate::keiko::take::request::TakeRequest;
 use crate::language::PackLanguages;
+use crate::menu::{MenuState, MenuView};
 use crate::settings::SettingsState;
 
 const JA_LANG: &str = r#"(
@@ -139,6 +140,77 @@ fn keiko_live_switch_rerenders_play_and_the_whole_backlog() {
         "the history kept its source-keyed entries"
     );
     assert!(root.join("tests").is_dir());
+}
+
+#[test]
+fn keiko_observes_and_locates_the_language_control_only_when_translations_exist() {
+    assert!(
+        crate::keiko::render::available(),
+        "this rule needs the software rasterizer"
+    );
+    let case = parse_case(
+        "tests/language.keiko",
+        "keiko 1\n\nactivate title.settings\nframe\n",
+    )
+    .expect("the case parses");
+
+    let (_dir, root, pack) = language_pack();
+    let mut session = Session::new();
+    let result = session.run(request(&case, &pack, &root));
+    assert!(result.outcome.is_ok(), "{:?}", result.outcome);
+    let live = session.apps.values_mut().next().expect("one player start");
+    assert_eq!(
+        live.app.world().resource::<MenuState>().view,
+        MenuView::Settings
+    );
+    let controls = crate::keiko::controls::observe_controls(live.app.world_mut());
+    let language = controls
+        .iter()
+        .find(|control| control.id == "settings.language")
+        .unwrap_or_else(|| panic!("multi-language pack observes settings.language: {controls:?}"));
+    assert_eq!(language.label, "Language");
+    let located = crate::keiko::render::control_node(live.app.world_mut(), "settings.language")
+        .expect("multi-language pack locates settings.language");
+    assert!(
+        located.width() > 0.0 && located.height() > 0.0,
+        "{located:?}"
+    );
+    let auto = crate::keiko::render::control_node(live.app.world_mut(), "settings.auto")
+        .expect("settings.auto locates");
+    assert_eq!(
+        located.height(),
+        auto.height(),
+        "the Language row matches the Auto pill height"
+    );
+
+    let single_dir = crate::tests::temp_pack();
+    let single_root = single_dir.path().join("pack");
+    let single = load_pack(&single_root)
+        .expect("single-language pack loads")
+        .pack;
+    let mut single_session = Session::new();
+    let result = single_session.run(request(&case, &single, &single_root));
+    assert!(result.outcome.is_ok(), "{:?}", result.outcome);
+    let live = single_session
+        .apps
+        .values_mut()
+        .next()
+        .expect("one player start");
+    assert_eq!(
+        live.app.world().resource::<MenuState>().view,
+        MenuView::Settings
+    );
+    let controls = crate::keiko::controls::observe_controls(live.app.world_mut());
+    assert!(
+        controls
+            .iter()
+            .all(|control| control.id != "settings.language"),
+        "single-language pack omits settings.language: {controls:?}"
+    );
+    assert!(
+        crate::keiko::render::control_node(live.app.world_mut(), "settings.language").is_err(),
+        "single-language pack has no locatable Language control"
+    );
 }
 
 #[test]

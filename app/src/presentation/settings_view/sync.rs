@@ -39,11 +39,11 @@ pub(crate) fn sync_settings_labels(
 }
 
 /// What the tree's visibility reads once the body is spawned: whether the door
-/// that opened Settings draws the tree's own back control. The contents page
-/// moves its way out to the page's left column, so the row around the back
-/// control collapses with it (Default look §4); the title's door keeps it.
-/// Nothing else in the tree ever hides, and the door cannot change without a
-/// rebuild, so this runs on the build and not on every frame.
+/// that opened Settings draws the tree's own back control, and whether the pack
+/// offers a Language control. The contents page moves the back control to the
+/// page's left column, so the row around it collapses with it (Default look §4);
+/// the title's door keeps it. The Language row shows only when the pack has a
+/// valid `lang/<tag>/` translation, and collapses with it otherwise.
 pub(crate) fn sync_settings_visibility(
     mut nodes: Query<&mut Node>,
     trees: Query<&SettingsTree, Added<SettingsTree>>,
@@ -51,6 +51,7 @@ pub(crate) fn sync_settings_visibility(
 ) {
     let door = Door {
         origin: menu.settings_origin,
+        language_available: menu.language_available,
     };
     for tree in &trees {
         crate::presentation::render::tree::sync_visibility(&mut nodes, &tree.bound, &door);
@@ -60,11 +61,16 @@ pub(crate) fn sync_settings_visibility(
 /// The one answer the spawned tree asks of the door.
 struct Door {
     origin: MenuOrigin,
+    language_available: bool,
 }
 
 impl crate::presentation::render::Bind for Door {
     fn shows(&self, name: &str) -> bool {
-        name != "settings.back" || self.origin == MenuOrigin::Title
+        match name {
+            "settings.back" => self.origin == MenuOrigin::Title,
+            "settings.language" => self.language_available,
+            _ => true,
+        }
     }
 }
 

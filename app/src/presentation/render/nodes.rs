@@ -173,24 +173,41 @@ fn copy_text_index(
     }
 }
 
-/// Whether the owner has anything to show in this node and, for a box, in any of
-/// its authored children: the same rule [`sync_visibility`] applies later, read
-/// once at spawn so the first frame already draws what the pass would.
+/// Whether the owner has anything to show in this node and whether the node is
+/// content at all (not a layout-only empty box): the same rule [`sync_visibility`]
+/// applies later, read once at spawn so the first frame already draws what the
+/// pass would. An empty box keeps a layout-only parent visible but never by
+/// itself keeps a parent whose content is hidden visible.
 pub(super) fn shows_now(bind: &dyn Bind, node: &PluginNode) -> bool {
+    shows_now_with_content(bind, node).0
+}
+
+fn shows_now_with_content(bind: &dyn Bind, node: &PluginNode) -> (bool, bool) {
     match &node.kind {
-        NodeKind::Slot(slot) => bind.shows(&slot.slot),
+        NodeKind::Slot(slot) => (bind.shows(&slot.slot), true),
         NodeKind::Box(kind) => {
-            kind.children.is_empty() || kind.children.iter().any(|child| shows_now(bind, child))
+            let mut any_content = false;
+            let mut content_shows = false;
+            for child in &kind.children {
+                let (shows, content) = shows_now_with_content(bind, child);
+                if content {
+                    any_content = true;
+                    content_shows |= shows;
+                }
+            }
+            (!any_content || content_shows, any_content)
         }
-        _ => true,
+        _ => (true, true),
     }
 }
 
 /// Show or hide each node of a spawned surface from the owner's current answer.
 /// A slot the owner has nothing for is hidden with its layout, and a box whose
-/// authored children are all hidden is hidden with them, so the name tab goes
-/// away with narration without the plugin naming a condition. The tree and its
-/// nodes are recorded in the same pre-order walk, so the two stay aligned.
+/// content children are all hidden is hidden with them, so the name tab goes
+/// away with narration without the plugin naming a condition. A layout-only
+/// empty box stays visible on its own but does not keep a box whose content is
+/// hidden visible. The tree and its nodes are recorded in the same pre-order
+/// walk, so the two stay aligned.
 pub(crate) fn sync_visibility(nodes: &mut Query<&mut Node>, bound: &Rendered, bind: &dyn Bind) {
     let Some(tree) = &bound.tree else {
         return;
@@ -202,34 +219,40 @@ pub(crate) fn sync_visibility(nodes: &mut Query<&mut Node>, bound: &Rendered, bi
     apply_visibility(nodes, tree, bind, &bound.nodes, &mut index);
 }
 
-/// Hide or show one node and its subtree, returning whether it shows. The index
-/// advances over the recorded nodes in the order [`spawn_node`] recorded them:
-/// the node itself, then a slot's authored children or a box's children.
+/// Hide or show one node and its subtree, returning whether it shows and whether
+/// it is content rather than a layout-only empty box. The index advances over the
+/// recorded nodes in the order [`spawn_node`] recorded them: the node itself,
+/// then a slot's authored children or a box's children.
 fn apply_visibility(
     containers: &mut Query<&mut Node>,
     node: &PluginNode,
     bind: &dyn Bind,
     nodes: &[Entity],
     index: &mut usize,
-) -> bool {
+) -> (bool, bool) {
     let entity = nodes.get(*index).copied();
     *index += 1;
-    let shows = match &node.kind {
+    let (shows, content) = match &node.kind {
         NodeKind::Slot(slot) => {
             let shows = bind.shows(&slot.slot);
             for child in &slot.children {
                 apply_visibility(containers, child, bind, nodes, index);
             }
-            shows
+            (shows, true)
         }
         NodeKind::Box(kind) => {
-            let mut any = kind.children.is_empty();
+            let mut any_content = false;
+            let mut content_shows = false;
             for child in &kind.children {
-                any |= apply_visibility(containers, child, bind, nodes, index);
+                let (shows, content) = apply_visibility(containers, child, bind, nodes, index);
+                if content {
+                    any_content = true;
+                    content_shows |= shows;
+                }
             }
-            any
+            (!any_content || content_shows, any_content)
         }
-        _ => true,
+        _ => (true, true),
     };
     if let Some(entity) = entity {
         if let Ok(mut container) = containers.get_mut(entity) {
@@ -239,5 +262,5 @@ fn apply_visibility(
             }
         }
     }
-    shows
+    (shows, content)
 }

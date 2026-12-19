@@ -497,3 +497,92 @@ fn restore_refuses_a_value_only_valid_for_another_pack_with_the_same_scene_id() 
     );
     assert_eq!(position(&runner_b), before, "pack B is unchanged");
 }
+
+fn source_lookup_pack() -> Pack {
+    let scene = crate::parser::Parser::new("scene.unmei")
+        .parse(
+            "scene",
+            "Narrator: You have {letters_found} letters.\nchoice\n  \"Ask\" -> end\n  \"Leave\" -> end\nend\nlabel end\nNarrator: Done.\n",
+        )
+        .expect("the fixture scene parses");
+    Pack {
+        manifest: crate::content::Manifest {
+            name: "test".to_string(),
+            entry: "scene".to_string(),
+            language: "en-US".to_string(),
+            tagline: None,
+            title_backdrop: None,
+            scenes: Vec::new(),
+        },
+        state: HashMap::from([("letters_found".to_string(), StateValue::Num(2.0))]),
+        scenes: HashMap::from([("scene".to_string(), scene)]),
+        npcs: HashMap::new(),
+        root: std::path::PathBuf::from("."),
+    }
+}
+
+fn save_at_version(save: &SaveFile, version: u32) -> SaveFile {
+    let text = if version == SAVE_VERSION {
+        save.to_ron().unwrap()
+    } else {
+        old_ron(save, version)
+    };
+    SaveFile::from_ron(&text).unwrap()
+}
+
+#[test]
+fn restored_v1_v2_and_v3_saves_keep_source_lookup_keys() {
+    assert_eq!(SAVE_VERSION, 3, "the save format version is unchanged");
+    let pack = source_lookup_pack();
+
+    let mut say_runner = ScriptRunner::new(pack.clone());
+    let say = say_runner.run().unwrap();
+    let Some(Wait::Say { text, .. }) = say.wait.as_ref() else {
+        panic!("the fixture parks on a say");
+    };
+    assert_eq!(text, "You have 2 letters.", "the wait is interpolated");
+    let say_save = SaveFile::capture(&say_runner, &StagingState::default());
+
+    let mut choice_runner = ScriptRunner::new(pack.clone());
+    choice_runner.run().unwrap();
+    choice_runner.advance_say().unwrap();
+    assert!(matches!(
+        choice_runner.run().unwrap().wait,
+        Some(Wait::Choice { .. })
+    ));
+    let choice_save = SaveFile::capture(&choice_runner, &StagingState::default());
+
+    for version in 1..=SAVE_VERSION {
+        let restored = save_at_version(&say_save, version);
+        assert_eq!(restored.version, version);
+        let mut fresh = ScriptRunner::new(pack.clone());
+        restored.restore(&mut fresh).unwrap();
+        assert_eq!(
+            fresh.source_say_line(),
+            Some(("scene", "Narrator", "You have {letters_found} letters.")),
+            "v{version} save exposes the uninterpolated say source"
+        );
+        assert_eq!(fresh.source_choices(), None);
+
+        let restored = save_at_version(&choice_save, version);
+        assert_eq!(restored.version, version);
+        let mut fresh = ScriptRunner::new(pack.clone());
+        restored.restore(&mut fresh).unwrap();
+        assert_eq!(
+            fresh.source_say_line(),
+            None,
+            "v{version} choice save has no say source"
+        );
+        assert_eq!(
+            fresh.source_choices(),
+            Some(
+                [
+                    ("Ask".to_string(), "end".to_string()),
+                    ("Leave".to_string(), "end".to_string()),
+                ]
+                .as_slice()
+            ),
+            "v{version} save exposes the authored choice sources"
+        );
+    }
+}

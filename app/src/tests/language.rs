@@ -81,6 +81,25 @@ fn hidden_in_tree(app: &App, entity: Entity) -> bool {
     false
 }
 
+fn assert_language_row_hidden(app: &App) {
+    let control = control_entity(app, MenuAction::Language);
+    assert_eq!(
+        app.world().get::<Node>(control).unwrap().display,
+        Display::None,
+        "the Language control stays hidden"
+    );
+    let row = app
+        .world()
+        .get::<ChildOf>(control)
+        .map(ChildOf::parent)
+        .expect("the control sits in its row");
+    assert_eq!(
+        app.world().get::<Node>(row).unwrap().display,
+        Display::None,
+        "the Language row collapses to zero height"
+    );
+}
+
 fn open_settings_to_language(app: &mut App) {
     open_settings(app);
     focus_down(app, 7);
@@ -172,6 +191,33 @@ fn single_language_settings_hide_language_and_skip_it_in_the_walk() {
     );
     assert!(!crate::keiko::controls::surface_ids(menu(&app), 0, 0, 0)
         .contains(&"settings.language".to_string()));
+}
+
+#[test]
+fn single_language_settings_keep_language_hidden_after_update_on_both_doors() {
+    let pack = temp_pack();
+    let root = pack.path().join("pack");
+
+    let mut contents = app_for_pack(root.clone());
+    open_settings(&mut contents);
+    build_pause_tree(&mut contents);
+    contents.add_systems(
+        Update,
+        crate::presentation::settings_view::sync_settings_visibility,
+    );
+    contents.update();
+    assert_language_row_hidden(&contents);
+
+    let mut title = boot_app(root, None);
+    title.world_mut().resource_mut::<MenuState>().focus = MenuFocus::TitleSettings;
+    press_and_update(&mut title, KeyCode::Enter);
+    build_pause_tree(&mut title);
+    title.add_systems(
+        Update,
+        crate::presentation::settings_view::sync_settings_visibility,
+    );
+    title.update();
+    assert_language_row_hidden(&title);
 }
 
 #[test]

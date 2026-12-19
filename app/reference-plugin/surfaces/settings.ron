@@ -151,7 +151,6 @@
                 ),
                 (kind: "box",
                     component: "row",
-                    height: 36.0,
                     children: [
                         (kind: "slot", slot: "settings.language",
                             position: "absolute",
@@ -160,6 +159,7 @@
                             width: "fill",
                             height: "fill",
                             focused: (border: (width: 2.0, color: "{colors.focus}"))),
+                        (kind: "box", height: "{spacing.settings-row-line}"),
                     ],
                 ),
                 (kind: "box",
