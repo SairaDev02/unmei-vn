@@ -1,6 +1,7 @@
 //! The preview's one-background frame (stage plugin spec §12 rule 23): once the
 //! take is in play, the staging snapshot shows that background alone, so the
-//! frame draws its fit, treatment and vignette without the script's sprites.
+//! frame draws its fit, treatment, look-free ambient overlays and vignette
+//! without the script's sprites, toggled ambients or active look.
 
 use bevy::prelude::*;
 
@@ -24,5 +25,11 @@ pub(super) fn hold(app: &mut App, sample: &StageBackgroundSample) {
     }
     if !runtime.staging.sprites.is_empty() {
         runtime.staging.sprites.clear();
+    }
+    if !runtime.staging.ambients.is_empty() {
+        runtime.staging.ambients.clear();
+    }
+    if runtime.staging.look.is_some() {
+        runtime.staging.look = None;
     }
 }
