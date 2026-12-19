@@ -56,7 +56,7 @@ fn staged_asset_paths(action: &str) -> Vec<PathBuf> {
                     Some(crate::presentation::assets::sprite_asset_path(npc_id, pose))
                 }
                 StageCommand::Play(id) => Some(format!("audio/{id}.ogg")),
-                StageCommand::Hide(_) | StageCommand::Stop(_) => None,
+                StageCommand::Hide(_) | StageCommand::HideAll | StageCommand::Stop(_) => None,
             };
             if let Some(relative) = relative {
                 paths.push(asset_root.join(relative));
