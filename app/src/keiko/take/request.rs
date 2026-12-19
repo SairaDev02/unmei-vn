@@ -42,6 +42,9 @@ pub struct TakeRequest<'a> {
     /// parked line once the take enters play (sounds and speaker style spec
     /// §10).
     pub sample: Option<crate::states::SpeakerSample>,
+    /// The preview's `stage-positions` fixture: one repeated sprite at each of
+    /// the five named positions instead of the runtime staging's sprite set.
+    pub stage_positions: Option<crate::states::StagePositionsSample>,
 }
 
 /// What one take produced.

@@ -571,6 +571,12 @@ const EXPECTATIONS: &[Expectation] = &[
         warnings: 0,
         findings: &[],
     },
+    Expectation {
+        pack: "stage-position-shared",
+        errors: 0,
+        warnings: 1,
+        findings: &[("scenes/main.unmei", "stage.position.shared")],
+    },
 ];
 
 #[test]

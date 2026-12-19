@@ -39,7 +39,7 @@ pub(crate) use interface::{InterfaceSoundRequests, InterfaceVoices};
 pub(crate) use reveal::{line_speed, TextReveal};
 pub(crate) use sounds::{resolve_interface_sounds, InterfaceSounds};
 pub(crate) use state::{request_replay, AppliedAudio, AppliedUi, AppliedVisuals, AppliedVolume};
-pub(crate) use state::{Bgm, ChoiceButton, Sfx};
+pub(crate) use state::{Bgm, ChoiceButton, Sfx, StagePositionsPreview};
 pub(crate) use sync::{
     advance_reveal, report_silent_degradations, sync_audio, sync_audio_volume, sync_staging_visuals,
 };

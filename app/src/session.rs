@@ -176,7 +176,16 @@ impl SessionTransitions<'_> {
     /// (`docs/runtime-hardening.md` § Menu and live-session transitions).
     pub(crate) fn restore_loaded(&mut self, save: SaveFile, path: &Path) -> LoadOutcome {
         match save.restore(&mut self.runtime.runner) {
-            Ok(staging) => {
+            Ok(mut staging) => {
+                let dropped = staging.drop_unknown_positions();
+                if !dropped.is_empty() {
+                    let listed = dropped
+                        .iter()
+                        .map(|(npc_id, name)| format!("`{name}` for `{npc_id}`"))
+                        .collect::<Vec<_>>()
+                        .join(", ");
+                    log::warn!("unmei: loaded save dropped unknown sprite position {listed}");
+                }
                 self.runtime.staging = staging;
                 self.pending.0 = None;
                 self.held.0 = None;

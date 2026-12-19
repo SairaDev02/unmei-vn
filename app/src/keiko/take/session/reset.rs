@@ -21,7 +21,7 @@ use crate::menu::MenuState;
 use crate::presentation::assets::AssetWatch;
 use crate::presentation::play::{
     AppliedAudio, AppliedUi, AppliedVisuals, AppliedVolume, Bgm, InterfaceSoundRequests,
-    InterfaceSounds, InterfaceVoices, PlayFrame, Sfx, TextReveal,
+    InterfaceSounds, InterfaceVoices, PlayFrame, Sfx, StagePositionsPreview, TextReveal,
 };
 use crate::presentation::render::tree::SurfaceTrees;
 use crate::presentation::render::UiLook;
@@ -156,6 +156,7 @@ const RESOURCES: &[Rule] = &[
     Rule::reset::<AppliedAudio>(),
     Rule::reset::<AppliedVolume>(),
     Rule::reset::<AppliedVisuals>(),
+    Rule::remove::<StagePositionsPreview>(),
     Rule::reset::<AppliedUi>(),
     Rule::reset::<PlayFrame>(),
     Rule::reset::<TextReveal>(),
@@ -419,6 +420,12 @@ pub(super) fn reset_app(
 
     despawn_state_entities(live.app.world_mut());
     reset_core_resources(live.app.world_mut());
+    if let Some(sample) = &request.stage_positions {
+        live.app.world_mut().insert_resource(StagePositionsPreview {
+            npc_id: sample.npc_id.clone(),
+            pose: sample.pose.clone(),
+        });
+    }
 
     let config = super::runtime_config(sandbox, request, resolver);
     live.app.world_mut().insert_resource(config);

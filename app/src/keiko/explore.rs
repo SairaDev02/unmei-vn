@@ -333,6 +333,7 @@ fn execute(
         layout: false,
         draw: branch.draws,
         sample: None,
+        stage_positions: None,
     })
 }
 

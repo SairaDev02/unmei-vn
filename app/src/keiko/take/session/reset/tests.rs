@@ -74,6 +74,7 @@ fn request<'a>(
         reference_look: false,
         layout,
         sample: None,
+        stage_positions: None,
     }
 }
 

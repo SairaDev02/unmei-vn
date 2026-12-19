@@ -33,6 +33,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::content::StateValue;
 use crate::runner::{RunnerError, ScriptRunner, StageCommand, Wait};
+use crate::stage::Position;
 
 use position::validate_position;
 
@@ -44,7 +45,7 @@ pub use slots::{list_slots, read_slot, save_path_for, write_slot, Slot, SlotInfo
 /// The policy is an **additive floor** (ADR 0006): any `1..=SAVE_VERSION` file
 /// loads, every field added after v1 carries `#[serde(default)]`, and only a
 /// version newer than this build is rejected.
-pub const SAVE_VERSION: u32 = 2;
+pub const SAVE_VERSION: u32 = 3;
 
 /// What the script's staging commands have put on screen.
 ///
@@ -57,6 +58,11 @@ pub struct StagingState {
     pub background: Option<String>,
     /// Visible sprites: npc id -> pose.
     pub sprites: BTreeMap<String, String>,
+    /// The named position each placed sprite keeps: npc id -> position name.
+    /// Unplaced sprites have no entry; names are kept as authored so a load
+    /// can drop one the current plugin lacks.
+    #[serde(default)]
+    pub sprite_positions: BTreeMap<String, String>,
     /// The id of the track currently looping, or `None` when stopped.
     pub bgm: Option<String>,
 }
@@ -71,14 +77,24 @@ impl StagingState {
     pub fn apply(&mut self, command: &StageCommand) {
         match command {
             StageCommand::Bg(id) => self.background = Some(id.clone()),
-            StageCommand::Sprite { npc_id, pose } => {
+            StageCommand::Sprite {
+                npc_id,
+                pose,
+                position,
+            } => {
                 self.sprites.insert(npc_id.clone(), pose.clone());
+                if let Some(position) = position {
+                    self.sprite_positions
+                        .insert(npc_id.clone(), position.name().to_string());
+                }
             }
             StageCommand::Hide(npc_id) => {
                 self.sprites.remove(npc_id);
+                self.sprite_positions.remove(npc_id);
             }
             StageCommand::HideAll => {
                 self.sprites.clear();
+                self.sprite_positions.clear();
             }
             StageCommand::Play(id) => self.bgm = Some(id.clone()),
             StageCommand::Stop(id) => {
@@ -94,6 +110,21 @@ impl StagingState {
         for command in commands {
             self.apply(command);
         }
+    }
+
+    /// Drop saved sprite positions outside the five named positions, returning
+    /// the dropped `(npc id, authored name)` pairs in NPC-id order.
+    pub fn drop_unknown_positions(&mut self) -> Vec<(String, String)> {
+        let unknown: Vec<(String, String)> = self
+            .sprite_positions
+            .iter()
+            .filter(|(_, name)| Position::parse(name).is_none())
+            .map(|(npc_id, name)| (npc_id.clone(), name.clone()))
+            .collect();
+        for (npc_id, _) in &unknown {
+            self.sprite_positions.remove(npc_id);
+        }
+        unknown
     }
 }
 

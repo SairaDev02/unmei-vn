@@ -80,6 +80,7 @@ pub(super) fn fixtures(pack: &Pack, keys: &[String]) -> Vec<Fixture> {
                 name,
                 outcome: Outcome::Case(builder.finish()),
                 speaker: Some(sample),
+                stage_positions: None,
             }
         })
         .collect()

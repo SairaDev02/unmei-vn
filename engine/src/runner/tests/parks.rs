@@ -28,6 +28,7 @@ fn parks_on_say_then_choice_with_staging() {
         vec![StageCommand::Sprite {
             npc_id: "ace".to_string(),
             pose: "neutral".to_string(),
+            position: None,
         }]
     );
 
@@ -40,6 +41,27 @@ fn parks_on_say_then_choice_with_staging() {
         }
         other => panic!("expected a choice, got {other:?}"),
     }
+}
+
+#[test]
+fn a_sprite_at_position_stages_its_named_position() {
+    let pack = test_pack(
+        &[(
+            "scene",
+            "sprite ace neutral at far_right\nNarrator: Done.\n",
+        )],
+        HashMap::new(),
+    );
+    let mut runner = ScriptRunner::new(pack);
+    let outcome = runner.run().unwrap();
+    assert_eq!(
+        outcome.staged,
+        vec![StageCommand::Sprite {
+            npc_id: "ace".to_string(),
+            pose: "neutral".to_string(),
+            position: Some(crate::stage::Position::FarRight),
+        }]
+    );
 }
 
 #[test]
@@ -136,6 +158,7 @@ fn decision_parks_and_resolves_to_action_label() {
         vec![StageCommand::Sprite {
             npc_id: "ace".to_string(),
             pose: "happy".to_string(),
+            position: None,
         }]
     );
     let (speaker, text) = say_text(landed.wait.as_ref().unwrap());

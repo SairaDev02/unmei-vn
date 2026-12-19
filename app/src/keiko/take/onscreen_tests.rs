@@ -88,6 +88,7 @@ fn request<'a>(case: &'a Case, pack: &'a Pack, root: &'a Path) -> TakeRequest<'a
         reference_look: false,
         layout: false,
         sample: None,
+        stage_positions: None,
     }
 }
 

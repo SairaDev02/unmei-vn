@@ -95,6 +95,32 @@ fn a_v1_file_loads_under_the_floor_with_no_stamp() {
 }
 
 #[test]
+fn versions_one_and_two_load_with_sprites_unplaced() {
+    let (_dir, pack) = temp_pack();
+    let mut save = parked_save();
+    save.staging
+        .sprites
+        .insert("ace".to_string(), "neutral".to_string());
+    for (slot, version) in [(Slot::Manual(1), 1), (Slot::Manual(2), 2)] {
+        let text = old_ron(&save, version);
+        assert!(!text.contains("sprite_positions"), "{text}");
+        std::fs::write(save_path_for(&pack, slot), text).unwrap();
+        let loaded = read_slot(&pack, slot).expect("old version loads");
+        assert_eq!(loaded.version, version);
+        assert!(
+            loaded.staging.sprite_positions.is_empty(),
+            "version {version} loads every sprite unplaced"
+        );
+        assert_eq!(
+            loaded.staging.sprites.get("ace").map(String::as_str),
+            Some("neutral")
+        );
+        let mut fresh = ScriptRunner::new(demo_pack());
+        loaded.restore(&mut fresh).expect("old version restores");
+    }
+}
+
+#[test]
 fn newer_version_truncated_and_garbage_bytes_are_unreadable() {
     let (_dir, pack) = temp_pack();
 

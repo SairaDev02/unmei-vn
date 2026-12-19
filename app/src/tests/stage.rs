@@ -1,7 +1,8 @@
 use super::*;
 
 use bevy::ecs::system::RunSystemOnce;
-use unmei_engine::stage::{Stage, StageOutcome};
+use std::collections::BTreeMap;
+use unmei_engine::stage::{Placement, Positions, Stage, StageOutcome};
 
 /// A headless play app whose staging sync draws from `stage`: the play
 /// surface's own draw systems over the demo pack's runner and assets.
@@ -40,6 +41,7 @@ fn three_sprites() -> StagingState {
             ("zed".to_string(), "neutral".to_string()),
         ]
         .into(),
+        sprite_positions: Default::default(),
         bgm: None,
     }
 }
@@ -107,6 +109,201 @@ fn a_pack_with_no_stage_folder_draws_todays_layout() {
             (240.0, -120.0, 1.0, Vec3::ONE),
         ],
         "three unplaced sprites stand 240 px apart at y = -120 on z = 1"
+    );
+}
+
+/// The play transforms of every drawn NPC sprite, sorted by x.
+fn drawn_npcs(app: &mut App) -> Vec<(f32, f32, f32, Vec3)> {
+    let world = app.world_mut();
+    let mut query =
+        world.query_filtered::<&Transform, With<crate::presentation::play::NpcSprite>>();
+    let mut drawn: Vec<(f32, f32, f32, Vec3)> = query
+        .iter(world)
+        .map(|transform| {
+            (
+                transform.translation.x,
+                transform.translation.y,
+                transform.translation.z,
+                transform.scale,
+            )
+        })
+        .collect();
+    drawn.sort_by(|left, right| left.0.total_cmp(&right.0));
+    drawn
+}
+
+/// Rule 2: each of the five named positions draws a sprite at its x, y, scale
+/// and layer.
+#[test]
+fn each_of_the_five_positions_draws_at_its_own_placement() {
+    let mut sprites = BTreeMap::new();
+    let mut positions = BTreeMap::new();
+    for (index, position) in unmei_engine::stage::Position::ALL.into_iter().enumerate() {
+        let npc = format!("npc{index}");
+        sprites.insert(npc.clone(), "neutral".to_string());
+        positions.insert(npc, position.name().to_string());
+    }
+    let staging = StagingState {
+        background: None,
+        sprites,
+        sprite_positions: positions,
+        bgm: None,
+    };
+    let mut app = staging_app(crate::core::StageLook(Stage::reference()), staging);
+    app.world_mut()
+        .run_system_once(crate::presentation::play::sync_staging_visuals)
+        .expect("the staging sync runs");
+    assert_eq!(
+        drawn_npcs(&mut app),
+        [
+            (-480.0, -120.0, 1.0, Vec3::ONE),
+            (-240.0, -120.0, 1.0, Vec3::ONE),
+            (0.0, -120.0, 1.0, Vec3::ONE),
+            (240.0, -120.0, 1.0, Vec3::ONE),
+            (480.0, -120.0, 1.0, Vec3::ONE),
+        ]
+    );
+}
+
+/// Rule 4: unplaced sprites use the `auto` arrangement among themselves,
+/// ignoring placed sprites, and keep NPC-id order.
+#[test]
+fn unplaced_sprites_are_arranged_among_themselves_around_placed_ones() {
+    let staging = StagingState {
+        background: None,
+        sprites: [
+            ("ace".to_string(), "neutral".to_string()),
+            ("mira".to_string(), "happy".to_string()),
+            ("zed".to_string(), "neutral".to_string()),
+        ]
+        .into(),
+        sprite_positions: [("ace".to_string(), "left".to_string())].into(),
+        bgm: None,
+    };
+    let mut app = staging_app(crate::core::StageLook(Stage::reference()), staging);
+    app.world_mut()
+        .run_system_once(crate::presentation::play::sync_staging_visuals)
+        .expect("the staging sync runs");
+    assert_eq!(
+        drawn_npcs(&mut app),
+        [
+            (-240.0, -120.0, 1.0, Vec3::ONE),
+            (-120.0, -120.0, 1.0, Vec3::ONE),
+            (120.0, -120.0, 1.0, Vec3::ONE),
+        ],
+        "ace is placed at left; mira and zed share the auto layout centred on 0"
+    );
+}
+
+/// Rule 2: a plugin's own x, y, scale and layer reach the drawn transform,
+/// and a higher layer draws in front.
+#[test]
+fn a_plugins_placement_numbers_draw_the_sprite() {
+    let custom = Placement {
+        x: 42.0,
+        y: 24.0,
+        scale: 0.5,
+        layer: 2,
+        flip: false,
+    };
+    let mut placements = [Placement {
+        x: 0.0,
+        y: 0.0,
+        scale: 1.0,
+        layer: 0,
+        flip: false,
+    }; 5];
+    placements[2] = custom;
+    let stage = Stage {
+        background: Stage::reference().background,
+        positions: Positions::new(placements),
+        auto: Stage::reference().auto,
+    };
+    let staging = StagingState {
+        background: None,
+        sprites: [("ace".to_string(), "neutral".to_string())].into(),
+        sprite_positions: [("ace".to_string(), "center".to_string())].into(),
+        bgm: None,
+    };
+    let mut app = staging_app(crate::core::StageLook(stage), staging);
+    app.world_mut()
+        .run_system_once(crate::presentation::play::sync_staging_visuals)
+        .expect("the staging sync runs");
+    assert_eq!(drawn_npcs(&mut app), [(42.0, 24.0, 3.0, Vec3::splat(0.5))]);
+}
+
+/// Rule 8: a save naming a position the current plugin lacks loads with the
+/// field dropped, the sprite unplaced, and one log line.
+#[test]
+fn a_load_dropping_an_unknown_saved_position_logs_one_line() {
+    crate::failure::captures::install();
+    let pack = temp_pack();
+    let mut app = app_for_pack(pack.path().join("pack"));
+    let runtime = app.world().resource::<Runtime>();
+    let mut save = SaveFile::capture(&runtime.runner, &runtime.staging);
+    save.staging
+        .sprites
+        .insert("ace".to_string(), "neutral".to_string());
+    save.staging
+        .sprite_positions
+        .insert("ace".to_string(), "middle".to_string());
+    let path = std::path::PathBuf::from("demo-pack.slot1.save.ron");
+    let save = Mutex::new(Some(save));
+    crate::failure::captures::take();
+    let outcome = app
+        .world_mut()
+        .run_system_once(move |mut session: SessionInput| {
+            let save = save.lock().expect("lock").take().expect("one save");
+            session.transitions().restore_loaded(save, &path)
+        })
+        .expect("the restore system runs");
+    assert_eq!(outcome, LoadOutcome::Loaded);
+    let records = crate::failure::captures::take();
+    let dropped: Vec<_> = records
+        .iter()
+        .filter(|(_, _, line)| line.contains("unknown sprite position"))
+        .collect();
+    assert_eq!(dropped.len(), 1, "{records:?}");
+    assert!(
+        dropped[0].2.contains("middle") && dropped[0].2.contains("ace"),
+        "{records:?}"
+    );
+    let staging = &app.world().resource::<Runtime>().staging;
+    assert!(staging.sprite_positions.is_empty());
+    assert_eq!(
+        staging.sprites.get("ace").map(String::as_str),
+        Some("neutral"),
+        "the sprite stays, unplaced"
+    );
+}
+
+/// Rule 23: the preview's synthetic `stage-positions` sample draws one sprite
+/// at each of the five positions through the play surface's own sync.
+#[test]
+fn a_stage_positions_preview_draws_five_placed_sprites() {
+    let staging = StagingState {
+        background: None,
+        sprites: BTreeMap::new(),
+        sprite_positions: BTreeMap::new(),
+        bgm: None,
+    };
+    let mut app = staging_app(crate::core::StageLook(Stage::reference()), staging);
+    app.insert_resource(crate::presentation::play::StagePositionsPreview {
+        npc_id: "ace".to_string(),
+        pose: "neutral".to_string(),
+    });
+    app.world_mut()
+        .run_system_once(crate::presentation::play::sync_staging_visuals)
+        .expect("the staging sync runs");
+    assert_eq!(
+        drawn_npcs(&mut app),
+        [
+            (-480.0, -120.0, 1.0, Vec3::ONE),
+            (-240.0, -120.0, 1.0, Vec3::ONE),
+            (0.0, -120.0, 1.0, Vec3::ONE),
+            (240.0, -120.0, 1.0, Vec3::ONE),
+            (480.0, -120.0, 1.0, Vec3::ONE),
+        ]
     );
 }
 

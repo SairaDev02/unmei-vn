@@ -12,6 +12,7 @@ use super::blips::{self, BlipClock};
 use super::reveal::{line_speed, TextReveal};
 use super::state::{
     AppliedAudio, AppliedVisuals, AppliedVolume, BackgroundSprite, Bgm, NpcSprite, Sfx,
+    StagePositionsPreview,
 };
 use crate::core::{SkipState, StageLook};
 use crate::failure::{Failure, FailureRow, Failures};
@@ -19,7 +20,7 @@ use crate::menu::MenuState;
 use crate::presentation::render::UiLook;
 use crate::settings::{self, SettingsState};
 use crate::{Runtime, VoiceBlip};
-use unmei_engine::stage::Stage;
+use unmei_engine::stage::{Position, Stage};
 
 /// Rebuild background + NPC sprite entities whenever the staging snapshot changes.
 #[allow(clippy::too_many_arguments)]
@@ -28,6 +29,7 @@ pub(crate) fn sync_staging_visuals(
     runtime: Res<Runtime>,
     menu: Option<Res<MenuState>>,
     stage: Option<Res<StageLook>>,
+    positions_preview: Option<Res<StagePositionsPreview>>,
     mut applied: ResMut<AppliedVisuals>,
     mut watch: ResMut<AssetWatch>,
     asset_server: Res<AssetServer>,
@@ -46,6 +48,8 @@ pub(crate) fn sync_staging_visuals(
         }
         applied.bg = None;
         applied.sprites.clear();
+        applied.sprite_positions.clear();
+        applied.preview = None;
         applied.force = false;
         return;
     }
@@ -79,30 +83,101 @@ pub(crate) fn sync_staging_visuals(
         applied.bg = want_bg;
     }
 
-    if applied.force || applied.sprites != runtime.staging.sprites {
+    let preview_key = positions_preview
+        .as_deref()
+        .map(|preview| (preview.npc_id.clone(), preview.pose.clone()));
+    if applied.force
+        || applied.sprites != runtime.staging.sprites
+        || applied.sprite_positions != runtime.staging.sprite_positions
+        || applied.preview != preview_key
+    {
         for entity in &npcs {
             commands.entity(entity).despawn();
         }
-        let count = runtime.staging.sprites.len();
-        for (index, (npc_id, pose)) in runtime.staging.sprites.iter().enumerate() {
-            let placement = stage.arranged(index, count);
-            // Row 4: only the failed pose is absent; the other sprites stay.
+        if let Some(preview) = positions_preview.as_deref() {
             if let Some(image) = watch.watch_image(
                 &asset_server,
                 FailureRow::SpriteAsset,
-                sprite_asset_path(npc_id, pose),
+                sprite_asset_path(&preview.npc_id, &preview.pose),
             ) {
-                commands.spawn((
-                    NpcSprite {
-                        npc_id: npc_id.clone(),
-                    },
-                    Sprite::from_image(image),
-                    Transform::from_xyz(placement.x, placement.y, placement.z())
-                        .with_scale(Vec3::splat(placement.scale)),
-                ));
+                for position in Position::ALL {
+                    let placement = stage.placement(position);
+                    commands.spawn((
+                        NpcSprite {
+                            npc_id: preview.npc_id.clone(),
+                        },
+                        Sprite {
+                            image: image.clone(),
+                            flip_x: placement.flip,
+                            ..default()
+                        },
+                        Transform::from_xyz(placement.x, placement.y, placement.z())
+                            .with_scale(Vec3::splat(placement.scale)),
+                    ));
+                }
+            }
+        } else {
+            let positioned = |npc_id: &str| -> Option<Position> {
+                runtime
+                    .staging
+                    .sprite_positions
+                    .get(npc_id)
+                    .and_then(|name| Position::parse(name))
+            };
+            let unplaced = runtime
+                .staging
+                .sprites
+                .keys()
+                .filter(|npc_id| positioned(npc_id).is_none())
+                .count();
+            let mut unplaced_index = 0;
+            let mut draws: Vec<(&String, &String, unmei_engine::stage::Placement)> = runtime
+                .staging
+                .sprites
+                .iter()
+                .map(|(npc_id, pose)| {
+                    let placement = match positioned(npc_id) {
+                        Some(position) => stage.placement(position),
+                        None => {
+                            let placement = stage.arranged(unplaced_index, unplaced);
+                            unplaced_index += 1;
+                            placement
+                        }
+                    };
+                    (npc_id, pose, placement)
+                })
+                .collect();
+            draws.sort_by(|left, right| {
+                left.2
+                    .layer
+                    .cmp(&right.2.layer)
+                    .then_with(|| left.0.cmp(right.0))
+            });
+            for (npc_id, pose, placement) in draws {
+                // Row 4: only the failed pose is absent; the other sprites stay.
+                if let Some(image) = watch.watch_image(
+                    &asset_server,
+                    FailureRow::SpriteAsset,
+                    sprite_asset_path(npc_id, pose),
+                ) {
+                    commands.spawn((
+                        NpcSprite {
+                            npc_id: npc_id.clone(),
+                        },
+                        Sprite {
+                            image,
+                            flip_x: placement.flip,
+                            ..default()
+                        },
+                        Transform::from_xyz(placement.x, placement.y, placement.z())
+                            .with_scale(Vec3::splat(placement.scale)),
+                    ));
+                }
             }
         }
         applied.sprites = runtime.staging.sprites.clone();
+        applied.sprite_positions = runtime.staging.sprite_positions.clone();
+        applied.preview = preview_key;
     }
 
     applied.force = false;

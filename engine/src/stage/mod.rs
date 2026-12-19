@@ -20,6 +20,7 @@ mod caps;
 mod description;
 mod file;
 mod images;
+mod positions;
 
 use std::path::Path;
 
@@ -36,6 +37,7 @@ pub use self::description::{
     STAGE_HEIGHT, STAGE_WIDTH,
 };
 pub use self::file::FORMAT_VERSION;
+pub use self::positions::position_findings;
 pub use crate::plugin_folder::{MemorySource, Source};
 
 /// The folder a stage plugin lives in, relative to the pack root: its name, the

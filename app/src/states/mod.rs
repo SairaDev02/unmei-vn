@@ -21,10 +21,12 @@ use unmei_engine::{Pack, StateValue};
 pub(crate) use plan::{move_past, park_line, reference, state_text, Refused, MAX_PARKS};
 mod plan;
 mod speaker;
+mod stage;
 use trail::{add_moves, trail, Park, Trail};
 
 mod trail;
 pub use speaker::{frame_stems, SpeakerSample};
+pub use stage::StagePositionsSample;
 
 /// The speaker id a narration line carries; every other speaker is a character.
 const NARRATOR: &str = "Narrator";
@@ -49,6 +51,9 @@ pub struct Fixture {
     pub outcome: Outcome,
     /// The speaker entry a sample-line fixture is named and judged for.
     pub speaker: Option<SpeakerSample>,
+    /// The repeated sprite a `stage-positions` fixture places at all five
+    /// positions.
+    pub stage_positions: Option<StagePositionsSample>,
 }
 
 /// A state's plan.
@@ -70,6 +75,8 @@ pub struct Plan {
     /// The plugin's speaker keys, in key order: one frame and one layout per
     /// entry (sounds and speaker style spec §10).
     pub speakers: Vec<String>,
+    /// Add the `stage-positions` frame when the pack has a loaded stage plugin.
+    pub stage_positions: bool,
 }
 
 /// §12's table, in its order, for one pack and request.
@@ -228,6 +235,17 @@ pub fn slate(pack: &Pack, request: &Plan) -> Vec<Fixture> {
         ),
         fixture("confirm-timeline-jump", slate.confirm_timeline_jump()),
     ];
+    if request.stage_positions {
+        let mut builder = slate.play();
+        builder.step(Step::Expect(surface("play")));
+        builder.step(frame("stage-positions"));
+        fixtures.push(Fixture {
+            name: "stage-positions".to_string(),
+            outcome: Outcome::Case(builder.finish()),
+            speaker: None,
+            stage_positions: Some(StagePositionsSample::first(pack)),
+        });
+    }
     fixtures.extend(speaker::fixtures(pack, &request.speakers));
     fixtures
 }
@@ -481,6 +499,7 @@ fn fixture(name: &str, outcome: Outcome) -> Fixture {
         name: name.to_string(),
         outcome,
         speaker: None,
+        stage_positions: None,
     }
 }
 

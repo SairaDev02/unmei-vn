@@ -424,6 +424,12 @@ fn build_new_app(
         state: launch.state,
         warning: launch.warning,
     });
+    if let Some(sample) = &request.stage_positions {
+        app.insert_resource(crate::presentation::play::StagePositionsPreview {
+            npc_id: sample.npc_id.clone(),
+            pose: sample.pose.clone(),
+        });
+    }
     if let Some(setup) = setup.take() {
         setup(&mut app);
     }
