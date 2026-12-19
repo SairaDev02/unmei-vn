@@ -4200,3 +4200,346 @@ fn draft_list_notes_unpinned_npcs_on_stderr_only() {
         "masked value leaked: {stderr}"
     );
 }
+
+fn translation_scene_reply() -> String {
+    "(\n\
+        say: {\n\
+            (\"Narrator\", \"Morning light. A folded letter on the ground, half under a shoe.\"): \"N1\",\n\
+            (\"Ace\", \"You're not from around here, are you?\"): \"A1\",\n\
+            (\"Ace\", \"A letter? Ah... you saw that.\"): \"A2\",\n\
+            (\"Ace\", \"...Fine, don't talk. See if I care.\"): \"A3\",\n\
+        },\n\
+        choices: {\n\
+            \"Ask about the letter\": \"C1\",\n\
+            \"Stay silent\": \"C2\",\n\
+        },\n\
+    )"
+    .to_string()
+}
+
+#[test]
+fn translate_help_names_translation_flags() {
+    let out = run_cli(&["author", "translate", "--help"], &[])
+        .assert()
+        .success()
+        .get_output()
+        .clone();
+    let text = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    for needle in [
+        "--lang",
+        "--meta",
+        "--status",
+        "--all",
+        "--interactive",
+        "--brief",
+        "--brief-file",
+        "--pack",
+        "--model",
+        "--base-url",
+        "--dry-run",
+    ] {
+        assert!(text.contains(needle), "help missing {needle}:\n{text}");
+    }
+}
+
+#[test]
+fn translate_status_reports_without_provider_calls() {
+    let fx = Fixture::new();
+    let root = &fx.pack_root;
+    std::fs::create_dir_all(root.join("lang/ja/scenes")).unwrap();
+    std::fs::write(
+        root.join("lang/ja/lang.ron"),
+        "(format_version: 1, name: \"日本語\", tagline: \"短い\", speakers: { \"ace\": \"エース\" })",
+    )
+    .unwrap();
+    std::fs::write(
+        root.join("lang/ja/scenes/first_meeting.ron"),
+        "(say: { (\"Narrator\", \"Morning light. A folded letter on the ground, half under a shoe.\"): \"N\", (\"Ace\", \"Old line.\"): \"古い\" }, choices: {})",
+    )
+    .unwrap();
+    let before = pack::pack_bytes(root);
+
+    let out = run_cli(
+        &[
+            "author",
+            "translate",
+            "--status",
+            "--pack",
+            root.to_str().unwrap(),
+        ],
+        &[],
+    )
+    .assert()
+    .success()
+    .get_output()
+    .clone();
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(stdout.contains("ja (日本語)"), "{stdout}");
+    assert!(stdout.contains("entries translated"), "{stdout}");
+    assert!(stdout.contains("missing:"), "{stdout}");
+    assert!(stdout.contains("stale:"), "{stdout}");
+    assert!(stdout.contains("Old line."), "{stdout}");
+    assert!(fx.requests.lock().unwrap().is_empty());
+    assert_eq!(pack::pack_bytes(root), before);
+
+    let only = run_cli(
+        &[
+            "author",
+            "translate",
+            "--status",
+            "--lang",
+            "ja",
+            "--pack",
+            root.to_str().unwrap(),
+        ],
+        &[],
+    )
+    .assert()
+    .success()
+    .get_output()
+    .clone();
+    assert!(String::from_utf8_lossy(&only.stdout).contains("ja (日本語)"));
+    assert!(fx.requests.lock().unwrap().is_empty());
+}
+
+#[test]
+fn translate_invalid_profile_exits_one_before_a_request() {
+    let fx = Fixture::new();
+    write_invalid_profile(&fx);
+    let endpoint = format!("http://{}", fx.addr);
+    let before = pack::pack_bytes(&fx.pack_root);
+
+    let out = run_cli(
+        &[
+            "author",
+            "translate",
+            "first_meeting",
+            "--lang",
+            "ja",
+            "--pack",
+            fx.pack_root.to_str().unwrap(),
+            "--base-url",
+            &endpoint,
+            "--model",
+            "author/m1",
+        ],
+        &[],
+    )
+    .assert()
+    .code(1)
+    .get_output()
+    .clone();
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("author.version"), "{stderr}");
+    assert!(stderr.contains("authoring profile"), "{stderr}");
+    assert!(fx.requests.lock().unwrap().is_empty());
+    assert_eq!(pack::pack_bytes(&fx.pack_root), before);
+}
+
+#[test]
+fn translate_invalid_tag_refuses_before_a_request() {
+    let fx = Fixture::new();
+    let endpoint = format!("http://{}", fx.addr);
+    let out = run_cli(
+        &[
+            "author",
+            "translate",
+            "first_meeting",
+            "--lang",
+            "EN_us",
+            "--pack",
+            fx.pack_root.to_str().unwrap(),
+            "--base-url",
+            &endpoint,
+            "--model",
+            "author/m1",
+        ],
+        &[],
+    )
+    .assert()
+    .code(1)
+    .get_output()
+    .clone();
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("not a language tag"), "{stderr}");
+    assert!(fx.requests.lock().unwrap().is_empty());
+    assert!(!fx.pack_root.join("lang").exists());
+}
+
+#[test]
+fn translate_binary_one_shot_and_dry_run() {
+    let fx = Fixture::new();
+    let endpoint = format!("http://{}", fx.addr);
+    let before = pack::pack_bytes(&fx.pack_root);
+    fx.push(&translation_scene_reply());
+
+    let dry = run_cli(
+        &[
+            "author",
+            "translate",
+            "first_meeting",
+            "--lang",
+            "ja",
+            "--dry-run",
+            "--pack",
+            fx.pack_root.to_str().unwrap(),
+            "--base-url",
+            &endpoint,
+            "--model",
+            "author/m1",
+        ],
+        &[],
+    )
+    .assert()
+    .success()
+    .get_output()
+    .clone();
+    let stdout = String::from_utf8_lossy(&dry.stdout);
+    assert!(stdout.contains("--dry-run: nothing written"), "{stdout}");
+    assert!(stdout.contains("N1"), "{stdout}");
+    assert_eq!(pack::pack_bytes(&fx.pack_root), before);
+
+    fx.push(&translation_scene_reply());
+    run_cli(
+        &[
+            "author",
+            "translate",
+            "first_meeting",
+            "--lang",
+            "ja",
+            "--pack",
+            fx.pack_root.to_str().unwrap(),
+            "--base-url",
+            &endpoint,
+            "--model",
+            "author/m1",
+        ],
+        &[],
+    )
+    .assert()
+    .success();
+    let path = fx.pack_root.join("lang/ja/scenes/first_meeting.ron");
+    let after = std::fs::read_to_string(&path).unwrap();
+    assert!(after.contains("N1") && after.contains("C2"), "{after}");
+    assert!(fx.pack_root.join("lang/ja/lang.ron").exists());
+    unmei_engine::load_pack(&fx.pack_root).unwrap();
+    assert_eq!(fx.requests.lock().unwrap().len(), 2);
+}
+
+#[test]
+fn translate_binary_interactive_accept_rest() {
+    let fx = Fixture::new();
+    let endpoint = format!("http://{}", fx.addr);
+    fx.push(&translation_scene_reply());
+
+    run_cli(
+        &[
+            "author",
+            "translate",
+            "first_meeting",
+            "--lang",
+            "ja",
+            "-i",
+            "--pack",
+            fx.pack_root.to_str().unwrap(),
+            "--base-url",
+            &endpoint,
+            "--model",
+            "author/m1",
+        ],
+        &[],
+    )
+    .write_stdin("accept-rest\n")
+    .assert()
+    .success();
+
+    let path = fx.pack_root.join("lang/ja/scenes/first_meeting.ron");
+    let after = std::fs::read_to_string(path).unwrap();
+    assert!(after.contains("N1") && after.contains("C1"), "{after}");
+    assert_eq!(fx.requests.lock().unwrap().len(), 1);
+}
+
+#[test]
+fn translate_meta_copy_placeholder_exhausts_and_writes_nothing() {
+    let fx = Fixture::new();
+    let endpoint = format!("http://{}", fx.addr);
+    let bad = "(pack_name: \"A\", tagline: \"B\", speakers: { \"ace\": \"C\" }, \
+               copy: { \"play.deciding\": \"{wrong} decides\" })";
+    for _ in 0..3 {
+        fx.push(bad);
+    }
+
+    let out = run_cli(
+        &[
+            "author",
+            "translate",
+            "--meta",
+            "--lang",
+            "ja",
+            "--pack",
+            fx.pack_root.to_str().unwrap(),
+            "--base-url",
+            &endpoint,
+            "--model",
+            "author/m1",
+        ],
+        &[],
+    )
+    .assert()
+    .code(1)
+    .get_output()
+    .clone();
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("placeholder"), "{stderr}");
+    assert!(stderr.contains("nothing was written"), "{stderr}");
+    assert_eq!(fx.requests.lock().unwrap().len(), 3);
+    assert!(!fx.pack_root.join("lang").exists());
+}
+
+#[test]
+fn npc_ignores_lang_and_translations() {
+    let fx = Fixture::new();
+    let author = fx.pack_root.join("author");
+    std::fs::create_dir_all(&author).unwrap();
+    std::fs::write(
+        author.join("profile.ron"),
+        "(format_version: 1, translations: { \"ja\": (text: \"MARKER translation guidance\", glossary: { \"Ace\": \"MARKER\" }) })",
+    )
+    .unwrap();
+    let lang_file = fx.pack_root.join("lang/ja/lang.ron");
+    std::fs::create_dir_all(lang_file.parent().unwrap()).unwrap();
+    std::fs::write(&lang_file, "not valid ron MARKER").unwrap();
+    let before = std::fs::read(&lang_file).unwrap();
+    let endpoint = format!("http://{}", fx.addr);
+
+    run_cli(
+        &[
+            "author",
+            "npc",
+            "ace",
+            "--question",
+            "greet",
+            "--pack",
+            fx.pack_root.to_str().unwrap(),
+            "--base-url",
+            &endpoint,
+            "--model",
+            "author/m1",
+        ],
+        &[],
+    )
+    .assert()
+    .success();
+
+    let requests = fx.requests.lock().unwrap().join("\n");
+    assert!(!requests.contains("MARKER"), "{requests}");
+    assert!(
+        !requests.to_lowercase().contains("translation guidance"),
+        "{requests}"
+    );
+    assert_eq!(std::fs::read(&lang_file).unwrap(), before);
+}

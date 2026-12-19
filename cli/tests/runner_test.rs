@@ -1506,3 +1506,325 @@ async fn draft_gate_notes_each_unpinned_npc_once_sorted() {
     assert_eq!(notes(&io), vec![NOTE_ACE.to_string(), NOTE_ZED.to_string()]);
     assert!(!io.out().contains("note:"), "notes go to stderr only");
 }
+
+fn translate_scene_command<'a>(
+    fx: &'a Fixture,
+    chat: &'a Chat,
+    profile: Option<&'a unmei_engine::author::AuthorProfile>,
+    tag: &'a str,
+    all: bool,
+    interactive: bool,
+    dry_run: bool,
+) -> runner::TranslateCommand<'a, Chat> {
+    runner::TranslateCommand {
+        pack: &fx.pack,
+        pack_root: &fx.root,
+        profile,
+        tag,
+        scene_id: Some(&fx.scene_id),
+        all,
+        brief: Some("keep it short"),
+        interactive,
+        dry_run,
+        client: chat,
+        model: "author/m1",
+    }
+}
+
+fn translate_meta_command<'a>(
+    fx: &'a Fixture,
+    chat: &'a Chat,
+    profile: Option<&'a unmei_engine::author::AuthorProfile>,
+    tag: &'a str,
+    all: bool,
+    interactive: bool,
+    dry_run: bool,
+) -> runner::TranslateCommand<'a, Chat> {
+    runner::TranslateCommand {
+        pack: &fx.pack,
+        pack_root: &fx.root,
+        profile,
+        tag,
+        scene_id: None,
+        all,
+        brief: Some("keep it short"),
+        interactive,
+        dry_run,
+        client: chat,
+        model: "author/m1",
+    }
+}
+
+fn full_scene_reply() -> String {
+    "(\n\
+        say: {\n\
+            (\"Narrator\", \"Morning light. A folded letter on the ground, half under a shoe.\"): \"N1\",\n\
+            (\"Ace\", \"You're not from around here, are you?\"): \"A1\",\n\
+            (\"Ace\", \"A letter? Ah... you saw that.\"): \"A2\",\n\
+            (\"Ace\", \"...Fine, don't talk. See if I care.\"): \"A3\",\n\
+        },\n\
+        choices: {\n\
+            \"Ask about the letter\": \"C1\",\n\
+            \"Stay silent\": \"C2\",\n\
+        },\n\
+    )"
+    .to_string()
+}
+
+fn partial_scene_reply() -> String {
+    "(\n\
+        say: {\n\
+            (\"Ace\", \"You're not from around here, are you?\"): \"A1\",\n\
+            (\"Ace\", \"A letter? Ah... you saw that.\"): \"A2\",\n\
+            (\"Ace\", \"...Fine, don't talk. See if I care.\"): \"A3\",\n\
+        },\n\
+        choices: {\n\
+            \"Ask about the letter\": \"C1\",\n\
+            \"Stay silent\": \"C2\",\n\
+        },\n\
+    )"
+    .to_string()
+}
+
+#[tokio::test]
+async fn translate_scene_one_shot_writes_and_creates_minimal_lang_ron() {
+    let fx = fixture();
+    let chat = Chat::free(vec![Ok(full_scene_reply())]);
+    let mut io = Io::new("");
+
+    let outcome = runner::run_translate(
+        translate_scene_command(&fx, &chat, None, "ja", false, false, false),
+        &mut io.terminal(),
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(outcome, RunnerOutcome::Completed);
+    let lang_text = std::fs::read_to_string(fx.root.join("lang/ja/lang.ron")).unwrap();
+    assert!(lang_text.contains("format_version: 1"), "{lang_text}");
+    let loaded = unmei_engine::load_pack(&fx.root).unwrap();
+    let outcome = unmei_engine::lang::load(&fx.root, Some(&loaded.pack));
+    assert!(outcome.language("ja").is_some(), "{:?}", outcome.findings());
+    let scene_text =
+        std::fs::read_to_string(fx.root.join("lang/ja/scenes/first_meeting.ron")).unwrap();
+    for value in ["N1", "A1", "A2", "A3", "C1", "C2"] {
+        assert!(scene_text.contains(value), "missing {value}: {scene_text}");
+    }
+    let prompts = chat.free_prompts();
+    assert_eq!(prompts.len(), 1);
+    assert!(prompts[0].contains("Morning light."), "{}", prompts[0]);
+    assert!(prompts[0].contains("The letter"), "{}", prompts[0]);
+    assert!(
+        io.out().contains("Wrote lang/ja/scenes/first_meeting.ron"),
+        "{}",
+        io.out()
+    );
+}
+
+#[tokio::test]
+async fn translate_scene_prompt_carries_profile_guidance_glossary_and_rules() {
+    let fx = fixture();
+    write_profile(
+        &fx.root,
+        &[
+            (
+                "author/profile.ron",
+                "(format_version: 1, style_guide: \"style.md\", \
+                 voices: { \"ace\": (text: \"Clipped.\", samples: [\"Sample line\"]) }, \
+                 translations: { \"ja\": (text: \"Japanese guidance\", \
+                     glossary: { \"Ace\": \"エース\" }, \
+                     rules: [(kind: \"max_length\", max: 20, in_check: false)]) })",
+            ),
+            ("author/style.md", "Short sentences."),
+        ],
+    );
+    let profile = unmei_engine::author::load(&fx.root, Some(&fx.pack))
+        .profile()
+        .cloned()
+        .unwrap();
+    let chat = Chat::free(vec![Ok(full_scene_reply())]);
+    let mut io = Io::new("");
+
+    runner::run_translate(
+        translate_scene_command(&fx, &chat, Some(&profile), "ja", false, false, true),
+        &mut io.terminal(),
+    )
+    .await
+    .unwrap();
+
+    let prompts = chat.free_prompts();
+    let prompt = &prompts[0];
+    for needle in [
+        "Short sentences.",
+        "Clipped.",
+        "Sample line",
+        "Japanese guidance",
+        "Ace => エース",
+        "Keep every line to at most 20 characters.",
+        "The letter",
+        "Morning light.",
+    ] {
+        assert!(prompt.contains(needle), "prompt missing {needle}: {prompt}");
+    }
+    assert!(
+        io.out().contains("--dry-run: nothing written"),
+        "{}",
+        io.out()
+    );
+    assert!(
+        !fx.root.join("lang").exists(),
+        "--dry-run wrote a lang folder"
+    );
+}
+
+#[tokio::test]
+async fn translate_scene_default_skips_existing_and_prunes_stale() {
+    let fx = fixture();
+    let existing = "(\n\
+        say: {\n\
+            (\"Narrator\", \"Morning light. A folded letter on the ground, half under a shoe.\"): \"N existing\",\n\
+            (\"Ace\", \"Old line.\"): \"stale\",\n\
+        },\n\
+        choices: {\n\
+            \"Old choice\": \"stale\",\n\
+        },\n\
+    )";
+    let path = fx.root.join("lang/ja/scenes/first_meeting.ron");
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(&path, existing).unwrap();
+    let chat = Chat::free(vec![Ok(partial_scene_reply())]);
+    let mut io = Io::new("");
+
+    runner::run_translate(
+        translate_scene_command(&fx, &chat, None, "ja", false, false, false),
+        &mut io.terminal(),
+    )
+    .await
+    .unwrap();
+
+    let after = std::fs::read_to_string(&path).unwrap();
+    assert!(after.contains("N existing"), "{after}");
+    for value in ["A1", "A2", "A3", "C1", "C2"] {
+        assert!(after.contains(value), "missing {value}: {after}");
+    }
+    assert!(!after.contains("Old line."), "stale say survived: {after}");
+    assert!(
+        !after.contains("Old choice"),
+        "stale choice survived: {after}"
+    );
+}
+
+#[tokio::test]
+async fn translate_scene_all_redrafts_existing_entries() {
+    let fx = fixture();
+    let existing = "(\n\
+        say: {\n\
+            (\"Narrator\", \"Morning light. A folded letter on the ground, half under a shoe.\"): \"N old\",\n\
+        },\n\
+        choices: {},\n\
+    )";
+    let path = fx.root.join("lang/ja/scenes/first_meeting.ron");
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(&path, existing).unwrap();
+    let chat = Chat::free(vec![Ok(full_scene_reply())]);
+    let mut io = Io::new("");
+
+    runner::run_translate(
+        translate_scene_command(&fx, &chat, None, "ja", true, false, false),
+        &mut io.terminal(),
+    )
+    .await
+    .unwrap();
+
+    let after = std::fs::read_to_string(&path).unwrap();
+    assert!(after.contains("N1"), "all did not re-draft: {after}");
+    assert!(!after.contains("N old"), "{after}");
+}
+
+#[tokio::test]
+async fn translate_scene_exhaustion_retries_three_times_and_writes_nothing() {
+    let fx = fixture();
+    let before = pack_bytes(&fx.root);
+    let chat = Chat::free(vec![
+        Ok("not ron".to_string()),
+        Ok("not ron".to_string()),
+        Ok("not ron".to_string()),
+    ]);
+    let mut io = Io::new("");
+
+    let error = runner::run_translate(
+        translate_scene_command(&fx, &chat, None, "ja", false, false, false),
+        &mut io.terminal(),
+    )
+    .await
+    .unwrap_err();
+
+    assert!(matches!(error, RunnerError::TranslateExhausted), "{error}");
+    let prompts = chat.free_prompts();
+    assert_eq!(prompts.len(), 3);
+    assert!(prompts[1].contains("not valid RON"), "{}", prompts[1]);
+    assert!(io.err().contains("best model output"), "{}", io.err());
+    assert!(io.err().contains("validation errors"), "{}", io.err());
+    assert_eq!(pack_bytes(&fx.root), before);
+}
+
+#[tokio::test]
+async fn translate_scene_interactive_accept_discard_feedback_and_accept_rest() {
+    let fx = fixture();
+    let fresh = "(say: { (\"Ace\", \"You're not from around here, are you?\"): \"A1 warm\" })";
+    let chat = Chat::free(vec![Ok(full_scene_reply()), Ok(fresh.to_string())]);
+    let mut io = Io::new("accept\nmake it warmer\naccept\ndiscard\naccept-rest\n");
+
+    let outcome = runner::run_translate(
+        translate_scene_command(&fx, &chat, None, "ja", false, true, false),
+        &mut io.terminal(),
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(outcome, RunnerOutcome::Completed);
+    let prompts = chat.free_prompts();
+    assert_eq!(prompts.len(), 2);
+    assert!(prompts[1].contains("make it warmer"), "{}", prompts[1]);
+    assert!(
+        prompts[1].contains("Previous translation for this entry: A1"),
+        "{}",
+        prompts[1]
+    );
+    let after = std::fs::read_to_string(fx.root.join("lang/ja/scenes/first_meeting.ron")).unwrap();
+    for value in ["N1", "A1 warm", "A2", "A3", "C2"] {
+        assert!(after.contains(value), "missing {value}: {after}");
+    }
+    assert!(!after.contains(": \"A1\""), "old draft survived: {after}");
+    assert!(
+        !after.contains("Ask about the letter"),
+        "discarded choice was written: {after}"
+    );
+}
+
+#[tokio::test]
+async fn translate_meta_writes_metadata_and_copy_override() {
+    let fx = fixture();
+    let reply = "(name: \"日本語\", pack_name: \"テストパック\", tagline: \"短い\", \
+                 speakers: { \"ace\": \"エース\" }, \
+                 copy: { \"play.deciding\": \"{npc}は考え中\" })";
+    let chat = Chat::free(vec![Ok(reply.to_string())]);
+    let mut io = Io::new("");
+
+    let outcome = runner::run_translate(
+        translate_meta_command(&fx, &chat, None, "ja", false, false, false),
+        &mut io.terminal(),
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(outcome, RunnerOutcome::Completed);
+    let text = std::fs::read_to_string(fx.root.join("lang/ja/lang.ron")).unwrap();
+    for needle in ["日本語", "テストパック", "短い", "エース", "{npc}は考え中"] {
+        assert!(text.contains(needle), "missing {needle}: {text}");
+    }
+    let loaded = unmei_engine::load_pack(&fx.root).unwrap();
+    let outcome = unmei_engine::lang::load(&fx.root, Some(&loaded.pack));
+    assert!(outcome.language("ja").is_some(), "{:?}", outcome.findings());
+    assert!(io.out().contains("Wrote lang/ja/lang.ron"), "{}", io.out());
+}

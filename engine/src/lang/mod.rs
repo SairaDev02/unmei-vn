@@ -29,6 +29,7 @@ pub use self::caps::{
 };
 pub use self::completeness::{percentage, Completeness};
 pub use self::file::FORMAT_VERSION;
+pub use self::placeholders::placeholders;
 pub use self::scene::SceneTranslation;
 pub use self::tag::{invalid_tag_message, is_valid_tag, LanguageTag};
 pub use crate::plugin_folder::{MemorySource, Source};

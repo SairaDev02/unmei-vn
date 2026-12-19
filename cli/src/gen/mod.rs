@@ -10,6 +10,8 @@ mod draft;
 mod draft_prompt;
 mod npc;
 mod npc_prompt;
+mod translate;
+mod translate_prompt;
 
 pub use crate::retry::RETRY_LIMIT;
 pub use draft::{
@@ -19,6 +21,10 @@ pub use draft::{
 pub use draft_prompt::{assemble_draft_prompt, draft_structured_schema, DraftPromptData};
 pub use npc::{generate_once, AttemptOutcome, GenerateInput, GenerationError, NpcIdentity};
 pub use npc_prompt::{assemble_prompt, PromptData, SampleConfig};
+pub use translate::{
+    translate_once, translate_with_session, TranslateError, TranslateInput, TranslateOutcome,
+    TranslateSession,
+};
 
 pub(crate) use npc::{generate_with_session, GenerationSession, NpcPayload};
 
