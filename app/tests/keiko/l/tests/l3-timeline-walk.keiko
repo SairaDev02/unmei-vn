@@ -13,6 +13,7 @@ menu
 press Tab
 press Tab
 press Tab
+press Tab
 expect control overlay.timeline focused
 press Enter
 expect surface timeline

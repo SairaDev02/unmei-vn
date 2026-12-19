@@ -12,6 +12,7 @@ menu
 press Tab
 press Tab
 press Tab
+press Tab
 expect control overlay.timeline focused
 press Enter
 expect surface timeline
@@ -37,6 +38,7 @@ advance
 expect scene smoke_target
 expect line "TARGET first high"
 menu
+press Tab
 press Tab
 press Tab
 press Tab

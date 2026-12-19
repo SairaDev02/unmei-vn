@@ -38,6 +38,7 @@ press Tab
 press Tab
 press Tab
 press Tab
+press Tab
 press Enter
 expect surface settings
 press F3
@@ -67,6 +68,7 @@ press Tab
 press Tab
 press Tab
 press Tab
+press Tab
 press Enter
 expect surface gallery
 press F3
@@ -77,6 +79,7 @@ expect surface gallery
 press Escape
 expect surface menu
 # Timeline
+press Tab
 press Tab
 press Tab
 press Tab

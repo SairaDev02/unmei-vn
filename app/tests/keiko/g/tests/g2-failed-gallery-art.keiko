@@ -28,6 +28,7 @@ press Tab
 press Tab
 press Tab
 press Tab
+press Tab
 press Enter
 expect surface gallery
 expect control gallery.card.1 label "school_gate"

@@ -126,6 +126,7 @@ fn view_ids(
                 "play.load",
                 "play.auto",
                 "play.skip",
+                "play.log",
                 "play.menu",
             ]
             .into_iter()
@@ -148,6 +149,7 @@ fn view_ids(
             let mut ids: Vec<String> = [
                 "overlay.save-tab",
                 "overlay.load-tab",
+                "contents.section.backlog",
                 "overlay.slot.1",
                 "overlay.slot.2",
                 "overlay.slot.3",
@@ -178,6 +180,24 @@ fn view_ids(
                     .into_iter()
                     .map(str::to_string),
                 );
+            }
+            ids
+        }
+        MenuView::Backlog => {
+            let mut ids: Vec<String> = [
+                "contents.section.backlog",
+                "overlay.save-tab",
+                "overlay.load-tab",
+                "overlay.timeline",
+                "overlay.gallery",
+                "overlay.settings",
+                "overlay.resume",
+            ]
+            .into_iter()
+            .map(str::to_string)
+            .collect();
+            if crate::menu::exit_to_title_shown(menu) {
+                ids.push("overlay.exit-to-title".to_string());
             }
             ids
         }
@@ -295,9 +315,11 @@ pub(super) fn action_for_id(id: &str) -> Option<MenuAction> {
         "play.load" => MenuAction::QuickLoad,
         "play.auto" => MenuAction::QuickAuto,
         "play.skip" => MenuAction::QuickSkip,
+        "play.log" => MenuAction::QuickLog,
         "play.menu" => MenuAction::QuickMenu,
         "overlay.save-tab" => MenuAction::SetMode(MenuMode::Save),
         "overlay.load-tab" => MenuAction::SetMode(MenuMode::Load),
+        "contents.section.backlog" => MenuAction::OpenBacklog,
         "overlay.slot.1" => MenuAction::Card(0),
         "overlay.slot.2" => MenuAction::Card(1),
         "overlay.slot.3" => MenuAction::Card(2),

@@ -5,6 +5,7 @@ use bevy::input::ButtonInput;
 use bevy::prelude::*;
 use unmei_engine::runner::Wait;
 
+use crate::backlog::BacklogState;
 use crate::core::{ctrl_down, ctrl_just_pressed, SkipState};
 use crate::failure::{DefensiveHold, Failures};
 use crate::menu::{self, MenuAction, MenuFocus, MenuMode, MenuState};
@@ -35,6 +36,7 @@ pub(crate) fn advance_say_input(
     mut fx: ResMut<StageFxCues>,
     mut interface: MessageWriter<InterfaceEvent>,
     mut runtime: ResMut<Runtime>,
+    mut backlog: ResMut<BacklogState>,
     mut read_log: ResMut<ReadLogState>,
     mut failures: Failures,
 ) {
@@ -75,6 +77,7 @@ pub(crate) fn advance_say_input(
         // `report_runner_call` engages the hold from the row's posture.
         failures.report_runner_call(error);
     } else {
+        backlog.on_park_departure();
         interface.write(InterfaceEvent::LineAdvance);
     }
 }
@@ -99,6 +102,7 @@ pub(crate) fn choice_input(
     mut runtime: ResMut<Runtime>,
     mut autosave: ResMut<PendingAutosave>,
     mut read_log: ResMut<ReadLogState>,
+    mut backlog: ResMut<BacklogState>,
     mut failures: Failures,
 ) {
     // Only a digit inside the presented options is a pick. A digit past the
@@ -174,11 +178,21 @@ pub(crate) fn choice_input(
     // force hold the hold continues and skip resumes after the park.
     skip.end();
 
+    let source = runtime
+        .runner
+        .source_choices()
+        .and_then(|options| options.get(index))
+        .map(|(text, _)| text.clone());
+    let scene_id = runtime.runner.scene_id().to_string();
     if let Err(error) = runtime.runner.choose(index) {
         // Row 13 — defensive. `report_runner_call` engages the hold from the
         // row's posture.
         failures.report_runner_call(error);
     } else {
+        if let Some(source_text) = source {
+            backlog.record_choice(&scene_id, &source_text);
+        }
+        backlog.on_park_departure();
         interface.write(InterfaceEvent::ChoicePick);
         choices.seen.clear();
         // A resolved player choice is an autosave write point; the follow-up
@@ -256,6 +270,10 @@ pub(crate) fn quick_row_input(
             MenuAction::QuickMenu => {
                 skip.end();
                 menu::open_slots(&mut menu, runtime.runner.pack(), MenuMode::Save);
+            }
+            MenuAction::QuickLog => {
+                skip.end();
+                menu::open_backlog(&mut menu);
             }
             MenuAction::QuickAuto => {
                 if hold.0 {

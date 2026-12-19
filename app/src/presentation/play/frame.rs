@@ -38,11 +38,12 @@ use unmei_engine::Speakers;
 const SURFACE: &str = "play";
 
 /// The quick row's five controls, in Default look §1's order.
-const QUICK_ROW: [&str; 5] = [
+const QUICK_ROW: [&str; 6] = [
     "play.save",
     "play.load",
     "play.auto",
     "play.skip",
+    "play.log",
     "play.menu",
 ];
 
@@ -112,6 +113,7 @@ impl Bind for Frame<'_> {
             "play.load" => Some(Words::new("play.quick.load")),
             "play.auto" => Some(Words::new("play.quick.auto")),
             "play.skip" => Some(Words::new("play.quick.skip")),
+            "play.log" => Some(Words::new("play.quick.log")),
             "play.menu" => Some(Words::new("play.quick.menu")),
             _ => None,
         }
@@ -134,6 +136,7 @@ impl Bind for Frame<'_> {
             "play.load" => Some(MenuAction::QuickLoad),
             "play.auto" => Some(MenuAction::QuickAuto),
             "play.skip" => Some(MenuAction::QuickSkip),
+            "play.log" => Some(MenuAction::QuickLog),
             "play.menu" => Some(MenuAction::QuickMenu),
             _ => None,
         }

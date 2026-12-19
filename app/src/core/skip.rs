@@ -5,6 +5,7 @@ use bevy::input::ButtonInput;
 use bevy::prelude::*;
 use unmei_engine::runner::Wait;
 
+use crate::backlog::BacklogState;
 use crate::failure::Failures;
 use crate::presentation::play::{line_speed, TextReveal};
 use crate::presentation::render::UiLook;
@@ -200,6 +201,7 @@ pub(crate) fn skip_advance(
     settings: Option<Res<SettingsState>>,
     look: Option<Res<UiLook>>,
     mut read_log: ResMut<ReadLogState>,
+    mut backlog: ResMut<BacklogState>,
     mut skip: ResMut<SkipState>,
     mut reveal: ResMut<TextReveal>,
     mut runtime: ResMut<Runtime>,
@@ -271,6 +273,7 @@ pub(crate) fn skip_advance(
     read_log.on_park_departure();
     match runtime.runner.advance_say() {
         Ok(()) => {
+            backlog.on_park_departure();
             if force {
                 // The force step's arrival is exempt from the read mark; the
                 // park observer consumes this on the transition it causes.

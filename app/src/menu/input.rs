@@ -94,6 +94,14 @@ pub(crate) fn menu_input(
     let mut clicked = None;
     for (interaction, action) in &mut interactions {
         if *interaction == Interaction::Pressed {
+            if menu.confirm.is_some()
+                && !matches!(
+                    action,
+                    MenuAction::ConfirmAccept | MenuAction::ConfirmCancel
+                )
+            {
+                continue;
+            }
             clicked = Some(*action);
         }
     }
@@ -238,6 +246,9 @@ pub(crate) fn menu_input(
             // still's own `←`/`→`/`↑`/`↓`, `Esc` and a click act
             // (`docs/title-and-menu.md` § Gallery `### Behavior` §5).
             if menu.view == MenuView::Gallery && menu.gallery_still {
+                return None;
+            }
+            if menu.view == MenuView::Backlog && menu.confirm.is_none() {
                 return None;
             }
             let enter = keys.just_pressed(KeyCode::Enter);

@@ -26,6 +26,7 @@ pub fn focus_ids() -> Vec<(MenuFocus, &'static str)> {
         (MenuFocus::SettingsButton, "overlay.settings"),
         (MenuFocus::GalleryButton, "overlay.gallery"),
         (MenuFocus::TimelineButton, "overlay.timeline"),
+        (MenuFocus::BacklogButton, "contents.section.backlog"),
         (MenuFocus::LegacyCard, "overlay.legacy"),
         (MenuFocus::LegacyTarget(0), "legacy.target.1"),
         (MenuFocus::LegacyTarget(1), "legacy.target.2"),
@@ -52,6 +53,7 @@ pub fn focus_ids() -> Vec<(MenuFocus, &'static str)> {
         (MenuFocus::QuickLoad, "play.load"),
         (MenuFocus::QuickAuto, "play.auto"),
         (MenuFocus::QuickSkip, "play.skip"),
+        (MenuFocus::QuickLog, "play.log"),
         (MenuFocus::QuickMenu, "play.menu"),
     ]
 }

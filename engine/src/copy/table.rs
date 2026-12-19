@@ -76,6 +76,11 @@ pub const KEYS: &[CopyKey] = &[
         text: "Skip Tab",
     },
     CopyKey {
+        id: "play.quick.log",
+        placeholders: &[],
+        text: "Log L",
+    },
+    CopyKey {
         id: "play.quick.menu",
         placeholders: &[],
         text: "Menu Esc",
@@ -129,6 +134,11 @@ pub const KEYS: &[CopyKey] = &[
         id: "contents.tab.load",
         placeholders: &[],
         text: "Load",
+    },
+    CopyKey {
+        id: "contents.tab.backlog",
+        placeholders: &[],
+        text: "Backlog",
     },
     CopyKey {
         id: "contents.tab.timeline",
@@ -229,6 +239,31 @@ pub const KEYS: &[CopyKey] = &[
         id: "contents.action.load-only",
         placeholders: &[],
         text: "Load-only",
+    },
+    CopyKey {
+        id: "backlog.heading",
+        placeholders: &["scene"],
+        text: "What came before \u{2014} you are in {scene}",
+    },
+    CopyKey {
+        id: "backlog.choice",
+        placeholders: &["text"],
+        text: "\u{2192} {text}",
+    },
+    CopyKey {
+        id: "backlog.decided",
+        placeholders: &["npc"],
+        text: "{npc} decided",
+    },
+    CopyKey {
+        id: "backlog.empty",
+        placeholders: &[],
+        text: "Nothing to look back on yet.",
+    },
+    CopyKey {
+        id: "backlog.legend",
+        placeholders: &[],
+        text: "\u{2191}/\u{2193} scroll \u{00b7} PgUp/PgDn page \u{00b7} Home/End ends \u{00b7} Esc resume",
     },
     // The settings surface, and the title's door onto the same body.
     CopyKey {

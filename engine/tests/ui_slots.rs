@@ -255,6 +255,8 @@ fn every_copy_key_belongs_to_its_surface() {
         let prefix = key.id.split('.').next().expect("a dotted id");
         if prefix == "settings" {
             assert_eq!(owners, ["title-settings", "settings"], "`{}`", key.id);
+        } else if prefix == "backlog" {
+            assert_eq!(owners, ["contents"], "`{}`", key.id);
         } else {
             assert_eq!(owners, [prefix], "`{}` is owned by one surface", key.id);
         }

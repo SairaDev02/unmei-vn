@@ -373,6 +373,8 @@ fn the_ledger_walk_steps_the_rows_the_foot_and_the_sections() {
     press_and_update(&mut app, KeyCode::Tab);
     assert_eq!(menu(&app).focus, MenuFocus::LoadTab);
     press_and_update(&mut app, KeyCode::Tab);
+    assert_eq!(menu(&app).focus, MenuFocus::BacklogButton);
+    press_and_update(&mut app, KeyCode::Tab);
     assert_eq!(menu(&app).focus, MenuFocus::TimelineButton);
     press_and_update(&mut app, KeyCode::Tab);
     assert_eq!(menu(&app).focus, MenuFocus::GalleryButton);
@@ -424,6 +426,7 @@ fn settings_route_is_reachable_and_esc_backs_out_to_the_grid() {
     let mut app = app_for_pack(pack.path().join("pack"));
     esc(&mut app);
 
+    press_and_update(&mut app, KeyCode::Tab);
     press_and_update(&mut app, KeyCode::Tab);
     press_and_update(&mut app, KeyCode::Tab);
     press_and_update(&mut app, KeyCode::Tab);

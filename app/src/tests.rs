@@ -56,6 +56,7 @@ pub(crate) use support::{
 };
 
 mod asset_root;
+mod backlog;
 mod choice_focus;
 mod comfort;
 mod contents_page;

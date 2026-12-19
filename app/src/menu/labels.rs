@@ -69,6 +69,11 @@ pub const TIMELINE_LEGEND: &str = copy::text("timeline.legend");
 /// § Timeline §3).
 pub const TIMELINE_CONFIRM_DETAIL: &str = copy::text("confirm.timeline-jump.detail");
 
+/// The Backlog's empty-history line (`docs/title-and-menu.md` § Backlog §5).
+pub const BACKLOG_EMPTY: &str = copy::text("backlog.empty");
+/// The Backlog's walk legend.
+pub const BACKLOG_LEGEND: &str = copy::text("backlog.legend");
+
 /// The Settings view's controls, top to bottom. The keyboard walks this order
 /// with `↑`/`↓`; the card grid's `←`/`→` focus rule deliberately does not apply
 /// here. The door-aware back control is a click/`Esc` affordance and is **not**

@@ -49,6 +49,7 @@ const PLAY_INTERFACE: &str = r#"
         (kind: "slot", slot: "play.load", typography: "{typography.body}", color: "{colors.ink}"),
         (kind: "slot", slot: "play.auto", typography: "{typography.body}", color: "{colors.ink}"),
         (kind: "slot", slot: "play.skip", typography: "{typography.body}", color: "{colors.ink}"),
+        (kind: "slot", slot: "play.log", typography: "{typography.body}", color: "{colors.ink}"),
         (kind: "slot", slot: "play.menu", typography: "{typography.body}", color: "{colors.ink}")"#;
 
 /// Load a plugin whose only files are the manifest, `tokens` and `surfaces`.

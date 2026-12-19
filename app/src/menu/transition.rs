@@ -80,7 +80,21 @@ pub(super) fn escape(
     }
 
     menu.open = false;
+    menu.view = MenuView::Slots;
     menu.confirm = None;
+}
+
+/// Open the contents page on the Backlog section without reading a slot or
+/// writing anything. The Backlog is a section rather than a sub-view, so `Esc`
+/// closes the page in one press like the slots.
+pub(crate) fn open_backlog(menu: &mut MenuState) {
+    menu.open = true;
+    menu.view = MenuView::Backlog;
+    menu.focus = MenuFocus::BacklogButton;
+    menu.confirm = None;
+    menu.picker = None;
+    menu.key_editing = false;
+    menu.gallery_still = false;
 }
 
 /// Open the contents page on one section, which is `Esc`'s first moment when
