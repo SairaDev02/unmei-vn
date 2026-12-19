@@ -1,0 +1,5 @@
+(
+    name: "check lang: copy unknown",
+    entry: "main",
+    tagline: "A tagline",
+)

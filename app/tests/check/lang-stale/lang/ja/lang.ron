@@ -1,0 +1,21 @@
+(
+    format_version: 1,
+    name: "日本語",
+    pack_name: "運命",
+    tagline: "余分",
+    speakers: {
+        "ace": "エース",
+        "Mira": "ミラ",
+    },
+    values: {
+        "mood": {
+            "cold": "冷たい",
+        },
+        "met_ace": {
+            "true": "はい",
+        },
+        "ghost": {
+            "a": "b",
+        },
+    },
+)

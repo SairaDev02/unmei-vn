@@ -1,0 +1,5 @@
+(
+    name: "check lang: version",
+    entry: "main",
+    tagline: "A tagline",
+)

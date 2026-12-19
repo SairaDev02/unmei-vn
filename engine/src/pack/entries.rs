@@ -85,6 +85,7 @@ mod tests {
             manifest: Manifest {
                 name: "test".to_string(),
                 entry: scenes[0].0.to_string(),
+                language: "en-US".to_string(),
                 tagline: None,
                 title_backdrop: None,
                 scenes: Vec::new(),

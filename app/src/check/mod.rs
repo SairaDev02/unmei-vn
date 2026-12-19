@@ -42,6 +42,7 @@ pub fn run(pack_root: &Path, format: Format) -> u8 {
         Ok(loaded) => {
             findings.extend(loaded.warnings);
             findings.extend_from_slice(loaded.stage.findings());
+            findings.extend_from_slice(loaded.lang.findings());
             stage_plugin = loaded.stage.stage().cloned();
             plugin = Some(loaded.plugin);
             Some(loaded.pack)
@@ -50,6 +51,7 @@ pub fn run(pack_root: &Path, format: Format) -> u8 {
             findings.extend(errors);
             findings.extend_from_slice(unmei_engine::ui::load(pack_root).findings());
             findings.extend_from_slice(unmei_engine::stage::load(pack_root).findings());
+            findings.extend_from_slice(unmei_engine::lang::load(pack_root, None).findings());
             None
         }
     };

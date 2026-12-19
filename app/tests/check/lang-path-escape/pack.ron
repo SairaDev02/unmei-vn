@@ -1,0 +1,5 @@
+(
+    name: "check lang: path escape",
+    entry: "main",
+    tagline: "A tagline",
+)

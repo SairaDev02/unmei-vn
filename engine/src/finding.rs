@@ -480,6 +480,26 @@ mod tests {
         assert_eq!(rules::UI_SPEAKER_NO_TAB, "ui.speaker.no_tab");
     }
 
+    /// The language-pack ids, spelled as the language-pack spec §9 table
+    /// spells them.
+    #[test]
+    fn the_lang_rule_ids_match_the_spec_table() {
+        assert_eq!(rules::LANG_FILE_READ, "lang.file.read");
+        assert_eq!(rules::LANG_PARSE, "lang.parse");
+        assert_eq!(rules::LANG_VERSION, "lang.version");
+        assert_eq!(rules::LANG_PATH_ESCAPE, "lang.path.escape");
+        assert_eq!(rules::LANG_CAP, "lang.cap");
+        assert_eq!(rules::LANG_TAG_INVALID, "lang.tag.invalid");
+        assert_eq!(
+            rules::LANG_TAG_DUPLICATE_SOURCE,
+            "lang.tag.duplicate-source"
+        );
+        assert_eq!(rules::LANG_COPY_UNKNOWN, "lang.copy.unknown");
+        assert_eq!(rules::LANG_PLACEHOLDER, "lang.placeholder");
+        assert_eq!(rules::LANG_PARTIAL, "lang.partial");
+        assert_eq!(rules::LANG_STALE, "lang.stale");
+    }
+
     /// The stage plugin's folder ids, spelled as the stage plugin spec §13
     /// table spells them.
     #[test]
