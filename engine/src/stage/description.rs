@@ -4,10 +4,64 @@
 //!
 //! The play surface draws every background and sprite from one [`Stage`]: the
 //! background's frame and, for each sprite, the [`Placement`] its position or
-//! the `auto` arrangement gives it. The reference stage is that description's
-//! built-in value and reproduces the stage the player drew before the plugin
-//! existed: a stretched 1280×720 background, and sprites 240 px apart in NPC-id
-//! order at y = −120.
+//! the `auto` arrangement gives it, and the sprite tracks the stage plays. The
+//! reference stage is that description's built-in value and reproduces the stage
+//! the player drew before the plugin existed: a stretched 1280×720 background,
+//! sprites 240 px apart in NPC-id order at y = −120, and no tracks.
+
+use crate::motion::{Easing, Keyframe};
+
+/// One keyframed sprite track (stage plugin spec §7): its duration, easing and
+/// evenly spaced keyframes. Omitted keyframe properties are neutral.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Track {
+    pub duration_ms: u32,
+    pub easing: Easing,
+    pub keyframes: Vec<Keyframe>,
+}
+
+impl Track {
+    /// Whether the first keyframe is neutral.
+    pub fn starts_at_rest(&self) -> bool {
+        self.keyframes.first().is_some_and(|frame| frame.is_rest())
+    }
+
+    /// Whether the last keyframe is neutral.
+    pub fn ends_at_rest(&self) -> bool {
+        self.keyframes.last().is_some_and(|frame| frame.is_rest())
+    }
+}
+
+/// The `move` track: a duration and easing over which a placed sprite slides to
+/// its new placement.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MoveTrack {
+    pub duration_ms: u32,
+    pub easing: Easing,
+}
+
+/// A stage plugin's optional sprite tracks. `move_track` is the format's
+/// `move` track.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Tracks {
+    pub appear: Option<Track>,
+    pub hide: Option<Track>,
+    pub move_track: Option<MoveTrack>,
+}
+
+impl Tracks {
+    /// The reference stage's tracks: none, so every change stays instant.
+    pub const NONE: Tracks = Tracks {
+        appear: None,
+        hide: None,
+        move_track: None,
+    };
+
+    /// Whether the plugin defines no sprite track.
+    pub fn is_empty(&self) -> bool {
+        self.appear.is_none() && self.hide.is_none() && self.move_track.is_none()
+    }
+}
 
 use std::collections::BTreeMap;
 
@@ -390,13 +444,15 @@ pub struct Stage {
     pub auto: AutoArrangement,
     /// The per-background fit, image override and treatment.
     pub backgrounds: Backgrounds,
+    /// The sprite tracks the stage plays.
+    pub tracks: Tracks,
 }
 
 impl Stage {
     /// The reference stage: the stage with no plugin and the fallback when a
     /// plugin fails (spec §1, §2). Its `auto` arrangement of spacing 240, y
     /// −120, scale 1 and layer 0 is the layout the player drew before the
-    /// plugin existed.
+    /// plugin existed; it defines no tracks, so everything stays instant.
     pub const fn reference() -> Stage {
         Stage {
             background: BackgroundFrame::STAGE,
@@ -408,6 +464,7 @@ impl Stage {
                 layer: 0,
             },
             backgrounds: Backgrounds::empty(),
+            tracks: Tracks::NONE,
         }
     }
 

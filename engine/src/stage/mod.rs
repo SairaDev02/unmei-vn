@@ -20,6 +20,7 @@ mod caps;
 mod description;
 mod file;
 mod images;
+mod motion;
 mod positions;
 
 use std::collections::BTreeSet;
@@ -35,8 +36,9 @@ pub use self::caps::{
     MAX_TRACK_MS, MAX_TRANSITION_ENTRIES,
 };
 pub use self::description::{
-    AutoArrangement, BackgroundFrame, BackgroundStyle, Backgrounds, Color, Fit, Placement,
-    Position, Positions, Stage, Treatment, SPRITE_Z_BASE, STAGE_HEIGHT, STAGE_WIDTH,
+    AutoArrangement, BackgroundFrame, BackgroundStyle, Backgrounds, Color, Fit, MoveTrack,
+    Placement, Position, Positions, Stage, Track, Tracks, Treatment, SPRITE_Z_BASE, STAGE_HEIGHT,
+    STAGE_WIDTH,
 };
 pub use self::file::FORMAT_VERSION;
 pub use self::positions::position_findings;

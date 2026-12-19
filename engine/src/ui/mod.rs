@@ -53,7 +53,7 @@ pub use self::caps::{
 pub use self::fonts::{embedded, EmbeddedFace, EMBEDDED_FACES};
 pub use self::interface::{shows_text, surface, ListSpec, SurfaceSpec, SURFACES};
 pub use self::manifest::{FontDecl, ImageDecl, Manifest, Numbering, TextSpeed, FORMAT_VERSION};
-pub use self::motion::{Easing, Keyframe, Motion, MAX_FLASHES_PER_SECOND, MIN_PERIOD_MS};
+pub use self::motion::{Motion, MIN_PERIOD_MS};
 pub use self::node::{
     BoxNode, ControlStates, Fit, GlyphNode, ImageNode, ListNode, Node, NodeKind, SlotNode,
     TextNode, MAX_GLYPH_CHARS,
@@ -70,6 +70,7 @@ pub use self::style::{
 };
 pub use self::surface::{ORNAMENT_SLOTS, SURFACE_IDS};
 pub use self::tokens::{Color, Tokens, Typography};
+pub use crate::motion::{Easing, Keyframe, MAX_FLASHES_PER_SECOND};
 pub use crate::plugin_folder::MemorySource;
 
 /// The folder a plugin lives in, relative to the pack root: its name, the rules

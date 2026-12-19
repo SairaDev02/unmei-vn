@@ -1,0 +1,687 @@
+use super::*;
+
+use std::time::Duration;
+
+use bevy::ecs::system::RunSystemOnce;
+use bevy::math::EulerRot;
+use unmei_engine::motion::{Easing, Keyframe};
+use unmei_engine::stage::{MoveTrack, Placement, Stage, Track, Tracks};
+
+use crate::core::{SkipState, StageLook};
+use crate::menu::MenuView;
+use crate::presentation::play::{
+    request_replay, AppliedAudio, AppliedUi, AppliedVisuals, NpcSprite, StageTrackRequests,
+};
+use crate::settings::{Settings, SettingsState};
+
+fn stage_with(tracks: Tracks) -> Stage {
+    let reference = Stage::reference();
+    Stage {
+        background: reference.background,
+        positions: reference.positions,
+        auto: reference.auto,
+        backgrounds: reference.backgrounds,
+        tracks,
+    }
+}
+
+fn keyframed(duration_ms: u32, easing: Easing, keyframes: Vec<Keyframe>) -> Track {
+    Track {
+        duration_ms,
+        easing,
+        keyframes,
+    }
+}
+
+fn staging(
+    background: Option<&str>,
+    sprites: &[(&str, &str)],
+    positions: &[(&str, &str)],
+) -> StagingState {
+    StagingState {
+        background: background.map(str::to_string),
+        sprites: sprites
+            .iter()
+            .map(|(npc, pose)| ((*npc).to_string(), (*pose).to_string()))
+            .collect(),
+        sprite_positions: positions
+            .iter()
+            .map(|(npc, position)| ((*npc).to_string(), (*position).to_string()))
+            .collect(),
+        bgm: None,
+    }
+}
+
+fn track_app(stage: Stage, staging: StagingState) -> App {
+    let loaded = load_pack(&demo_pack_root()).expect("the demo pack loads");
+    let root = demo_pack_root();
+    let mut app = App::new();
+    app.add_plugins(MinimalPlugins)
+        .add_plugins(AssetPlugin {
+            file_path: root.join("assets").to_string_lossy().into_owned(),
+            ..default()
+        })
+        .init_asset::<Image>()
+        .init_asset::<bevy_kira_audio::AudioSource>()
+        .insert_resource(Runtime {
+            runner: ScriptRunner::new(loaded.pack),
+            staging,
+            pack_root: root.clone(),
+            asset_root: root.join("assets"),
+        })
+        .init_resource::<MenuState>()
+        .init_resource::<AppliedVisuals>()
+        .init_resource::<AppliedAudio>()
+        .init_resource::<AppliedUi>()
+        .init_resource::<AssetWatch>()
+        .init_resource::<StageTrackRequests>()
+        .init_resource::<SkipState>()
+        .insert_resource(SettingsState::new(root, Settings::default()))
+        .insert_resource(StageLook(stage));
+    app
+}
+
+fn play_control_app(stage: Stage) -> (App, tempfile::TempDir) {
+    let dir = temp_pack();
+    let root = dir.path().join("pack");
+    let mut app = App::new();
+    app.add_plugins(MinimalPlugins)
+        .insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
+            Duration::ZERO,
+        ))
+        .add_plugins(AssetPlugin {
+            file_path: root.join("assets").to_string_lossy().into_owned(),
+            ..default()
+        })
+        .init_asset::<Image>()
+        .init_resource::<ButtonInput<KeyCode>>()
+        .init_resource::<ButtonInput<MouseButton>>()
+        .init_resource::<AssetWatch>()
+        .insert_resource(RuntimeConfig::new(root, None).with_dev_mode(true))
+        .add_plugins(RuntimeCorePlugin);
+    app.update();
+    enter_play(&mut app);
+    app.world_mut().resource_mut::<StageLook>().0 = stage;
+    (app, dir)
+}
+
+fn sync(app: &mut App) {
+    app.world_mut()
+        .run_system_once(crate::presentation::play::sync_staging_visuals)
+        .expect("the staging sync runs");
+}
+
+fn advance(app: &mut App, seconds: f32) {
+    app.world_mut()
+        .resource_mut::<Time>()
+        .advance_by(Duration::from_secs_f32(seconds));
+    sync(app);
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Drawn {
+    x: f32,
+    y: f32,
+    scale: f32,
+    rotation_deg: f32,
+    alpha: f32,
+}
+
+fn drawn(app: &mut App, npc_id: &str) -> Option<Drawn> {
+    let world = app.world_mut();
+    let mut query = world.query::<(&NpcSprite, &Sprite, &Transform)>();
+    query.iter(world).find_map(|(npc, sprite, transform)| {
+        (npc.npc_id() == npc_id).then(|| Drawn {
+            x: transform.translation.x,
+            y: transform.translation.y,
+            scale: transform.scale.x,
+            rotation_deg: transform.rotation.to_euler(EulerRot::XYZ).2.to_degrees(),
+            alpha: sprite.color.alpha(),
+        })
+    })
+}
+
+fn sprite_count(app: &mut App) -> usize {
+    let world = app.world_mut();
+    let mut query = world.query_filtered::<Entity, With<NpcSprite>>();
+    query.iter(world).count()
+}
+
+fn background_count(app: &mut App) -> usize {
+    let world = app.world_mut();
+    let mut query =
+        world.query_filtered::<Entity, With<crate::presentation::play::BackgroundSprite>>();
+    query.iter(world).count()
+}
+
+fn has_animation(app: &mut App, npc_id: &str) -> bool {
+    let world = app.world_mut();
+    let mut query = world.query::<&NpcSprite>();
+    query
+        .iter(world)
+        .any(|npc| npc.npc_id() == npc_id && npc.is_animating())
+}
+
+fn appear_track() -> Track {
+    keyframed(
+        400,
+        Easing::Linear,
+        vec![
+            Keyframe {
+                opacity: 0.0,
+                x: -40.0,
+                y: 20.0,
+                scale: 0.5,
+                rotation_deg: 90.0,
+            },
+            Keyframe::REST,
+        ],
+    )
+}
+
+fn hide_track() -> Track {
+    keyframed(
+        400,
+        Easing::Linear,
+        vec![
+            Keyframe::REST,
+            Keyframe {
+                opacity: 0.0,
+                y: 30.0,
+                ..Keyframe::REST
+            },
+        ],
+    )
+}
+
+#[test]
+fn an_appearing_sprite_plays_its_track_and_ends_at_rest() {
+    let stage = stage_with(Tracks {
+        appear: Some(appear_track()),
+        hide: None,
+        move_track: None,
+    });
+    let mut app = track_app(stage, staging(None, &[], &[]));
+    sync(&mut app);
+
+    app.world_mut()
+        .resource_mut::<Runtime>()
+        .staging
+        .sprites
+        .insert("ace".to_string(), "neutral".to_string());
+    sync(&mut app);
+
+    let start = Drawn {
+        x: -40.0,
+        y: -100.0,
+        scale: 0.5,
+        rotation_deg: 90.0,
+        alpha: 0.0,
+    };
+    assert_eq!(drawn(&mut app, "ace"), Some(start));
+    assert!(has_animation(&mut app, "ace"));
+
+    advance(&mut app, 0.2);
+    let half = drawn(&mut app, "ace").expect("ace is drawn");
+    assert!((half.x - (-20.0)).abs() < 1e-4, "{half:?}");
+    assert!((half.y - (-110.0)).abs() < 1e-4, "{half:?}");
+    assert!((half.scale - 0.75).abs() < 1e-4, "{half:?}");
+    assert!((half.rotation_deg - 45.0).abs() < 1e-3, "{half:?}");
+    assert!((half.alpha - 0.5).abs() < 1e-4, "{half:?}");
+
+    advance(&mut app, 0.2);
+    assert_eq!(
+        drawn(&mut app, "ace"),
+        Some(Drawn {
+            x: 0.0,
+            y: -120.0,
+            scale: 1.0,
+            rotation_deg: 0.0,
+            alpha: 1.0,
+        })
+    );
+    assert!(!has_animation(&mut app, "ace"));
+}
+
+#[test]
+fn a_hidden_sprite_plays_its_track_then_is_removed() {
+    let stage = stage_with(Tracks {
+        appear: None,
+        hide: Some(hide_track()),
+        move_track: None,
+    });
+    let mut app = track_app(
+        stage,
+        staging(Some("school_gate"), &[("ace", "neutral")], &[]),
+    );
+    sync(&mut app);
+    assert_eq!(sprite_count(&mut app), 1);
+
+    app.world_mut()
+        .resource_mut::<Runtime>()
+        .staging
+        .sprites
+        .clear();
+    sync(&mut app);
+    assert_eq!(sprite_count(&mut app), 1, "the sprite stays while hiding");
+    assert!(has_animation(&mut app, "ace"));
+
+    advance(&mut app, 0.2);
+    let half = drawn(&mut app, "ace").expect("ace is still drawn");
+    assert!((half.alpha - 0.5).abs() < 1e-4, "{half:?}");
+    assert!((half.y - (-105.0)).abs() < 1e-4, "{half:?}");
+    assert_eq!(background_count(&mut app), 1);
+
+    advance(&mut app, 0.2);
+    assert_eq!(sprite_count(&mut app), 0, "removed at the hide track's end");
+    assert_eq!(background_count(&mut app), 1);
+}
+
+#[test]
+fn hide_all_plays_each_sprites_hide_together_and_keeps_the_background() {
+    let stage = stage_with(Tracks {
+        appear: None,
+        hide: Some(hide_track()),
+        move_track: None,
+    });
+    let mut app = track_app(
+        stage,
+        staging(
+            Some("school_gate"),
+            &[("ace", "neutral"), ("mira", "neutral")],
+            &[],
+        ),
+    );
+    sync(&mut app);
+    assert_eq!(sprite_count(&mut app), 2);
+
+    app.world_mut()
+        .resource_mut::<Runtime>()
+        .staging
+        .sprites
+        .clear();
+    sync(&mut app);
+    assert_eq!(sprite_count(&mut app), 2);
+    advance(&mut app, 0.2);
+    for npc in ["ace", "mira"] {
+        let pose = drawn(&mut app, npc).expect("both sprites are drawn");
+        assert!((pose.alpha - 0.5).abs() < 1e-4, "{npc}: {pose:?}");
+        assert!((pose.y - (-105.0)).abs() < 1e-4, "{npc}: {pose:?}");
+    }
+    advance(&mut app, 0.2);
+    assert_eq!(sprite_count(&mut app), 0);
+    assert_eq!(background_count(&mut app), 1);
+}
+
+#[test]
+fn a_placed_sprite_moves_from_its_old_placement_to_the_new_one() {
+    let stage = stage_with(Tracks {
+        appear: None,
+        hide: None,
+        move_track: Some(MoveTrack {
+            duration_ms: 400,
+            easing: Easing::Linear,
+        }),
+    });
+    let mut app = track_app(
+        stage,
+        staging(None, &[("ace", "neutral")], &[("ace", "left")]),
+    );
+    sync(&mut app);
+    assert_eq!(
+        drawn(&mut app, "ace").map(|pose| (pose.x, pose.y)),
+        Some((-240.0, -120.0))
+    );
+
+    app.world_mut()
+        .resource_mut::<Runtime>()
+        .staging
+        .sprite_positions
+        .insert("ace".to_string(), "right".to_string());
+    sync(&mut app);
+    assert_eq!(drawn(&mut app, "ace").map(|pose| pose.x), Some(-240.0));
+    assert!(has_animation(&mut app, "ace"));
+
+    advance(&mut app, 0.2);
+    assert_eq!(drawn(&mut app, "ace").map(|pose| pose.x), Some(0.0));
+    advance(&mut app, 0.2);
+    assert_eq!(
+        drawn(&mut app, "ace").map(|pose| (pose.x, pose.y, pose.scale)),
+        Some((240.0, -120.0, 1.0))
+    );
+    assert!(!has_animation(&mut app, "ace"));
+}
+
+#[test]
+fn a_pose_change_swaps_instantly_without_a_move() {
+    let stage = stage_with(Tracks {
+        appear: None,
+        hide: None,
+        move_track: Some(MoveTrack {
+            duration_ms: 400,
+            easing: Easing::Linear,
+        }),
+    });
+    let mut app = track_app(
+        stage,
+        staging(None, &[("ace", "neutral")], &[("ace", "left")]),
+    );
+    sync(&mut app);
+    let before_entity = {
+        let world = app.world_mut();
+        let mut query = world.query::<(Entity, &NpcSprite)>();
+        query
+            .iter(world)
+            .find(|(_, npc)| npc.npc_id() == "ace")
+            .map(|(entity, _)| entity)
+            .expect("ace is drawn")
+    };
+    let before_image = {
+        let world = app.world_mut();
+        let mut query = world.query::<(&NpcSprite, &Sprite)>();
+        query
+            .iter(world)
+            .find(|(npc, _)| npc.npc_id() == "ace")
+            .map(|(_, sprite)| sprite.image.clone())
+            .expect("ace has an image")
+    };
+
+    app.world_mut()
+        .resource_mut::<Runtime>()
+        .staging
+        .sprites
+        .insert("ace".to_string(), "happy".to_string());
+    sync(&mut app);
+
+    let world = app.world_mut();
+    let mut query = world.query::<(Entity, &NpcSprite, &Sprite, &Transform)>();
+    let (entity, npc, sprite, transform) = query
+        .iter(world)
+        .find(|(_, npc, _, _)| npc.npc_id() == "ace")
+        .expect("ace stays drawn");
+    assert_eq!(entity, before_entity, "the entity is not rebuilt");
+    assert_eq!(npc.pose(), "happy");
+    assert_eq!(
+        npc.placement(),
+        Placement {
+            x: -240.0,
+            y: -120.0,
+            scale: 1.0,
+            layer: 0,
+            flip: false,
+        }
+    );
+    assert_ne!(sprite.image, before_image);
+    assert_eq!(
+        (transform.translation.x, transform.translation.y),
+        (-240.0, -120.0)
+    );
+    assert!(!npc.is_animating());
+}
+
+#[test]
+fn a_key_press_finishes_running_tracks_at_once_and_advances() {
+    let stage = stage_with(Tracks {
+        appear: Some(keyframed(
+            2000,
+            Easing::Linear,
+            vec![
+                Keyframe {
+                    opacity: 0.0,
+                    x: -30.0,
+                    y: 0.0,
+                    scale: 1.0,
+                    rotation_deg: 0.0,
+                },
+                Keyframe::REST,
+            ],
+        )),
+        hide: None,
+        move_track: None,
+    });
+    let (mut app, _dir) = play_control_app(stage);
+    sync(&mut app);
+
+    press_and_update(&mut app, KeyCode::Space);
+    sync(&mut app);
+    assert_eq!(
+        drawn(&mut app, "ace").map(|pose| pose.x),
+        Some(-30.0),
+        "the new line's sprite starts its appear track"
+    );
+    assert!(has_animation(&mut app, "ace"));
+    let parked = wait(&app);
+    assert!(parked.is_some());
+
+    press_and_update(&mut app, KeyCode::Space);
+    sync(&mut app);
+    assert_ne!(wait(&app), parked, "the press advances as today");
+    assert_eq!(
+        drawn(&mut app, "ace").map(|pose| (pose.x, pose.alpha)),
+        Some((0.0, 1.0)),
+        "the running track finishes at rest at once"
+    );
+    assert!(!has_animation(&mut app, "ace"));
+}
+
+#[test]
+fn auto_advances_on_its_own_timing_while_a_track_is_running() {
+    let stage = stage_with(Tracks {
+        appear: Some(keyframed(
+            5000,
+            Easing::Linear,
+            vec![
+                Keyframe {
+                    opacity: 0.2,
+                    ..Keyframe::REST
+                },
+                Keyframe::REST,
+            ],
+        )),
+        hide: None,
+        move_track: None,
+    });
+    let (mut app, _dir) = play_control_app(stage);
+    sync(&mut app);
+    enable_auto(&mut app);
+
+    {
+        let mut runtime = app.world_mut().resource_mut::<Runtime>();
+        runtime
+            .staging
+            .sprites
+            .insert("ace".to_string(), "neutral".to_string());
+    }
+    sync(&mut app);
+    assert!(has_animation(&mut app, "ace"));
+    let parked = wait(&app);
+
+    advance_time(&mut app, 1.9);
+    sync(&mut app);
+    tick_auto(&mut app);
+    assert_eq!(wait(&app), parked, "1.9 s is short of the auto dwell");
+
+    advance_time(&mut app, 0.2);
+    sync(&mut app);
+    assert!(
+        has_animation(&mut app, "ace"),
+        "the 5 s appear track is still running at 2.1 s"
+    );
+    tick_auto(&mut app);
+    assert_ne!(
+        wait(&app),
+        parked,
+        "auto advances at 2.0 s regardless of the running track"
+    );
+    let pose = drawn(&mut app, "ace").expect("ace is still drawn");
+    assert!(
+        pose.alpha < 1.0,
+        "auto does not finish the running track: {pose:?}"
+    );
+}
+
+#[test]
+fn skip_cuts_every_running_track_to_its_end() {
+    let stage = stage_with(Tracks {
+        appear: Some(appear_track()),
+        hide: Some(hide_track()),
+        move_track: None,
+    });
+    let mut app = track_app(stage, staging(Some("school_gate"), &[], &[]));
+    sync(&mut app);
+    {
+        let mut runtime = app.world_mut().resource_mut::<Runtime>();
+        runtime
+            .staging
+            .sprites
+            .insert("ace".to_string(), "neutral".to_string());
+    }
+    sync(&mut app);
+    assert!(has_animation(&mut app, "ace"));
+
+    app.world_mut().resource_mut::<SkipState>().engage();
+    sync(&mut app);
+    assert_eq!(
+        drawn(&mut app, "ace").map(|pose| pose.x),
+        Some(0.0),
+        "the appear track cuts to its end"
+    );
+    assert!(!has_animation(&mut app, "ace"));
+
+    app.world_mut()
+        .resource_mut::<Runtime>()
+        .staging
+        .sprites
+        .clear();
+    sync(&mut app);
+    assert_eq!(sprite_count(&mut app), 0, "the hide track cuts to its end");
+
+    app.world_mut()
+        .resource_mut::<Runtime>()
+        .staging
+        .sprites
+        .insert("mira".to_string(), "neutral".to_string());
+    sync(&mut app);
+    assert_eq!(sprite_count(&mut app), 1);
+    assert!(!has_animation(&mut app, "mira"));
+}
+
+#[test]
+fn reduce_motion_cuts_existing_and_new_tracks() {
+    let stage = stage_with(Tracks {
+        appear: Some(appear_track()),
+        hide: Some(hide_track()),
+        move_track: None,
+    });
+    let mut app = track_app(stage, staging(None, &[], &[]));
+    sync(&mut app);
+    app.world_mut()
+        .resource_mut::<SettingsState>()
+        .toggle_reduce_motion();
+
+    {
+        let mut runtime = app.world_mut().resource_mut::<Runtime>();
+        runtime
+            .staging
+            .sprites
+            .insert("ace".to_string(), "neutral".to_string());
+    }
+    sync(&mut app);
+    assert_eq!(drawn(&mut app, "ace").map(|pose| pose.x), Some(0.0));
+    assert!(!has_animation(&mut app, "ace"), "a new track cuts at once");
+
+    app.world_mut()
+        .resource_mut::<SettingsState>()
+        .toggle_reduce_motion();
+    app.world_mut()
+        .resource_mut::<Runtime>()
+        .staging
+        .sprites
+        .remove("ace");
+    sync(&mut app);
+    assert_eq!(sprite_count(&mut app), 1, "the hide track runs normally");
+    assert!(has_animation(&mut app, "ace"));
+
+    app.world_mut()
+        .resource_mut::<SettingsState>()
+        .toggle_reduce_motion();
+    sync(&mut app);
+    assert_eq!(
+        sprite_count(&mut app),
+        0,
+        "turning Reduce motion on cuts the hide track to its end"
+    );
+}
+
+#[test]
+fn a_load_and_a_title_rebuild_show_end_states_without_replaying_tracks() {
+    let stage = stage_with(Tracks {
+        appear: Some(appear_track()),
+        hide: Some(hide_track()),
+        move_track: Some(MoveTrack {
+            duration_ms: 400,
+            easing: Easing::Linear,
+        }),
+    });
+    let mut app = track_app(stage, staging(None, &[], &[]));
+    sync(&mut app);
+    {
+        let mut runtime = app.world_mut().resource_mut::<Runtime>();
+        runtime
+            .staging
+            .sprites
+            .insert("ace".to_string(), "neutral".to_string());
+    }
+    sync(&mut app);
+    assert!(has_animation(&mut app, "ace"));
+
+    {
+        let mut runtime = app.world_mut().resource_mut::<Runtime>();
+        runtime.staging = staging(
+            Some("school_gate"),
+            &[("ace", "neutral")],
+            &[("ace", "right")],
+        );
+    }
+    app.world_mut()
+        .run_system_once(
+            |mut audio: ResMut<AppliedAudio>,
+             mut visuals: ResMut<AppliedVisuals>,
+             mut ui: ResMut<AppliedUi>| {
+                request_replay(&mut audio, &mut visuals, &mut ui);
+            },
+        )
+        .expect("the replay request runs");
+    sync(&mut app);
+    assert_eq!(
+        drawn(&mut app, "ace"),
+        Some(Drawn {
+            x: 240.0,
+            y: -120.0,
+            scale: 1.0,
+            rotation_deg: 0.0,
+            alpha: 1.0,
+        })
+    );
+    assert!(!has_animation(&mut app, "ace"), "a load replays no track");
+
+    {
+        let mut menu = app.world_mut().resource_mut::<MenuState>();
+        menu.open = true;
+        menu.view = MenuView::Title;
+    }
+    sync(&mut app);
+    assert_eq!(sprite_count(&mut app), 0, "the title hides stage sprites");
+
+    {
+        let mut menu = app.world_mut().resource_mut::<MenuState>();
+        menu.open = false;
+        menu.view = MenuView::Slots;
+    }
+    sync(&mut app);
+    assert_eq!(sprite_count(&mut app), 1);
+    assert!(
+        !has_animation(&mut app, "ace"),
+        "returning to play draws the end state without a new appear track"
+    );
+}

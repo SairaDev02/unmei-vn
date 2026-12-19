@@ -181,7 +181,9 @@ impl Expectation {
 /// 4097x4097 and `stage-image-format` ships a `.jpg`. `stage-path-escape`'s
 /// folder is clean in the repository, because a committed symlink does not
 /// survive a Windows checkout (`core.symlinks=false`); the escape case adds the
-/// link to a temp copy below.
+/// link to a temp copy below. `stage-motion-rest` gives `appear` a last
+/// keyframe that is not neutral, and `stage-motion-flash` flashes four times in
+/// one second (stage plugin spec §7, §10, §13).
 const EXPECTATIONS: &[Expectation] = &[
     Expectation {
         pack: "demo",
@@ -592,6 +594,18 @@ const EXPECTATIONS: &[Expectation] = &[
         errors: 0,
         warnings: 1,
         findings: &[("scenes/main.unmei", "stage.position.shared")],
+    },
+    Expectation {
+        pack: "stage-motion-rest",
+        errors: 1,
+        warnings: 0,
+        findings: &[("stage/stage.ron", "stage.motion.rest")],
+    },
+    Expectation {
+        pack: "stage-motion-flash",
+        errors: 1,
+        warnings: 0,
+        findings: &[("stage/stage.ron", "stage.motion.flash")],
     },
 ];
 
@@ -1093,6 +1107,8 @@ fn two_runs_over_the_same_pack_give_byte_identical_json() {
         "stage-path-escape",
         "stage-background-unknown",
         "stage-position-shared",
+        "stage-motion-rest",
+        "stage-motion-flash",
     ] {
         let pack = pack(name);
         let first = check_json(&pack);

@@ -8,7 +8,7 @@ use unmei_engine::runner::Wait;
 use crate::core::{ctrl_down, ctrl_just_pressed, SkipState};
 use crate::failure::{DefensiveHold, Failures};
 use crate::menu::{self, MenuAction, MenuFocus, MenuMode, MenuState};
-use crate::presentation::play::{line_speed, ChoiceButton, TextReveal};
+use crate::presentation::play::{line_speed, ChoiceButton, StageTrackRequests, TextReveal};
 use crate::presentation::render::UiLook;
 use crate::read_log::ReadLogState;
 use crate::settings::SettingsState;
@@ -29,6 +29,7 @@ pub(crate) fn advance_say_input(
     row: Query<(&Interaction, &MenuAction)>,
     mut skip: ResMut<SkipState>,
     mut reveal: ResMut<TextReveal>,
+    mut tracks: ResMut<StageTrackRequests>,
     mut interface: MessageWriter<InterfaceEvent>,
     mut runtime: ResMut<Runtime>,
     mut read_log: ResMut<ReadLogState>,
@@ -49,6 +50,7 @@ pub(crate) fn advance_say_input(
     if !advance {
         return;
     }
+    tracks.finish_running();
     // Cancelling input wins before a skip step: the toggle ends and the press
     // performs only its own action (complete a reveal, or advance once). The
     // rule holds under a force hold too — the press ends the seen toggle while
@@ -88,6 +90,7 @@ pub(crate) fn choice_input(
     mut interface: MessageWriter<InterfaceEvent>,
     mut menu: ResMut<MenuState>,
     mut skip: ResMut<SkipState>,
+    mut tracks: ResMut<StageTrackRequests>,
     mut runtime: ResMut<Runtime>,
     mut autosave: ResMut<PendingAutosave>,
     mut read_log: ResMut<ReadLogState>,
@@ -160,6 +163,7 @@ pub(crate) fn choice_input(
     let Some(index) = picked else {
         return;
     };
+    tracks.finish_running();
     // A choice pick ends the seen toggle and does only its own action. Under a
     // force hold the hold continues and skip resumes after the park.
     skip.end();
@@ -301,7 +305,11 @@ pub(crate) fn skip_input(
     hold: Res<DefensiveHold>,
     read_log: Res<ReadLogState>,
     mut skip: ResMut<SkipState>,
+    mut tracks: ResMut<StageTrackRequests>,
 ) {
+    if keys.get_just_pressed().next().is_some() {
+        tracks.finish_running();
+    }
     // `Esc` ends the seen toggle on the frame that opens the overlay, force
     // hold or not: the toggle is never left latched behind the pause
     // (`docs/runtime-hardening.md` § Text skip §3/§5). Only the physical hold

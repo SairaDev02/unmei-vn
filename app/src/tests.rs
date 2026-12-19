@@ -81,6 +81,7 @@ mod save_slots;
 mod settings_file;
 mod settings_tree;
 mod stage;
+mod stage_tracks;
 mod support;
 mod timeline;
 mod timeline_tree;

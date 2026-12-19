@@ -271,6 +271,21 @@ impl StageQuad {
         }
     }
 
+    pub(crate) fn set_image(&mut self, image: Handle<Image>) {
+        if self.image != image {
+            self.image = image;
+            self.applied = false;
+        }
+    }
+
+    pub(crate) fn set_sprite_pose(&mut self, scale: f32, flip: bool) {
+        let kind = QuadKind::Sprite { scale, flip };
+        if self.kind != kind {
+            self.kind = kind;
+            self.applied = false;
+        }
+    }
+
     /// The quad size in stage pixels and its UV rectangle for an image of
     /// `image_size`, or `None` while a size-dependent fit waits for the texture.
     pub(crate) fn geometry(&self, image_size: Option<Vec2>) -> Option<(Vec2, Vec4)> {

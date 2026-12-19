@@ -19,6 +19,7 @@ mod sounds;
 mod staging;
 mod state;
 mod sync;
+mod tracks;
 
 #[cfg(test)]
 mod tests;
@@ -45,6 +46,7 @@ pub(crate) use state::{Bgm, ChoiceButton, Sfx, StagePositionsPreview};
 pub(crate) use sync::{
     advance_reveal, report_silent_degradations, sync_audio, sync_audio_volume, sync_staging_visuals,
 };
+pub(crate) use tracks::StageTrackRequests;
 
 // The line the reveal draws and the node markers are addressed by full path
 // from the app's tests, which is the only reader outside this module, so these
@@ -71,6 +73,7 @@ pub(crate) fn init(app: &mut App) {
         .init_resource::<PlayFrame>()
         .init_resource::<TextReveal>()
         .init_resource::<BlipClock>()
+        .init_resource::<StageTrackRequests>()
         .init_resource::<interface::InterfaceSoundRequests>()
         .init_resource::<interface::InterfaceVoices>();
 }

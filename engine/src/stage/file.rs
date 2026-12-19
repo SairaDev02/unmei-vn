@@ -19,7 +19,7 @@ use crate::plugin_folder::{check_relative, Source};
 use super::caps::MAX_BACKGROUND_ENTRIES;
 use super::description::{
     AutoArrangement, BackgroundFrame, BackgroundStyle, Backgrounds, Color, Fit, Placement,
-    Position, Positions, Stage, Treatment,
+    Position, Positions, Stage, Tracks, Treatment,
 };
 use super::images;
 use super::FOLDER;
@@ -156,6 +156,11 @@ pub(super) fn check(source: &dyn Source, findings: &mut Vec<Finding>) -> Option<
         return None;
     }
 
+    let mut value = value;
+    let track_value = match &mut value {
+        ron::Value::Map(map) => map.remove(&ron::Value::String("tracks".to_string())),
+        _ => None,
+    };
     let raw: RawStage = match value.into_rust() {
         Ok(raw) => raw,
         Err(error) => {
@@ -164,7 +169,11 @@ pub(super) fn check(source: &dyn Source, findings: &mut Vec<Finding>) -> Option<
         }
     };
     let positions = positions(&raw.positions, &file, findings)?;
-    let backgrounds = backgrounds(&raw.backgrounds, source, &file, findings)?;
+    let backgrounds = backgrounds(&raw.backgrounds, source, &file, findings);
+    let tracks = match track_value {
+        Some(value) => super::motion::parse(value, &file, findings),
+        None => Some(Tracks::NONE),
+    };
     Some(Stage {
         background: BackgroundFrame::STAGE,
         positions,
@@ -174,7 +183,8 @@ pub(super) fn check(source: &dyn Source, findings: &mut Vec<Finding>) -> Option<
             scale: raw.auto.scale,
             layer: raw.auto.layer,
         },
-        backgrounds,
+        backgrounds: backgrounds?,
+        tracks: tracks?,
     })
 }
 

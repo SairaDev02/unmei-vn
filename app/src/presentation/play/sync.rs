@@ -5,26 +5,33 @@
 use bevy::prelude::*;
 use bevy_kira_audio::{AudioChannel, AudioControl as AudioPlaybackControl};
 
-use super::super::assets::{
-    audio_asset_path, background_asset_path, sprite_asset_path, AssetWatch,
-};
-use super::super::stage::{BackgroundVignette, StageImages, StageMaterial};
+use super::super::assets::{audio_asset_path, background_asset_path, AssetWatch};
+use super::super::stage::{BackgroundVignette, StageImages, StageMaterial, StageQuad};
 use super::blips::{self, BlipClock};
 use super::reveal::{line_speed, TextReveal};
-use super::staging::{
-    despawn_backgrounds, despawn_sprites, spawn_background, spawn_sprite, StageDraw,
-};
+use super::staging::{despawn_backgrounds, remove_material, spawn_background, StageDraw};
 use super::state::{
     AppliedAudio, AppliedVisuals, AppliedVolume, BackgroundSprite, Bgm, NpcSprite, Sfx,
     StagePositionsPreview,
 };
+use super::tracks::{self, StageTrackRequests};
 use crate::core::{SkipState, StageLook};
 use crate::failure::{Failure, FailureRow, Failures};
 use crate::menu::MenuState;
 use crate::presentation::render::UiLook;
 use crate::settings::{self, SettingsState};
 use crate::{Runtime, VoiceBlip};
-use unmei_engine::stage::{Placement, Position, Stage};
+use unmei_engine::stage::Stage;
+
+/// The stage's draw assets, optional so renderer-free test apps still drive
+/// the sync without a renderer.
+#[derive(bevy::ecs::system::SystemParam)]
+pub(crate) struct StageAssets<'w> {
+    meshes: Option<ResMut<'w, Assets<Mesh>>>,
+    materials: Option<ResMut<'w, Assets<StageMaterial>>>,
+    images: Option<ResMut<'w, Assets<Image>>>,
+    stage_images: Option<ResMut<'w, StageImages>>,
+}
 
 /// Rebuild background + NPC sprite entities whenever the staging snapshot changes.
 #[allow(clippy::too_many_arguments)]
@@ -34,22 +41,33 @@ pub(crate) fn sync_staging_visuals(
     menu: Option<Res<MenuState>>,
     stage: Option<Res<StageLook>>,
     positions_preview: Option<Res<StagePositionsPreview>>,
+    time: Option<Res<Time>>,
+    skip: Option<Res<SkipState>>,
+    settings: Option<Res<SettingsState>>,
+    mut track_requests: Option<ResMut<StageTrackRequests>>,
     mut applied: ResMut<AppliedVisuals>,
     mut watch: ResMut<AssetWatch>,
     asset_server: Res<AssetServer>,
-    mut meshes: Option<ResMut<Assets<Mesh>>>,
-    mut materials: Option<ResMut<Assets<StageMaterial>>>,
-    mut images: Option<ResMut<Assets<Image>>>,
-    mut stage_images: Option<ResMut<StageImages>>,
+    mut assets: StageAssets,
     backgrounds: Query<(Entity, Option<&MeshMaterial2d<StageMaterial>>), With<BackgroundSprite>>,
-    npcs: Query<(Entity, Option<&MeshMaterial2d<StageMaterial>>), With<NpcSprite>>,
+    mut npcs: Query<
+        (
+            Entity,
+            &mut NpcSprite,
+            &mut Transform,
+            Option<&mut Sprite>,
+            Option<&mut StageQuad>,
+            Option<&MeshMaterial2d<StageMaterial>>,
+        ),
+        With<NpcSprite>,
+    >,
     vignettes: Query<&MeshMaterial2d<StageMaterial>, With<BackgroundVignette>>,
 ) {
     let mut draw = match (
-        meshes.as_deref_mut(),
-        materials.as_deref_mut(),
-        images.as_deref_mut(),
-        stage_images.as_deref_mut(),
+        assets.meshes.as_deref_mut(),
+        assets.materials.as_deref_mut(),
+        assets.images.as_deref_mut(),
+        assets.stage_images.as_deref_mut(),
     ) {
         (Some(meshes), Some(materials), Some(images), Some(cache)) => Some(StageDraw {
             meshes,
@@ -65,12 +83,16 @@ pub(crate) fn sync_staging_visuals(
     // bookkeeping is reset so entering play rebuilds them.
     if menu.as_deref().is_some_and(MenuState::title_surface_up) {
         despawn_backgrounds(&mut commands, &mut draw, &backgrounds, &vignettes);
-        despawn_sprites(&mut commands, &mut draw, &npcs);
+        for (entity, _, _, _, _, material) in npcs.iter_mut() {
+            remove_material(&mut draw, material);
+            commands.entity(entity).despawn();
+        }
         applied.bg = None;
         applied.sprites.clear();
         applied.sprite_positions.clear();
         applied.preview = None;
         applied.force = false;
+        applied.initialized = false;
         return;
     }
 
@@ -122,117 +144,26 @@ pub(crate) fn sync_staging_visuals(
         applied.bg = want_bg;
     }
 
-    let preview_key = positions_preview
-        .as_deref()
-        .map(|preview| (preview.npc_id.clone(), preview.pose.clone()));
-    if applied.force
-        || applied.sprites != runtime.staging.sprites
-        || applied.sprite_positions != runtime.staging.sprite_positions
-        || applied.preview != preview_key
-    {
-        despawn_sprites(&mut commands, &mut draw, &npcs);
-        if let Some(preview) = positions_preview.as_deref() {
-            if let Some(image) = watch.watch_image(
-                &asset_server,
-                FailureRow::SpriteAsset,
-                sprite_asset_path(&preview.npc_id, &preview.pose),
-            ) {
-                for position in Position::ALL {
-                    let placement = stage.placement(position);
-                    match draw.as_mut() {
-                        Some(draw) => spawn_sprite(
-                            &mut commands,
-                            draw,
-                            &preview.npc_id,
-                            placement,
-                            image.clone(),
-                        ),
-                        None => {
-                            commands.spawn((
-                                NpcSprite {
-                                    npc_id: preview.npc_id.clone(),
-                                },
-                                Sprite {
-                                    image: image.clone(),
-                                    flip_x: placement.flip,
-                                    ..default()
-                                },
-                                Transform::from_xyz(placement.x, placement.y, placement.z())
-                                    .with_scale(Vec3::splat(placement.scale)),
-                            ));
-                        }
-                    }
-                }
-            }
-        } else {
-            let positioned = |npc_id: &str| -> Option<Position> {
-                runtime
-                    .staging
-                    .sprite_positions
-                    .get(npc_id)
-                    .and_then(|name| Position::parse(name))
-            };
-            let unplaced = runtime
-                .staging
-                .sprites
-                .keys()
-                .filter(|npc_id| positioned(npc_id).is_none())
-                .count();
-            let mut unplaced_index = 0;
-            let mut draws: Vec<(&String, &String, Placement)> = runtime
-                .staging
-                .sprites
-                .iter()
-                .map(|(npc_id, pose)| {
-                    let placement = match positioned(npc_id) {
-                        Some(position) => stage.placement(position),
-                        None => {
-                            let placement = stage.arranged(unplaced_index, unplaced);
-                            unplaced_index += 1;
-                            placement
-                        }
-                    };
-                    (npc_id, pose, placement)
-                })
-                .collect();
-            draws.sort_by(|left, right| {
-                left.2
-                    .layer
-                    .cmp(&right.2.layer)
-                    .then_with(|| left.0.cmp(right.0))
-            });
-            for (npc_id, pose, placement) in draws {
-                // Row 4: only the failed pose is absent; the other sprites stay.
-                if let Some(image) = watch.watch_image(
-                    &asset_server,
-                    FailureRow::SpriteAsset,
-                    sprite_asset_path(npc_id, pose),
-                ) {
-                    match draw.as_mut() {
-                        Some(draw) => spawn_sprite(&mut commands, draw, npc_id, placement, image),
-                        None => {
-                            commands.spawn((
-                                NpcSprite {
-                                    npc_id: npc_id.clone(),
-                                },
-                                Sprite {
-                                    image,
-                                    flip_x: placement.flip,
-                                    ..default()
-                                },
-                                Transform::from_xyz(placement.x, placement.y, placement.z())
-                                    .with_scale(Vec3::splat(placement.scale)),
-                            ));
-                        }
-                    }
-                }
-            }
-        }
-        applied.sprites = runtime.staging.sprites.clone();
-        applied.sprite_positions = runtime.staging.sprite_positions.clone();
-        applied.preview = preview_key;
-    }
-
+    let finish_running = track_requests
+        .as_deref_mut()
+        .is_some_and(StageTrackRequests::take_finish_running);
+    tracks::sync_npc_visuals(
+        &mut commands,
+        &runtime,
+        stage,
+        positions_preview.as_deref(),
+        &mut applied,
+        &mut watch,
+        &asset_server,
+        &mut draw,
+        time.as_deref(),
+        skip.as_deref().is_some_and(SkipState::is_on),
+        settings
+            .as_deref()
+            .is_some_and(SettingsState::reduce_motion),
+        finish_running,
+        &mut npcs,
+    );
     applied.force = false;
 }
 

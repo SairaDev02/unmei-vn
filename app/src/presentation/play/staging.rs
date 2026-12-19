@@ -4,9 +4,9 @@
 
 use bevy::prelude::*;
 
-use super::state::{BackgroundSprite, NpcSprite};
+use super::state::BackgroundSprite;
 use crate::presentation::stage::{BackgroundVignette, StageImages, StageMaterial, StageQuad};
-use unmei_engine::stage::{BackgroundFrame, BackgroundStyle, Placement, Treatment};
+use unmei_engine::stage::{BackgroundFrame, BackgroundStyle};
 
 /// The z the vignette overlay draws at: above the background's z = 0 and below
 /// every sprite layer's z = 1.
@@ -42,17 +42,6 @@ pub(super) fn despawn_backgrounds(
     }
     for material in vignettes {
         remove_material(draw, Some(material));
-    }
-}
-
-pub(super) fn despawn_sprites(
-    commands: &mut Commands,
-    draw: &mut Option<StageDraw>,
-    npcs: &Query<(Entity, Option<&MeshMaterial2d<StageMaterial>>), With<NpcSprite>>,
-) {
-    for (entity, material) in npcs {
-        remove_material(draw, material);
-        commands.entity(entity).despawn();
     }
 }
 
@@ -98,29 +87,4 @@ pub(super) fn spawn_background(
             ));
         });
     }
-}
-
-pub(super) fn spawn_sprite(
-    commands: &mut Commands,
-    draw: &mut StageDraw,
-    npc_id: &str,
-    placement: Placement,
-    image: Handle<Image>,
-) {
-    let quad_mesh = draw.cache.quad(draw.meshes);
-    let mut material = StageMaterial::new(image.clone(), Treatment::NEUTRAL);
-    let mut quad = StageQuad::sprite(image.clone(), placement.scale, placement.flip);
-    let mut transform = Transform::from_xyz(placement.x, placement.y, placement.z());
-    let size = draw.images.get(&image).map(|image| image.size_f32());
-    quad.apply(size, &mut transform, Some(&mut material));
-    let material = draw.materials.add(material);
-    commands.spawn((
-        NpcSprite {
-            npc_id: npc_id.to_string(),
-        },
-        Mesh2d(quad_mesh),
-        MeshMaterial2d(material),
-        transform,
-        quad,
-    ));
 }
