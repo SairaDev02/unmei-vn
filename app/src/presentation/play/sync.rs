@@ -12,7 +12,8 @@ use super::super::stage::{BackgroundVignette, StageImages, StageMaterial};
 use super::blips::{self, BlipClock};
 use super::reveal::{line_speed, TextReveal};
 use super::staging::{
-    despawn_backgrounds, despawn_sprites, spawn_background, spawn_sprite, StageDraw,
+    apply_sprite_focus, despawn_backgrounds, despawn_sprites, spawn_background, spawn_sprite,
+    StageDraw,
 };
 use super::state::{
     AppliedAudio, AppliedVisuals, AppliedVolume, BackgroundSprite, Bgm, NpcSprite, Sfx,
@@ -24,7 +25,7 @@ use crate::menu::MenuState;
 use crate::presentation::render::UiLook;
 use crate::settings::{self, SettingsState};
 use crate::{Runtime, VoiceBlip};
-use unmei_engine::stage::{Placement, Position, Stage};
+use unmei_engine::stage::{Placement, Position, Stage, Treatment};
 
 /// Rebuild background + NPC sprite entities whenever the staging snapshot changes.
 #[allow(clippy::too_many_arguments)]
@@ -43,6 +44,7 @@ pub(crate) fn sync_staging_visuals(
     mut stage_images: Option<ResMut<StageImages>>,
     backgrounds: Query<(Entity, Option<&MeshMaterial2d<StageMaterial>>), With<BackgroundSprite>>,
     npcs: Query<(Entity, Option<&MeshMaterial2d<StageMaterial>>), With<NpcSprite>>,
+    sprite_materials: Query<(&NpcSprite, &MeshMaterial2d<StageMaterial>)>,
     vignettes: Query<&MeshMaterial2d<StageMaterial>, With<BackgroundVignette>>,
 ) {
     let mut draw = match (
@@ -70,6 +72,7 @@ pub(crate) fn sync_staging_visuals(
         applied.sprites.clear();
         applied.sprite_positions.clear();
         applied.preview = None;
+        applied.speaking = None;
         applied.force = false;
         return;
     }
@@ -81,6 +84,19 @@ pub(crate) fn sync_staging_visuals(
             reference = Stage::reference();
             &reference
         }
+    };
+    let speaking = if positions_preview.is_none() && !menu.as_deref().is_some_and(|menu| menu.open)
+    {
+        let speakers = unmei_engine::Speakers::new(&runtime.runner.pack().npcs);
+        stage
+            .speaking_sprite(
+                &speakers,
+                runtime.runner.wait(),
+                runtime.staging.sprites.keys().map(String::as_str),
+            )
+            .map(str::to_string)
+    } else {
+        None
     };
     let want_bg = runtime.staging.background.clone();
     if applied.force || applied.bg != want_bg {
@@ -146,6 +162,7 @@ pub(crate) fn sync_staging_visuals(
                             &preview.npc_id,
                             placement,
                             image.clone(),
+                            Treatment::NEUTRAL,
                         ),
                         None => {
                             commands.spawn((
@@ -209,7 +226,14 @@ pub(crate) fn sync_staging_visuals(
                     sprite_asset_path(npc_id, pose),
                 ) {
                     match draw.as_mut() {
-                        Some(draw) => spawn_sprite(&mut commands, draw, npc_id, placement, image),
+                        Some(draw) => spawn_sprite(
+                            &mut commands,
+                            draw,
+                            npc_id,
+                            placement,
+                            image,
+                            stage.sprite_treatment(npc_id, speaking.as_deref()),
+                        ),
                         None => {
                             commands.spawn((
                                 NpcSprite {
@@ -231,6 +255,19 @@ pub(crate) fn sync_staging_visuals(
         applied.sprites = runtime.staging.sprites.clone();
         applied.sprite_positions = runtime.staging.sprite_positions.clone();
         applied.preview = preview_key;
+        applied.speaking = speaking.clone();
+    }
+
+    if applied.speaking != speaking {
+        if let Some(draw) = draw.as_mut() {
+            apply_sprite_focus(
+                draw.materials,
+                &sprite_materials,
+                stage,
+                speaking.as_deref(),
+            );
+        }
+        applied.speaking = speaking;
     }
 
     applied.force = false;

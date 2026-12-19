@@ -96,6 +96,7 @@ fn one_replay_request_resets_audio_visuals_and_ui_together() {
         sprites: BTreeMap::new(),
         sprite_positions: BTreeMap::from([("a".to_string(), "left".to_string())]),
         preview: Some(("a".to_string(), "idle".to_string())),
+        speaking: Some("a".to_string()),
         force: false,
     };
     visuals.sprites.insert("a".to_string(), "idle".to_string());

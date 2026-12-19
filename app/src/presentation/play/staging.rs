@@ -6,7 +6,7 @@ use bevy::prelude::*;
 
 use super::state::{BackgroundSprite, NpcSprite};
 use crate::presentation::stage::{BackgroundVignette, StageImages, StageMaterial, StageQuad};
-use unmei_engine::stage::{BackgroundFrame, BackgroundStyle, Placement, Treatment};
+use unmei_engine::stage::{BackgroundFrame, BackgroundStyle, Placement, Stage, Treatment};
 
 /// The z the vignette overlay draws at: above the background's z = 0 and below
 /// every sprite layer's z = 1.
@@ -106,9 +106,10 @@ pub(super) fn spawn_sprite(
     npc_id: &str,
     placement: Placement,
     image: Handle<Image>,
+    treatment: Treatment,
 ) {
     let quad_mesh = draw.cache.quad(draw.meshes);
-    let mut material = StageMaterial::new(image.clone(), Treatment::NEUTRAL);
+    let mut material = StageMaterial::new(image.clone(), treatment);
     let mut quad = StageQuad::sprite(image.clone(), placement.scale, placement.flip);
     let mut transform = Transform::from_xyz(placement.x, placement.y, placement.z());
     let size = draw.images.get(&image).map(|image| image.size_f32());
@@ -123,4 +124,23 @@ pub(super) fn spawn_sprite(
         transform,
         quad,
     ));
+}
+
+/// Write the speaker-focus treatment into every drawn sprite's material in
+/// place, so a changed speaking line never rebuilds a sprite entity or asset
+/// (stage plugin spec §6).
+pub(super) fn apply_sprite_focus(
+    materials: &mut Assets<StageMaterial>,
+    sprites: &Query<(&NpcSprite, &MeshMaterial2d<StageMaterial>)>,
+    stage: &Stage,
+    speaking: Option<&str>,
+) {
+    for (sprite, material) in sprites {
+        let Some(mut drawn) = materials.get_mut(&material.0) else {
+            continue;
+        };
+        let treatment = stage.sprite_treatment(&sprite.npc_id, speaking);
+        drawn.brightness = treatment.brightness;
+        drawn.saturation = treatment.saturation;
+    }
 }

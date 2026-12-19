@@ -19,6 +19,7 @@
 mod caps;
 mod description;
 mod file;
+mod focus;
 mod images;
 mod positions;
 
@@ -39,6 +40,7 @@ pub use self::description::{
     Position, Positions, Stage, Treatment, SPRITE_Z_BASE, STAGE_HEIGHT, STAGE_WIDTH,
 };
 pub use self::file::FORMAT_VERSION;
+pub use self::focus::Focus;
 pub use self::positions::position_findings;
 pub use crate::plugin_folder::{MemorySource, Source};
 

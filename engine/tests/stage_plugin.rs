@@ -54,6 +54,11 @@ fn stage_with_backgrounds(backgrounds: &str) -> String {
     )
 }
 
+fn stage_with_focus(focus: &str) -> String {
+    stage_file(&reference_positions(), AUTO)
+        .replace("    auto:", &format!("    focus: {focus},\n    auto:"))
+}
+
 fn stage_with(positions: &[(&str, String)]) -> StageOutcome {
     let text = stage_file(positions, AUTO);
     stage::load_from(&stage::MemorySource::from_text(
@@ -750,6 +755,62 @@ fn an_invalid_background_entry_is_stage_parse() {
         assert_eq!(got[0].0, "stage/stage.ron", "{backgrounds}");
         assert_eq!(got[0].1, path, "{backgrounds}");
         assert_eq!(got[0].2, "stage.parse", "{backgrounds}");
+    }
+}
+
+/// Spec §6: an optional `focus` gives the brightness and saturation the
+/// sprites that are not speaking draw with; a plugin without one has no focus.
+#[test]
+fn a_focus_entry_loads_its_brightness_and_saturation() {
+    let without = stage_file(&reference_positions(), AUTO);
+    let outcome = stage::load_from(&stage::MemorySource::from_text(
+        &stage::FOLDER,
+        &[("stage.ron", without.as_str())],
+    ));
+    assert_eq!(reported(&outcome), [], "{}", messages(&outcome));
+    assert_eq!(outcome.stage().expect("the plugin loads").focus, None);
+
+    let text = stage_with_focus("(brightness: 0.6, saturation: 0.4)");
+    let outcome = stage::load_from(&stage::MemorySource::from_text(
+        &stage::FOLDER,
+        &[("stage.ron", text.as_str())],
+    ));
+    assert_eq!(reported(&outcome), [], "{}", messages(&outcome));
+    assert_eq!(
+        outcome.stage().expect("the plugin loads").focus,
+        Some(stage::Focus {
+            brightness: 0.6,
+            saturation: 0.4,
+        })
+    );
+}
+
+/// A `focus` whose values are not finite numbers, misses a field or names an
+/// unknown one is `stage.parse`.
+#[test]
+fn an_invalid_focus_entry_is_stage_parse() {
+    for (focus, path) in [
+        ("(brightness: NaN, saturation: 0.5)", "focus.brightness"),
+        ("(brightness: 0.5, saturation: NaN)", "focus.saturation"),
+        ("(brightness: 0.5)", ""),
+        ("(brightness: 0.5, saturation: 0.5, contrast: 1.0)", ""),
+        ("5.0", ""),
+    ] {
+        let text = stage_with_focus(focus);
+        let outcome = stage::load_from(&stage::MemorySource::from_text(
+            &stage::FOLDER,
+            &[("stage.ron", text.as_str())],
+        ));
+        let got = reported(&outcome);
+        assert_eq!(
+            got.len(),
+            1,
+            "{focus}: expected one finding: {}",
+            messages(&outcome)
+        );
+        assert_eq!(got[0].0, "stage/stage.ron", "{focus}");
+        assert_eq!(got[0].1, path, "{focus}");
+        assert_eq!(got[0].2, "stage.parse", "{focus}");
     }
 }
 

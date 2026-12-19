@@ -16,11 +16,7 @@ pub(crate) struct BackgroundSprite;
 
 #[derive(Component)]
 pub(crate) struct NpcSprite {
-    #[allow(
-        dead_code,
-        reason = "the sprite's staged NPC id; readers match the component by entity"
-    )]
-    pub(super) npc_id: String,
+    pub(crate) npc_id: String,
 }
 
 /// The preview's `stage-positions` fixture: one repeated sprite drawn at each
@@ -86,6 +82,9 @@ pub(crate) struct AppliedVisuals {
     pub(super) sprites: BTreeMap<String, String>,
     pub(super) sprite_positions: BTreeMap<String, String>,
     pub(super) preview: Option<(String, String)>,
+    /// The NPC id of the sprite the parked say-line speaks through, while
+    /// speaker focus dims the other sprites; `None` leaves them unfocused.
+    pub(super) speaking: Option<String>,
     pub(super) force: bool,
 }
 
@@ -96,6 +95,7 @@ impl FromWorld for AppliedVisuals {
             sprites: BTreeMap::new(),
             sprite_positions: BTreeMap::new(),
             preview: None,
+            speaking: None,
             force: false,
         }
     }
@@ -170,6 +170,7 @@ pub(crate) fn request_replay(
         sprites: BTreeMap::new(),
         sprite_positions: BTreeMap::new(),
         preview: None,
+        speaking: None,
         force: true,
     };
     *ui = AppliedUi {

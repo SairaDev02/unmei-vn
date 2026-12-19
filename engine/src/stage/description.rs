@@ -11,6 +11,8 @@
 
 use std::collections::BTreeMap;
 
+use super::focus::Focus;
+
 /// The width of the 1280×720 stage, in pixels.
 pub const STAGE_WIDTH: f32 = 1280.0;
 
@@ -390,6 +392,10 @@ pub struct Stage {
     pub auto: AutoArrangement,
     /// The per-background fit, image override and treatment.
     pub backgrounds: Backgrounds,
+    /// The brightness and saturation the sprites that are not speaking draw
+    /// with while a matched say-line is shown (spec §6); `None` leaves every
+    /// sprite unfocused, as the reference stage does.
+    pub focus: Option<Focus>,
 }
 
 impl Stage {
@@ -408,6 +414,7 @@ impl Stage {
                 layer: 0,
             },
             backgrounds: Backgrounds::empty(),
+            focus: None,
         }
     }
 
