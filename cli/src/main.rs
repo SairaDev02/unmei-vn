@@ -28,6 +28,7 @@ use unmei::target::{CheckedPack, NpcTarget, SceneTarget, TargetError};
 use unmei_engine::{load_pack, read_pack_text, QuestionType};
 
 mod mask;
+mod translate_cli;
 
 #[derive(Parser)]
 #[command(name = "unmei", about = "unmei engine authoring CLI", version)]
@@ -125,6 +126,44 @@ enum AuthorCommand {
         #[arg(long)]
         dry_run: bool,
     },
+    /// Draft translations for a scene or pack metadata.
+    Translate {
+        /// Scene id.
+        scene_id: Option<String>,
+        /// Target language tag.
+        #[arg(long, value_name = "TAG")]
+        lang: Option<String>,
+        /// Draft lang/<TAG>/lang.ron metadata instead of a scene.
+        #[arg(long)]
+        meta: bool,
+        /// Report completeness, missing and stale entries; writes nothing.
+        #[arg(long)]
+        status: bool,
+        /// Re-draft every entry in the target.
+        #[arg(long)]
+        all: bool,
+        /// Review each drafted entry.
+        #[arg(short, long)]
+        interactive: bool,
+        /// Author intent for this translation.
+        #[arg(long)]
+        brief: Option<String>,
+        /// Read the brief from a file.
+        #[arg(long)]
+        brief_file: Option<PathBuf>,
+        /// Pack root.
+        #[arg(long)]
+        pack: Option<PathBuf>,
+        /// Model.
+        #[arg(long)]
+        model: Option<String>,
+        /// OpenAI-compatible endpoint.
+        #[arg(long)]
+        base_url: Option<String>,
+        /// Print the drafted translations; write nothing.
+        #[arg(long)]
+        dry_run: bool,
+    },
 }
 
 /// The `--type` flag's value; maps to the engine's [`QuestionType`].
@@ -205,6 +244,35 @@ fn main() {
                 brief,
                 brief_file,
                 interactive,
+                pack,
+                model,
+                base_url,
+                dry_run,
+                &stdout,
+                &stderr,
+            ),
+            AuthorCommand::Translate {
+                scene_id,
+                lang,
+                meta,
+                status,
+                all,
+                interactive,
+                brief,
+                brief_file,
+                pack,
+                model,
+                base_url,
+                dry_run,
+            } => translate_cli::run_author_translate(
+                scene_id,
+                lang,
+                meta,
+                status,
+                all,
+                interactive,
+                brief,
+                brief_file,
                 pack,
                 model,
                 base_url,

@@ -10,8 +10,9 @@ pub mod provider;
 mod retry;
 pub mod runner;
 pub mod splice;
-mod staging;
+pub mod staging;
 pub mod target;
 mod terminal;
+pub mod translate;
 
 pub use terminal::printable;
