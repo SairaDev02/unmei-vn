@@ -95,21 +95,35 @@ fn a_v1_file_loads_under_the_floor_with_no_stamp() {
 }
 
 #[test]
-fn versions_one_and_two_load_with_sprites_unplaced() {
+fn versions_one_to_three_load_with_sprites_unplaced_and_no_toggles() {
     let (_dir, pack) = temp_pack();
     let mut save = parked_save();
     save.staging
         .sprites
         .insert("ace".to_string(), "neutral".to_string());
-    for (slot, version) in [(Slot::Manual(1), 1), (Slot::Manual(2), 2)] {
+    for (slot, version) in [
+        (Slot::Manual(1), 1),
+        (Slot::Manual(2), 2),
+        (Slot::Manual(3), 3),
+    ] {
         let text = old_ron(&save, version);
         assert!(!text.contains("sprite_positions"), "{text}");
+        assert!(!text.contains("ambients"), "{text}");
+        assert!(!text.contains("look"), "{text}");
         std::fs::write(save_path_for(&pack, slot), text).unwrap();
         let loaded = read_slot(&pack, slot).expect("old version loads");
         assert_eq!(loaded.version, version);
         assert!(
             loaded.staging.sprite_positions.is_empty(),
             "version {version} loads every sprite unplaced"
+        );
+        assert!(
+            loaded.staging.ambients.is_empty(),
+            "version {version} loads with no ambient toggled"
+        );
+        assert_eq!(
+            loaded.staging.look, None,
+            "version {version} loads with no look"
         );
         assert_eq!(
             loaded.staging.sprites.get("ace").map(String::as_str),

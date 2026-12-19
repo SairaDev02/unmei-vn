@@ -96,6 +96,7 @@ pub const STAGE_BACKGROUND_UNKNOWN: &str = "stage.background.unknown";
 pub const STAGE_POSITION_SHARED: &str = "stage.position.shared";
 pub const STAGE_MOTION_REST: &str = "stage.motion.rest";
 pub const STAGE_MOTION_FLASH: &str = "stage.motion.flash";
+pub const STAGE_TRANSITION_UNKNOWN: &str = "stage.transition.unknown";
 pub const STAGE_FX_UNKNOWN: &str = "stage.fx.unknown";
 pub const STAGE_FX_TARGET: &str = "stage.fx.target";
 

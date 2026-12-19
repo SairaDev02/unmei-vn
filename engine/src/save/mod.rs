@@ -104,7 +104,7 @@ impl StagingState {
     /// one-shot cue and leaves nothing behind.
     pub fn apply(&mut self, command: &StageCommand) {
         match command {
-            StageCommand::Bg(id) => self.background = Some(id.clone()),
+            StageCommand::Bg { id, .. } => self.background = Some(id.clone()),
             StageCommand::Sprite {
                 npc_id,
                 pose,

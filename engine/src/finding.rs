@@ -492,5 +492,6 @@ mod tests {
         assert_eq!(rules::STAGE_IMAGE_FORMAT, "stage.image.format");
         assert_eq!(rules::STAGE_BACKGROUND_UNKNOWN, "stage.background.unknown");
         assert_eq!(rules::STAGE_POSITION_SHARED, "stage.position.shared");
+        assert_eq!(rules::STAGE_TRANSITION_UNKNOWN, "stage.transition.unknown");
     }
 }

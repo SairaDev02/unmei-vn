@@ -9,8 +9,11 @@ use crate::stage::Position;
 /// One command in a scene, in script order. Produced by the `.unmei` parser.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Line {
-    /// `bg <id>`
-    Bg(String),
+    /// `bg <id> [with <transition>]`
+    Bg {
+        id: String,
+        transition: Option<String>,
+    },
     /// `sprite <npc_id> <pose> [at <position>]`
     Sprite {
         npc_id: String,

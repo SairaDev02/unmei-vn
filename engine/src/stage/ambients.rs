@@ -187,8 +187,8 @@ mod tests {
             }"#,
         )
         .unwrap();
-        let ambients = parse(value, &source, "stage/stage.ron", &mut findings)
-            .expect("the ambients parse");
+        let ambients =
+            parse(value, &source, "stage/stage.ron", &mut findings).expect("the ambients parse");
         assert!(findings.is_empty(), "{findings:?}");
         let rain = ambients.get("rain").expect("rain is defined");
         assert_eq!(rain.image, "rain.png");
@@ -202,9 +202,10 @@ mod tests {
     fn an_ambient_image_must_be_a_png_inside_the_folder() {
         let source = source(&[("rain.jpg", PNG), ("stage.ron", b"()")]);
         let mut findings = Vec::new();
-        let value =
-            ron::from_str(r#"{ "rain": (image: "rain.jpg", period_ms: 800, easing: "linear", keyframes: [()]) }"#)
-                .unwrap();
+        let value = ron::from_str(
+            r#"{ "rain": (image: "rain.jpg", period_ms: 800, easing: "linear", keyframes: [()]) }"#,
+        )
+        .unwrap();
         assert!(parse(value, &source, "stage/stage.ron", &mut findings).is_none());
         assert_eq!(findings.len(), 1, "{findings:?}");
         assert_eq!(findings[0].rule, rules::STAGE_IMAGE_FORMAT);

@@ -53,6 +53,75 @@ pub struct Tracks {
     pub move_track: Option<MoveTrack>,
 }
 
+/// One `transitions` entry (stage plugin spec §8): the track the old background
+/// leaves with and the track the new background enters with.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Transition {
+    pub from: Track,
+    pub to: Track,
+}
+
+/// The parsed `transitions` map and the optional `default_transition` naming
+/// one of its entries (stage plugin spec §8). An id the map does not name cuts,
+/// as the reference stage does.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Transitions {
+    entries: BTreeMap<String, Transition>,
+    default: Option<String>,
+}
+
+impl Transitions {
+    /// The map with no entries and no default.
+    pub const fn empty() -> Transitions {
+        Transitions {
+            entries: BTreeMap::new(),
+            default: None,
+        }
+    }
+
+    /// The transition `name` defines, when the map names it.
+    pub fn get(&self, name: &str) -> Option<&Transition> {
+        self.entries.get(name)
+    }
+
+    /// Whether the map defines `name`.
+    pub fn contains(&self, name: &str) -> bool {
+        self.entries.contains_key(name)
+    }
+
+    /// The `default_transition`'s name, when the plugin names one.
+    pub fn default_name(&self) -> Option<&str> {
+        self.default.as_deref()
+    }
+
+    /// The `default_transition`'s entry, when the plugin names one the map
+    /// defines.
+    pub fn default_entry(&self) -> Option<&Transition> {
+        self.default.as_deref().and_then(|name| self.get(name))
+    }
+
+    /// The entries, in name order.
+    pub fn iter(&self) -> impl Iterator<Item = (&String, &Transition)> {
+        self.entries.iter()
+    }
+
+    pub fn len(&self) -> usize {
+        self.entries.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+
+    pub(super) fn insert(&mut self, name: String, transition: Transition) {
+        self.entries.insert(name, transition);
+    }
+
+    pub(super) fn set_default(&mut self, name: String) {
+        self.default = Some(name);
+    }
+}
+
 impl Tracks {
     /// The reference stage's tracks: none, so every change stays instant.
     pub const NONE: Tracks = Tracks {
@@ -517,6 +586,9 @@ pub struct Stage {
     pub backgrounds: Backgrounds,
     /// The sprite tracks the stage plays.
     pub tracks: Tracks,
+    /// The background transitions the stage's `transitions` map defines and its
+    /// optional `default_transition`.
+    pub transitions: Transitions,
     /// The brightness and saturation the sprites that are not speaking draw
     /// with while a matched say-line is shown (spec §6); `None` leaves every
     /// sprite unfocused, as the reference stage does.
@@ -547,6 +619,7 @@ impl Stage {
             npcs: BTreeMap::new(),
             backgrounds: Backgrounds::empty(),
             tracks: Tracks::NONE,
+            transitions: Transitions::empty(),
             focus: None,
             effects: Effects::empty(),
             looks: Looks::empty(),
@@ -590,6 +663,16 @@ impl Stage {
     /// applies only to the five named positions.
     pub fn arranged(&self, index: usize, count: usize) -> Placement {
         self.auto.arrange(index, count)
+    }
+
+    /// The transition a `bg` line plays: the entry `requested` names, or the
+    /// `default_transition` when the line names none (spec §8). An unknown name
+    /// cuts, as the reference stage does.
+    pub fn transition(&self, requested: Option<&str>) -> Option<&Transition> {
+        match requested {
+            Some(name) => self.transitions.get(name),
+            None => self.transitions.default_entry(),
+        }
     }
 }
 

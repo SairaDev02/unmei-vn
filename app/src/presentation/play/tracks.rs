@@ -490,7 +490,9 @@ pub(super) fn sync_npc_visuals(
                         stage.placed(&preview.npc_id, position),
                         image.clone(),
                         None,
-                        stage.sprite_treatment(&preview.npc_id, speaking).combine(look),
+                        stage
+                            .sprite_treatment(&preview.npc_id, speaking)
+                            .combine(look),
                     );
                 }
             }

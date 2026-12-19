@@ -197,14 +197,29 @@ mod tests {
     fn a_loop_flashing_over_three_a_second_is_flagged() {
         let mut findings = Vec::new();
         let fast = loop_of(1000, &[1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0]);
-        check("rain", &fast, "ambients.rain", "stage/stage.ron", &mut findings);
+        check(
+            "rain",
+            &fast,
+            "ambients.rain",
+            "stage/stage.ron",
+            &mut findings,
+        );
         assert_eq!(findings.len(), 1, "{findings:?}");
         assert_eq!(findings[0].rule, rules::STAGE_MOTION_FLASH);
-        assert_eq!(findings[0].path, crate::finding::Location::Field("ambients.rain".into()));
+        assert_eq!(
+            findings[0].path,
+            crate::finding::Location::Field("ambients.rain".into())
+        );
 
         let mut slow_findings = Vec::new();
         let slow = loop_of(2000, &[1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0]);
-        check("rain", &slow, "ambients.rain", "stage/stage.ron", &mut slow_findings);
+        check(
+            "rain",
+            &slow,
+            "ambients.rain",
+            "stage/stage.ron",
+            &mut slow_findings,
+        );
         assert!(slow_findings.is_empty(), "{slow_findings:?}");
     }
 
@@ -212,7 +227,13 @@ mod tests {
     fn a_period_under_the_floor_and_too_many_keyframes_are_reported() {
         let mut findings = Vec::new();
         let short = loop_of(200, &[1.0, 0.0, 1.0]);
-        check("idle", &short, "npcs.ace.idle", "stage/stage.ron", &mut findings);
+        check(
+            "idle",
+            &short,
+            "npcs.ace.idle",
+            "stage/stage.ron",
+            &mut findings,
+        );
         assert_eq!(findings.len(), 1, "{findings:?}");
         assert_eq!(findings[0].rule, rules::STAGE_PARSE);
         assert_eq!(

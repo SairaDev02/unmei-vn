@@ -17,7 +17,7 @@ fn string_equality_takes_the_matching_arm_and_skips_the_other() {
     let mut runner = ScriptRunner::new(pack);
 
     let taken = runner.run().unwrap();
-    assert_eq!(taken.staged, vec![StageCommand::Bg("warm_bg".to_string())]);
+    assert_eq!(taken.staged, vec![bg("warm_bg")]);
     assert_eq!(say_text(taken.wait.as_ref().unwrap()).1, "High.");
 
     runner.advance_say().unwrap();
@@ -40,10 +40,7 @@ fn false_condition_takes_the_else_arm() {
     );
     let mut runner = ScriptRunner::new(pack);
     let outcome = runner.run().unwrap();
-    assert_eq!(
-        outcome.staged,
-        vec![StageCommand::Bg("cold_bg".to_string())]
-    );
+    assert_eq!(outcome.staged, vec![bg("cold_bg")]);
     assert_eq!(say_text(outcome.wait.as_ref().unwrap()).1, "Low.");
 }
 
@@ -124,7 +121,7 @@ fn bare_bool_key_is_eq_true_and_a_false_key_skips_the_arm() {
     );
     let mut runner = ScriptRunner::new(true_pack);
     let taken = runner.run().unwrap();
-    assert_eq!(taken.staged, vec![StageCommand::Bg("wrong".to_string())]);
+    assert_eq!(taken.staged, vec![bg("wrong")]);
     assert_eq!(say_text(taken.wait.as_ref().unwrap()).1, "Met.");
 
     let false_pack = test_pack(
@@ -151,10 +148,7 @@ fn inequality_negates_the_match() {
     );
     let mut runner = ScriptRunner::new(pack);
     let outcome = runner.run().unwrap();
-    assert_eq!(
-        outcome.staged,
-        vec![StageCommand::Bg("not_high".to_string())]
-    );
+    assert_eq!(outcome.staged, vec![bg("not_high")]);
     assert_eq!(say_text(outcome.wait.as_ref().unwrap()).1, "Not high.");
 }
 

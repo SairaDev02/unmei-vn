@@ -9,6 +9,27 @@ use crate::stage::Position;
 
 use super::syntax::{check_id, check_label};
 
+pub(super) fn parse_bg(rest: &str) -> Result<(&str, Option<&str>), String> {
+    let mut tokens = rest.split_whitespace();
+    let id = tokens
+        .next()
+        .ok_or_else(|| "`bg` needs `<background id> [with <transition>]`".to_string())?;
+    check_id(id, "background id")?;
+    let transition = match (tokens.next(), tokens.next(), tokens.next()) {
+        (None, None, None) => None,
+        (Some("with"), Some(name), None) => Some(name),
+        (Some("with"), None, None) => {
+            return Err("`bg ... with` needs a transition name".to_string())
+        }
+        _ => {
+            return Err(format!(
+                "`bg` takes `<background id> [with <transition>]`, got: {rest}"
+            ))
+        }
+    };
+    Ok((id, transition))
+}
+
 pub(super) fn parse_sprite(rest: &str) -> Result<(&str, &str, Option<Position>), String> {
     let mut tokens = rest.split_whitespace();
     let npc_id = tokens

@@ -63,6 +63,33 @@ pub fn eased(t: f32, easing: Easing) -> f32 {
     }
 }
 
+/// The keyframe `elapsed_ms` into `keyframes` over `duration_ms` with `easing`.
+/// The keyframes are evenly spaced and a track past its end holds its last
+/// keyframe.
+pub fn sample(
+    keyframes: &[Keyframe],
+    duration_ms: u32,
+    easing: Easing,
+    elapsed_ms: f32,
+) -> Keyframe {
+    match keyframes {
+        [] => Keyframe::REST,
+        [only] => *only,
+        _ => {
+            let progress = if duration_ms == 0 {
+                1.0
+            } else {
+                (elapsed_ms / duration_ms as f32).clamp(0.0, 1.0)
+            };
+            let count = keyframes.len();
+            let scaled = progress * (count - 1) as f32;
+            let index = (scaled.floor() as usize).min(count - 2);
+            let along = eased(scaled - index as f32, easing);
+            keyframes[index].lerp(keyframes[index + 1], along)
+        }
+    }
+}
+
 /// How many flashes one second of a loop or track may hold (UI plugin spec §6,
 /// stage plugin spec §10).
 pub const MAX_FLASHES_PER_SECOND: u64 = 3;

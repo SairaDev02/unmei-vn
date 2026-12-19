@@ -20,9 +20,9 @@ use crate::keiko::take::request::TakeRequest;
 use crate::menu::MenuState;
 use crate::presentation::assets::AssetWatch;
 use crate::presentation::play::{
-    AppliedAudio, AppliedUi, AppliedVisuals, AppliedVolume, Bgm, InterfaceSoundRequests,
-    InterfaceSounds, InterfaceVoices, PlayFrame, Sfx, StageFxCues, StageFxLayer,
-    StagePositionsPreview, StageTrackRequests, TextReveal,
+    AppliedAudio, AppliedUi, AppliedVisuals, AppliedVolume, BackgroundCue, Bgm,
+    InterfaceSoundRequests, InterfaceSounds, InterfaceVoices, PlayFrame, Sfx, StageFxCues,
+    StageFxLayer, StagePositionsPreview, StageTrackRequests, TextReveal,
 };
 use crate::presentation::render::tree::SurfaceTrees;
 use crate::presentation::render::UiLook;
@@ -159,6 +159,7 @@ const RESOURCES: &[Rule] = &[
     Rule::reset::<AppliedVisuals>(),
     Rule::remove::<StagePositionsPreview>(),
     Rule::reset::<StageTrackRequests>(),
+    Rule::reset::<BackgroundCue>(),
     Rule::reset::<StageFxCues>(),
     Rule::reset::<AppliedUi>(),
     Rule::reset::<PlayFrame>(),

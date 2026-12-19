@@ -6,7 +6,10 @@ use super::*;
 #[test]
 fn staging_applies_bg_sprite_play() {
     let mut staging = StagingState::default();
-    staging.apply(&StageCommand::Bg("school_gate".into()));
+    staging.apply(&StageCommand::Bg {
+        id: "school_gate".into(),
+        transition: None,
+    });
     staging.apply(&StageCommand::Sprite {
         npc_id: "ace".into(),
         pose: "neutral".into(),
@@ -202,7 +205,10 @@ fn save_round_trips_through_ron() {
     drive_to_choice(&mut runner);
     let mut staging = StagingState::default();
     staging.apply_all(&[
-        StageCommand::Bg("school_gate".into()),
+        StageCommand::Bg {
+            id: "school_gate".into(),
+            transition: None,
+        },
         StageCommand::Sprite {
             npc_id: "ace".into(),
             pose: "neutral".into(),
@@ -261,7 +267,10 @@ fn restore_returns_the_exact_saved_staging() {
     drive_to_say(&mut runner);
     let mut staging = StagingState::default();
     staging.apply_all(&[
-        StageCommand::Bg("school_gate".into()),
+        StageCommand::Bg {
+            id: "school_gate".into(),
+            transition: None,
+        },
         StageCommand::Sprite {
             npc_id: "ace".into(),
             pose: "neutral".into(),

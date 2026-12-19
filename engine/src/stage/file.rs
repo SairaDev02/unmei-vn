@@ -157,14 +157,23 @@ pub(super) fn check(source: &dyn Source, findings: &mut Vec<Finding>) -> Option<
     }
 
     let mut value = value;
-    let (track_value, effect_value, ambient_value, look_value) = match &mut value {
+    let (
+        track_value,
+        effect_value,
+        ambient_value,
+        look_value,
+        transitions_value,
+        default_transition,
+    ) = match &mut value {
         ron::Value::Map(map) => (
             map.remove(&ron::Value::String("tracks".to_string())),
             map.remove(&ron::Value::String("effects".to_string())),
             map.remove(&ron::Value::String("ambients".to_string())),
             map.remove(&ron::Value::String("looks".to_string())),
+            map.remove(&ron::Value::String("transitions".to_string())),
+            map.remove(&ron::Value::String("default_transition".to_string())),
         ),
-        _ => (None, None, None, None),
+        _ => (None, None, None, None, None, None),
     };
     let raw: RawStage = match value.into_rust() {
         Ok(raw) => raw,
@@ -193,6 +202,8 @@ pub(super) fn check(source: &dyn Source, findings: &mut Vec<Finding>) -> Option<
         Some(value) => effects::parse(value, &file, &ambients, &looks, findings),
         None => Some(Effects::empty()),
     }?;
+    let transitions =
+        super::transitions::parse(transitions_value, default_transition, &file, findings);
     let stage = Stage {
         background: BackgroundFrame::STAGE,
         positions,
@@ -205,6 +216,7 @@ pub(super) fn check(source: &dyn Source, findings: &mut Vec<Finding>) -> Option<
         npcs,
         backgrounds,
         tracks,
+        transitions: transitions?,
         focus,
         effects,
         looks,
@@ -332,13 +344,7 @@ fn background(
         ..BackgroundStyle::default()
     };
     if let Some(image) = raw.image {
-        match images::reference(
-            image,
-            &format!("{path}.image"),
-            source,
-            file,
-            findings,
-        ) {
+        match images::reference(image, &format!("{path}.image"), source, file, findings) {
             Some(image) => style.image = Some(image),
             None => ok = false,
         }

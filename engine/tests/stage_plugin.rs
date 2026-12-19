@@ -1230,10 +1230,7 @@ fn ambients_entries_load_their_image_and_loop_and_backgrounds_list_them() {
     let rain = stage.ambients.get("rain").expect("rain is defined");
     assert_eq!(rain.image, "rain.png");
     assert_eq!(rain.motion.period_ms, 800);
-    assert_eq!(
-        rain.motion.easing,
-        unmei_engine::motion::Easing::EaseInOut
-    );
+    assert_eq!(rain.motion.easing, unmei_engine::motion::Easing::EaseInOut);
     assert_eq!(rain.motion.keyframes.len(), 2);
     assert_eq!(stage.backgrounds.style("gate").ambient, ["rain"]);
     assert_eq!(

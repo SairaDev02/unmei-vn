@@ -45,7 +45,10 @@ pub enum Wait {
 /// A staging command the presentation layer applies (`bg`/`sprite`/…).
 #[derive(Debug, Clone, PartialEq)]
 pub enum StageCommand {
-    Bg(String),
+    Bg {
+        id: String,
+        transition: Option<String>,
+    },
     Sprite {
         npc_id: String,
         pose: String,
@@ -318,7 +321,7 @@ impl ScriptRunner {
                     }
                     seen.push(self.state.clone());
                 }
-                Line::Bg(id) => staged.push(StageCommand::Bg(id)),
+                Line::Bg { id, transition } => staged.push(StageCommand::Bg { id, transition }),
                 Line::Sprite {
                     npc_id,
                     pose,

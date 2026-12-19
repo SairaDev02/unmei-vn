@@ -368,9 +368,13 @@ impl StageQuad {
     }
 }
 
-/// The one marker for the vignette overlay a background draws above itself.
+/// The one marker for the vignette overlay a background draws above itself:
+/// the strength the background's `vignette` field asked for, kept so a
+/// background transition can fade the overlay with its background.
 #[derive(Component)]
-pub(crate) struct BackgroundVignette;
+pub(crate) struct BackgroundVignette {
+    pub(crate) strength: f32,
+}
 
 /// Keep every stage quad's transform and UV rectangle in step with the natural
 /// size of the texture it samples, once the image loads.

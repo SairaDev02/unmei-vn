@@ -20,8 +20,8 @@ use crate::menu::MenuState;
 use crate::settings::SettingsState;
 use crate::Runtime;
 
-use super::state::NpcSprite;
 use super::staging::StageDraw;
+use super::state::NpcSprite;
 use super::sync::StageAssets;
 use crate::presentation::stage::StageMaterial;
 
@@ -168,8 +168,12 @@ pub(crate) fn sync_ambient_loops(
         }
         commands.entity(entity).despawn();
     }
-    let reduce_motion = settings.as_deref().is_some_and(SettingsState::reduce_motion);
-    let delta_ms = time.as_deref().map_or(0.0, |time| time.delta_secs() * 1000.0);
+    let reduce_motion = settings
+        .as_deref()
+        .is_some_and(SettingsState::reduce_motion);
+    let delta_ms = time
+        .as_deref()
+        .map_or(0.0, |time| time.delta_secs() * 1000.0);
     for (_, mut overlay, mut transform, material) in &mut overlays {
         if !wanted.contains(&overlay.name) {
             continue;
@@ -177,7 +181,11 @@ pub(crate) fn sync_ambient_loops(
         if !reduce_motion {
             overlay.elapsed_ms += delta_ms;
         }
-        let elapsed = if reduce_motion { 0.0 } else { overlay.elapsed_ms };
+        let elapsed = if reduce_motion {
+            0.0
+        } else {
+            overlay.elapsed_ms
+        };
         let frame = loop_frame(&overlay.motion, elapsed);
         let next = ambient_transform(frame);
         if *transform != next {
@@ -198,7 +206,10 @@ pub(crate) fn sync_ambient_loops(
             }
         }
     }
-    let mut present: BTreeSet<String> = overlays.iter().map(|(_, overlay, _, _)| overlay.name.clone()).collect();
+    let mut present: BTreeSet<String> = overlays
+        .iter()
+        .map(|(_, overlay, _, _)| overlay.name.clone())
+        .collect();
     for name in &wanted {
         if present.remove(name) {
             continue;
@@ -209,9 +220,9 @@ pub(crate) fn sync_ambient_loops(
         let Some(draw) = draw.as_mut() else {
             continue;
         };
-        let Some(texture) =
-            draw.cache
-                .stage_file(&runtime.pack_root, &ambient.image, draw.images)
+        let Some(texture) = draw
+            .cache
+            .stage_file(&runtime.pack_root, &ambient.image, draw.images)
         else {
             continue;
         };
@@ -295,8 +306,12 @@ pub(crate) fn sync_idle_loops(
     let Some(stage) = stage else {
         return;
     };
-    let reduce_motion = settings.as_deref().is_some_and(SettingsState::reduce_motion);
-    let delta_ms = time.as_deref().map_or(0.0, |time| time.delta_secs() * 1000.0);
+    let reduce_motion = settings
+        .as_deref()
+        .is_some_and(SettingsState::reduce_motion);
+    let delta_ms = time
+        .as_deref()
+        .map_or(0.0, |time| time.delta_secs() * 1000.0);
     let mut materials = assets.materials.as_deref_mut();
     for (entity, npc, mut transform, mut sprite, material, playback) in &mut sprites {
         let idle = stage.0.idle(&npc.npc_id);
@@ -343,7 +358,11 @@ pub(crate) fn sync_idle_loops(
                 if !reduce_motion {
                     playback.elapsed_ms += delta_ms;
                 }
-                let elapsed = if reduce_motion { 0.0 } else { playback.elapsed_ms };
+                let elapsed = if reduce_motion {
+                    0.0
+                } else {
+                    playback.elapsed_ms
+                };
                 let frame = loop_frame(motion, elapsed);
                 let current = *transform;
                 let base = if current == playback.written {
@@ -460,7 +479,10 @@ mod tests {
         let quarter = loop_frame(&motion, 250.0);
         assert!((quarter.x - 20.0).abs() < 1e-4, "{quarter:?}");
         let half = loop_frame(&motion, 500.0);
-        assert!((half.x - 40.0).abs() < 1e-4, "the second keyframe: {half:?}");
+        assert!(
+            (half.x - 40.0).abs() < 1e-4,
+            "the second keyframe: {half:?}"
+        );
         let three_quarters = loop_frame(&motion, 750.0);
         assert!(
             (three_quarters.x - 20.0).abs() < 1e-4,

@@ -3,10 +3,12 @@
 //! system so each file stays within the source-size budget.
 
 use bevy::prelude::*;
+use unmei_engine::motion::sample;
+use unmei_engine::stage::{BackgroundFrame, BackgroundStyle, Stage, Treatment};
 
+use super::backgrounds::BackgroundFade;
 use super::state::{BackgroundSprite, NpcSprite};
 use crate::presentation::stage::{BackgroundVignette, StageImages, StageMaterial, StageQuad};
-use unmei_engine::stage::{BackgroundFrame, BackgroundStyle, Stage, Treatment};
 
 /// The z the vignette overlay draws at: above the background's z = 0 and below
 /// every sprite layer's z = 1.
@@ -30,63 +32,69 @@ pub(super) fn remove_material(
     }
 }
 
-pub(super) fn despawn_backgrounds(
-    commands: &mut Commands,
-    draw: &mut Option<StageDraw>,
-    backgrounds: &Query<(Entity, Option<&MeshMaterial2d<StageMaterial>>), With<BackgroundSprite>>,
-    vignettes: &Query<&MeshMaterial2d<StageMaterial>, With<BackgroundVignette>>,
-) {
-    for (entity, material) in backgrounds {
-        remove_material(draw, material);
-        commands.entity(entity).despawn();
-    }
-    for material in vignettes {
-        remove_material(draw, Some(material));
-    }
-}
-
 pub(super) fn spawn_background(
     commands: &mut Commands,
     draw: &mut StageDraw,
     frame: BackgroundFrame,
     style: &BackgroundStyle,
     texture: Handle<Image>,
-) {
+    fade: Option<BackgroundFade>,
+) -> Entity {
+    let keyframe = fade
+        .as_ref()
+        .map_or(unmei_engine::motion::Keyframe::REST, |fade| {
+            sample(
+                &fade.track.keyframes,
+                fade.track.duration_ms,
+                fade.track.easing,
+                0.0,
+            )
+        });
+    let base_alpha = fade
+        .as_ref()
+        .map_or(style.treatment.tint.a, |fade| fade.base_alpha);
     let quad_mesh = draw.cache.quad(draw.meshes);
     let mut material = StageMaterial::new(texture.clone(), style.treatment);
+    material.tint = material.tint.with_alpha(base_alpha * keyframe.opacity);
     let mut quad = StageQuad::background(
         texture.clone(),
         style.fit,
         Vec2::new(frame.width, frame.height),
     );
-    let mut transform = Transform::from_xyz(frame.x, frame.y, frame.z());
+    let mut transform = Transform::from_xyz(frame.x + keyframe.x, frame.y + keyframe.y, frame.z())
+        .with_rotation(Quat::from_rotation_z(keyframe.rotation_deg.to_radians()));
     let size = draw.images.get(&texture).map(|image| image.size_f32());
     quad.apply(size, &mut transform, Some(&mut material));
+    transform.scale *= keyframe.scale;
     let material = draw.materials.add(material);
-    let background = commands
-        .spawn((
-            BackgroundSprite,
-            Mesh2d(quad_mesh.clone()),
-            MeshMaterial2d(material),
-            transform,
-            quad,
-        ))
-        .id();
+    let mut spawn = commands.spawn((
+        BackgroundSprite,
+        Mesh2d(quad_mesh.clone()),
+        MeshMaterial2d(material),
+        transform,
+        quad,
+    ));
+    if let Some(fade) = fade {
+        spawn.insert(fade);
+    }
+    let background = spawn.id();
     if style.treatment.vignette > 0.0 {
         let vignette_texture = draw.cache.vignette(draw.images);
+        let strength = style.treatment.vignette;
         let material = draw.materials.add(StageMaterial::vignette(
             vignette_texture,
-            style.treatment.vignette,
+            strength * keyframe.opacity,
         ));
         commands.entity(background).with_children(|parent| {
             parent.spawn((
-                BackgroundVignette,
+                BackgroundVignette { strength },
                 Mesh2d(quad_mesh),
                 MeshMaterial2d(material),
                 Transform::from_xyz(0.0, 0.0, VIGNETTE_Z),
             ));
         });
     }
+    background
 }
 
 /// Write the speaker-focus treatment and the active look into every drawn
@@ -103,7 +111,9 @@ pub(super) fn apply_sprite_focus(
         let Some(mut drawn) = materials.get_mut(&material.0) else {
             continue;
         };
-        let treatment = stage.sprite_treatment(&sprite.npc_id, speaking).combine(look);
+        let treatment = stage
+            .sprite_treatment(&sprite.npc_id, speaking)
+            .combine(look);
         drawn.tint = Color::srgba(
             treatment.tint.r,
             treatment.tint.g,

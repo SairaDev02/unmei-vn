@@ -179,6 +179,23 @@ fn material(app: &App, id: bevy::asset::AssetId<StageMaterial>) -> (f32, f32, f3
     (tint.red, tint.green, tint.blue, tint.alpha)
 }
 
+fn material_treatment(app: &App, id: bevy::asset::AssetId<StageMaterial>) -> [f32; 6] {
+    let asset = app
+        .world()
+        .resource::<Assets<StageMaterial>>()
+        .get(id)
+        .expect("the material");
+    let tint = asset.tint.to_srgba();
+    [
+        tint.red,
+        tint.green,
+        tint.blue,
+        tint.alpha,
+        asset.brightness,
+        asset.saturation,
+    ]
+}
+
 fn background_material(app: &mut App) -> (f32, f32, f32, f32) {
     let world = app.world_mut();
     let mut query = world
@@ -192,9 +209,26 @@ fn background_material(app: &mut App) -> (f32, f32, f32, f32) {
     material(app, id)
 }
 
+fn background_materials(app: &mut App) -> Vec<[f32; 6]> {
+    let world = app.world_mut();
+    let mut query = world
+        .query_filtered::<&MeshMaterial2d<StageMaterial>, With<crate::presentation::play::BackgroundSprite>>();
+    let ids: Vec<bevy::asset::AssetId<StageMaterial>> =
+        query.iter(world).map(|material| material.0.id()).collect();
+    let mut rows: Vec<[f32; 6]> = ids
+        .into_iter()
+        .map(|id| material_treatment(app, id))
+        .collect();
+    rows.sort_by(|left, right| left[4].total_cmp(&right[4]));
+    rows
+}
+
 fn sprite_material(app: &mut App, npc_id: &str) -> (f32, f32, f32, f32) {
     let world = app.world_mut();
-    let mut query = world.query::<(&crate::presentation::play::NpcSprite, &MeshMaterial2d<StageMaterial>)>();
+    let mut query = world.query::<(
+        &crate::presentation::play::NpcSprite,
+        &MeshMaterial2d<StageMaterial>,
+    )>();
     let id = query
         .iter(world)
         .find(|(sprite, _)| sprite.npc_id() == npc_id)
@@ -390,7 +424,10 @@ fn the_toggle_effects_switch_ambient_overlays_and_the_look() {
         "the look applies to the sprites: {sr} {sg} {sb}"
     );
     let (_, _, (_, _, vb, _)) = overlays(&mut app).remove(0);
-    assert!(close(vb, 0.8), "the look's tint applies to the overlay: {vb}");
+    assert!(
+        close(vb, 0.8),
+        "the look's tint applies to the overlay: {vb}"
+    );
 
     press_and_update(&mut app, KeyCode::Space);
     sync(&mut app);
@@ -426,6 +463,46 @@ fn toggle_fx_does_nothing_under_the_reference_stage() {
     assert!(overlays(&mut app).is_empty());
 }
 
+/// Spec §6, §8: while a background transition runs, the look is applied on
+/// top of each background's own treatment on both the old and the new quad.
+#[test]
+fn a_look_applies_to_both_quads_during_a_background_transition() {
+    let stage = stage_ron(&format!(
+        "{LOOKS}\n    transitions: {{\n        \"fade\": (\n            from: (duration_ms: 400, easing: \"linear\", keyframes: [(opacity: 1.0), (opacity: 0.0)]),\n            to: (duration_ms: 400, easing: \"linear\", keyframes: [(opacity: 0.0), (opacity: 1.0)]),\n        ),\n    }},\n    default_transition: \"fade\",\n    backgrounds: {{\n        \"night\": (brightness: 0.5),\n    }},"
+    ));
+    let scene = "bg school_gate\nsprite ace neutral\nNarrator: One.\nfx sepia_on\nNarrator: Two.\nbg night\nNarrator: Three.\n";
+    let dir = loops_pack(Some(&stage), scene, None);
+    let mut app = loops_app(&dir);
+    sync(&mut app);
+    press_and_update(&mut app, KeyCode::Space);
+    sync(&mut app);
+    assert_eq!(staging_look(&app).as_deref(), Some("sepia"));
+    press_and_update(&mut app, KeyCode::Space);
+    sync(&mut app);
+    let shown = background_materials(&mut app);
+    assert_eq!(
+        shown.len(),
+        2,
+        "the old and new background quads draw during the transition: {shown:?}"
+    );
+    for row in &shown {
+        let [r, g, b, _, _, saturation] = *row;
+        assert!(
+            close(r, 1.0) && close(g, 0.9) && close(b, 0.8),
+            "both quads draw the look's tint: {shown:?}"
+        );
+        assert!(close(saturation, 0.4), "the look's saturation: {shown:?}");
+    }
+    assert!(
+        close(shown[0][4], 0.4),
+        "the new background's own brightness combines with the look: {shown:?}"
+    );
+    assert!(
+        close(shown[1][4], 0.8),
+        "the old background's own brightness combines with the look: {shown:?}"
+    );
+}
+
 /// Spec §9: an ambient a background lists runs while that background shows,
 /// without any `fx` toggle and without entering the toggled set.
 #[test]
@@ -439,7 +516,10 @@ fn a_backgrounds_ambient_list_runs_while_it_shows() {
     sync(&mut app);
     let drawn = overlays(&mut app);
     assert_eq!(
-        drawn.iter().map(|(name, ..)| name.as_str()).collect::<Vec<_>>(),
+        drawn
+            .iter()
+            .map(|(name, ..)| name.as_str())
+            .collect::<Vec<_>>(),
         ["ember"],
         "the background's ambient runs with no fx"
     );
@@ -449,7 +529,10 @@ fn a_backgrounds_ambient_list_runs_while_it_shows() {
     sync(&mut app);
     let drawn = overlays(&mut app);
     assert_eq!(
-        drawn.iter().map(|(name, ..)| name.as_str()).collect::<Vec<_>>(),
+        drawn
+            .iter()
+            .map(|(name, ..)| name.as_str())
+            .collect::<Vec<_>>(),
         ["rain"],
         "the next background swaps its listed ambients"
     );
@@ -494,7 +577,10 @@ fn ambient_and_idle_loops_keep_running_under_skip_and_the_presentation_pause() {
     );
     let (_, transform, (_, _, _, alpha)) = overlays(&mut app).remove(0);
     assert!(close(transform.translation.x, 20.0), "{transform:?}");
-    assert!(close(alpha, 0.75), "text skip keeps the ambient running: {alpha}");
+    assert!(
+        close(alpha, 0.75),
+        "text skip keeps the ambient running: {alpha}"
+    );
     app.world_mut().resource_mut::<SkipState>().disarm();
 
     {
@@ -510,7 +596,10 @@ fn ambient_and_idle_loops_keep_running_under_skip_and_the_presentation_pause() {
     );
     let (_, transform, (_, _, _, alpha)) = overlays(&mut app).remove(0);
     assert!(close(transform.translation.x, 10.0), "{transform:?}");
-    assert!(close(alpha, 0.875), "the pause keeps the ambient running: {alpha}");
+    assert!(
+        close(alpha, 0.875),
+        "the pause keeps the ambient running: {alpha}"
+    );
 }
 
 /// Spec §10, rule 19: with Reduce motion on (`play.reduce_motion`), ambient

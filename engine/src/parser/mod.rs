@@ -25,7 +25,7 @@ use std::collections::HashMap;
 use crate::content::{Line, Scene};
 use crate::finding::{rules, Finding};
 
-use self::commands::{parse_condition, parse_decide, parse_set, parse_sprite};
+use self::commands::{parse_bg, parse_condition, parse_decide, parse_set, parse_sprite};
 use self::flow::FlowBlocks;
 use self::syntax::{check_label, validate_interpolation};
 
@@ -92,8 +92,15 @@ impl<'a> Parser<'a> {
                     continue;
                 }
                 "bg" => {
-                    check_id(rest, "background id").map_err(|m| self.err(line_no, m))?;
-                    Some(Line::Bg(rest.to_string()))
+                    let (id, transition) = parse_bg(rest).map_err(|m| self.err(line_no, m))?;
+                    check_id(id, "background id").map_err(|m| self.err(line_no, m))?;
+                    if let Some(name) = transition {
+                        check_id(name, "transition name").map_err(|m| self.err(line_no, m))?;
+                    }
+                    Some(Line::Bg {
+                        id: id.to_string(),
+                        transition: transition.map(str::to_string),
+                    })
                 }
                 "sprite" => {
                     let (npc_id, pose, position) =
@@ -266,7 +273,13 @@ mod tests {
             "bg school_gate\nsprite ace neutral\nhide ace\nhide all\nplay music_morning\nstop music_morning\n",
         )
         .unwrap();
-        assert_eq!(scene.lines[0], Line::Bg("school_gate".into()));
+        assert_eq!(
+            scene.lines[0],
+            Line::Bg {
+                id: "school_gate".into(),
+                transition: None,
+            }
+        );
         assert_eq!(
             scene.lines[1],
             Line::Sprite {
@@ -294,6 +307,33 @@ mod tests {
                     position: Some(position),
                 }
             );
+        }
+    }
+
+    #[test]
+    fn bg_with_a_transition_parses() {
+        let scene = parse("bg school_gate with fade\n").unwrap();
+        assert_eq!(
+            scene.lines[0],
+            Line::Bg {
+                id: "school_gate".into(),
+                transition: Some("fade".into()),
+            }
+        );
+    }
+
+    #[test]
+    fn a_malformed_bg_transition_is_pack_scene_syntax() {
+        for text in [
+            "bg school_gate with\n",
+            "bg school_gate with Fade\n",
+            "bg school_gate with fade slow\n",
+            "bg school_gate fade\n",
+            "bg school_gate with fade-with-dash\n",
+            "bg\n",
+        ] {
+            let err = parse(text).unwrap_err();
+            assert_eq!(err.rule, rules::PACK_SCENE_SYNTAX, "{text:?}: {err}");
         }
     }
 

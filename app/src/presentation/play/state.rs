@@ -3,7 +3,7 @@
 
 use bevy::prelude::*;
 use std::collections::BTreeMap;
-use unmei_engine::runner::Wait;
+use unmei_engine::runner::{StageCommand, Wait};
 use unmei_engine::stage::Placement;
 
 use super::tracks::SpriteAnimation;
@@ -16,6 +16,43 @@ pub(crate) struct ErrorScreen;
 
 #[derive(Component)]
 pub(crate) struct BackgroundSprite;
+
+/// What a `bg` line asked the play surface to play as the background changes:
+/// the transition its `with` named, or `None` for a plain cut (stage plugin
+/// spec §8). A transition is a playback cue, never saved state.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct BackgroundRequest {
+    pub(crate) transition: Option<String>,
+}
+
+/// The last `bg` request the core applied, waiting for the play surface's next
+/// staging sync to play it once and drop it.
+#[derive(Resource, Default, Debug)]
+pub(crate) struct BackgroundCue {
+    pending: Option<BackgroundRequest>,
+}
+
+impl BackgroundCue {
+    /// Record the transition each `bg` line in `staged` asks for; the last one
+    /// wins because it is the background the sync ends up drawing.
+    pub(crate) fn record(&mut self, staged: &[StageCommand]) {
+        for command in staged {
+            if let StageCommand::Bg { transition, .. } = command {
+                self.pending = Some(BackgroundRequest {
+                    transition: transition.clone(),
+                });
+            }
+        }
+    }
+
+    pub(super) fn take(&mut self) -> Option<BackgroundRequest> {
+        self.pending.take()
+    }
+
+    pub(super) fn clear(&mut self) {
+        self.pending = None;
+    }
+}
 
 #[derive(Component)]
 pub(crate) struct NpcSprite {

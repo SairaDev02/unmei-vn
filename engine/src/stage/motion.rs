@@ -436,7 +436,12 @@ fn check_duration(path: &str, duration_ms: u32, file: &str, findings: &mut Vec<F
     }
 }
 
-pub(super) fn number(value: ron::Value, path: &str, file: &str, findings: &mut Vec<Finding>) -> Option<f64> {
+pub(super) fn number(
+    value: ron::Value,
+    path: &str,
+    file: &str,
+    findings: &mut Vec<Finding>,
+) -> Option<f64> {
     match value {
         ron::Value::Number(number) => {
             let number = number.into_f64();

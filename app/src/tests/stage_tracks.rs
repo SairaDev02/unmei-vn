@@ -25,6 +25,7 @@ fn stage_with(tracks: Tracks) -> Stage {
         npcs: reference.npcs,
         backgrounds: reference.backgrounds,
         tracks,
+        transitions: reference.transitions,
         focus: reference.focus,
         effects: reference.effects,
         looks: reference.looks,
@@ -158,6 +159,8 @@ fn preload_sprite_images(app: &mut App) {
         "sprites/ace/neutral.png",
         "sprites/ace/happy.png",
         "sprites/mira/neutral.png",
+        "backgrounds/school_gate.png",
+        "backgrounds/hall.png",
     ];
     let handles: Vec<Handle<Image>> = {
         let server = app.world().resource::<AssetServer>();
@@ -903,4 +906,496 @@ fn track_pose_composes_with_focus_treatment_and_placement_flip_on_material_quads
     assert!((other.rotation_deg - 45.0).abs() < 1e-3, "{other:?}");
     assert!((other.alpha - 0.5).abs() < 1e-4, "{other:?}");
     assert_eq!(material(&mut app, "mira"), (true, 0.5, 0.25, 0.5));
+}
+
+const POSITIONS_AND_AUTO: &str = r#"
+    positions: {
+        "far_left": (x: -480.0, y: -120.0, scale: 1.0, layer: 0),
+        "left": (x: -240.0, y: -120.0, scale: 1.0, layer: 0),
+        "center": (x: 0.0, y: -120.0, scale: 1.0, layer: 0),
+        "right": (x: 240.0, y: -120.0, scale: 1.0, layer: 0),
+        "far_right": (x: 480.0, y: -120.0, scale: 1.0, layer: 0),
+    },
+    auto: (spacing: 240.0, y: -120.0, scale: 1.0, layer: 0),
+"#;
+
+fn stage_from_body(body: &str) -> Stage {
+    let text = format!("(\n    format_version: 1,\n{POSITIONS_AND_AUTO}\n{body}\n)\n");
+    let outcome = unmei_engine::stage::load_from(&unmei_engine::stage::MemorySource::from_text(
+        &unmei_engine::stage::FOLDER,
+        &[("stage.ron", text.as_str())],
+    ));
+    assert!(
+        outcome.findings().is_empty(),
+        "the test stage loads: {:?}",
+        outcome.findings()
+    );
+    outcome.stage().expect("the stage loads").clone()
+}
+
+const FADE_TRANSITION: &str = r#"
+    transitions: {
+        "fade": (
+            from: (duration_ms: 400, easing: "linear", keyframes: [(opacity: 1.0), (opacity: 0.0)]),
+            to: (duration_ms: 400, easing: "linear", keyframes: [(opacity: 0.0), (opacity: 1.0)]),
+        ),
+        "slide": (
+            from: (duration_ms: 400, easing: "linear", keyframes: [(opacity: 1.0, x: 0.0), (opacity: 0.0, x: -100.0)]),
+            to: (duration_ms: 400, easing: "linear", keyframes: [(opacity: 0.0, x: 100.0), (opacity: 1.0, x: 0.0)]),
+        ),
+    },
+    default_transition: "fade",
+"#;
+
+fn fade_stage() -> Stage {
+    stage_from_body(FADE_TRANSITION)
+}
+
+fn transition_app(stage: Stage, staging: StagingState) -> App {
+    let loaded = load_pack(&demo_pack_root()).expect("the demo pack loads");
+    let root = demo_pack_root();
+    let mut app = App::new();
+    app.add_plugins(MinimalPlugins)
+        .add_plugins(AssetPlugin {
+            file_path: root.join("assets").to_string_lossy().into_owned(),
+            ..default()
+        })
+        .init_asset::<Image>()
+        .init_asset::<Mesh>()
+        .init_asset::<crate::presentation::stage::StageMaterial>()
+        .init_resource::<crate::presentation::stage::StageImages>()
+        .init_asset::<bevy_kira_audio::AudioSource>()
+        .insert_resource(Runtime {
+            runner: ScriptRunner::new(loaded.pack),
+            staging,
+            pack_root: root.clone(),
+            asset_root: root.join("assets"),
+        })
+        .init_resource::<MenuState>()
+        .init_resource::<AppliedVisuals>()
+        .init_resource::<AppliedAudio>()
+        .init_resource::<AppliedUi>()
+        .init_resource::<AssetWatch>()
+        .init_resource::<StageTrackRequests>()
+        .init_resource::<SkipState>()
+        .init_resource::<crate::presentation::play::BackgroundCue>()
+        .insert_resource(SettingsState::new(root, Settings::default()))
+        .insert_resource(StageLook(stage));
+    preload_sprite_images(&mut app);
+    app
+}
+
+fn change_background(app: &mut App, id: &str, transition: Option<&str>) {
+    let command = unmei_engine::runner::StageCommand::Bg {
+        id: id.to_string(),
+        transition: transition.map(str::to_string),
+    };
+    app.world_mut()
+        .run_system_once(
+            move |mut runtime: ResMut<Runtime>,
+                  mut cue: ResMut<crate::presentation::play::BackgroundCue>,
+                  stage: Option<Res<StageLook>>| {
+                let reference = Stage::reference();
+                let stage = stage.as_deref().map_or(&reference, |look| &look.0);
+                crate::core::apply_staged(
+                    &mut runtime,
+                    stage,
+                    &mut cue,
+                    None,
+                    std::slice::from_ref(&command),
+                );
+            },
+        )
+        .expect("the staged background applies");
+}
+
+#[derive(Clone, Debug, PartialEq)]
+struct DrawnBackground {
+    image: AssetId<Image>,
+    fit: unmei_engine::stage::Fit,
+    alpha: f32,
+    x: f32,
+    y: f32,
+    brightness: f32,
+    vignette: Option<f32>,
+}
+
+fn backgrounds_shown(app: &mut App) -> Vec<DrawnBackground> {
+    let rows = {
+        let world = app.world_mut();
+        let mut query = world.query_filtered::<(
+            Entity,
+            &Transform,
+            &crate::presentation::stage::StageQuad,
+            &MeshMaterial2d<crate::presentation::stage::StageMaterial>,
+        ), With<crate::presentation::play::BackgroundSprite>>();
+        query
+            .iter(world)
+            .map(|(entity, transform, quad, material)| {
+                let fit = match quad.kind {
+                    crate::presentation::stage::QuadKind::Background { fit, .. } => fit,
+                    crate::presentation::stage::QuadKind::Sprite { .. } => {
+                        panic!("a background quad")
+                    }
+                };
+                (
+                    entity,
+                    quad.image.id(),
+                    fit,
+                    transform.translation.x,
+                    transform.translation.y,
+                    material.0.id(),
+                )
+            })
+            .collect::<Vec<_>>()
+    };
+    let vignettes = {
+        let world = app.world_mut();
+        let mut query = world.query::<(
+            &ChildOf,
+            &MeshMaterial2d<crate::presentation::stage::StageMaterial>,
+        )>();
+        query
+            .iter(world)
+            .map(|(child, material)| (child.parent(), material.0.id()))
+            .collect::<Vec<_>>()
+    };
+    let world = app.world_mut();
+    let materials = world.resource::<Assets<crate::presentation::stage::StageMaterial>>();
+    rows.into_iter()
+        .map(|(entity, image, fit, x, y, material_id)| {
+            let material = materials.get(material_id).expect("the background material");
+            let vignette = vignettes
+                .iter()
+                .find(|(parent, _)| *parent == entity)
+                .map(|(_, id)| {
+                    materials
+                        .get(*id)
+                        .expect("the vignette material")
+                        .tint
+                        .alpha()
+                });
+            DrawnBackground {
+                image,
+                fit,
+                alpha: material.tint.alpha(),
+                x,
+                y,
+                brightness: material.brightness,
+                vignette,
+            }
+        })
+        .collect()
+}
+
+fn split_transition(
+    shown: &[DrawnBackground],
+    old: AssetId<Image>,
+) -> (&DrawnBackground, &DrawnBackground) {
+    let outgoing = shown
+        .iter()
+        .find(|bg| bg.image == old)
+        .unwrap_or_else(|| panic!("the old quad: {shown:?}"));
+    let incoming = shown
+        .iter()
+        .find(|bg| bg.image != old)
+        .unwrap_or_else(|| panic!("the new quad: {shown:?}"));
+    (outgoing, incoming)
+}
+
+fn two_background_staging() -> StagingState {
+    staging(Some("school_gate"), &[], &[])
+}
+
+#[test]
+fn the_default_transition_plays_and_the_old_background_is_removed_at_its_end() {
+    let stage = stage_from_body(&format!(
+        "{FADE_TRANSITION}\n    backgrounds: {{\n        \"school_gate\": (fit: \"cover\", vignette: 0.5, brightness: 0.8),\n        \"hall\": (fit: \"contain\", vignette: 1.0, brightness: 0.6),\n    }},"
+    ));
+    let mut app = transition_app(stage, two_background_staging());
+    sync(&mut app);
+    let steady = backgrounds_shown(&mut app);
+    assert_eq!(steady.len(), 1);
+    assert_eq!(steady[0].alpha, 1.0);
+    let gate_image = steady[0].image;
+    assert_eq!(steady[0].fit, unmei_engine::stage::Fit::Cover);
+
+    change_background(&mut app, "hall", None);
+    sync(&mut app);
+    let started = backgrounds_shown(&mut app);
+    assert_eq!(started.len(), 2, "the old quad stays during the transition");
+    let (old, new) = split_transition(&started, gate_image);
+    let hall_image = new.image;
+    assert_eq!(old.alpha, 1.0);
+    assert_eq!(new.alpha, 0.0);
+    assert_eq!(old.fit, unmei_engine::stage::Fit::Cover);
+    assert_eq!(new.fit, unmei_engine::stage::Fit::Contain);
+    assert_eq!(old.brightness, 0.8);
+    assert_eq!(new.brightness, 0.6);
+    assert_eq!(old.vignette, Some(0.5));
+    assert_eq!(new.vignette, Some(0.0));
+
+    advance(&mut app, 0.2);
+    let middle = backgrounds_shown(&mut app);
+    assert_eq!(middle.len(), 2);
+    let (old, new) = split_transition(&middle, gate_image);
+    assert!((old.alpha - 0.5).abs() < 1e-4, "{old:?}");
+    assert!((new.alpha - 0.5).abs() < 1e-4, "{new:?}");
+    assert!((old.vignette.unwrap() - 0.25).abs() < 1e-4, "{old:?}");
+    assert!((new.vignette.unwrap() - 0.5).abs() < 1e-4, "{new:?}");
+
+    advance(&mut app, 0.2);
+    let ended = backgrounds_shown(&mut app);
+    assert_eq!(
+        ended.len(),
+        1,
+        "the old background quad is removed at the end"
+    );
+    assert_eq!(ended[0].image, hall_image);
+    assert!((ended[0].alpha - 1.0).abs() < 1e-4, "{ended:?}");
+    assert_eq!(ended[0].fit, unmei_engine::stage::Fit::Contain);
+    assert!((ended[0].vignette.unwrap() - 1.0).abs() < 1e-4, "{ended:?}");
+}
+
+#[test]
+fn a_with_name_picks_that_transition_over_the_default() {
+    let mut app = transition_app(fade_stage(), two_background_staging());
+    sync(&mut app);
+    let gate_image = backgrounds_shown(&mut app)[0].image;
+
+    change_background(&mut app, "hall", Some("slide"));
+    sync(&mut app);
+    let started = backgrounds_shown(&mut app);
+    let (old, new) = split_transition(&started, gate_image);
+    let hall_image = new.image;
+    assert_eq!((old.x, old.alpha), (0.0, 1.0));
+    assert_eq!((new.x, new.alpha), (100.0, 0.0));
+
+    advance(&mut app, 0.2);
+    let middle = backgrounds_shown(&mut app);
+    let (old, new) = split_transition(&middle, gate_image);
+    assert!((old.x - (-50.0)).abs() < 1e-4, "{old:?}");
+    assert!((old.alpha - 0.5).abs() < 1e-4, "{old:?}");
+    assert!((new.x - 50.0).abs() < 1e-4, "{new:?}");
+    assert!((new.alpha - 0.5).abs() < 1e-4, "{new:?}");
+
+    advance(&mut app, 0.2);
+    let ended = backgrounds_shown(&mut app);
+    assert_eq!(ended.len(), 1);
+    assert_eq!(ended[0].image, hall_image);
+    assert_eq!((ended[0].x, ended[0].alpha), (0.0, 1.0));
+}
+
+#[test]
+fn an_unknown_transition_name_cuts_the_background_instantly() {
+    let mut app = transition_app(fade_stage(), two_background_staging());
+    sync(&mut app);
+    let gate_image = backgrounds_shown(&mut app)[0].image;
+
+    change_background(&mut app, "hall", Some("nope"));
+    sync(&mut app);
+    let shown = backgrounds_shown(&mut app);
+    assert_eq!(
+        shown.len(),
+        1,
+        "an unknown name cuts like the reference stage"
+    );
+    assert_ne!(shown[0].image, gate_image);
+    assert_eq!(shown[0].alpha, 1.0);
+}
+
+#[test]
+fn the_reference_stage_cuts_every_background_change() {
+    let mut app = transition_app(Stage::reference(), two_background_staging());
+    sync(&mut app);
+    let gate_image = backgrounds_shown(&mut app)[0].image;
+
+    change_background(&mut app, "hall", None);
+    sync(&mut app);
+    let shown = backgrounds_shown(&mut app);
+    assert_eq!(shown.len(), 1);
+    assert_ne!(shown[0].image, gate_image);
+    assert_eq!(shown[0].alpha, 1.0);
+    let hall_image = shown[0].image;
+
+    change_background(&mut app, "school_gate", Some("fade"));
+    sync(&mut app);
+    let shown = backgrounds_shown(&mut app);
+    assert_eq!(shown.len(), 1);
+    assert_ne!(shown[0].image, hall_image);
+    assert_eq!(shown[0].alpha, 1.0);
+}
+
+#[test]
+fn reduce_motion_cuts_a_background_transition_to_its_end() {
+    let mut app = transition_app(fade_stage(), two_background_staging());
+    sync(&mut app);
+    let gate_image = backgrounds_shown(&mut app)[0].image;
+    app.world_mut()
+        .resource_mut::<SettingsState>()
+        .toggle_reduce_motion();
+
+    change_background(&mut app, "hall", None);
+    sync(&mut app);
+    let shown = backgrounds_shown(&mut app);
+    assert_eq!(shown.len(), 1, "Reduce motion starts no transition");
+    assert_ne!(shown[0].image, gate_image);
+    assert_eq!(shown[0].alpha, 1.0);
+
+    app.world_mut()
+        .resource_mut::<SettingsState>()
+        .toggle_reduce_motion();
+    change_background(&mut app, "school_gate", None);
+    sync(&mut app);
+    assert_eq!(backgrounds_shown(&mut app).len(), 2, "the transition runs");
+
+    app.world_mut()
+        .resource_mut::<SettingsState>()
+        .toggle_reduce_motion();
+    sync(&mut app);
+    let cut = backgrounds_shown(&mut app);
+    assert_eq!(cut.len(), 1, "turning Reduce motion on cuts to the end");
+    assert_eq!(cut[0].alpha, 1.0);
+}
+
+#[test]
+fn skip_cuts_a_running_background_transition_to_its_end() {
+    let mut app = transition_app(fade_stage(), two_background_staging());
+    sync(&mut app);
+    let gate_image = backgrounds_shown(&mut app)[0].image;
+
+    change_background(&mut app, "hall", None);
+    sync(&mut app);
+    advance(&mut app, 0.1);
+    assert_eq!(backgrounds_shown(&mut app).len(), 2);
+
+    app.world_mut().resource_mut::<SkipState>().engage();
+    sync(&mut app);
+    let cut = backgrounds_shown(&mut app);
+    assert_eq!(cut.len(), 1);
+    assert_ne!(cut[0].image, gate_image);
+    assert_eq!(cut[0].alpha, 1.0);
+}
+
+#[test]
+fn a_load_and_a_title_rebuild_show_the_new_background_without_replaying_the_transition() {
+    let mut app = transition_app(fade_stage(), two_background_staging());
+    sync(&mut app);
+    let gate_image = backgrounds_shown(&mut app)[0].image;
+
+    change_background(&mut app, "hall", None);
+    sync(&mut app);
+    advance(&mut app, 0.2);
+    let running = backgrounds_shown(&mut app);
+    assert_eq!(running.len(), 2);
+    let (_, new) = split_transition(&running, gate_image);
+    let hall_image = new.image;
+
+    app.world_mut()
+        .run_system_once(
+            |mut audio: ResMut<AppliedAudio>,
+             mut visuals: ResMut<AppliedVisuals>,
+             mut ui: ResMut<AppliedUi>| {
+                request_replay(&mut audio, &mut visuals, &mut ui);
+            },
+        )
+        .expect("the replay request runs");
+    sync(&mut app);
+    let loaded = backgrounds_shown(&mut app);
+    assert_eq!(loaded.len(), 1, "a load shows the end state");
+    assert_eq!((loaded[0].image, loaded[0].alpha), (hall_image, 1.0));
+    advance(&mut app, 0.2);
+    assert_eq!(backgrounds_shown(&mut app)[0].alpha, 1.0);
+
+    {
+        let mut menu = app.world_mut().resource_mut::<MenuState>();
+        menu.open = true;
+        menu.view = MenuView::Title;
+    }
+    sync(&mut app);
+    assert_eq!(
+        backgrounds_shown(&mut app).len(),
+        0,
+        "the title hides the world"
+    );
+    {
+        let mut menu = app.world_mut().resource_mut::<MenuState>();
+        menu.open = false;
+        menu.view = MenuView::Slots;
+    }
+    sync(&mut app);
+    let rebuilt = backgrounds_shown(&mut app);
+    assert_eq!(rebuilt.len(), 1, "returning to play draws the end state");
+    assert_eq!((rebuilt[0].image, rebuilt[0].alpha), (hall_image, 1.0));
+    advance(&mut app, 0.2);
+    assert_eq!(
+        backgrounds_shown(&mut app)[0].alpha,
+        1.0,
+        "no transition replays on a rebuild"
+    );
+}
+
+const TRANSITION_SCRIPT: &str = "bg school_gate\nNarrator: First line.\nbg hall with fade\nNarrator: Second line.\nNarrator: Third line.\n";
+
+fn transition_script_app(stage: Stage) -> (App, tempfile::TempDir) {
+    let dir = temp_pack();
+    let root = dir.path().join("pack");
+    std::fs::write(root.join("scenes/first_meeting.unmei"), TRANSITION_SCRIPT).unwrap();
+    std::fs::copy(
+        root.join("assets/backgrounds/school_gate.png"),
+        root.join("assets/backgrounds/hall.png"),
+    )
+    .unwrap();
+    let mut app = App::new();
+    app.add_plugins(MinimalPlugins)
+        .insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
+            Duration::ZERO,
+        ))
+        .add_plugins(AssetPlugin {
+            file_path: root.join("assets").to_string_lossy().into_owned(),
+            ..default()
+        })
+        .init_asset::<Image>()
+        .init_asset::<Mesh>()
+        .init_asset::<crate::presentation::stage::StageMaterial>()
+        .init_resource::<crate::presentation::stage::StageImages>()
+        .init_resource::<ButtonInput<KeyCode>>()
+        .init_resource::<ButtonInput<MouseButton>>()
+        .init_resource::<AssetWatch>()
+        .insert_resource(RuntimeConfig::new(root, None).with_dev_mode(true))
+        .add_plugins(RuntimeCorePlugin);
+    app.update();
+    preload_sprite_images(&mut app);
+    enter_play(&mut app);
+    app.world_mut().resource_mut::<StageLook>().0 = stage;
+    (app, dir)
+}
+
+#[test]
+fn a_key_press_finishes_a_background_transition_at_once_and_advances() {
+    let (mut app, _dir) = transition_script_app(fade_stage());
+    sync(&mut app);
+    let parked = wait(&app);
+    assert!(matches!(parked, Some(Wait::Say { .. })));
+    let gate_image = backgrounds_shown(&mut app)[0].image;
+
+    press_and_update(&mut app, KeyCode::Space);
+    sync(&mut app);
+    let started = backgrounds_shown(&mut app);
+    assert_eq!(
+        started.len(),
+        2,
+        "the script's `bg hall with fade` starts the transition"
+    );
+    let (old, new) = split_transition(&started, gate_image);
+    let hall_image = new.image;
+    assert_eq!(old.alpha, 1.0);
+    assert_eq!(new.alpha, 0.0);
+
+    press_and_update(&mut app, KeyCode::Space);
+    sync(&mut app);
+    assert_ne!(wait(&app), parked, "the press advances as today");
+    let cut = backgrounds_shown(&mut app);
+    assert_eq!(cut.len(), 1, "the press finishes the transition at once");
+    assert_eq!((cut[0].image, cut[0].alpha), (hall_image, 1.0));
 }

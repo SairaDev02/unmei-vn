@@ -102,7 +102,7 @@ pub fn fx_findings(pack: &Pack, stage: Option<&Stage>) -> Vec<Finding> {
                         },
                     }
                 }
-                Line::Bg(_)
+                Line::Bg { .. }
                 | Line::Play(_)
                 | Line::Stop(_)
                 | Line::Set { .. }

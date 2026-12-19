@@ -188,9 +188,10 @@ impl Expectation {
 /// effect the plugin defines and `stage-fx-unknown-no-stage` names one in a
 /// pack with no `stage/` folder; `stage-fx-target` gives a `stage` effect an
 /// NPC argument, a `sprite` effect none, and a `sprite` effect two, while
-/// `stage-fx-target-off-stage`
-/// targets a sprite that is not on stage in the straight run that holds it
-/// (stage plugin spec §8, §13).
+/// `stage-fx-target-off-stage` targets a sprite that is not on stage in the
+/// straight run that holds it (stage plugin spec §8, §13).
+/// `stage-transition-unknown` scripts `bg gate with slow` while its stage
+/// plugin defines only `fade` (stage plugin spec §8, §13).
 const EXPECTATIONS: &[Expectation] = &[
     Expectation {
         pack: "demo",
@@ -653,6 +654,12 @@ const EXPECTATIONS: &[Expectation] = &[
         errors: 0,
         warnings: 1,
         findings: &[("scenes/main.unmei", "stage.fx.target")],
+    },
+    Expectation {
+        pack: "stage-transition-unknown",
+        errors: 1,
+        warnings: 0,
+        findings: &[("scenes/main.unmei", "stage.transition.unknown")],
     },
 ];
 
@@ -1162,6 +1169,7 @@ fn two_runs_over_the_same_pack_give_byte_identical_json() {
         "stage-fx-unknown-no-stage",
         "stage-fx-target",
         "stage-fx-target-off-stage",
+        "stage-transition-unknown",
     ] {
         let pack = pack(name);
         let first = check_json(&pack);

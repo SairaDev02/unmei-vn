@@ -99,7 +99,10 @@ fn stage_and_sprite_effects_parse_with_the_shared_keyframe_fields() {
     assert_eq!(shake.kind, EffectKind::Stage);
     assert_eq!(shake.color, None);
     assert_eq!(shake.track.as_ref().expect("a track").duration_ms, 400);
-    assert_eq!(shake.track.as_ref().expect("a track").easing, Easing::Linear);
+    assert_eq!(
+        shake.track.as_ref().expect("a track").easing,
+        Easing::Linear
+    );
     assert_eq!(
         shake.track.as_ref().expect("a track").keyframes,
         [
@@ -119,10 +122,16 @@ fn stage_and_sprite_effects_parse_with_the_shared_keyframe_fields() {
     assert_eq!(flash.kind, EffectKind::Stage);
     let color = flash.color.expect("the colour layer is selected");
     assert_eq!((color.r, color.g, color.b, color.a), (1.0, 1.0, 1.0, 0.8));
-    assert_eq!(flash.track.as_ref().expect("a track").easing, Easing::EaseInOut);
+    assert_eq!(
+        flash.track.as_ref().expect("a track").easing,
+        Easing::EaseInOut
+    );
     let punch = stage.effects.get("punch").expect("punch is defined");
     assert_eq!(punch.kind, EffectKind::Sprite);
-    assert_eq!(punch.track.as_ref().expect("a track").keyframes[0].scale, 1.1);
+    assert_eq!(
+        punch.track.as_ref().expect("a track").keyframes[0].scale,
+        1.1
+    );
     assert_eq!(stage.effects.len(), 3);
     assert_eq!(stage.effects.ids().count(), 3);
     assert_eq!(stage.effects.iter().count(), 3);
@@ -581,7 +590,10 @@ fn the_toggle_effects_change_the_saved_ambient_set_and_active_look() {
     assert_eq!(staging.look, None);
 
     let mut reference = StagingState::default();
-    reference.apply_with(&unmei_engine::stage::Stage::reference(), &[cue("rain_on", vec![])]);
+    reference.apply_with(
+        &unmei_engine::stage::Stage::reference(),
+        &[cue("rain_on", vec![])],
+    );
     assert_eq!(
         reference,
         StagingState::default(),
