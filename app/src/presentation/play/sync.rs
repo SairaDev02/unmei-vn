@@ -54,7 +54,7 @@ pub(crate) fn sync_staging_visuals(
         return;
     }
 
-    let stage = stage.map_or(Stage::reference(), |look| look.0);
+    let stage = stage.map_or_else(Stage::reference, |look| look.0.clone());
     let want_bg = runtime.staging.background.clone();
     if applied.force || applied.bg != want_bg {
         for entity in &backgrounds {
@@ -101,7 +101,7 @@ pub(crate) fn sync_staging_visuals(
                 sprite_asset_path(&preview.npc_id, &preview.pose),
             ) {
                 for position in Position::ALL {
-                    let placement = stage.placement(position);
+                    let placement = stage.placed(&preview.npc_id, position);
                     commands.spawn((
                         NpcSprite {
                             npc_id: preview.npc_id.clone(),
@@ -137,7 +137,7 @@ pub(crate) fn sync_staging_visuals(
                 .iter()
                 .map(|(npc_id, pose)| {
                     let placement = match positioned(npc_id) {
-                        Some(position) => stage.placement(position),
+                        Some(position) => stage.placed(npc_id, position),
                         None => {
                             let placement = stage.arranged(unplaced_index, unplaced);
                             unplaced_index += 1;

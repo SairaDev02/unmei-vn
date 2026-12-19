@@ -37,10 +37,12 @@ use crate::launch::Format;
 pub fn run(pack_root: &Path, format: Format) -> u8 {
     let mut findings = Vec::new();
     let mut plugin: Option<unmei_engine::ui::PluginOutcome> = None;
+    let mut stage_outcome: Option<unmei_engine::stage::StageOutcome> = None;
     let pack = match unmei_engine::load_pack(pack_root) {
         Ok(loaded) => {
             findings.extend(loaded.warnings);
             findings.extend_from_slice(loaded.stage.findings());
+            stage_outcome = Some(loaded.stage);
             plugin = Some(loaded.plugin);
             Some(loaded.pack)
         }
@@ -65,6 +67,12 @@ pub fn run(pack_root: &Path, format: Format) -> u8 {
     if let Some(pack) = pack.as_ref() {
         findings.extend(unmei_engine::flow::findings(pack));
         findings.extend(unmei_engine::stage::position_findings(pack));
+        if let Some(stage) = stage_outcome
+            .as_ref()
+            .and_then(unmei_engine::stage::StageOutcome::stage)
+        {
+            findings.extend(unmei_engine::stage::npc_findings(stage, pack));
+        }
         // §5: the engine lists every asset the pack's files reference and
         // reports the ones that are not there; the player decodes the rest.
         findings.extend(pack.missing_asset_findings());

@@ -17,6 +17,7 @@ use crate::finding::{rules, Finding, Location};
 use crate::plugin_folder::Source;
 
 use super::description::{AutoArrangement, BackgroundFrame, Placement, Position, Positions, Stage};
+use super::npcs::RawNpcEntry;
 use super::FOLDER;
 
 /// The stage file, relative to the plugin folder.
@@ -45,6 +46,8 @@ struct RawStage {
     format_version: u32,
     positions: BTreeMap<String, RawPlacement>,
     auto: RawAuto,
+    #[serde(default)]
+    npcs: BTreeMap<String, RawNpcEntry>,
 }
 
 /// One position as the file writes it: every field but `flip` is required, and
@@ -108,6 +111,7 @@ pub(super) fn check(source: &dyn Source, findings: &mut Vec<Finding>) -> Option<
         }
     };
     let positions = positions(&raw.positions, &file, findings)?;
+    let npcs = super::npcs::map(raw.npcs, &file, findings)?;
     Some(Stage {
         background: BackgroundFrame::STAGE,
         positions,
@@ -117,6 +121,7 @@ pub(super) fn check(source: &dyn Source, findings: &mut Vec<Finding>) -> Option<
             scale: raw.auto.scale,
             layer: raw.auto.layer,
         },
+        npcs,
     })
 }
 

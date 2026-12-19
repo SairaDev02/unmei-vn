@@ -23,7 +23,7 @@ pub(crate) struct PackPlugin(pub unmei_engine::ui::PluginOutcome);
 /// from (stage plugin spec §1, §2): the pack's stage plugin when it loaded, and
 /// the reference stage for a pack without `stage/` or one whose plugin failed
 /// (plugin family F3).
-#[derive(Resource, Clone, Copy, Debug, PartialEq)]
+#[derive(Resource, Clone, Debug, PartialEq)]
 pub(crate) struct StageLook(pub(crate) Stage);
 
 impl StageLook {
@@ -31,7 +31,7 @@ impl StageLook {
     /// the reference stage; what it reported is logged at the load site.
     pub(crate) fn choose(outcome: &StageOutcome) -> StageLook {
         match outcome {
-            StageOutcome::Loaded(stage) => StageLook(*stage),
+            StageOutcome::Loaded(stage) => StageLook(stage.clone()),
             StageOutcome::Absent | StageOutcome::Failed(_) => StageLook(Stage::reference()),
         }
     }

@@ -20,6 +20,7 @@ mod caps;
 mod description;
 mod file;
 mod images;
+mod npcs;
 mod positions;
 
 use std::path::Path;
@@ -33,10 +34,11 @@ pub use self::caps::{
     MAX_TRACK_MS, MAX_TRANSITION_ENTRIES,
 };
 pub use self::description::{
-    AutoArrangement, BackgroundFrame, Placement, Position, Positions, Stage, SPRITE_Z_BASE,
-    STAGE_HEIGHT, STAGE_WIDTH,
+    AutoArrangement, BackgroundFrame, NpcEntry, Offset, Placement, Position, Positions, Stage,
+    SPRITE_Z_BASE, STAGE_HEIGHT, STAGE_WIDTH,
 };
 pub use self::file::FORMAT_VERSION;
+pub use self::npcs::npc_findings;
 pub use self::positions::position_findings;
 pub use crate::plugin_folder::{MemorySource, Source};
 

@@ -2,7 +2,7 @@ use super::*;
 
 use bevy::ecs::system::RunSystemOnce;
 use std::collections::BTreeMap;
-use unmei_engine::stage::{Placement, Positions, Stage, StageOutcome};
+use unmei_engine::stage::{NpcEntry, Offset, Placement, Position, Positions, Stage, StageOutcome};
 
 /// A headless play app whose staging sync draws from `stage`: the play
 /// surface's own draw systems over the demo pack's runner and assets.
@@ -132,6 +132,19 @@ fn drawn_npcs(app: &mut App) -> Vec<(f32, f32, f32, Vec3)> {
     drawn
 }
 
+/// The drawn `flip_x` of every NPC sprite, ordered by x.
+fn drawn_flips_by_x(app: &mut App) -> Vec<(f32, bool)> {
+    let world = app.world_mut();
+    let mut query =
+        world.query_filtered::<(&Transform, &Sprite), With<crate::presentation::play::NpcSprite>>();
+    let mut drawn: Vec<(f32, bool)> = query
+        .iter(world)
+        .map(|(transform, sprite)| (transform.translation.x, sprite.flip_x))
+        .collect();
+    drawn.sort_by(|left, right| left.0.total_cmp(&right.0));
+    drawn
+}
+
 /// Rule 2: each of the five named positions draws a sprite at its x, y, scale
 /// and layer.
 #[test]
@@ -218,6 +231,7 @@ fn a_plugins_placement_numbers_draw_the_sprite() {
         background: Stage::reference().background,
         positions: Positions::new(placements),
         auto: Stage::reference().auto,
+        npcs: BTreeMap::new(),
     };
     let staging = StagingState {
         background: None,
@@ -230,6 +244,213 @@ fn a_plugins_placement_numbers_draw_the_sprite() {
         .run_system_once(crate::presentation::play::sync_staging_visuals)
         .expect("the staging sync runs");
     assert_eq!(drawn_npcs(&mut app), [(42.0, 24.0, 3.0, Vec3::splat(0.5))]);
+}
+
+/// Rule 6: a position with `flip: true` mirrors the sprite placed there, and an
+/// NPC whose entry sets `flip: false` opts out.
+#[test]
+fn a_flipped_position_mirrors_its_sprite_and_an_npc_opts_out() {
+    let mut placements = [Placement {
+        x: 0.0,
+        y: -120.0,
+        scale: 1.0,
+        layer: 0,
+        flip: false,
+    }; 5];
+    placements[1] = Placement {
+        x: -240.0,
+        y: -120.0,
+        scale: 1.0,
+        layer: 0,
+        flip: true,
+    };
+    placements[2] = Placement {
+        x: 0.0,
+        y: -120.0,
+        scale: 1.0,
+        layer: 0,
+        flip: true,
+    };
+    let stage = Stage {
+        positions: Positions::new(placements),
+        npcs: BTreeMap::from([(
+            "ace".to_string(),
+            NpcEntry {
+                offset: Offset::default(),
+                flip: false,
+            },
+        )]),
+        ..Stage::reference()
+    };
+    let staging = StagingState {
+        background: None,
+        sprites: [
+            ("ace".to_string(), "neutral".to_string()),
+            ("mira".to_string(), "neutral".to_string()),
+        ]
+        .into(),
+        sprite_positions: [
+            ("ace".to_string(), "center".to_string()),
+            ("mira".to_string(), "left".to_string()),
+        ]
+        .into(),
+        bgm: None,
+    };
+    let mut app = staging_app(crate::core::StageLook(stage), staging);
+    app.world_mut()
+        .run_system_once(crate::presentation::play::sync_staging_visuals)
+        .expect("the staging sync runs");
+    assert_eq!(
+        drawn_flips_by_x(&mut app),
+        [(-240.0, true), (0.0, false)],
+        "mira mirrors at left; ace opts out at center"
+    );
+}
+
+/// Spec §2: an NPC's offset is added to the drawn position at every one of the
+/// five named positions.
+#[test]
+fn an_npcs_offset_is_added_at_every_position() {
+    let mut sprites = BTreeMap::new();
+    let mut positions = BTreeMap::new();
+    let mut npcs = BTreeMap::new();
+    for (index, position) in Position::ALL.into_iter().enumerate() {
+        let npc = format!("npc{index}");
+        sprites.insert(npc.clone(), "neutral".to_string());
+        positions.insert(npc.clone(), position.name().to_string());
+        npcs.insert(
+            npc,
+            NpcEntry {
+                offset: Offset { x: 25.0, y: -15.0 },
+                flip: true,
+            },
+        );
+    }
+    let stage = Stage {
+        npcs,
+        ..Stage::reference()
+    };
+    let staging = StagingState {
+        background: None,
+        sprites,
+        sprite_positions: positions,
+        bgm: None,
+    };
+    let mut app = staging_app(crate::core::StageLook(stage), staging);
+    app.world_mut()
+        .run_system_once(crate::presentation::play::sync_staging_visuals)
+        .expect("the staging sync runs");
+    assert_eq!(
+        drawn_npcs(&mut app),
+        [
+            (-455.0, -135.0, 1.0, Vec3::ONE),
+            (-215.0, -135.0, 1.0, Vec3::ONE),
+            (25.0, -135.0, 1.0, Vec3::ONE),
+            (265.0, -135.0, 1.0, Vec3::ONE),
+            (505.0, -135.0, 1.0, Vec3::ONE),
+        ]
+    );
+}
+
+/// Spec §2: unplaced sprites take the `auto` arrangement unchanged and never
+/// flip, whatever the positions and the NPC's entry ask for.
+#[test]
+fn unplaced_sprites_never_flip_and_keep_the_auto_arrangement() {
+    let mut placements = [Placement {
+        x: 0.0,
+        y: -120.0,
+        scale: 1.0,
+        layer: 0,
+        flip: true,
+    }; 5];
+    for (index, placement) in placements.iter_mut().enumerate() {
+        placement.x = index as f32 * 240.0;
+    }
+    let stage = Stage {
+        positions: Positions::new(placements),
+        npcs: BTreeMap::from([(
+            "ace".to_string(),
+            NpcEntry {
+                offset: Offset { x: 30.0, y: -40.0 },
+                flip: true,
+            },
+        )]),
+        ..Stage::reference()
+    };
+    let staging = StagingState {
+        background: None,
+        sprites: [("ace".to_string(), "neutral".to_string())].into(),
+        sprite_positions: BTreeMap::new(),
+        bgm: None,
+    };
+    let mut app = staging_app(crate::core::StageLook(stage), staging);
+    app.world_mut()
+        .run_system_once(crate::presentation::play::sync_staging_visuals)
+        .expect("the staging sync runs");
+    assert_eq!(drawn_npcs(&mut app), [(0.0, -120.0, 1.0, Vec3::ONE)]);
+    assert_eq!(drawn_flips_by_x(&mut app), [(0.0, false)]);
+}
+
+/// Spec §12: the `stage-positions` preview repeats one sprite at all five
+/// positions through the same placement math, including its NPC's offset and
+/// mirroring opt-out.
+#[test]
+fn a_stage_positions_preview_applies_the_npcs_offset_and_opt_out() {
+    let mut placements = [Placement {
+        x: 0.0,
+        y: -120.0,
+        scale: 1.0,
+        layer: 0,
+        flip: true,
+    }; 5];
+    for (index, x) in [-480.0, -240.0, 0.0, 240.0, 480.0].into_iter().enumerate() {
+        placements[index].x = x;
+    }
+    let stage = Stage {
+        positions: Positions::new(placements),
+        npcs: BTreeMap::from([(
+            "ace".to_string(),
+            NpcEntry {
+                offset: Offset { x: 10.0, y: -5.0 },
+                flip: false,
+            },
+        )]),
+        ..Stage::reference()
+    };
+    let staging = StagingState {
+        background: None,
+        sprites: BTreeMap::new(),
+        sprite_positions: BTreeMap::new(),
+        bgm: None,
+    };
+    let mut app = staging_app(crate::core::StageLook(stage), staging);
+    app.insert_resource(crate::presentation::play::StagePositionsPreview {
+        npc_id: "ace".to_string(),
+        pose: "neutral".to_string(),
+    });
+    app.world_mut()
+        .run_system_once(crate::presentation::play::sync_staging_visuals)
+        .expect("the staging sync runs");
+    assert_eq!(
+        drawn_npcs(&mut app),
+        [
+            (-470.0, -125.0, 1.0, Vec3::ONE),
+            (-230.0, -125.0, 1.0, Vec3::ONE),
+            (10.0, -125.0, 1.0, Vec3::ONE),
+            (250.0, -125.0, 1.0, Vec3::ONE),
+            (490.0, -125.0, 1.0, Vec3::ONE),
+        ]
+    );
+    assert_eq!(
+        drawn_flips_by_x(&mut app),
+        [
+            (-470.0, false),
+            (-230.0, false),
+            (10.0, false),
+            (250.0, false),
+            (490.0, false),
+        ]
+    );
 }
 
 /// Rule 8: a save naming a position the current plugin lacks loads with the
