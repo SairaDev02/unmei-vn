@@ -436,6 +436,22 @@ fn take_render_settings() -> bevy::render::settings::WgpuSettings {
     settings
 }
 
+/// A render-only app for the stage-shader test: the shipping renderer with the
+/// software fallback, no window, no audio device and no player systems, so a
+/// plain sprite and the stage material can be captured side by side.
+#[cfg(test)]
+pub(crate) fn stage_render_app(asset_root: &Path) -> App {
+    let mut app = App::new();
+    Selection::upstream()
+        .rendered()
+        .without_audio_device()
+        .with_headless_asset_root(asset_root)
+        .finish(&mut app);
+    crate::presentation::stage::register(&mut app);
+    app.finish();
+    app
+}
+
 #[cfg(test)]
 mod tests {
     /// A take's renderer leaves `VK_EXT_debug_utils` off, so the objects a

@@ -89,6 +89,8 @@ pub enum MenuFocus {
     PlayAuto,
     /// The Settings view's Fullscreen switch (`play.fullscreen`).
     PlayFullscreen,
+    /// The Settings view's Reduce motion switch (`play.reduce_motion`).
+    ReduceMotion,
     /// The Settings view's play-only Reset control.
     PlayReset,
     /// The Decisions group's key row (`docs/title-and-menu.md`

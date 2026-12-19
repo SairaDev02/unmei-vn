@@ -37,15 +37,19 @@ use crate::launch::Format;
 pub fn run(pack_root: &Path, format: Format) -> u8 {
     let mut findings = Vec::new();
     let mut plugin: Option<unmei_engine::ui::PluginOutcome> = None;
+    let mut stage_plugin: Option<unmei_engine::stage::Stage> = None;
     let pack = match unmei_engine::load_pack(pack_root) {
         Ok(loaded) => {
             findings.extend(loaded.warnings);
+            findings.extend_from_slice(loaded.stage.findings());
+            stage_plugin = loaded.stage.stage().cloned();
             plugin = Some(loaded.plugin);
             Some(loaded.pack)
         }
         Err(errors) => {
             findings.extend(errors);
             findings.extend_from_slice(unmei_engine::ui::load(pack_root).findings());
+            findings.extend_from_slice(unmei_engine::stage::load(pack_root).findings());
             None
         }
     };
@@ -60,8 +64,21 @@ pub fn run(pack_root: &Path, format: Format) -> u8 {
     ) {
         findings.extend(unmei_engine::ui::speaker_findings(plugin, pack));
     }
+    if let (Some(stage), Some(pack)) = (stage_plugin.as_ref(), pack.as_ref()) {
+        findings.extend(unmei_engine::stage::background_findings(stage, pack));
+        findings.extend(unmei_engine::stage::npc_findings(stage, pack));
+    }
     if let Some(pack) = pack.as_ref() {
         findings.extend(unmei_engine::flow::findings(pack));
+        findings.extend(unmei_engine::stage::position_findings(pack));
+        findings.extend(unmei_engine::stage::transition_findings(
+            pack,
+            stage_plugin.as_ref(),
+        ));
+        findings.extend(unmei_engine::stage::fx_findings(
+            pack,
+            stage_plugin.as_ref(),
+        ));
         // §5: the engine lists every asset the pack's files reference and
         // reports the ones that are not there; the player decodes the rest.
         findings.extend(pack.missing_asset_findings());
@@ -79,6 +96,11 @@ pub fn run(pack_root: &Path, format: Format) -> u8 {
                     pack,
                     &crate::states::Plan {
                         speakers,
+                        stage_backgrounds: stage_plugin
+                            .as_ref()
+                            .map(|stage| stage.backgrounds.ids().cloned().collect())
+                            .unwrap_or_default(),
+                        stage_positions: stage_plugin.is_some(),
                         ..Default::default()
                     },
                 ),

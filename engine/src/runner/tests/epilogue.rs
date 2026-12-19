@@ -13,7 +13,7 @@ fn demo_epilogue_plays_the_else_arm_for_the_shipped_state() {
     assert_eq!(
         outcome.staged,
         vec![
-            StageCommand::Bg("school_gate".to_string()),
+            bg("school_gate"),
             StageCommand::Play("music_evening".to_string()),
         ]
     );

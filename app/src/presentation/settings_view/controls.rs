@@ -34,6 +34,7 @@ pub(crate) enum SettingsLabelKind {
     TextSpeed,
     Auto,
     Fullscreen,
+    ReduceMotion,
 }
 
 /// The filled portion of one control's track; its width is the control's
@@ -110,6 +111,7 @@ pub(super) fn settings_label_text(kind: SettingsLabelKind, settings: &SettingsSt
         SettingsLabelKind::VoiceBlips => on_off(settings.voice_blips()).to_string(),
         SettingsLabelKind::Auto => on_off(settings.auto()).to_string(),
         SettingsLabelKind::Fullscreen => on_off(settings.fullscreen()).to_string(),
+        SettingsLabelKind::ReduceMotion => on_off(settings.reduce_motion()).to_string(),
     }
 }
 

@@ -16,15 +16,21 @@ use unmei_engine::keiko::{
     Case, ControlCondition, DecisionState, Expect, Fault, Header, HeaderLine, LoadTarget, Step,
     StepLine,
 };
-use unmei_engine::{Pack, StateValue};
+use unmei_engine::Pack;
 
 pub(crate) use plan::{move_past, park_line, reference, state_text, Refused, MAX_PARKS};
+mod model;
+mod names;
 mod plan;
 mod speaker;
+mod stage;
 use trail::{add_moves, trail, Park, Trail};
 
 mod trail;
+pub use model::{Fixture, Outcome, Plan};
+pub(crate) use names::frame_stems_for;
 pub use speaker::{frame_stems, SpeakerSample};
+pub use stage::{frame_stems as stage_frame_stems, StageBackgroundSample, StagePositionsSample};
 
 /// The speaker id a narration line carries; every other speaker is a character.
 const NARRATOR: &str = "Narrator";
@@ -40,37 +46,6 @@ const LOAD_TABS: usize = 2;
 const TIMELINE_TABS: usize = 3;
 const GALLERY_TABS: usize = 4;
 const SETTINGS_TABS: usize = 5;
-
-/// One fixture state and what the slate plans for it.
-#[derive(Clone, Debug)]
-pub struct Fixture {
-    /// The state's file stem: `say`, `contents-save`, `confirm-load`.
-    pub name: String,
-    pub outcome: Outcome,
-    /// The speaker entry a sample-line fixture is named and judged for.
-    pub speaker: Option<SpeakerSample>,
-}
-
-/// A state's plan.
-#[derive(Clone, Debug)]
-pub enum Outcome {
-    /// The case that reaches the state and frames it as `DIR/<name>.png`.
-    Case(Case),
-    /// Why this pack cannot reach the state.
-    Unreachable(String),
-}
-
-/// What a slate plans with: the state overrides its cases carry and the picks
-/// the script walk takes at each choice. The preview fills it from its CLI; the
-/// check plans with none, so both build the same cases from the same code.
-#[derive(Clone, Debug, Default)]
-pub struct Plan {
-    pub state: Vec<(String, StateValue)>,
-    pub picks: Vec<usize>,
-    /// The plugin's speaker keys, in key order: one frame and one layout per
-    /// entry (sounds and speaker style spec §10).
-    pub speakers: Vec<String>,
-}
 
 /// §12's table, in its order, for one pack and request.
 pub fn slate(pack: &Pack, request: &Plan) -> Vec<Fixture> {
@@ -228,7 +203,20 @@ pub fn slate(pack: &Pack, request: &Plan) -> Vec<Fixture> {
         ),
         fixture("confirm-timeline-jump", slate.confirm_timeline_jump()),
     ];
+    if request.stage_positions {
+        let mut builder = slate.play();
+        builder.step(Step::Expect(surface("play")));
+        builder.step(frame("stage-positions"));
+        fixtures.push(Fixture {
+            name: "stage-positions".to_string(),
+            outcome: Outcome::Case(builder.finish()),
+            speaker: None,
+            stage_background: None,
+            stage_positions: Some(StagePositionsSample::first(pack)),
+        });
+    }
     fixtures.extend(speaker::fixtures(pack, &request.speakers));
+    fixtures.extend(stage::fixtures(&request.stage_backgrounds));
     fixtures
 }
 
@@ -481,6 +469,8 @@ fn fixture(name: &str, outcome: Outcome) -> Fixture {
         name: name.to_string(),
         outcome,
         speaker: None,
+        stage_background: None,
+        stage_positions: None,
     }
 }
 

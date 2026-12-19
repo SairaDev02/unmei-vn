@@ -26,13 +26,14 @@ mod slots;
 #[cfg(test)]
 mod tests;
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
 use crate::content::StateValue;
 use crate::runner::{RunnerError, ScriptRunner, StageCommand, Wait};
+use crate::stage::{EffectKind, Position, Stage};
 
 use position::validate_position;
 
@@ -44,7 +45,7 @@ pub use slots::{list_slots, read_slot, save_path_for, write_slot, Slot, SlotInfo
 /// The policy is an **additive floor** (ADR 0006): any `1..=SAVE_VERSION` file
 /// loads, every field added after v1 carries `#[serde(default)]`, and only a
 /// version newer than this build is rejected.
-pub const SAVE_VERSION: u32 = 2;
+pub const SAVE_VERSION: u32 = 3;
 
 /// What the script's staging commands have put on screen.
 ///
@@ -57,8 +58,40 @@ pub struct StagingState {
     pub background: Option<String>,
     /// Visible sprites: npc id -> pose.
     pub sprites: BTreeMap<String, String>,
+    /// The named position each placed sprite keeps: npc id -> position name.
+    /// Unplaced sprites have no entry; names are kept as authored so a load
+    /// can drop one the current plugin lacks.
+    #[serde(default)]
+    pub sprite_positions: BTreeMap<String, String>,
     /// The id of the track currently looping, or `None` when stopped.
     pub bgm: Option<String>,
+    /// The ambient loops an `ambient_on` switched on and an `ambient_off` has
+    /// not switched off, by the name the stage plugin defines them under (§4,
+    /// §9). Deterministic order, kept as authored so a load can drop a name the
+    /// current plugin lacks.
+    #[serde(default)]
+    pub ambients: BTreeSet<String>,
+    /// The active look's name, or `None` when none is switched on (§4, §6). Kept
+    /// as authored so a load can drop a name the current plugin lacks.
+    #[serde(default)]
+    pub look: Option<String>,
+}
+
+/// The staging names a loaded save carried that the current stage plugin does
+/// not define, dropped at load so the player draws what it has.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct UnknownNames {
+    /// The dropped ambient names, in name order.
+    pub ambients: Vec<String>,
+    /// The dropped look's name, when the save named one the plugin lacks.
+    pub look: Option<String>,
+}
+
+impl UnknownNames {
+    /// Whether the save named no unknown ambient and no unknown look.
+    pub fn is_empty(&self) -> bool {
+        self.ambients.is_empty() && self.look.is_none()
+    }
 }
 
 impl StagingState {
@@ -66,16 +99,32 @@ impl StagingState {
     ///
     /// `play` **replaces** the current track (music posture: one BGM at a time),
     /// `stop <id>` clears it only when the id matches what was played, and
-    /// `hide` removes a sprite so a load can't resurrect it.
+    /// `hide` removes a sprite so a load can't resurrect it; `hide all`
+    /// removes every sprite and leaves the background and music; `fx` is a
+    /// one-shot cue and leaves nothing behind.
     pub fn apply(&mut self, command: &StageCommand) {
         match command {
-            StageCommand::Bg(id) => self.background = Some(id.clone()),
-            StageCommand::Sprite { npc_id, pose } => {
+            StageCommand::Bg { id, .. } => self.background = Some(id.clone()),
+            StageCommand::Sprite {
+                npc_id,
+                pose,
+                position,
+            } => {
                 self.sprites.insert(npc_id.clone(), pose.clone());
+                if let Some(position) = position {
+                    self.sprite_positions
+                        .insert(npc_id.clone(), position.name().to_string());
+                }
             }
             StageCommand::Hide(npc_id) => {
                 self.sprites.remove(npc_id);
+                self.sprite_positions.remove(npc_id);
             }
+            StageCommand::HideAll => {
+                self.sprites.clear();
+                self.sprite_positions.clear();
+            }
+            StageCommand::Fx { .. } => {}
             StageCommand::Play(id) => self.bgm = Some(id.clone()),
             StageCommand::Stop(id) => {
                 if self.bgm.as_deref() == Some(id.as_str()) {
@@ -90,6 +139,77 @@ impl StagingState {
         for command in commands {
             self.apply(command);
         }
+    }
+
+    /// Apply a run's staging commands with the loaded stage's effects: the
+    /// `fx` kinds that leave state (`ambient_on`, `ambient_off`, `look_on`,
+    /// `look_off`) change the toggled ambient set and the active look, while
+    /// every other command and every track effect apply as [`apply`](Self::apply)
+    /// does. Without a stage plugin, or with a failed one, the reference stage
+    /// defines no effect, so a cue changes nothing.
+    pub fn apply_with(&mut self, stage: &Stage, commands: &[StageCommand]) {
+        for command in commands {
+            match command {
+                StageCommand::Fx { name, .. } => {
+                    if let Some(effect) = stage.effects.get(name) {
+                        self.apply_effect(&effect.kind);
+                    }
+                }
+                other => self.apply(other),
+            }
+        }
+    }
+
+    fn apply_effect(&mut self, kind: &EffectKind) {
+        match kind {
+            EffectKind::AmbientOn { name } => {
+                self.ambients.insert(name.clone());
+            }
+            EffectKind::AmbientOff { name } => {
+                self.ambients.remove(name);
+            }
+            EffectKind::LookOn { name } => self.look = Some(name.clone()),
+            EffectKind::LookOff => self.look = None,
+            EffectKind::Stage | EffectKind::Sprite => {}
+        }
+    }
+
+    /// Drop saved sprite positions outside the five named positions, returning
+    /// the dropped `(npc id, authored name)` pairs in NPC-id order.
+    pub fn drop_unknown_positions(&mut self) -> Vec<(String, String)> {
+        let unknown: Vec<(String, String)> = self
+            .sprite_positions
+            .iter()
+            .filter(|(_, name)| Position::parse(name).is_none())
+            .map(|(npc_id, name)| (npc_id.clone(), name.clone()))
+            .collect();
+        for (npc_id, _) in &unknown {
+            self.sprite_positions.remove(npc_id);
+        }
+        unknown
+    }
+
+    /// Drop a saved ambient or look the loaded stage plugin does not define,
+    /// returning what was dropped. A background-tied ambient is not stored here
+    /// and needs no check: it starts with its background (§4, §9).
+    pub fn drop_unknown_names(&mut self, stage: &Stage) -> UnknownNames {
+        let ambients: Vec<String> = self
+            .ambients
+            .iter()
+            .filter(|name| !stage.ambients.contains(name))
+            .cloned()
+            .collect();
+        for name in &ambients {
+            self.ambients.remove(name);
+        }
+        let look = self
+            .look
+            .clone()
+            .filter(|name| stage.looks.get(name).is_none());
+        if look.is_some() {
+            self.look = None;
+        }
+        UnknownNames { ambients, look }
     }
 }
 

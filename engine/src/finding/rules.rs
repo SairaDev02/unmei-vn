@@ -85,6 +85,21 @@ pub const UI_SPEAKER_INVALID: &str = "ui.speaker.invalid";
 pub const UI_SPEAKER_UNMATCHED: &str = "ui.speaker.unmatched";
 pub const UI_SPEAKER_NO_TAB: &str = "ui.speaker.no_tab";
 
+pub const STAGE_FILE_READ: &str = "stage.file.read";
+pub const STAGE_PARSE: &str = "stage.parse";
+pub const STAGE_VERSION: &str = "stage.version";
+pub const STAGE_PATH_ESCAPE: &str = "stage.path.escape";
+pub const STAGE_CAP: &str = "stage.cap";
+pub const STAGE_IMAGE_FORMAT: &str = "stage.image.format";
+pub const STAGE_NPC_UNKNOWN: &str = "stage.npc.unknown";
+pub const STAGE_BACKGROUND_UNKNOWN: &str = "stage.background.unknown";
+pub const STAGE_POSITION_SHARED: &str = "stage.position.shared";
+pub const STAGE_MOTION_REST: &str = "stage.motion.rest";
+pub const STAGE_MOTION_FLASH: &str = "stage.motion.flash";
+pub const STAGE_TRANSITION_UNKNOWN: &str = "stage.transition.unknown";
+pub const STAGE_FX_UNKNOWN: &str = "stage.fx.unknown";
+pub const STAGE_FX_TARGET: &str = "stage.fx.target";
+
 /// The finding rule a failure row the pack causes is filed under.
 pub fn log_row(row: u32) -> String {
     format!("keiko.log.row-{row}")

@@ -430,7 +430,10 @@ fn missing_background_sprite_and_music_each_warn_once_and_play_continues() {
         runtime.staging = StagingState {
             background: Some("missing_bg".into()),
             sprites: [("ace".to_string(), "missing_pose".to_string())].into(),
+            sprite_positions: Default::default(),
             bgm: Some("missing_track".into()),
+            ambients: Default::default(),
+            look: None,
         };
     }
 
@@ -577,7 +580,10 @@ fn an_undecodable_sprite_warns_while_the_valid_background_still_loads() {
         runtime.staging = StagingState {
             background: Some("school_gate".into()),
             sprites: [("ace".to_string(), "happy".to_string())].into(),
+            sprite_positions: Default::default(),
             bgm: None,
+            ambients: Default::default(),
+            look: None,
         };
     }
 

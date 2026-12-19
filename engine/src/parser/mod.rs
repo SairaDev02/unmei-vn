@@ -25,7 +25,7 @@ use std::collections::HashMap;
 use crate::content::{Line, Scene};
 use crate::finding::{rules, Finding};
 
-use self::commands::{parse_condition, parse_decide, parse_set, two_args};
+use self::commands::{parse_bg, parse_condition, parse_decide, parse_set, parse_sprite};
 use self::flow::FlowBlocks;
 use self::syntax::{check_label, validate_interpolation};
 
@@ -92,22 +92,48 @@ impl<'a> Parser<'a> {
                     continue;
                 }
                 "bg" => {
-                    check_id(rest, "background id").map_err(|m| self.err(line_no, m))?;
-                    Some(Line::Bg(rest.to_string()))
+                    let (id, transition) = parse_bg(rest).map_err(|m| self.err(line_no, m))?;
+                    check_id(id, "background id").map_err(|m| self.err(line_no, m))?;
+                    if let Some(name) = transition {
+                        check_id(name, "transition name").map_err(|m| self.err(line_no, m))?;
+                    }
+                    Some(Line::Bg {
+                        id: id.to_string(),
+                        transition: transition.map(str::to_string),
+                    })
                 }
                 "sprite" => {
-                    let (npc_id, pose) =
-                        two_args(rest, "sprite").map_err(|m| self.err(line_no, m))?;
+                    let (npc_id, pose, position) =
+                        parse_sprite(rest).map_err(|m| self.err(line_no, m))?;
                     check_id(npc_id, "npc id").map_err(|m| self.err(line_no, m))?;
                     check_id(pose, "pose id").map_err(|m| self.err(line_no, m))?;
                     Some(Line::Sprite {
                         npc_id: npc_id.to_string(),
                         pose: pose.to_string(),
+                        position,
                     })
                 }
                 "hide" => {
-                    check_id(rest, "npc id").map_err(|m| self.err(line_no, m))?;
-                    Some(Line::Hide(rest.to_string()))
+                    if rest == crate::content::RESERVED_NPC_ID {
+                        Some(Line::HideAll)
+                    } else {
+                        check_id(rest, "npc id").map_err(|m| self.err(line_no, m))?;
+                        Some(Line::Hide(rest.to_string()))
+                    }
+                }
+                "fx" => {
+                    let mut tokens = rest.split_whitespace();
+                    let name = tokens.next().unwrap_or_default();
+                    check_id(name, "effect name").map_err(|m| self.err(line_no, m))?;
+                    let mut args = Vec::new();
+                    for token in tokens {
+                        check_id(token, "npc id").map_err(|m| self.err(line_no, m))?;
+                        args.push(token.to_string());
+                    }
+                    Some(Line::Fx {
+                        name: name.to_string(),
+                        args,
+                    })
                 }
                 "play" => {
                     check_id(rest, "sound id").map_err(|m| self.err(line_no, m))?;
@@ -244,20 +270,78 @@ mod tests {
     #[test]
     fn staging_commands_parse() {
         let scene = parse(
-            "bg school_gate\nsprite ace neutral\nhide ace\nplay music_morning\nstop music_morning\n",
+            "bg school_gate\nsprite ace neutral\nhide ace\nhide all\nplay music_morning\nstop music_morning\n",
         )
         .unwrap();
-        assert_eq!(scene.lines[0], Line::Bg("school_gate".into()));
+        assert_eq!(
+            scene.lines[0],
+            Line::Bg {
+                id: "school_gate".into(),
+                transition: None,
+            }
+        );
         assert_eq!(
             scene.lines[1],
             Line::Sprite {
                 npc_id: "ace".into(),
-                pose: "neutral".into()
+                pose: "neutral".into(),
+                position: None
             }
         );
         assert_eq!(scene.lines[2], Line::Hide("ace".into()));
-        assert_eq!(scene.lines[3], Line::Play("music_morning".into()));
-        assert_eq!(scene.lines[4], Line::Stop("music_morning".into()));
+        assert_eq!(scene.lines[3], Line::HideAll);
+        assert_eq!(scene.lines[4], Line::Play("music_morning".into()));
+        assert_eq!(scene.lines[5], Line::Stop("music_morning".into()));
+    }
+
+    #[test]
+    fn sprite_at_positions_parse() {
+        for position in crate::stage::Position::ALL {
+            let line = format!("sprite ace neutral at {}\n", position.name());
+            let scene = parse(&line).unwrap();
+            assert_eq!(
+                scene.lines[0],
+                Line::Sprite {
+                    npc_id: "ace".into(),
+                    pose: "neutral".into(),
+                    position: Some(position),
+                }
+            );
+        }
+    }
+
+    #[test]
+    fn bg_with_a_transition_parses() {
+        let scene = parse("bg school_gate with fade\n").unwrap();
+        assert_eq!(
+            scene.lines[0],
+            Line::Bg {
+                id: "school_gate".into(),
+                transition: Some("fade".into()),
+            }
+        );
+    }
+
+    #[test]
+    fn a_malformed_bg_transition_is_pack_scene_syntax() {
+        for text in [
+            "bg school_gate with\n",
+            "bg school_gate with Fade\n",
+            "bg school_gate with fade slow\n",
+            "bg school_gate fade\n",
+            "bg school_gate with fade-with-dash\n",
+            "bg\n",
+        ] {
+            let err = parse(text).unwrap_err();
+            assert_eq!(err.rule, rules::PACK_SCENE_SYNTAX, "{text:?}: {err}");
+        }
+    }
+
+    #[test]
+    fn an_unknown_sprite_position_is_pack_scene_syntax() {
+        let err = parse("sprite ace neutral at middle\n").unwrap_err();
+        assert_eq!(err.rule, rules::PACK_SCENE_SYNTAX, "{err}");
+        assert!(err.message.contains("middle"), "{err}");
     }
 
     #[test]

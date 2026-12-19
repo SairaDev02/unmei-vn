@@ -2,15 +2,36 @@
 //! wait, starts a decision request, and applies any held answer first.
 
 use bevy::prelude::*;
-use unmei_engine::runner::Wait;
+use unmei_engine::runner::{StageCommand, Wait};
 
 use super::decision::{apply_resolution, start_decision, DecisionStart};
 use super::{DecisionChannel, HeldDecision, PendingDecision, SkipState};
 use crate::failure::{Failure, FailureRow, Failures};
+use crate::presentation::play::{BackgroundCue, StageFxCues};
 use crate::read_log::ReadLogState;
 use crate::session_lines;
 use crate::slots::PendingAutosave;
 use crate::{InterfaceEvent, Runtime};
+use unmei_engine::stage::Stage;
+
+/// Apply one run's staging commands to the snapshot and hand the last `bg`
+/// line's transition request and every `fx` cue to the play surface, with the
+/// loaded stage's effects so the toggle kinds leave the ambient set and the
+/// active look. `park_at_entry` resets the snapshot instead, so a load never
+/// asks for a transition.
+pub(crate) fn apply_staged(
+    runtime: &mut Runtime,
+    stage: &Stage,
+    cue: &mut BackgroundCue,
+    fx: Option<&mut StageFxCues>,
+    staged: &[StageCommand],
+) {
+    runtime.staging.apply_with(stage, staged);
+    cue.record(staged);
+    if let Some(fx) = fx {
+        fx.enqueue(staged);
+    }
+}
 
 /// Step the runner until it parks, staging as it goes; if it parks on a decision,
 /// start the (async) call or resolve the fallback when no resolver is configured.
@@ -23,9 +44,14 @@ pub(crate) fn drive_script(
     mut autosave: ResMut<PendingAutosave>,
     mut read_log: ResMut<ReadLogState>,
     mut skip: ResMut<SkipState>,
+    mut cue: ResMut<BackgroundCue>,
+    mut fx: Option<ResMut<StageFxCues>>,
+    stage: Option<Res<crate::core::StageLook>>,
     mut interface: MessageWriter<InterfaceEvent>,
     mut failures: Failures,
 ) {
+    let reference = Stage::reference();
+    let stage = stage.as_deref().map_or(&reference, |look| &look.0);
     // A held answer applies the moment the overlay closes; the runner then
     // continues to its next wait in this same call, before the autosave writes.
     if let Some(resolved) = held.0.take() {
@@ -56,7 +82,13 @@ pub(crate) fn drive_script(
                 return;
             }
         };
-        runtime.staging.apply_all(&outcome.staged);
+        apply_staged(
+            &mut runtime,
+            stage,
+            &mut cue,
+            fx.as_deref_mut(),
+            &outcome.staged,
+        );
         // A `jump` that landed in a different scene file is an autosave write
         // point; the app has applied the staged commands, so the snapshot it
         // captures matches the screen.
@@ -122,7 +154,13 @@ pub(crate) fn drive_script(
                         return;
                     }
                 };
-                runtime.staging.apply_all(&outcome.staged);
+                apply_staged(
+                    &mut runtime,
+                    stage,
+                    &mut cue,
+                    fx.as_deref_mut(),
+                    &outcome.staged,
+                );
                 // A fallback resolve writes no autosave of its own, but a
                 // scene crossing it lands on still does.
                 autosave.arm_if_crossed(&outcome);

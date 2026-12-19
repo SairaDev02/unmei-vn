@@ -132,6 +132,10 @@ impl Expectation {
 /// tree's words over the demo pack's backdrop, which the reference plugin
 /// reports the same way.
 ///
+/// `ui-reduce-motion-missing` is stage plugin spec §16 rule 19's unconditional
+/// control: its Settings tree leaves out `settings.reduce-motion`, so the one
+/// finding is `ui.slot.missing` at `ui/surfaces/settings.ron`.
+///
 /// `layout-rules` is §9 at the binary, one acceptance case per node:
 /// `title.new-game` sits 1300 px in (rule 14's own case, through the title's row
 /// list), `title.gallery` has no area, `title.tagline` is 11 px,
@@ -165,7 +169,29 @@ impl Expectation {
 /// rows sit: `author-cap` is §7's caps, reported before any rule is read, so its
 /// one finding is the cap alone, and `author-unloaded` is a pack whose manifest
 /// does not decode beside a profile at the wrong format version: the profile's
-/// finding still reports (spec §6).
+/// finding still reports (spec §6). `npc-reserved-id` names its NPC `all`, which
+/// is reserved by `hide all`, so `pack.npc` reports at `npcs/all.ron` (stage
+/// plugin spec §16 rule 7).
+///
+/// The `stage-*` packs are the stage plugin's folder rules (stage plugin spec
+/// §1, §2, §11, §13). Each fails the stage plugin alone with one finding while
+/// the pack itself still loads: `stage-no-manifest` has a valid image but no
+/// `stage.ron`, `stage-parse` omits the `far_right` position, `stage-version`
+/// writes `format_version: 2`, `stage-cap` ships a PNG header claiming
+/// 4097x4097 and `stage-image-format` ships a `.jpg`. `stage-path-escape`'s
+/// folder is clean in the repository, because a committed symlink does not
+/// survive a Windows checkout (`core.symlinks=false`); the escape case adds the
+/// link to a temp copy below. `stage-motion-rest` gives `appear` a last
+/// keyframe that is not neutral, and `stage-motion-flash` flashes four times in
+/// one second (stage plugin spec §7, §10, §13); `stage-motion-flash-ambient`
+/// does the same in an ambient loop (stage plugin spec §9, §10). `stage-fx-unknown` names an
+/// effect the plugin defines and `stage-fx-unknown-no-stage` names one in a
+/// pack with no `stage/` folder; `stage-fx-target` gives a `stage` effect an
+/// NPC argument, a `sprite` effect none, and a `sprite` effect two, while
+/// `stage-fx-target-off-stage` targets a sprite that is not on stage in the
+/// straight run that holds it (stage plugin spec §8, §13).
+/// `stage-transition-unknown` scripts `bg gate with slow` while its stage
+/// plugin defines only `fade` (stage plugin spec §8, §13).
 const EXPECTATIONS: &[Expectation] = &[
     Expectation {
         pack: "demo",
@@ -178,6 +204,12 @@ const EXPECTATIONS: &[Expectation] = &[
         errors: 0,
         warnings: 1,
         findings: &[("pack.ron", "pack.manifest.tagline-length")],
+    },
+    Expectation {
+        pack: "npc-reserved-id",
+        errors: 1,
+        warnings: 0,
+        findings: &[("npcs/all.ron", "pack.npc")],
     },
     Expectation {
         pack: "cases",
@@ -486,6 +518,12 @@ const EXPECTATIONS: &[Expectation] = &[
         ],
     },
     Expectation {
+        pack: "ui-reduce-motion-missing",
+        errors: 1,
+        warnings: 0,
+        findings: &[("ui/surfaces/settings.ron", "ui.slot.missing")],
+    },
+    Expectation {
         pack: "layout-rules",
         errors: 9,
         warnings: 7,
@@ -516,6 +554,112 @@ const EXPECTATIONS: &[Expectation] = &[
             ("pack.ron", "pack.manifest"),
             ("ui/plugin.ron", "ui.version"),
         ],
+    },
+    Expectation {
+        pack: "stage-no-manifest",
+        errors: 1,
+        warnings: 0,
+        findings: &[("stage/stage.ron", "stage.file.read")],
+    },
+    Expectation {
+        pack: "stage-parse",
+        errors: 1,
+        warnings: 0,
+        findings: &[("stage/stage.ron", "stage.parse")],
+    },
+    Expectation {
+        pack: "stage-version",
+        errors: 1,
+        warnings: 0,
+        findings: &[("stage/stage.ron", "stage.version")],
+    },
+    Expectation {
+        pack: "stage-cap",
+        errors: 1,
+        warnings: 0,
+        findings: &[("stage/wide.png", "stage.cap")],
+    },
+    Expectation {
+        pack: "stage-image-format",
+        errors: 1,
+        warnings: 0,
+        findings: &[("stage/art.jpg", "stage.image.format")],
+    },
+    Expectation {
+        pack: "stage-path-escape",
+        errors: 0,
+        warnings: 0,
+        findings: &[],
+    },
+    Expectation {
+        pack: "stage-background-unknown",
+        errors: 0,
+        warnings: 1,
+        findings: &[("stage/stage.ron", "stage.background.unknown")],
+    },
+    Expectation {
+        pack: "stage-position-shared",
+        errors: 0,
+        warnings: 1,
+        findings: &[("scenes/main.unmei", "stage.position.shared")],
+    },
+    Expectation {
+        pack: "stage-npc-unknown",
+        errors: 0,
+        warnings: 1,
+        findings: &[("stage/stage.ron", "stage.npc.unknown")],
+    },
+    Expectation {
+        pack: "stage-motion-rest",
+        errors: 1,
+        warnings: 0,
+        findings: &[("stage/stage.ron", "stage.motion.rest")],
+    },
+    Expectation {
+        pack: "stage-motion-flash",
+        errors: 1,
+        warnings: 0,
+        findings: &[("stage/stage.ron", "stage.motion.flash")],
+    },
+    Expectation {
+        pack: "stage-motion-flash-ambient",
+        errors: 1,
+        warnings: 0,
+        findings: &[("stage/stage.ron", "stage.motion.flash")],
+    },
+    Expectation {
+        pack: "stage-fx-unknown",
+        errors: 1,
+        warnings: 0,
+        findings: &[("scenes/main.unmei", "stage.fx.unknown")],
+    },
+    Expectation {
+        pack: "stage-fx-unknown-no-stage",
+        errors: 1,
+        warnings: 0,
+        findings: &[("scenes/main.unmei", "stage.fx.unknown")],
+    },
+    Expectation {
+        pack: "stage-fx-target",
+        errors: 3,
+        warnings: 0,
+        findings: &[
+            ("scenes/main.unmei", "stage.fx.target"),
+            ("scenes/main.unmei", "stage.fx.target"),
+            ("scenes/main.unmei", "stage.fx.target"),
+        ],
+    },
+    Expectation {
+        pack: "stage-fx-target-off-stage",
+        errors: 0,
+        warnings: 1,
+        findings: &[("scenes/main.unmei", "stage.fx.target")],
+    },
+    Expectation {
+        pack: "stage-transition-unknown",
+        errors: 1,
+        warnings: 0,
+        findings: &[("scenes/main.unmei", "stage.transition.unknown")],
     },
 ];
 
@@ -789,6 +933,38 @@ fn the_gothic_mood_styles_ace_and_narrator_with_a_blip() {
     );
 }
 
+/// The Gothic mood's stage plugin loads with its mirroring, focus, blurred
+/// background, rain ambient, sepia look, crossfade, idle loop and two effects.
+#[test]
+fn the_gothic_mood_ships_a_stage_plugin() {
+    let dir = tempfile::tempdir().unwrap();
+    copy_dir(
+        &mood_ui("mood-gothic").with_file_name("stage"),
+        &dir.path().join("stage"),
+    );
+    let outcome = unmei_engine::stage::load(dir.path());
+    let stage = outcome
+        .stage()
+        .unwrap_or_else(|| panic!("mood-gothic stage: {:?}", outcome.findings()));
+    assert!(stage.positions.of(unmei_engine::stage::Position::Left).flip);
+    assert!(
+        !stage
+            .positions
+            .of(unmei_engine::stage::Position::Center)
+            .flip
+    );
+    assert!(stage.focus.is_some());
+    assert!(stage
+        .backgrounds
+        .get("school_gate")
+        .is_some_and(|background| background.ambient == ["rain"]));
+    assert!(stage.ambients.get("rain").is_some());
+    assert!(stage.looks.get("sepia").is_some());
+    assert!(stage.transitions.default_entry().is_some());
+    assert!(stage.idle("ace").is_some());
+    assert_eq!(stage.effects.len(), 2);
+}
+
 fn gothic_plugin(ui: &Path) -> unmei_engine::ui::UiPlugin {
     let source = unmei_engine::ui::DirSource::open(ui)
         .unwrap_or_else(|findings| panic!("mood-gothic: the folder opens: {findings:?}"));
@@ -825,6 +1001,11 @@ fn check_with_ui(ui: &Path) -> Report {
     let pack = dir.path().join("demo-pack");
     copy_dir(&demo_pack(), &pack);
     copy_dir(ui, &pack.join("ui"));
+    if let Some(stage) = ui.parent().map(|folder| folder.join("stage")) {
+        if stage.is_dir() {
+            copy_dir(&stage, &pack.join("stage"));
+        }
+    }
     let output = check_json(&pack);
     let text = stdout(&output);
     let document: Value = serde_json::from_str(&text)
@@ -1007,7 +1188,25 @@ fn two_runs_over_the_same_pack_give_byte_identical_json() {
         "ui-speaker-size",
         "ui-voice-blips-missing",
         "ui-voice-blips-ok",
+        "ui-reduce-motion-missing",
         "ui-unloaded",
+        "stage-no-manifest",
+        "stage-parse",
+        "stage-version",
+        "stage-cap",
+        "stage-image-format",
+        "stage-path-escape",
+        "stage-npc-unknown",
+        "stage-background-unknown",
+        "stage-position-shared",
+        "stage-motion-rest",
+        "stage-motion-flash",
+        "stage-motion-flash-ambient",
+        "stage-fx-unknown",
+        "stage-fx-unknown-no-stage",
+        "stage-fx-target",
+        "stage-fx-target-off-stage",
+        "stage-transition-unknown",
     ] {
         let pack = pack(name);
         let first = check_json(&pack);
@@ -1135,4 +1334,54 @@ fn a_speaker_style_failure_is_reported_at_its_tokens_entry() {
         assert_eq!(findings[0]["path"], "speakers.ace", "{name}: {text}");
         assert_eq!(findings[0]["rule"], rule, "{name}: {text}");
     }
+}
+
+fn symlink(target: &Path, link: &Path) -> std::io::Result<()> {
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(target, link)
+    }
+    #[cfg(windows)]
+    {
+        std::os::windows::fs::symlink_file(target, link)
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        let _ = (target, link);
+        Err(std::io::Error::from(std::io::ErrorKind::Unsupported))
+    }
+}
+
+/// Stage plugin spec §11's confinement rule at the binary: a link out of
+/// `stage/` is `stage.path.escape`, and the stage plugin fails alone while the
+/// pack still checks otherwise clean. The fixture pack's own folder is clean,
+/// so the link is added to a temp copy; the link target is a valid PNG outside
+/// the pack, so a build that read it would report no image finding either.
+#[test]
+fn a_stage_link_out_of_the_folder_escapes() {
+    let dir = tempfile::tempdir().unwrap();
+    let pack = dir.path().join("stage-path-escape");
+    copy_dir(&fixture_pack("stage-path-escape"), &pack);
+    let outside = dir.path().join("outside.png");
+    let png = [
+        0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, b'I', b'H', b'D', b'R', 0, 0,
+        0, 2, 0, 0, 0, 2, 8, 6, 0, 0, 0, 0, 0, 0, 0,
+    ];
+    std::fs::write(&outside, png).unwrap();
+    let link = pack.join("stage/escaped.png");
+    if let Err(error) = symlink(&outside, &link) {
+        eprintln!("skipped: the platform refused a symlink: {error}");
+        return;
+    }
+
+    let output = check_json(&pack);
+    assert_eq!(output.status.code(), Some(1), "{}", stdout(&output));
+    assert_eq!(
+        reported(&output),
+        [(
+            "stage/escaped.png".to_string(),
+            "stage.path.escape".to_string()
+        )],
+        "only the escape is reported, so the file behind it was never read"
+    );
 }

@@ -186,7 +186,7 @@ A `box`, `image` or `glyph` also takes paint: `fill` (a colour, a `{colors.key}`
 
 A `loop` repeats one ornament's motion forever, from the moment its surface appears: `(period_ms: 400, easing: "ease-in-out", keyframes: [...])`. The period is at least 400 ms, and the easing is `linear` or `ease-in-out`. A keyframe takes `opacity`, `x`, `y`, `scale` and `rotation_deg`, the names a node's `transform` uses; a property it leaves out stays neutral, with opacity 1, no offset, scale 1 and no rotation. Keyframes are evenly spaced over the period, and the last one closes the ring back to the first. A loop's transform composes with the node's own: the offsets add, the scales multiply and the rotations add. The retired scalar `offset` fails with `ui.parse` at the field that names it.
 
-Only a `box`, `image` or `glyph` ornament on `title` or `play`, and the content of the two marker slots, may carry a loop. One anywhere else, or under a 400 ms period, is `ui.motion.forbidden`; a loop that flashes more than 3 times a second is `ui.motion.flash`. A loop never gates input or delays a frame.
+Only a `box`, `image` or `glyph` ornament on `title` or `play`, and the content of the two marker slots, may carry a loop. One anywhere else, or under a 400 ms period, is `ui.motion.forbidden`; a loop that flashes more than 3 times a second is `ui.motion.flash`. A loop runs on real time, so it keeps running under the presentation pause, never gates input or delays a frame. While the player's Reduce motion setting is on, every loop is held at its first keyframe.
 
 A length is a number of pixels or a `{spacing.key}` token. A colour is `(r: 0.0, g: 0.0, b: 0.0, a: 1.0)` with channels from 0 to 1, or a `{colors.key}` token. A number may be written as an integer or a float. A name the format knows is a lowercase kebab-case string, for example `"ease-in-out"`; never a RON identifier.
 
@@ -315,6 +315,7 @@ Settings opened from the title: the pack backdrop under a panel that draws the s
 | required control | `settings.text-speed` | — | — | The text-speed step. |
 | required control | `settings.auto` | — | — | Auto on or off. |
 | required control | `settings.fullscreen` | — | — | Fullscreen on or off. |
+| required control | `settings.reduce-motion` | — | — | Reduce motion on or off. |
 | required control | `settings.reset-play` | — | — | Resets the play settings, after a confirm. |
 | required control | `settings.key` | — | — | The Decisions key row. |
 | required control | `settings.copy-path` | — | — | Copies the credential file's path. |
@@ -338,6 +339,7 @@ Settings opened from the title: the pack backdrop under a panel that draws the s
 | copy key | `settings.control.text-speed` | — | — | `Text speed` |
 | copy key | `settings.control.auto` | — | — | `Auto` |
 | copy key | `settings.control.fullscreen` | — | — | `Fullscreen` |
+| copy key | `settings.control.reduce-motion` | — | — | `Reduce motion` |
 | copy key | `settings.control.reset-play` | — | — | `Reset play` |
 | copy key | `settings.control.copy-path` | — | — | `Copy path` |
 | copy key | `settings.control.copy-path.copied` | — | — | `Copied` |
@@ -484,6 +486,7 @@ Each track's filled part is the player's: its width is the control's value, and 
 | required control | `settings.text-speed` | — | — | The text-speed step. |
 | required control | `settings.auto` | — | — | Auto on or off. |
 | required control | `settings.fullscreen` | — | — | Fullscreen on or off. |
+| required control | `settings.reduce-motion` | — | — | Reduce motion on or off. |
 | required control | `settings.reset-play` | — | — | Resets the play settings, after a confirm. |
 | required control | `settings.key` | — | — | The Decisions key row. |
 | required control | `settings.copy-path` | — | — | Copies the credential file's path. |
@@ -507,6 +510,7 @@ Each track's filled part is the player's: its width is the control's value, and 
 | copy key | `settings.control.text-speed` | — | — | `Text speed` |
 | copy key | `settings.control.auto` | — | — | `Auto` |
 | copy key | `settings.control.fullscreen` | — | — | `Fullscreen` |
+| copy key | `settings.control.reduce-motion` | — | — | `Reduce motion` |
 | copy key | `settings.control.reset-play` | — | — | `Reset play` |
 | copy key | `settings.control.copy-path` | — | — | `Copy path` |
 | copy key | `settings.control.copy-path.copied` | — | — | `Copied` |

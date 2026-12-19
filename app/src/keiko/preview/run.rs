@@ -38,12 +38,24 @@ pub fn run(args: &PreviewArgs, pack_root: &Path, keep: bool, format: Format) -> 
         .plugin()
         .map(|plugin| plugin.tokens.speakers.keys().cloned().collect())
         .unwrap_or_default();
+    let stage_backgrounds: Vec<String> = loaded
+        .stage
+        .stage()
+        .map(|stage| stage.backgrounds.ids().cloned().collect())
+        .unwrap_or_default();
+    let stage_positions = loaded.stage.stage().is_some();
     let pack = loaded.pack;
     let request = match request(args) {
         Ok(request) => request,
         Err(finding) => return report_findings(vec![finding], format),
     };
-    let plan = match plan(&pack, &speakers, &request) {
+    let plan = match plan(
+        &pack,
+        &speakers,
+        &stage_backgrounds,
+        &request,
+        stage_positions,
+    ) {
         Ok(plan) => plan,
         Err(finding) => return report_findings(vec![finding], format),
     };
@@ -74,6 +86,8 @@ pub fn run(args: &PreviewArgs, pack_root: &Path, keep: bool, format: Format) -> 
             name: "case".to_string(),
             outcome: Outcome::Case(case.clone()),
             speaker: None,
+            stage_background: None,
+            stage_positions: None,
         }],
     };
     let failure = PluginFailure::of(crate::layout::plugin_findings(
@@ -126,6 +140,8 @@ fn one(
         1,
         failure.is_some(),
         None,
+        None,
+        None,
     ))
     .outcome
     {
@@ -157,6 +173,8 @@ fn slate(
             name,
             outcome,
             speaker,
+            stage_background,
+            stage_positions,
         } = fixture;
         match outcome {
             Outcome::Unreachable(reason) => findings.push(unreachable(&name, &reason)),
@@ -170,6 +188,8 @@ fn slate(
                     index + 1,
                     failure.is_some(),
                     speaker,
+                    stage_background,
+                    stage_positions,
                 );
                 match session.run(request).outcome {
                     Ok(()) => {}
@@ -201,6 +221,8 @@ fn take_request<'a>(
     take_index: usize,
     reference_look: bool,
     sample: Option<crate::states::SpeakerSample>,
+    stage_background: Option<crate::states::StageBackgroundSample>,
+    stage_positions: Option<crate::states::StagePositionsSample>,
 ) -> take::TakeRequest<'a> {
     take::TakeRequest {
         case,
@@ -215,6 +237,8 @@ fn take_request<'a>(
         reference_look,
         layout: false,
         sample,
+        stage_background,
+        stage_positions,
     }
 }
 

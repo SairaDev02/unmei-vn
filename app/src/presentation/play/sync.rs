@@ -5,101 +5,206 @@
 use bevy::prelude::*;
 use bevy_kira_audio::{AudioChannel, AudioControl as AudioPlaybackControl};
 
-use super::super::assets::{
-    audio_asset_path, background_asset_path, sprite_asset_path, AssetWatch,
-};
+use super::super::assets::{audio_asset_path, AssetWatch};
+use super::super::stage::{StageImages, StageMaterial, StageQuad};
+use super::backgrounds;
 use super::blips::{self, BlipClock};
 use super::reveal::{line_speed, TextReveal};
+use super::staging::{apply_sprite_focus, remove_material, StageDraw};
 use super::state::{
-    AppliedAudio, AppliedVisuals, AppliedVolume, BackgroundSprite, Bgm, NpcSprite, Sfx,
+    AppliedAudio, AppliedVisuals, AppliedVolume, BackgroundCue, Bgm, NpcSprite, Sfx,
+    StagePositionsPreview,
 };
-use crate::core::SkipState;
+use super::tracks::{self, StageTrackRequests};
+use crate::core::{SkipState, StageLook};
 use crate::failure::{Failure, FailureRow, Failures};
 use crate::menu::MenuState;
 use crate::presentation::render::UiLook;
 use crate::settings::{self, SettingsState};
 use crate::{Runtime, VoiceBlip};
+use unmei_engine::stage::Stage;
+
+/// The stage's draw assets, optional so renderer-free test apps still drive
+/// the sync without a renderer.
+#[derive(bevy::ecs::system::SystemParam)]
+pub(crate) struct StageAssets<'w> {
+    pub(super) meshes: Option<ResMut<'w, Assets<Mesh>>>,
+    pub(super) materials: Option<ResMut<'w, Assets<StageMaterial>>>,
+    pub(super) images: Option<ResMut<'w, Assets<Image>>>,
+    pub(super) stage_images: Option<ResMut<'w, StageImages>>,
+}
+
+/// The play surface's frame inputs that gate or cut stage motion: the clock,
+/// text skip, Reduce motion, the key-press track requests and the background
+/// cue a `bg` line left.
+#[derive(bevy::ecs::system::SystemParam)]
+pub(crate) struct StageFrameInputs<'w> {
+    time: Option<Res<'w, Time>>,
+    skip: Option<Res<'w, SkipState>>,
+    settings: Option<Res<'w, SettingsState>>,
+    cue: Option<ResMut<'w, BackgroundCue>>,
+    track_requests: Option<ResMut<'w, StageTrackRequests>>,
+}
 
 /// Rebuild background + NPC sprite entities whenever the staging snapshot changes.
-#[allow(clippy::too_many_arguments)]
+#[allow(
+    clippy::too_many_arguments,
+    clippy::type_complexity,
+    reason = "one staging sync reads every draw input and both sprite query shapes through one exclusive ParamSet"
+)]
 pub(crate) fn sync_staging_visuals(
     mut commands: Commands,
     runtime: Res<Runtime>,
     menu: Option<Res<MenuState>>,
+    stage: Option<Res<StageLook>>,
+    positions_preview: Option<Res<StagePositionsPreview>>,
+    mut inputs: StageFrameInputs,
     mut applied: ResMut<AppliedVisuals>,
     mut watch: ResMut<AssetWatch>,
     asset_server: Res<AssetServer>,
-    backgrounds: Query<Entity, With<BackgroundSprite>>,
-    npcs: Query<Entity, With<NpcSprite>>,
+    mut assets: StageAssets,
+    mut backgrounds: backgrounds::BackgroundQuads,
+    mut npc_queries: ParamSet<(
+        Query<
+            (
+                Entity,
+                &mut NpcSprite,
+                &mut Transform,
+                Option<&mut Sprite>,
+                Option<&mut StageQuad>,
+                Option<&MeshMaterial2d<StageMaterial>>,
+            ),
+            With<NpcSprite>,
+        >,
+        Query<(&NpcSprite, &MeshMaterial2d<StageMaterial>)>,
+    )>,
+    vignettes: backgrounds::Vignettes,
 ) {
+    let mut draw = match (
+        assets.meshes.as_deref_mut(),
+        assets.materials.as_deref_mut(),
+        assets.images.as_deref_mut(),
+        assets.stage_images.as_deref_mut(),
+    ) {
+        (Some(meshes), Some(materials), Some(images), Some(cache)) => Some(StageDraw {
+            meshes,
+            materials,
+            images,
+            cache,
+        }),
+        _ => None,
+    };
+
     // The title's surfaces draw a neutral backdrop and nothing of the play
     // frame: the world sprites are removed while one is up, and the applied
     // bookkeeping is reset so entering play rebuilds them.
     if menu.as_deref().is_some_and(MenuState::title_surface_up) {
-        for entity in &backgrounds {
-            commands.entity(entity).despawn();
+        backgrounds::despawn_all(&mut commands, &mut draw, &mut backgrounds, &vignettes);
+        if let Some(cue) = inputs.cue.as_deref_mut() {
+            cue.clear();
         }
-        for entity in &npcs {
-            commands.entity(entity).despawn();
+        {
+            let mut npcs = npc_queries.p0();
+            for (entity, _, _, _, _, material) in npcs.iter_mut() {
+                remove_material(&mut draw, material);
+                commands.entity(entity).despawn();
+            }
         }
         applied.bg = None;
         applied.sprites.clear();
+        applied.sprite_positions.clear();
+        applied.preview = None;
+        applied.speaking = None;
+        applied.look = None;
         applied.force = false;
+        applied.initialized = false;
         return;
     }
 
-    let want_bg = runtime.staging.background.clone();
-    if applied.force || applied.bg != want_bg {
-        for entity in &backgrounds {
-            commands.entity(entity).despawn();
+    let reference;
+    let stage = match stage.as_deref() {
+        Some(look) => &look.0,
+        None => {
+            reference = Stage::reference();
+            &reference
         }
-        if let Some(id) = &want_bg {
-            // Row 3: a missing or undecodable background leaves nothing drawn
-            // and logs once; the next `bg` replaces it.
-            if let Some(image) = watch.watch_image(
-                &asset_server,
-                FailureRow::BackgroundAsset,
-                background_asset_path(id),
-            ) {
-                commands.spawn((
-                    BackgroundSprite,
-                    Sprite {
-                        image,
-                        custom_size: Some(Vec2::new(1280.0, 720.0)),
-                        ..default()
-                    },
-                    Transform::from_xyz(0.0, 0.0, 0.0),
-                ));
-            }
-        }
-        applied.bg = want_bg;
+    };
+    let look_treatment = stage.looks.active(runtime.staging.look.as_deref());
+    let look_changed = applied.look != runtime.staging.look;
+    let speaking = if positions_preview.is_none() && !menu.as_deref().is_some_and(|menu| menu.open)
+    {
+        let speakers = unmei_engine::Speakers::new(&runtime.runner.pack().npcs);
+        stage
+            .speaking_sprite(
+                &speakers,
+                runtime.runner.wait(),
+                runtime.staging.sprites.keys().map(String::as_str),
+            )
+            .map(str::to_string)
+    } else {
+        None
+    };
+    let request = inputs.cue.as_deref_mut().and_then(BackgroundCue::take);
+    let finish_running = inputs
+        .track_requests
+        .as_deref_mut()
+        .is_some_and(StageTrackRequests::take_finish_running);
+    let reduce_motion = inputs
+        .settings
+        .as_deref()
+        .is_some_and(SettingsState::reduce_motion);
+    let skip_on = inputs.skip.as_deref().is_some_and(SkipState::is_on);
+    backgrounds::sync_backgrounds(
+        &mut commands,
+        &runtime,
+        stage,
+        &mut applied,
+        &mut watch,
+        &asset_server,
+        &mut draw,
+        inputs.time.as_deref(),
+        skip_on || reduce_motion,
+        finish_running,
+        request,
+        &mut backgrounds,
+        &vignettes,
+    );
+    {
+        let mut npcs = npc_queries.p0();
+        tracks::sync_npc_visuals(
+            &mut commands,
+            &runtime,
+            stage,
+            look_treatment,
+            positions_preview.as_deref(),
+            speaking.as_deref(),
+            &mut applied,
+            &mut watch,
+            &asset_server,
+            &mut draw,
+            inputs.time.as_deref(),
+            skip_on,
+            reduce_motion,
+            finish_running,
+            &mut npcs,
+        );
     }
-
-    if applied.force || applied.sprites != runtime.staging.sprites {
-        for entity in &npcs {
-            commands.entity(entity).despawn();
+    if applied.speaking != speaking || look_changed {
+        if let Some(draw) = draw.as_mut() {
+            let sprites = npc_queries.p1();
+            apply_sprite_focus(
+                draw.materials,
+                &sprites,
+                stage,
+                speaking.as_deref(),
+                look_treatment,
+            );
         }
-        let count = runtime.staging.sprites.len();
-        for (position, (npc_id, pose)) in runtime.staging.sprites.iter().enumerate() {
-            let x = (position as f32 - (count.saturating_sub(1)) as f32 / 2.0) * 240.0;
-            // Row 4: only the failed pose is absent; the other sprites stay.
-            if let Some(image) = watch.watch_image(
-                &asset_server,
-                FailureRow::SpriteAsset,
-                sprite_asset_path(npc_id, pose),
-            ) {
-                commands.spawn((
-                    NpcSprite {
-                        npc_id: npc_id.clone(),
-                    },
-                    Sprite::from_image(image),
-                    Transform::from_xyz(x, -120.0, 1.0),
-                ));
-            }
-        }
-        applied.sprites = runtime.staging.sprites.clone();
+        applied.speaking = speaking;
     }
-
+    if look_changed {
+        applied.look = runtime.staging.look.clone();
+    }
     applied.force = false;
 }
 

@@ -22,13 +22,21 @@ fn staging() -> impl Strategy<Value = StagingState> {
     (
         prop::option::of(text()),
         prop::collection::btree_map(text(), text(), 0..4),
+        prop::collection::btree_map(text(), text(), 0..4),
+        prop::option::of(text()),
+        prop::collection::btree_set(text(), 0..4),
         prop::option::of(text()),
     )
-        .prop_map(|(background, sprites, bgm)| StagingState {
-            background,
-            sprites,
-            bgm,
-        })
+        .prop_map(
+            |(background, sprites, sprite_positions, bgm, ambients, look)| StagingState {
+                background,
+                sprites,
+                sprite_positions,
+                bgm,
+                ambients,
+                look,
+            },
+        )
 }
 
 fn save_file() -> impl Strategy<Value = SaveFile> {

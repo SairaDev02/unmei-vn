@@ -12,7 +12,7 @@ keywords:
 ---
 # Stage plugin — build-ready spec
 
-**Status (2026-12-17).** **Specified, not built.** This page turns the accepted [plugin family requirements](plugin-family.md#3-stage-plugin) S1–S8 into a build-ready spec. The decisions marked *decided 2026-12-17* come from the maintainer's requirements review on [issue #13](https://github.com/SairaDev02/unmei-vn/issues/13).
+**Status (2026-12-19).** **Built.** The stage format and its static rules, the stage shader, positions and mirroring, focus, backgrounds, looks, tracks, transitions, `fx` effects, ambient and idle loops, Reduce motion, save version 3 and the preview's stage frames are built on the integration branch `spec/340-stage-plugin`, which opens one pull request to `main`. This page turns the accepted [plugin family requirements](plugin-family.md#3-stage-plugin) S1–S8 into a build-ready spec. The decisions marked *decided 2026-12-17* come from the maintainer's requirements review on [issue #13](https://github.com/SairaDev02/unmei-vn/issues/13).
 
 **What this spec covers.** A new plugin kind, the **stage plugin**: one `stage/stage.ron` file and its images, read by the player. With no `stage/` folder, the **reference stage** draws today's stage exactly, so every existing pack looks as before.
 

@@ -1,0 +1,17 @@
+(
+    format_version: 1,
+    positions: {
+        "far_left": (x: -480.0, y: -120.0, scale: 1.0, layer: 0),
+        "left": (x: -240.0, y: -120.0, scale: 1.0, layer: 0),
+        "center": (x: 0.0, y: -120.0, scale: 1.0, layer: 0),
+        "right": (x: 240.0, y: -120.0, scale: 1.0, layer: 0),
+        "far_right": (x: 480.0, y: -120.0, scale: 1.0, layer: 0),
+    },
+    auto: (spacing: 240.0, y: -120.0, scale: 1.0, layer: 0),
+    transitions: {
+        "fade": (
+            from: (duration_ms: 400, easing: "linear", keyframes: [(opacity: 1.0), (opacity: 0.0)]),
+            to: (duration_ms: 400, easing: "linear", keyframes: [(opacity: 0.0), (opacity: 1.0)]),
+        ),
+    },
+)

@@ -20,8 +20,9 @@ use crate::keiko::take::request::TakeRequest;
 use crate::menu::MenuState;
 use crate::presentation::assets::AssetWatch;
 use crate::presentation::play::{
-    AppliedAudio, AppliedUi, AppliedVisuals, AppliedVolume, Bgm, InterfaceSoundRequests,
-    InterfaceSounds, InterfaceVoices, PlayFrame, Sfx, TextReveal,
+    AppliedAudio, AppliedUi, AppliedVisuals, AppliedVolume, BackgroundCue, Bgm,
+    InterfaceSoundRequests, InterfaceSounds, InterfaceVoices, PlayFrame, Sfx, StageFxCues,
+    StageFxLayer, StagePositionsPreview, StageTrackRequests, TextReveal,
 };
 use crate::presentation::render::tree::SurfaceTrees;
 use crate::presentation::render::UiLook;
@@ -156,6 +157,10 @@ const RESOURCES: &[Rule] = &[
     Rule::reset::<AppliedAudio>(),
     Rule::reset::<AppliedVolume>(),
     Rule::reset::<AppliedVisuals>(),
+    Rule::remove::<StagePositionsPreview>(),
+    Rule::reset::<StageTrackRequests>(),
+    Rule::reset::<BackgroundCue>(),
+    Rule::reset::<StageFxCues>(),
     Rule::reset::<AppliedUi>(),
     Rule::reset::<PlayFrame>(),
     Rule::reset::<TextReveal>(),
@@ -163,6 +168,9 @@ const RESOURCES: &[Rule] = &[
     Rule::reset::<SettingsDrag>(),
     Rule::reset::<SurfaceTrees>(),
     Rule::reset::<AssetWatch>(),
+    Rule::keep::<crate::presentation::stage::StageImages>(
+        "the stage image handles and the one vignette, the same for every case of one pack",
+    ),
     Rule::reset::<AudioChannel<Bgm>>(),
     Rule::reset::<AudioChannel<Sfx>>(),
     Rule::reset::<Time>(),
@@ -177,6 +185,7 @@ const RESOURCES: &[Rule] = &[
     Rule::reset::<bevy::input_focus::InputFocusVisible>(),
     Rule::remove::<Runtime>(),
     Rule::remove::<PackPlugin>(),
+    Rule::remove::<crate::core::StageLook>(),
     Rule::remove::<crate::core::DecisionChannel>(),
     Rule::remove::<crate::failure::StartupFailure>(),
     Rule::remove::<crate::failure::PluginFailure>(),
@@ -246,6 +255,17 @@ const RESOURCES: &[Rule] = &[
     Rule::keep_under(
         &["bevy_asset::"],
         "the asset server and stores; `reset_app` reloads each asset whose fault changed, and the rest belong to the same pack",
+    ),
+    Rule::keep_path(
+        &[
+            "bevy_asset::asset_changed::AssetChanges<unmei_app::presentation::stage::StageMaterial>",
+            "bevy_asset::assets::Assets<unmei_app::presentation::stage::StageMaterial>",
+            "bevy_ecs::message::messages::Messages<bevy_asset::event::AssetEvent<unmei_app::presentation::stage::StageMaterial>>",
+            "bevy_ecs::message::messages::Messages<bevy_asset::event::AssetLoadFailedEvent<unmei_app::presentation::stage::StageMaterial>>",
+            "bevy_render::render_asset::CachedExtractRenderAssetSystemState<bevy_sprite_render::mesh2d::material::PreparedMaterial2d<unmei_app::presentation::stage::StageMaterial>>",
+            "bevy_sprite_render::mesh2d::material::EntitiesNeedingSpecialization<unmei_app::presentation::stage::StageMaterial>",
+        ],
+        "the stage material's Bevy asset store, event queues and render caches, kept for the same pack",
     ),
     Rule::keep_under(
         &["bevy_text::"],
@@ -320,6 +340,26 @@ const ENTITY_KINDS: &[EntityKind] = &[
     },
     EntityKind {
         matches: has::<Camera>,
+        fate: EntityFate::Despawn,
+    },
+    EntityKind {
+        matches: has::<crate::presentation::stage::StageQuad>,
+        fate: EntityFate::Despawn,
+    },
+    EntityKind {
+        matches: has::<crate::presentation::stage::BackgroundVignette>,
+        fate: EntityFate::Despawn,
+    },
+    EntityKind {
+        matches: has::<StageFxLayer>,
+        fate: EntityFate::Despawn,
+    },
+    EntityKind {
+        matches: has::<crate::presentation::play::AmbientOverlay>,
+        fate: EntityFate::Despawn,
+    },
+    EntityKind {
+        matches: has::<crate::presentation::play::IdlePlayback>,
         fate: EntityFate::Despawn,
     },
     EntityKind {
@@ -418,6 +458,12 @@ pub(super) fn reset_app(
 
     despawn_state_entities(live.app.world_mut());
     reset_core_resources(live.app.world_mut());
+    if let Some(sample) = &request.stage_positions {
+        live.app.world_mut().insert_resource(StagePositionsPreview {
+            npc_id: sample.npc_id.clone(),
+            pose: sample.pose.clone(),
+        });
+    }
 
     let config = super::runtime_config(sandbox, request, resolver);
     live.app.world_mut().insert_resource(config);

@@ -51,12 +51,15 @@ fn staged_asset_paths(action: &str) -> Vec<PathBuf> {
         runtime.staging.apply_all(&outcome.staged);
         for command in &outcome.staged {
             let relative = match command {
-                StageCommand::Bg(id) => Some(format!("backgrounds/{id}.png")),
-                StageCommand::Sprite { npc_id, pose } => {
+                StageCommand::Bg { id, .. } => Some(format!("backgrounds/{id}.png")),
+                StageCommand::Sprite { npc_id, pose, .. } => {
                     Some(crate::presentation::assets::sprite_asset_path(npc_id, pose))
                 }
                 StageCommand::Play(id) => Some(format!("audio/{id}.ogg")),
-                StageCommand::Hide(_) | StageCommand::Stop(_) => None,
+                StageCommand::Hide(_)
+                | StageCommand::HideAll
+                | StageCommand::Stop(_)
+                | StageCommand::Fx { .. } => None,
             };
             if let Some(relative) = relative {
                 paths.push(asset_root.join(relative));

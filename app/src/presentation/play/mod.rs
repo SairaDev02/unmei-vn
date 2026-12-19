@@ -9,15 +9,22 @@
 //! chrome that is not a surface, the startup error screen and the sync systems
 //! — and re-exports the items callers and the app's tests already use.
 
+mod backgrounds;
 mod blips;
 mod chrome;
 mod error_screen;
 mod frame;
+mod fx;
 mod interface;
+mod loops;
+mod placement;
+mod pose;
 mod reveal;
 mod sounds;
+mod staging;
 mod state;
 mod sync;
+mod tracks;
 
 #[cfg(test)]
 mod tests;
@@ -27,22 +34,26 @@ use bevy::prelude::*;
 use crate::PresentationSet;
 use crate::Runtime;
 
+pub(crate) use crate::presentation::stage::sync_stage_quads;
 pub(crate) use blips::BlipClock;
 pub(crate) use chrome::{setup_ui, sync_notice};
 pub(crate) use error_screen::draw_error_screen;
 pub(crate) use frame::PlayFrame;
 pub(crate) use frame::{read_play_frame, spawn_play_frame, sync_play_frame, sync_play_options};
+pub(crate) use fx::{sync_stage_fx, StageFxCues, StageFxLayer};
 pub(crate) use interface::play_interface_sound;
 #[cfg(test)]
 pub(crate) use interface::SoundRequest;
 pub(crate) use interface::{InterfaceSoundRequests, InterfaceVoices};
+pub(crate) use loops::{sync_ambient_loops, sync_idle_loops, AmbientOverlay, IdlePlayback};
 pub(crate) use reveal::{line_speed, TextReveal};
 pub(crate) use sounds::{resolve_interface_sounds, InterfaceSounds};
 pub(crate) use state::{request_replay, AppliedAudio, AppliedUi, AppliedVisuals, AppliedVolume};
-pub(crate) use state::{Bgm, ChoiceButton, Sfx};
+pub(crate) use state::{BackgroundCue, Bgm, ChoiceButton, Sfx, StagePositionsPreview};
 pub(crate) use sync::{
     advance_reveal, report_silent_degradations, sync_audio, sync_audio_volume, sync_staging_visuals,
 };
+pub(crate) use tracks::StageTrackRequests;
 
 // The line the reveal draws and the node markers are addressed by full path
 // from the app's tests, which is the only reader outside this module, so these
@@ -66,9 +77,12 @@ pub(crate) fn init(app: &mut App) {
         .init_resource::<AppliedVolume>()
         .init_resource::<AppliedVisuals>()
         .init_resource::<AppliedUi>()
+        .init_resource::<BackgroundCue>()
         .init_resource::<PlayFrame>()
         .init_resource::<TextReveal>()
         .init_resource::<BlipClock>()
+        .init_resource::<StageTrackRequests>()
+        .init_resource::<StageFxCues>()
         .init_resource::<interface::InterfaceSoundRequests>()
         .init_resource::<interface::InterfaceVoices>();
 }
@@ -88,6 +102,10 @@ pub(crate) fn register(app: &mut App) {
             Update,
             (
                 sync_staging_visuals,
+                sync_stage_quads,
+                sync_ambient_loops,
+                sync_idle_loops,
+                sync_stage_fx,
                 sync_audio_volume,
                 sync_audio,
                 play_interface_sound,

@@ -12,7 +12,7 @@ keywords:
 ---
 # Plugin family — requirements
 
-**Status (2026-11-15).** Requirements accepted 2026-11-15, after one requirements review. **Partly specified and built.** Each remaining kind's build-ready spec is the next phase. [Amendments to the UI plugin requirements](#7-amendments-to-the-ui-plugin-requirements) names each UI plugin requirement this page overrides; those are amended. [Contracts this will amend](#8-contracts-this-will-amend) names each one a spec changes. *(Amended 2026-12-17: the UI plugin, the check and preview, the authoring profile and UI sounds and speaker style are specified and built; the stage plugin and language packs are not built. [UI sounds and speaker style spec §13](ui-sounds-speaker-style-spec.md#13-amendments).)*
+**Status (2026-11-15).** Requirements accepted 2026-11-15, after one requirements review. **Partly specified and built.** Each remaining kind's build-ready spec is the next phase. [Amendments to the UI plugin requirements](#7-amendments-to-the-ui-plugin-requirements) names each UI plugin requirement this page overrides; those are amended. [Contracts this will amend](#8-contracts-this-will-amend) names each one a spec changes. *(Amended 2026-12-17: the UI plugin, the check and preview, the authoring profile and UI sounds and speaker style are specified and built; the stage plugin and language packs are not built. [UI sounds and speaker style spec §13](ui-sounds-speaker-style-spec.md#13-amendments).)* *(Amended 2026-12-19: the stage plugin is specified and built ([stage plugin spec §15](stage-plugin-spec.md#15-amendments)); language packs are not built.)*
 
 **What this is.** [UI plugins](ui-plugins.md) give a pack its own look as data. This page extends the same model to more of the visual novel development experience: translations, the stage behind the dialogue box, interface sound and per-speaker style, a check and preview for the whole pack, and the author CLI's drafting rules. Each is a **plugin kind**: a folder of data in the pack with its own format version.
 
@@ -61,12 +61,12 @@ keywords:
 
 ## 3. Stage plugin
 
-**Baseline.** The stage is fixed in code today ([`app/src/presentation/play/sync.rs`](../app/src/presentation/play/sync.rs)): a background is stretched to 1280×720, and sprites stand 240 px apart in NPC-id order at one height, with no way to place them.
+**Baseline.** The stage was fixed in code before the plugin ([`app/src/presentation/play/sync.rs`](../app/src/presentation/play/sync.rs)): a background is stretched to 1280×720, and sprites stand 240 px apart in NPC-id order at one height, with no way to place them. *(Amended 2026-12-19, with the stage plugin build: the reference stage reproduces that layout when no stage plugin loads, and the stage plugin format replaces it; [stage plugin format](stage-plugin-format.md).)*
 
 - **S1 — Its own kind, with a reference stage.** A stage plugin lives in `stage/`. The **reference stage**, embedded in the player, is the stage with no plugin and the fallback when the plugin fails (F3).
-- **S2 — Positions named by the script, drawn by the plugin.** `sprite <npc_id> <pose>` gains an optional `at <position>`. Positions come from one fixed list (for example `far_left`, `left`, `center`, `right`, `far_right`) that every stage plugin, the reference stage included, must place. Without `at`, the plugin's automatic arrangement applies.
-- **S3 — What it may restyle.** Sprite placement, scale and layering for each position, with per-NPC offsets; background fit (cover, contain or stretch) and treatment (tint, vignette, blur); speaker focus, dimming or desaturating sprites that are not speaking; and ambient overlays, looped layers such as rain or petals, chosen per background or by script.
-- **S4 — Script cues through one `fx` command.** The DSL gains `fx <name>`, which runs an effect the stage plugin defines (for example a shake, a flash or a zoom). The check flags a name the pack's stage plugin does not define. Under the reference stage, `fx` does nothing visible.
+- **S2 — Positions named by the script, drawn by the plugin.** `sprite <npc_id> <pose>` gains an optional `at <position>`. Positions come from one fixed list (the five the [stage plugin spec §2](stage-plugin-spec.md#2-positions-and-arrangement-s2) fixes: `far_left`, `left`, `center`, `right`, `far_right`) that every stage plugin, the reference stage included, must place. Without `at`, the plugin's automatic arrangement applies.
+- **S3 — What it may restyle.** Sprite placement, scale and layering for each position, with per-NPC offsets; background fit (cover, contain or stretch) and treatment (tint, vignette and pre-blurred images); speaker focus, dimming or desaturating sprites that are not speaking; and ambient overlays, looped layers such as rain or petals, chosen per background or by `fx` toggles. *(Amended 2026-12-19, with the stage plugin build: blur becomes a pre-blurred image the plugin maps, and script-chosen ambients become `fx` toggles.)*
+- **S4 — Script cues through one `fx` command.** The DSL gains `fx <name>`, which runs an effect the stage plugin defines (for example a shake, a flash or a zoom). The check flags a name the pack's stage plugin does not define. Under the reference stage, `fx` does nothing visible. *(Amended 2026-12-19, with the stage plugin build: the `fx` kinds are the spec's `stage`, `sprite`, `ambient_on`, `ambient_off`, `look_on` and `look_off`.)*
 - **S5 — Motion that never blocks input.** Enter and exit effects, `fx` effects and ambient loops may animate. A key press finishes any running effect instantly and advances as today. Auto's timing does not change, and loading a save shows each effect's end state without replaying it. This amends UI R10 for the stage only; menu surfaces stay static.
 - **S6 — Skip cuts to end states.** While text skip runs, enter, exit and `fx` effects cut straight to their end state. Ambient loops keep running.
 - **S7 — Reduce motion and a flash cap.** A Reduce motion setting cuts every effect to its end state and holds ambient loops still. Independently of the setting, the check fails any effect that flashes more than three times in one second (WCAG 2.3.1). *(Amended 2026-11-20: the [UI plugin spec §6](ui-plugin-spec.md#6-motion-r10) defines what counts as a flash, for UI loops, and the stage spec reuses that definition.)*
@@ -117,7 +117,7 @@ This page overrides the following [UI plugin](ui-plugins.md) requirements. Each 
 
 - **R4** (never behaviour): allows a speaker's reveal pace (U6) and interface sounds (U1).
 - **R9** ("not a localisation system"): copy keys become the interface side of language packs (L2).
-- **R10** (no transitions): stage motion is allowed under S5; menu surfaces stay static.
+- **R10** (no transitions): stage motion is allowed under S5; menu surfaces stay static. *(Amended 2026-12-19: Reduce motion holds UI loops at their first keyframe too; [stage plugin spec §10](stage-plugin-spec.md#10-never-blocking-skip-and-reduce-motion-s5s7).)*
 - **R12** (the author chooses): the player chooses the language (L4).
 - **R13** and **R19**: confinement and caps extend to audio files (U2).
 - **R22** and **R23**: `--ui-check` and `--ui-preview` become `--check` and `--preview` (C1).
@@ -147,7 +147,7 @@ Each spec amends its contracts in place, with a dated pointer.
 - Whether a slow speaker's pace (U6) should also delay auto, which today waits for the reveal to finish before its 2.0 s dwell.
 - That per-speaker pace and voice blips have no effect at the default text speed, Instant, and whether the default should change for packs that use them.
 - The `--state` file format and the `--pick` syntax, and the error when the default picks cannot reach a target line.
-- The preview's flags for a language and for Reduce motion.
+- The preview's flags for a language and for Reduce motion. *(Amended 2026-12-19, with the stage plugin build: the stage plugin spec §12 settles that the preview takes no Reduce motion flag; the language flag remains for the language-pack spec.)*
 - Whether the stale-translation report is part of `--check` only or also a CLI command.
 - Where voice notes belong when the glossary already holds some (the demo glossary describes how Ace speaks); the profile is the intended home.
 - The order the kinds are specified and built in.

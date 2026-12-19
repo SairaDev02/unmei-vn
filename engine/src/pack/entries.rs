@@ -24,10 +24,10 @@ impl Pack {
         for scene in self.scenes.values() {
             for line in &scene.lines {
                 match line {
-                    Line::Bg(id) => {
+                    Line::Bg { id, .. } => {
                         entries.insert(GalleryEntry::Background { id: id.clone() });
                     }
-                    Line::Sprite { npc_id, pose } => {
+                    Line::Sprite { npc_id, pose, .. } => {
                         entries.insert(GalleryEntry::Sprite {
                             npc_id: npc_id.clone(),
                             pose: pose.clone(),

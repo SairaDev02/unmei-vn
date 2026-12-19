@@ -7,7 +7,7 @@
 /// command or a flow line, never a say-line. Shared with the author CLI's
 /// drafting gate so prose cannot smuggle structure past it.
 pub const KEYWORDS: &[&str] = &[
-    "if", "else", "endif", "bg", "sprite", "hide", "play", "stop", "set", "label", "jump",
+    "if", "else", "endif", "bg", "sprite", "hide", "fx", "play", "stop", "set", "label", "jump",
     "decide", "choice", "end",
 ];
 

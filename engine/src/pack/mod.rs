@@ -64,13 +64,14 @@ use std::path::{Path, PathBuf};
 use crate::content::{Manifest, Npc, Pack, Scene, StateValue};
 use crate::finding::{rules, sort_findings, Finding, Location};
 use crate::parser::Parser;
+use crate::stage;
 use crate::ui;
 
 use self::validate::validate;
 
 pub use self::assets::{AssetKind, AssetReference};
 
-/// A loaded pack, its warnings and its UI plugin's outcome.
+/// A loaded pack, its warnings and the outcome of each plugin folder it holds.
 #[derive(Debug)]
 pub struct LoadedPack {
     pub pack: Pack,
@@ -78,6 +79,10 @@ pub struct LoadedPack {
     /// The pack's `ui/` folder (ui-plugin spec §8). A failed plugin is the
     /// plugin's alone: the pack still plays.
     pub plugin: ui::PluginOutcome,
+    /// The pack's `stage/` folder (stage plugin spec §1). A failed plugin is the
+    /// stage plugin's alone: the reference stage draws and the UI plugin is
+    /// unaffected (plugin family F3).
+    pub stage: stage::StageOutcome,
 }
 
 /// The tagline length the 1280x720 title column fits; past it the loader warns
@@ -210,6 +215,7 @@ pub fn load_pack(root: &Path) -> Result<LoadedPack, Vec<Finding>> {
         },
         warnings,
         plugin: ui::load(root),
+        stage: stage::load(root),
     })
 }
 
@@ -433,6 +439,18 @@ fn read_npcs(root: &Path, errors: &mut Vec<Finding>) -> HashMap<String, Npc> {
                         Location::File,
                         rules::PACK_NPC,
                         format!("npc id `{}` does not match filename stem `{stem}`", npc.id),
+                    ));
+                    continue;
+                }
+                if npc.id == crate::content::RESERVED_NPC_ID {
+                    errors.push(Finding::new(
+                        &rel,
+                        Location::File,
+                        rules::PACK_NPC,
+                        format!(
+                            "npc id `{}` is reserved by `hide all`",
+                            crate::content::RESERVED_NPC_ID
+                        ),
                     ));
                     continue;
                 }

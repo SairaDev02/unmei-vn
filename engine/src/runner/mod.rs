@@ -18,6 +18,7 @@ mod tests;
 use std::collections::HashMap;
 
 use crate::content::{Line, Pack, StateValue};
+use crate::stage::Position;
 use state_values::{condition_holds, interpolate};
 
 /// Where the runner is parked, waiting for input or a decision answer.
@@ -44,9 +45,23 @@ pub enum Wait {
 /// A staging command the presentation layer applies (`bg`/`sprite`/…).
 #[derive(Debug, Clone, PartialEq)]
 pub enum StageCommand {
-    Bg(String),
-    Sprite { npc_id: String, pose: String },
+    Bg {
+        id: String,
+        transition: Option<String>,
+    },
+    Sprite {
+        npc_id: String,
+        pose: String,
+        position: Option<Position>,
+    },
     Hide(String),
+    HideAll,
+    /// A one-shot `fx` cue. It is never persistent staging: a save never
+    /// replays it.
+    Fx {
+        name: String,
+        args: Vec<String>,
+    },
     Play(String),
     Stop(String),
 }
@@ -306,9 +321,19 @@ impl ScriptRunner {
                     }
                     seen.push(self.state.clone());
                 }
-                Line::Bg(id) => staged.push(StageCommand::Bg(id)),
-                Line::Sprite { npc_id, pose } => staged.push(StageCommand::Sprite { npc_id, pose }),
+                Line::Bg { id, transition } => staged.push(StageCommand::Bg { id, transition }),
+                Line::Sprite {
+                    npc_id,
+                    pose,
+                    position,
+                } => staged.push(StageCommand::Sprite {
+                    npc_id,
+                    pose,
+                    position,
+                }),
                 Line::Hide(id) => staged.push(StageCommand::Hide(id)),
+                Line::HideAll => staged.push(StageCommand::HideAll),
+                Line::Fx { name, args } => staged.push(StageCommand::Fx { name, args }),
                 Line::Play(id) => staged.push(StageCommand::Play(id)),
                 Line::Stop(id) => staged.push(StageCommand::Stop(id)),
             }

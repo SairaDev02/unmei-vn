@@ -81,11 +81,11 @@ Every finding the loader, the check and the preview produce carries one id from 
 | `pack.manifest` | error | The entry scene, the `scenes` list, the tagline's characters and the backdrop id. |
 | `pack.manifest.unlisted` | warning | A loaded scene missing from a non-empty `scenes` list. |
 | `pack.manifest.tagline-length` | warning | A tagline longer than the title column fits. |
-| `pack.scene.syntax` | error | Every parser error: commands, arguments, blocks, labels, literals and `{var}` syntax. |
+| `pack.scene.syntax` | error | Every parser error: commands, arguments including an unknown sprite position, blocks, labels, literals and `{var}` syntax. |
 | `pack.scene.target` | error | A `jump` or choice target that is neither a label in the scene nor a scene file. |
 | `pack.scene.cycle` | error | A jump cycle with no say-line, `choice`, `decide` or `if` on it, or a `decide` whose every landing leads back to a `decide` with no say-line or `choice` on the way. |
 | `pack.state` | error | An undeclared state key, a kind mismatch, an ordering operator on a non-number and a bare non-bool condition. |
-| `pack.npc` | error | An NPC id that does not match its file stem. |
+| `pack.npc` | error | An NPC id that does not match its file stem, or a reserved id: `npcs/all.ron` fails to load with `all` reserved for `hide all`. |
 | `pack.decision` | error | An unknown NPC or question, a missing landing label, a fallback outside the landing space and an undeclared `state_keys` entry. |
 | `pack.decision.no-none` | warning | A `choice` decision with no `none` action. |
 | `pack.asset.missing` | error | A referenced asset file that does not exist (§5). |
@@ -130,10 +130,26 @@ Every finding the loader, the check and the preview produce carries one id from 
 | `ui.speaker.invalid` | error | A `speakers` entry's `pace` outside 0.5 to 2.0, or two keys that resolve to one speaker ([sounds and speaker style spec §4](ui-sounds-speaker-style-spec.md#4-per-speaker-style-u5-u7), [§5](ui-sounds-speaker-style-spec.md#5-pace-u6)). |
 | `ui.speaker.unmatched` | warning | A `speakers` key no say-line's speaker matches in any scene ([sounds and speaker style spec §4](ui-sounds-speaker-style-spec.md#4-per-speaker-style-u5-u7)). |
 | `ui.speaker.no_tab` | warning | A name-tab field on the `Narrator` entry, which has no name tab ([sounds and speaker style spec §4](ui-sounds-speaker-style-spec.md#4-per-speaker-style-u5-u7)). |
+| `stage.file.read` | error | A file in `stage/` that cannot be read, including a `stage/` folder with no `stage.ron` or an `image` path that is not a file in the folder ([stage plugin spec §11](stage-plugin-spec.md#11-confinement-and-caps), [§13](stage-plugin-spec.md#13-rule-ids)). |
+| `stage.parse` | error | Invalid RON, a file that is not UTF-8, a field the stage format does not accept, a missing or invalid field or one of the five positions, a loop period under 400 ms, or an effect target naming no ambient or look ([stage plugin spec §1](stage-plugin-spec.md#1-the-folder-and-the-file-s1), [§2](stage-plugin-spec.md#2-positions-and-arrangement-s2), [§13](stage-plugin-spec.md#13-rule-ids)). |
+| `stage.version` | error | A stage `format_version` this build does not read, which is any value but 1 ([stage plugin spec §1](stage-plugin-spec.md#1-the-folder-and-the-file-s1)). |
+| `stage.path.escape` | error | A path in `stage/` that resolves outside it: it names `..`, is absolute, or is a link out of the folder or out of the pack ([stage plugin spec §11](stage-plugin-spec.md#11-confinement-and-caps)). |
+| `stage.cap` | error | A §11 cap exceeded: the files in `stage/`, one file's size, the folder's total, an image over 4096 px on a side, the entries of `npcs`, `backgrounds`, `effects`, `transitions`, `ambients` or `looks`, the keyframes in one track or loop, or a track over 10 s ([stage plugin spec §11](stage-plugin-spec.md#11-confinement-and-caps)). |
+| `stage.image.format` | error | A file in `stage/` that is not a PNG: another extension, or a `.png` whose bytes are not PNG ([stage plugin spec §11](stage-plugin-spec.md#11-confinement-and-caps)). |
+| `stage.npc.unknown` | warning | An `npcs` key that names no NPC in the pack ([stage plugin spec §2](stage-plugin-spec.md#2-positions-and-arrangement-s2), [§13](stage-plugin-spec.md#13-rule-ids)). |
+| `stage.background.unknown` | warning | A `backgrounds` key no script's `bg <id>` uses ([stage plugin spec §5](stage-plugin-spec.md#5-backgrounds-s3), [§13](stage-plugin-spec.md#13-rule-ids)). |
+| `stage.position.shared` | warning | Two sprites placed at one position in a straight run (no label, jump, `if` or `choice` between them) ([stage plugin spec §2](stage-plugin-spec.md#2-positions-and-arrangement-s2), [§13](stage-plugin-spec.md#13-rule-ids)). |
+| `stage.motion.rest` | error | A track that must end or start at rest does not: `appear` ends at rest and `hide` starts at rest ([stage plugin spec §7](stage-plugin-spec.md#7-tracks-appear-hide-and-move-s5), [§13](stage-plugin-spec.md#13-rule-ids)). |
+| `stage.motion.flash` | error | A track with more than 3 flashes in one second ([stage plugin spec §10](stage-plugin-spec.md#10-never-blocking-skip-and-reduce-motion-s5s7), [§13](stage-plugin-spec.md#13-rule-ids)). |
+| `stage.transition.unknown` | error | A `with` naming no transition in the stage plugin, or a stage `default_transition` naming no `transitions` entry ([stage plugin spec §8](stage-plugin-spec.md#8-transitions-and-fx-s4), [§13](stage-plugin-spec.md#13-rule-ids)). |
+| `stage.fx.unknown` | error | A script's `fx` names no effect of the stage plugin, including a pack with no stage plugin or one that failed ([stage plugin spec §8](stage-plugin-spec.md#8-transitions-and-fx-s4), [§13](stage-plugin-spec.md#13-rule-ids)). |
+| `stage.fx.target` | error, or warning off stage | A missing or extra NPC argument for the effect's kind (a `stage` effect takes none and a `sprite` effect one), or a `sprite` effect on an NPC not on stage within a straight run of lines (no label, jump, `if`, `else` or `choice` between them) ([stage plugin spec §8](stage-plugin-spec.md#8-transitions-and-fx-s4), [§13](stage-plugin-spec.md#13-rule-ids)). |
 
 The `author.*` ids are the authoring profile's, and each profile ticket adds its family's ids here as it builds them ([authoring profile spec §8](authoring-profile-spec.md#8-rule-ids)). *(Amended 2026-12-13: every id in the group is built — the folder's, the voices' and the five lint kinds' — so this table is the set `--check` and the draft gate report ([authoring profile spec §10](authoring-profile-spec.md#10-amendments)).)*
 
 The `ui.*` ids are the UI plugin's, and each plugin ticket adds its family's ids here as it builds them ([UI plugin spec §8](ui-plugin-spec.md#8-findings-and-the-plugin-outcome-r14-r15-r21)). *(Amended 2026-12-17: every `ui.sound.*` and `ui.speaker.*` id is built and this table is the set `--check` reports, with the `ui.cap` and `ui.parse` additions above; [sounds and speaker style spec §11](ui-sounds-speaker-style-spec.md#11-rule-ids).)*
+
+The `stage.*` ids are the stage plugin's, and every id in the family is built ([stage plugin spec §13](stage-plugin-spec.md#13-rule-ids)). `stage.file.read`, `stage.parse`, `stage.version`, `stage.path.escape`, `stage.cap` and `stage.image.format` are the folder's and format's rules; `stage.motion.rest` and `stage.motion.flash` are the tracks', transitions', effects' and loops' rules; `stage.npc.unknown` and `stage.background.unknown` are the `npcs` and `backgrounds` maps' warnings; `stage.position.shared` is the placements' warning; `stage.transition.unknown` is the `with` name's and `default_transition`'s rule; and `stage.fx.unknown` and `stage.fx.target` are the `fx` rules, judged against the loaded stage plugin and, for an unknown name, even with none. *(Amended 2026-12-19, with the stage plugin build: every `stage.*` id is built and this table is the set `--check` reports.)*
 
 A `.keiko` case reports Keiko's own ids ([Keiko spec §10.2](keiko-spec.md#102-rule-ids)) as errors (§7).
 
@@ -228,6 +244,8 @@ Each state is reached by Keiko steps over the pack under preview, from a fresh t
 
 A state the pack cannot reach, such as `narration` in a pack with no narrator, or a confirm whose precondition a take cannot set up, writes no file. It is reported as a `preview.state.unreachable` warning naming the state. The preview exits 0 when only such warnings occur.
 
+*(Amended 2026-12-19, with the stage plugin build.)* A pack with a loaded stage plugin adds two frame kinds beyond the fixture states above: `stage-positions.png` shows one sprite at each of the five positions with the play frame, and one `stage-bg-<id>.png` per `backgrounds` entry shows that background with its fit, treatment, vignette and ambient overlays at their first keyframe, with toggled ambients and the active look cleared ([stage plugin spec §12](stage-plugin-spec.md#12-the-preview)). The names follow the speaker frames' rule. A pack with no loaded stage plugin writes neither kind.
+
 ### 9.3 The pack must load
 
 The preview first runs `load_pack`. If the pack fails to load, the preview prints those findings in §8's format, writes no frame and exits 1. It does not run the rest of the check.
@@ -238,7 +256,7 @@ A machine with no fallback adapter fails the preview with `keiko.render.unavaila
 
 ### 9.5 Motion (C6)
 
-No pack can produce motion today: Unmei has no stage plugin and no transitions. C6's keyframe strips are therefore deferred to the stage plugin spec, which adds the motion they show.
+*(Amended 2026-12-19, with the stage plugin build.)* No pack produces motion without a stage plugin, and the stage plugin now produces it. The [stage plugin spec §12](stage-plugin-spec.md#12-the-preview) settles the stage's preview frames as still images (`stage-positions.png` and `stage-bg-<id>.png`), because a still frame already shows what Reduce motion shows; C6's start, middle and end keyframe strips remain unbuilt, and the preview takes no Reduce motion flag.
 
 ## 10. One code path (UI R24)
 
@@ -267,6 +285,8 @@ Each of these is amended in place on 2026-11-19, with a dated pointer to the sec
 - [Plugin readiness §4](plugin-readiness.md#4-suggested-spec-order): step 1 builds G2. G1 moves to the first plugin-kind spec.
 - [Pack layout](content-format.md#2-pack-layout): assets are still not checked at load, but `--check` checks them (§5).
 - [Crate boundaries](architecture.md#crate-boundaries-and-invariants): the engine's `finding` module and asset reference list, and `unmei-play`'s `--check` and `--preview` modes.
+
+*(Amended 2026-12-19, with the stage plugin build: §4's rule table and §9's preview frames and motion now cover the built stage plugin, through [stage plugin spec §15](stage-plugin-spec.md#15-amendments).)*
 
 ## 13. Validation rules (the build's test list)
 
@@ -310,9 +330,9 @@ Each of these is amended in place on 2026-11-19, with a dated pointer to the sec
 ## 14. Out of scope
 
 - G1, the plugin-folder loader, and every plugin kind's rules and surfaces. Each kind's spec adds them.
-- Motion keyframe strips (C6), deferred to the stage plugin spec.
+- Motion keyframe strips (C6); the stage plugin spec previews still frames instead.
 - Recovery inside the scene parser after a syntax error.
 - Decoding assets at boot, or any change to play's asset degradation.
 - A check command in the author CLI.
 - Comparing preview frames with stored frames.
-- A preview flag for a language or for Reduce motion. The language-pack and stage specs add them ([plugin family §9](plugin-family.md#9-left-to-the-spec)).
+- A preview flag for a language. The language-pack spec adds it ([plugin family §9](plugin-family.md#9-left-to-the-spec)); the stage plugin spec settles that the preview takes no flag for Reduce motion ([§12](stage-plugin-spec.md#12-the-preview)).

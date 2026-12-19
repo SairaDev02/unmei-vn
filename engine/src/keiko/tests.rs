@@ -366,6 +366,7 @@ fn a_fault_point_or_sprite_expect_naming_no_known_npc_is_a_reference_finding() {
         ("fault decision-hold greet", 2, "not `<npc>.<question>`"),
         ("expect sprite nobody happy", 5, "unknown NPC"),
         ("expect sprite nobody none", 5, "unknown NPC"),
+        ("expect sprite nobody happy at left", 5, "unknown NPC"),
     ];
     for (line, number, expected) in cases {
         let (header, step) = if line.starts_with("fault") {
@@ -395,6 +396,36 @@ fn a_fault_point_or_sprite_expect_naming_no_known_npc_is_a_reference_finding() {
         "keiko 1\nstart first\nnew-game\nexpect sprite ace anything\nexpect sprite ace none\n",
     );
     assert_eq!(known, Vec::new());
+}
+
+#[test]
+fn expect_sprite_at_parses_its_position_and_rejects_a_bad_one() {
+    let case = parse_ok("keiko 1\nexpect sprite ace neutral at far_left\n");
+    assert_eq!(
+        case.steps[0].step,
+        Step::Expect(Expect::Sprite {
+            npc: "ace".to_string(),
+            pose: "neutral".to_string(),
+            position: Some(crate::stage::Position::FarLeft),
+        })
+    );
+    for text in [
+        "keiko 1\nexpect sprite ace neutral at middle\n",
+        "keiko 1\nexpect sprite ace neutral at\n",
+        "keiko 1\nexpect sprite ace none at left\n",
+        "keiko 1\nexpect sprite ace neutral beside left\n",
+    ] {
+        let finding = parse(text).expect_err("must fail");
+        assert_eq!(finding.rule, rules::CASE_SYNTAX, "{text:?}");
+    }
+}
+
+#[test]
+fn expect_sprite_at_accepts_a_known_npc_and_the_five_positions() {
+    let findings = validate_text(
+        "keiko 1\nstart first\nnew-game\nexpect sprite ace neutral at center\nexpect sprite ace none\n",
+    );
+    assert_eq!(findings, Vec::new());
 }
 
 #[test]

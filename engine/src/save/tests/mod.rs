@@ -31,26 +31,42 @@ fn parked_save() -> SaveFile {
     SaveFile::capture(&runner, &StagingState::default())
 }
 
-/// Serialise a v1-shaped save — one with no `saved_at` key at all.
-fn v1_ron(save: &SaveFile) -> String {
+/// Serialise an old-version save whose staging has no `sprite_positions`
+/// field and no `saved_at` key at all.
+fn old_ron(save: &SaveFile, version: u32) -> String {
     #[derive(serde::Serialize)]
-    struct V1Save {
+    struct OldStaging {
+        background: Option<String>,
+        sprites: BTreeMap<String, String>,
+        bgm: Option<String>,
+    }
+    #[derive(serde::Serialize)]
+    struct OldSave {
         version: u32,
         state: HashMap<String, StateValue>,
         scene_id: String,
         pc: usize,
         wait: Option<Wait>,
-        staging: StagingState,
+        staging: OldStaging,
     }
-    let v1 = V1Save {
-        version: 1,
+    let old = OldSave {
+        version,
         state: save.state.clone(),
         scene_id: save.scene_id.clone(),
         pc: save.pc,
         wait: save.wait.clone(),
-        staging: save.staging.clone(),
+        staging: OldStaging {
+            background: save.staging.background.clone(),
+            sprites: save.staging.sprites.clone(),
+            bgm: save.staging.bgm.clone(),
+        },
     };
-    ron::ser::to_string_pretty(&v1, ron::ser::PrettyConfig::default()).unwrap()
+    ron::ser::to_string_pretty(&old, ron::ser::PrettyConfig::default()).unwrap()
+}
+
+/// Serialise a v1-shaped save — one with no `saved_at` key at all.
+fn v1_ron(save: &SaveFile) -> String {
+    old_ron(save, 1)
 }
 
 fn status(pack: &Pack, slot: Slot) -> SlotStatus {
@@ -134,7 +150,10 @@ fn pack_with_mismatched_wait_line(save: &SaveFile) -> Pack {
         .scenes
         .get_mut(&save.scene_id)
         .expect("the save names a demo scene");
-    scene.lines[save.pc - 1] = Line::Bg("school_gate".to_string());
+    scene.lines[save.pc - 1] = Line::Bg {
+        id: "school_gate".to_string(),
+        transition: None,
+    };
     pack
 }
 

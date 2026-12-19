@@ -14,7 +14,7 @@ fn parks_on_say_then_choice_with_staging() {
     assert_eq!(
         first.staged,
         vec![
-            StageCommand::Bg("school_gate".to_string()),
+            bg("school_gate"),
             StageCommand::Play("music_morning".to_string()),
         ]
     );
@@ -28,6 +28,7 @@ fn parks_on_say_then_choice_with_staging() {
         vec![StageCommand::Sprite {
             npc_id: "ace".to_string(),
             pose: "neutral".to_string(),
+            position: None,
         }]
     );
 
@@ -40,6 +41,47 @@ fn parks_on_say_then_choice_with_staging() {
         }
         other => panic!("expected a choice, got {other:?}"),
     }
+}
+
+#[test]
+fn a_sprite_at_position_stages_its_named_position() {
+    let pack = test_pack(
+        &[(
+            "scene",
+            "sprite ace neutral at far_right\nNarrator: Done.\n",
+        )],
+        HashMap::new(),
+    );
+    let mut runner = ScriptRunner::new(pack);
+    let outcome = runner.run().unwrap();
+    assert_eq!(
+        outcome.staged,
+        vec![StageCommand::Sprite {
+            npc_id: "ace".to_string(),
+            pose: "neutral".to_string(),
+            position: Some(crate::stage::Position::FarRight),
+        }]
+    );
+}
+
+#[test]
+fn hide_all_stages_hiding_every_sprite_and_keeps_the_background() {
+    let pack = test_pack(
+        &[(
+            "scene",
+            "bg school_gate\nsprite ace neutral\nsprite mira happy\nplay music_morning\nhide all\nNarrator: Done.\n",
+        )],
+        HashMap::new(),
+    );
+    let mut runner = ScriptRunner::new(pack);
+    let outcome = runner.run().unwrap();
+    let mut staging = crate::save::StagingState::default();
+    staging.apply_all(&outcome.staged);
+
+    assert!(staging.sprites.is_empty(), "every sprite is hidden");
+    assert_eq!(staging.background.as_deref(), Some("school_gate"));
+    assert_eq!(staging.bgm.as_deref(), Some("music_morning"));
+    assert_eq!(say_text(outcome.wait.as_ref().unwrap()).1, "Done.");
 }
 
 #[test]
@@ -67,9 +109,7 @@ fn choose_branches_and_crosses_into_a_scene_file() {
     assert!(reunion
         .staged
         .contains(&StageCommand::Stop("music_morning".to_string())));
-    assert!(reunion
-        .staged
-        .contains(&StageCommand::Bg("school_gate".to_string())));
+    assert!(reunion.staged.contains(&bg("school_gate")));
     let (speaker, text) = say_text(reunion.wait.as_ref().unwrap());
     assert_eq!(speaker, "Narrator");
     assert!(text.contains("The gate again"));
@@ -116,6 +156,7 @@ fn decision_parks_and_resolves_to_action_label() {
         vec![StageCommand::Sprite {
             npc_id: "ace".to_string(),
             pose: "happy".to_string(),
+            position: None,
         }]
     );
     let (speaker, text) = say_text(landed.wait.as_ref().unwrap());
@@ -252,5 +293,32 @@ fn choice_index_out_of_range_is_an_error() {
     assert_eq!(
         runner.choose(9).unwrap_err(),
         RunnerError::BadChoice { index: 9, len: 2 }
+    );
+}
+
+#[test]
+fn a_bg_with_carries_its_transition_name_as_a_playback_cue_only() {
+    let pack = test_pack(
+        &[("scene", "bg gate with fade\nbg hall\nNarrator: Hi.\n")],
+        HashMap::new(),
+    );
+    let mut runner = ScriptRunner::new(pack);
+    let outcome = runner.run().unwrap();
+    assert_eq!(
+        outcome.staged,
+        vec![
+            StageCommand::Bg {
+                id: "gate".to_string(),
+                transition: Some("fade".to_string()),
+            },
+            bg("hall"),
+        ]
+    );
+    let mut staging = crate::save::StagingState::default();
+    staging.apply_all(&outcome.staged);
+    assert_eq!(
+        staging.background.as_deref(),
+        Some("hall"),
+        "the snapshot keeps only the background id, never the transition"
     );
 }

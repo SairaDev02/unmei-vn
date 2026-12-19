@@ -1583,6 +1583,7 @@ fn no_play_sprites_are_drawn_while_the_title_is_up() {
         background: Some("school_gate".into()),
         sprites: [("ace".to_string(), "neutral".to_string())].into(),
         bgm: Some("music_morning".into()),
+        ..Default::default()
     });
 
     app.world_mut()

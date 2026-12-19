@@ -19,6 +19,7 @@ overview, which [the Guide's home page](https://github.com/SairaDev02/unmei-vn/b
 | `pack.glossary.md` | Optional pack-local terms, which the CLI sends to the model | Yes |
 | `author/profile.ron` | Optional authoring profile: the style guide, the voices and the lint rules | Yes |
 | `author/style.md`, `author/voices/<key>.md` | The prose the profile names: one style guide and one file per voice | Yes |
+| `stage/stage.ron` | Optional stage plugin: the `stage/` folder holds the stage manifest and its PNG images | Yes |
 | `tests/<id>.keiko` | One Keiko case of steps and assertions, run offline by `unmei-play --take` | Yes |
 | `AGENT-GUIDE.md` | This file: notes for an agent, never loaded as content | No |
 
@@ -220,6 +221,16 @@ and [its spec](https://github.com/SairaDev02/unmei-vn/blob/v@@VERSION@@/docs/ui-
   reference look, never a mix, and the launch carries the Notice `This pack's look failed to load.
   Showing the default look.` with the findings in `<pack-dir>.log`. The story still plays: a broken
   look never blocks a pack.
+
+## Restyle the stage
+
+A pack may ship a stage plugin: an optional `stage/` folder holding `stage.ron` and the PNG images
+it names. It defines the five sprite positions and the `auto` arrangement, per-NPC offsets and
+idle loops, background fit and treatment, looks, speaker focus, sprite tracks, transitions, `fx`
+effects and ambient loops. A pack without `stage/` draws the reference stage, and a stage plugin
+with an error is dropped whole while the pack still plays. The format is in
+[the stage plugin format](https://github.com/SairaDev02/unmei-vn/blob/v@@VERSION@@/docs/stage-plugin-format.md)
+and [its spec](https://github.com/SairaDev02/unmei-vn/blob/v@@VERSION@@/docs/stage-plugin-spec.md).
 
 ## Rules of thumb
 

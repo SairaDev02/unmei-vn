@@ -42,7 +42,67 @@ fn request<'a>(case: &'a Case, pack: &'a Pack, root: &'a Path) -> TakeRequest<'a
         reference_look: false,
         layout: false,
         sample: None,
+        stage_background: None,
+        stage_positions: None,
     }
+}
+
+fn sprite_position_pack(at: Option<&str>) -> (tempfile::TempDir, PathBuf, Pack) {
+    let dir = tempfile::tempdir().expect("a temp dir");
+    let root = dir.path().join("pack");
+    std::fs::create_dir_all(root.join("scenes")).unwrap();
+    std::fs::create_dir_all(root.join("npcs")).unwrap();
+    std::fs::write(root.join("pack.ron"), "(name: \"pos\", entry: \"main\")").unwrap();
+    std::fs::write(root.join("state.ron"), "(met: false,)").unwrap();
+    std::fs::write(
+        root.join("npcs/ace.ron"),
+        "(id: \"ace\", name: \"Ace\", decisions: {})",
+    )
+    .unwrap();
+    let at = at
+        .map(|position| format!(" at {position}"))
+        .unwrap_or_default();
+    std::fs::write(
+        root.join("scenes/main.unmei"),
+        format!("sprite ace neutral{at}\nNarrator: Placed.\n"),
+    )
+    .unwrap();
+    let loaded = load_pack(&root).expect("the test pack loads");
+    (dir, root, loaded.pack)
+}
+
+/// Rule 24: Keiko's `expect sprite <npc> <pose> at <position>` checks the
+/// placed position and fails with the observed one.
+#[test]
+fn a_sprite_expectation_checks_the_placed_position() {
+    let (_dir, root, pack) = sprite_position_pack(Some("left"));
+    let passing = parse_case(
+        "tests/position.keiko",
+        "keiko 1\nsetting play.text_speed 0\nnew-game\nexpect sprite ace neutral at left\nexpect sprite ace neutral\n",
+    )
+    .expect("the passing case parses");
+    run(request(&passing, &pack, &root))
+        .outcome
+        .expect("the placed position and the pose-only assertion pass");
+
+    let wrong = parse_case(
+        "tests/position.keiko",
+        "keiko 1\nsetting play.text_speed 0\nnew-game\nexpect sprite ace neutral at right\n",
+    )
+    .expect("the failing case parses");
+    let failure = run(request(&wrong, &pack, &root))
+        .outcome
+        .expect_err("a wrong position fails");
+    assert_eq!(failure.rule, rules::EXPECT);
+    assert!(failure.message.contains("at right"), "{failure:?}");
+    assert!(failure.message.contains("at left"), "{failure:?}");
+
+    let (_dir, root, unplaced) = sprite_position_pack(None);
+    let failure = run(request(&wrong, &unplaced, &root))
+        .outcome
+        .expect_err("an unplaced sprite does not match `at`");
+    assert_eq!(failure.rule, rules::EXPECT);
+    assert!(failure.message.contains("unplaced"), "{failure:?}");
 }
 
 /// A system that panics on its first run (spec §15 rule 23).

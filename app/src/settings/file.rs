@@ -57,6 +57,10 @@ fn is_true(value: &bool) -> bool {
     *value
 }
 
+fn is_false(value: &bool) -> bool {
+    !*value
+}
+
 impl Default for AudioSettings {
     fn default() -> Self {
         AudioSettings {
@@ -88,13 +92,13 @@ impl AudioSettings {
     }
 }
 
-/// The player-comfort section: the reveal pace, auto mode and fullscreen, stored
-/// as physical values (`text_speed` in seconds per character, `0.0` = Instant).
-/// A missing `text_speed` key means the player has never set a pace — the one
-/// state a plugin's suggestion may fill — so the field is present exactly when
-/// they chose one, Instant included. Read at startup; the `play` key is skipped
-/// while every field holds its default, so the first non-default comfort value
-/// starts emitting it.
+/// The player-comfort section: the reveal pace, auto mode, fullscreen and
+/// Reduce motion, stored as physical values (`text_speed` in seconds per
+/// character, `0.0` = Instant). A missing `text_speed` key means the player has
+/// never set a pace — the one state a plugin's suggestion may fill — so the
+/// field is present exactly when they chose one, Instant included. Read at
+/// startup; the `play` key is skipped while every field holds its default, so
+/// the first non-default comfort value starts emitting it.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct PlaySettings {
@@ -106,6 +110,10 @@ pub struct PlaySettings {
     pub text_speed: Option<f32>,
     pub auto: bool,
     pub fullscreen: bool,
+    /// Stage plugin spec §10: off by default, and written only when on, so an
+    /// older file without the key loads with Reduce motion off.
+    #[serde(skip_serializing_if = "is_false")]
+    pub reduce_motion: bool,
 }
 
 /// Read the pace the key holds directly, so the file authors `text_speed: 0.04`
@@ -159,6 +167,7 @@ pub const SETTING_SCHEMA: &[(&str, SettingKind)] = &[
     ("play.text_speed", SettingKind::Number),
     ("play.auto", SettingKind::Toggle),
     ("play.fullscreen", SettingKind::Toggle),
+    ("play.reduce_motion", SettingKind::Toggle),
 ];
 
 /// Every settings key a Keiko `setting` header may name.

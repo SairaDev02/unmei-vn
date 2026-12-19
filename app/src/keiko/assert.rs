@@ -196,8 +196,28 @@ pub fn evaluate(
                 actual.as_deref().unwrap_or("none")
             ))),
         },
-        Expect::Sprite { npc, pose } => match observed.staging.sprites.get(npc) {
-            Some(actual) if exact(actual, pose) => Ok(()),
+        Expect::Sprite {
+            npc,
+            pose,
+            position,
+        } => match observed.staging.sprites.get(npc) {
+            Some(actual) if exact(actual, pose) => {
+                let Some(position) = position else {
+                    return Ok(());
+                };
+                let observed_position = observed.staging.sprite_positions.get(npc);
+                if observed_position.map(String::as_str) == Some(position.name()) {
+                    Ok(())
+                } else {
+                    let observed_position = observed_position
+                        .map(|name| format!("at {name}"))
+                        .unwrap_or_else(|| "unplaced".to_string());
+                    Err(fail(format!(
+                        "sprite {npc} {pose} at {} (observed {npc} {actual} {observed_position})",
+                        position.name()
+                    )))
+                }
+            }
             Some(actual) => Err(fail(format!("{npc} {pose} (observed {npc} {actual})"))),
             None => Err(fail(format!("sprite {npc} {pose} (no {npc} sprite)"))),
         },

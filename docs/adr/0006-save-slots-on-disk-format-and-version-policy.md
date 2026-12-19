@@ -44,3 +44,7 @@ The version sentence also makes the existing zero-version refusal explicit: acce
 ## Amendment (2026-11-29, durable slot writes)
 
 Each slot write is now durable as well as atomic: `write_save` goes through `engine/src/sidecar.rs`'s `write_durable`, which syncs the temp file before the rename and, on Unix, syncs the parent directory after it. The sibling layout, format and version policy are unchanged. The credential file is the only other durable write; the settings file and the read log stay atomic but not durable, because losing their last write costs the player nothing they cannot redo.
+
+## Amendment (2026-12-19, save version 3: stage snapshot)
+
+`SAVE_VERSION` rises to 3 for the stage plugin's staging snapshot ([stage plugin spec §4](../stage-plugin-spec.md#4-saves-adr-0006)). `StagingState` gains each placed sprite's optional named position, the active ambient name set and the optional active look, each field carrying `#[serde(default)]`. The additive floor above is unchanged: version 1 and 2 saves load with every sprite unplaced, no ambient toggled and no look, and an older build refuses a version 3 save. Loading shows end states without replaying tracks, and a saved position, ambient or look that the current plugin lacks is dropped with one log line, because the plugin can change between sessions. The fields and their behavior are specified in [stage plugin spec §4](../stage-plugin-spec.md#4-saves-adr-0006), [§8](../stage-plugin-spec.md#8-transitions-and-fx-s4) and [§9](../stage-plugin-spec.md#9-ambient-and-idle-loops-s3-s5).

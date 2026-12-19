@@ -28,7 +28,7 @@ use bevy::prelude::*;
 use unmei_engine::save::{self, SaveFile, Slot, StagingState};
 use unmei_engine::{Pack, ScriptRunner};
 
-use crate::core::{self, AutoDwell, HeldDecision, PendingDecision, SkipState};
+use crate::core::{self, AutoDwell, HeldDecision, PendingDecision, SkipState, StageLook};
 use crate::failure::{Failure, FailureOutlets, FailureRow, Failures};
 use crate::presentation::play::{
     request_replay, AppliedAudio, AppliedUi, AppliedVisuals, TextReveal,
@@ -37,6 +37,11 @@ use crate::read_log::ReadLogState;
 use crate::session_lines;
 use crate::slots::PendingAutosave;
 use crate::Runtime;
+use unmei_engine::stage::Stage;
+
+/// The reference stage, for a session app that holds no loaded stage plugin: it
+/// defines no effect and no ambient or look name.
+static REFERENCE_STAGE: Stage = Stage::reference();
 
 /// Who asked for a load; the typed origin, never caller-supplied rows or
 /// Notice booleans, selects the read-stage failure policy
@@ -94,6 +99,7 @@ pub(crate) enum RestartOutcome {
 /// outcomes and nothing else. Fields are private to this module.
 pub(crate) struct SessionTransitions<'a> {
     runtime: &'a mut Runtime,
+    stage: &'a Stage,
     pending: &'a mut PendingDecision,
     held: &'a mut HeldDecision,
     audio: &'a mut AppliedAudio,
@@ -176,7 +182,30 @@ impl SessionTransitions<'_> {
     /// (`docs/runtime-hardening.md` § Menu and live-session transitions).
     pub(crate) fn restore_loaded(&mut self, save: SaveFile, path: &Path) -> LoadOutcome {
         match save.restore(&mut self.runtime.runner) {
-            Ok(staging) => {
+            Ok(mut staging) => {
+                let dropped = staging.drop_unknown_positions();
+                if !dropped.is_empty() {
+                    let listed = dropped
+                        .iter()
+                        .map(|(npc_id, name)| format!("`{name}` for `{npc_id}`"))
+                        .collect::<Vec<_>>()
+                        .join(", ");
+                    log::warn!("unmei: loaded save dropped unknown sprite position {listed}");
+                }
+                let unknown = staging.drop_unknown_names(self.stage);
+                if !unknown.is_empty() {
+                    let mut dropped = Vec::new();
+                    if let Some(look) = &unknown.look {
+                        dropped.push(format!("look `{look}`"));
+                    }
+                    for ambient in &unknown.ambients {
+                        dropped.push(format!("ambient `{ambient}`"));
+                    }
+                    log::warn!(
+                        "unmei: loaded save dropped unknown stage {}",
+                        dropped.join(", ")
+                    );
+                }
                 self.runtime.staging = staging;
                 self.pending.0 = None;
                 self.held.0 = None;
@@ -209,7 +238,7 @@ impl SessionTransitions<'_> {
     /// It writes no slot, reads no slot and changes no settings; the Read log's
     /// knowledge, preferences, credentials and Save slot bytes are retained.
     pub(crate) fn new_game(&mut self) {
-        let parked = core::park_at_entry(self.runtime);
+        let parked = core::park_at_entry(self.runtime, self.stage);
         session_lines::entered_scene(self.runtime.runner.scene_id());
 
         self.pending.0 = None;
@@ -315,6 +344,7 @@ impl SessionTransitions<'_> {
 #[derive(SystemParam)]
 pub(crate) struct SessionInput<'w> {
     runtime: ResMut<'w, Runtime>,
+    stage: Option<Res<'w, StageLook>>,
     pending: ResMut<'w, PendingDecision>,
     held: ResMut<'w, HeldDecision>,
     audio: ResMut<'w, AppliedAudio>,
@@ -333,6 +363,10 @@ impl SessionInput<'_> {
     pub(crate) fn transitions(&mut self) -> SessionTransitions<'_> {
         SessionTransitions {
             runtime: &mut self.runtime,
+            stage: self
+                .stage
+                .as_deref()
+                .map_or(&REFERENCE_STAGE, |look| &look.0),
             pending: &mut self.pending,
             held: &mut self.held,
             audio: &mut self.audio,

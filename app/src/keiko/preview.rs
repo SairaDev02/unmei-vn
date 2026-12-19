@@ -66,7 +66,13 @@ pub enum Plan {
 
 /// Plan a request: a selector builds one case, and its absence asks for
 /// §9.2's fixture states (spec §9.1, §9.2).
-pub fn plan(pack: &Pack, speakers: &[String], request: &PreviewRequest) -> Result<Plan, Finding> {
+pub fn plan(
+    pack: &Pack,
+    speakers: &[String],
+    stage_backgrounds: &[String],
+    request: &PreviewRequest,
+    stage_positions: bool,
+) -> Result<Plan, Finding> {
     if request.scene.is_none() && request.at.is_none() {
         return Ok(Plan::Slate(crate::states::slate(
             pack,
@@ -74,6 +80,8 @@ pub fn plan(pack: &Pack, speakers: &[String], request: &PreviewRequest) -> Resul
                 state: request.state.clone(),
                 picks: request.picks.clone(),
                 speakers: speakers.to_vec(),
+                stage_backgrounds: stage_backgrounds.to_vec(),
+                stage_positions,
             },
         )));
     }

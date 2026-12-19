@@ -94,7 +94,13 @@ fn one_replay_request_resets_audio_visuals_and_ui_together() {
     let mut visuals = AppliedVisuals {
         bg: Some("school_gate".to_string()),
         sprites: BTreeMap::new(),
+        sprite_positions: BTreeMap::from([("a".to_string(), "left".to_string())]),
+        preview: Some(("a".to_string(), "idle".to_string())),
+        speaking: Some("a".to_string()),
+        look: None,
+        replay_serial: 0,
         force: false,
+        initialized: true,
     };
     visuals.sprites.insert("a".to_string(), "idle".to_string());
     let mut ui = AppliedUi {
@@ -112,6 +118,8 @@ fn one_replay_request_resets_audio_visuals_and_ui_together() {
     assert!(audio.force, "audio replays from the top");
     assert_eq!(visuals.bg, None);
     assert!(visuals.sprites.is_empty());
+    assert!(visuals.sprite_positions.is_empty());
+    assert_eq!(visuals.preview, None);
     assert!(
         visuals.force,
         "the sprites rebuild from the staging snapshot"

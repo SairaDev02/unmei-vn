@@ -5,21 +5,55 @@
 //! to the line loop.
 
 use crate::content::{CondOp, Condition, Literal};
+use crate::stage::Position;
 
 use super::syntax::{check_id, check_label};
 
-pub(super) fn two_args<'a>(rest: &'a str, cmd: &str) -> Result<(&'a str, &'a str), String> {
-    let mut it = rest.split_whitespace();
-    let a = it
+pub(super) fn parse_bg(rest: &str) -> Result<(&str, Option<&str>), String> {
+    let mut tokens = rest.split_whitespace();
+    let id = tokens
         .next()
-        .ok_or_else(|| format!("`{cmd}` needs 2 arguments"))?;
-    let b = it
+        .ok_or_else(|| "`bg` needs `<background id> [with <transition>]`".to_string())?;
+    check_id(id, "background id")?;
+    let transition = match (tokens.next(), tokens.next(), tokens.next()) {
+        (None, None, None) => None,
+        (Some("with"), Some(name), None) => Some(name),
+        (Some("with"), None, None) => {
+            return Err("`bg ... with` needs a transition name".to_string())
+        }
+        _ => {
+            return Err(format!(
+                "`bg` takes `<background id> [with <transition>]`, got: {rest}"
+            ))
+        }
+    };
+    Ok((id, transition))
+}
+
+pub(super) fn parse_sprite(rest: &str) -> Result<(&str, &str, Option<Position>), String> {
+    let mut tokens = rest.split_whitespace();
+    let npc_id = tokens
         .next()
-        .ok_or_else(|| format!("`{cmd}` needs 2 arguments"))?;
-    if it.next().is_some() {
-        return Err(format!("`{cmd}` takes exactly 2 arguments"));
-    }
-    Ok((a, b))
+        .ok_or_else(|| "`sprite` needs `<npc_id> <pose> [at <position>]`".to_string())?;
+    let pose = tokens
+        .next()
+        .ok_or_else(|| "`sprite` needs `<npc_id> <pose> [at <position>]`".to_string())?;
+    let position = match (tokens.next(), tokens.next(), tokens.next()) {
+        (None, None, None) => None,
+        (Some("at"), Some(name), None) => Some(Position::parse(name).ok_or_else(|| {
+            format!(
+                "unknown position `{name}`; the five positions are `{}`",
+                Position::NAMES.join("`, `")
+            )
+        })?),
+        (Some("at"), None, None) => return Err("`sprite ... at` needs a position".to_string()),
+        _ => {
+            return Err(format!(
+                "`sprite` takes `<npc_id> <pose> [at <position>]`, got: {rest}"
+            ))
+        }
+    };
+    Ok((npc_id, pose, position))
 }
 
 /// `set <name> = <literal>` after keyword stripping: `<name> = <literal>`.

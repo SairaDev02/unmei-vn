@@ -10,6 +10,7 @@ use proptest::prelude::*;
 use super::Parser;
 use crate::content::{CondOp, Condition, Line, Literal};
 use crate::pack_ron::strategies::config;
+use crate::stage::Position;
 
 /// One generated statement of a valid scene.
 #[derive(Clone, Debug)]
@@ -59,12 +60,31 @@ fn simple() -> impl Strategy<Value = Stmt> {
     let id = || pick(&["ace", "school_gate", "music_morning", "neutral"]);
     let key = || pick(&["met_ace", "mood", "n"]);
     prop_oneof![
-        id().prop_map(|id| Stmt::Simple(format!("bg {id}"), Line::Bg(id))),
-        (id(), id()).prop_map(|(npc_id, pose)| Stmt::Simple(
-            format!("sprite {npc_id} {pose}"),
-            Line::Sprite { npc_id, pose }
+        (id(), prop::option::of(id())).prop_map(|(id, transition)| Stmt::Simple(
+            match &transition {
+                Some(name) => format!("bg {id} with {name}"),
+                None => format!("bg {id}"),
+            },
+            Line::Bg { id, transition },
         )),
+        (
+            id(),
+            id(),
+            prop::option::of(prop::sample::select(&Position::ALL[..]))
+        )
+            .prop_map(|(npc_id, pose, position)| Stmt::Simple(
+                match position {
+                    Some(position) => format!("sprite {npc_id} {pose} at {}", position.name()),
+                    None => format!("sprite {npc_id} {pose}"),
+                },
+                Line::Sprite {
+                    npc_id,
+                    pose,
+                    position
+                },
+            )),
         id().prop_map(|id| Stmt::Simple(format!("hide {id}"), Line::Hide(id))),
+        Just(Stmt::Simple("hide all".into(), Line::HideAll)),
         id().prop_map(|id| Stmt::Simple(format!("play {id}"), Line::Play(id))),
         id().prop_map(|id| Stmt::Simple(format!("stop {id}"), Line::Stop(id))),
         (key(), literal()).prop_map(|(name, (text, value))| Stmt::Simple(
@@ -308,6 +328,8 @@ fn token_soup() -> impl Strategy<Value = String> {
         "1e999",
         "-0",
         "\"a\"",
+        "at",
+        "left",
     ]);
     let line = (head, prop::collection::vec(token, 0..6))
         .prop_map(|(head, tokens)| format!("{head} {}", tokens.concat()));

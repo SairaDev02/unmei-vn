@@ -3,6 +3,7 @@
 use bevy::prelude::*;
 use unmei_engine::runner::RunnerError;
 use unmei_engine::save::StagingState;
+use unmei_engine::stage::{Stage, StageOutcome};
 use unmei_engine::{load_pack, ScriptRunner};
 
 use crate::failure::{Failure, FailureRow, Failures, StartupFailure};
@@ -17,6 +18,24 @@ use crate::RuntimeConfig;
 /// keeps playing whatever the outcome was.
 #[derive(Resource, Clone, Debug)]
 pub(crate) struct PackPlugin(pub unmei_engine::ui::PluginOutcome);
+
+/// The stage description the play surface draws every background and sprite
+/// from (stage plugin spec §1, §2): the pack's stage plugin when it loaded, and
+/// the reference stage for a pack without `stage/` or one whose plugin failed
+/// (plugin family F3).
+#[derive(Resource, Clone, Debug, PartialEq)]
+pub(crate) struct StageLook(pub(crate) Stage);
+
+impl StageLook {
+    /// The stage a boot draws with. A failed plugin drops the whole plugin for
+    /// the reference stage; what it reported is logged at the load site.
+    pub(crate) fn choose(outcome: &StageOutcome) -> StageLook {
+        match outcome {
+            StageOutcome::Loaded(stage) => StageLook(stage.clone()),
+            StageOutcome::Absent | StageOutcome::Failed(_) => StageLook(Stage::reference()),
+        }
+    }
+}
 
 /// Load the pack and start the runner. A bad pack no longer exits: record the
 /// canonicalised path, the whole error list and how the path was chosen for the
@@ -61,6 +80,15 @@ pub(crate) fn setup_pack(
     }
 
     commands.insert_resource(PackPlugin(loaded.plugin));
+    if let StageOutcome::Failed(findings) = &loaded.stage {
+        for finding in findings {
+            warn!(
+                "the stage plugin is not used; the reference stage draws: {}",
+                finding.text_line()
+            );
+        }
+    }
+    let stage = StageLook::choose(&loaded.stage);
     let pack_root = loaded.pack.root.clone();
     let asset_root = config.asset_root.clone();
     let mut runtime = Runtime {
@@ -74,11 +102,12 @@ pub(crate) fn setup_pack(
     // leading commands, so the staging behind the title is the opening frame.
     // It deliberately does **not** arm an autosave or dispatch a Decision —
     // those are `drive_script`'s jobs and stay gated behind the title.
-    if let Err(error) = park_at_entry(&mut runtime) {
+    if let Err(error) = park_at_entry(&mut runtime, &stage.0) {
         // Row 13 — defensive: the entry scene's first run never parks. The
         // title still shows; the hold keeps play from stepping the runner.
         failures.report_runner_call(error);
     }
+    commands.insert_resource(stage);
 
     // Read the log exactly once, after the pack is known good. A rejected pack
     // returned above and never reads or writes the file.
@@ -106,11 +135,11 @@ pub(crate) fn setup_pack(
 /// autosave and dispatches no Decision. A run that never parks
 /// ([`RunnerError::WaitFreeCycle`]) applies no staging and is returned for the
 /// caller to report as row 13.
-pub(crate) fn park_at_entry(runtime: &mut Runtime) -> Result<(), RunnerError> {
+pub(crate) fn park_at_entry(runtime: &mut Runtime, stage: &Stage) -> Result<(), RunnerError> {
     let pack = runtime.runner.pack().clone();
     runtime.runner = ScriptRunner::new(pack);
     runtime.staging = StagingState::default();
     let outcome = runtime.runner.run()?;
-    runtime.staging.apply_all(&outcome.staged);
+    runtime.staging.apply_with(stage, &outcome.staged);
     Ok(())
 }

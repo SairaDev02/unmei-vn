@@ -4,16 +4,31 @@
 use std::collections::HashMap;
 
 use super::state::{Condition, Literal};
+use crate::stage::Position;
 
 /// One command in a scene, in script order. Produced by the `.unmei` parser.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Line {
-    /// `bg <id>`
-    Bg(String),
-    /// `sprite <npc_id> <pose>`
-    Sprite { npc_id: String, pose: String },
+    /// `bg <id> [with <transition>]`
+    Bg {
+        id: String,
+        transition: Option<String>,
+    },
+    /// `sprite <npc_id> <pose> [at <position>]`
+    Sprite {
+        npc_id: String,
+        pose: String,
+        position: Option<Position>,
+    },
     /// `hide <npc_id>`
     Hide(String),
+    /// `hide all`
+    HideAll,
+    /// `fx <name> [npc_id ...]` — a one-shot stage effect cue (stage plugin
+    /// spec §8). The arguments are kept as authored so the stage rules can
+    /// judge their count against the effect's kind rather than rejecting an
+    /// argument count as syntax.
+    Fx { name: String, args: Vec<String> },
     /// `play <sound_id>`
     Play(String),
     /// `stop <sound_id>`
