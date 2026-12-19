@@ -58,9 +58,16 @@ pub(super) struct Stop {
 
 /// What the runner parks on.
 pub(super) enum Park {
-    Say { speaker: String },
-    Choice { options: Vec<String> },
-    Decision { point: String },
+    Say {
+        speaker: String,
+    },
+    Choice {
+        scene_id: String,
+        options: Vec<String>,
+    },
+    Decision {
+        point: String,
+    },
 }
 
 /// The script's default path: every park from the entry scene's top, crossing
@@ -138,6 +145,7 @@ pub(super) fn trail(pack: &Pack, request: &Plan) -> Trail {
                 speaker: speaker.clone(),
             },
             Wait::Choice { options } => Park::Choice {
+                scene_id: runner.scene_id().to_string(),
                 options: options.iter().map(|(text, _)| text.clone()).collect(),
             },
             Wait::Decision {

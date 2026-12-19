@@ -414,6 +414,7 @@ fn preview_is_a_mode_of_its_own_with_its_selector() {
                 at: Some(("reunion".to_string(), 19)),
                 state: None,
                 picks: Vec::new(),
+                lang: None,
             },
         ),
         (
@@ -424,6 +425,7 @@ fn preview_is_a_mode_of_its_own_with_its_selector() {
                 at: None,
                 state: None,
                 picks: Vec::new(),
+                lang: None,
             },
         ),
         (
@@ -443,6 +445,18 @@ fn preview_is_a_mode_of_its_own_with_its_selector() {
                 at: None,
                 state: Some(PathBuf::from("high.ron")),
                 picks: vec![2, 1],
+                lang: None,
+            },
+        ),
+        (
+            vec!["--preview", "out", "--at", "reunion:19", "--lang", "ja"],
+            PreviewArgs {
+                dir: PathBuf::from("out"),
+                scene: None,
+                at: Some(("reunion".to_string(), 19)),
+                state: None,
+                picks: Vec::new(),
+                lang: Some("ja".to_string()),
             },
         ),
     ] {
@@ -471,6 +485,7 @@ fn preview_is_exclusive_and_its_flags_are_rejected_without_it() {
         vec!["--at", "a:1"],
         vec!["--state", "high.ron"],
         vec!["--pick", "2"],
+        vec!["--lang", "ja"],
         vec!["--preview", "out", "--scene", "a", "--at", "a:1"],
         vec!["--preview"],
         vec!["--preview", "out", "--at", "a"],
@@ -480,6 +495,7 @@ fn preview_is_exclusive_and_its_flags_are_rejected_without_it() {
         vec!["--preview", "out", "--pick", "0"],
         vec!["--preview", "out", "--pick", "2,"],
         vec!["--preview", "out", "--pick", ""],
+        vec!["--preview", "out", "--lang"],
         // A Keiko-only modifier on the preview.
         vec!["--preview", "out", "--live", "--at", "a:1"],
         vec!["--preview", "out", "--budget", "5", "--at", "a:1"],
@@ -495,7 +511,14 @@ fn preview_is_exclusive_and_its_flags_are_rejected_without_it() {
 #[test]
 fn the_help_lists_the_preview() {
     let help = help();
-    for flag in ["--preview", "--scene", "--at", "--state", "--pick"] {
+    for flag in [
+        "--preview",
+        "--scene",
+        "--at",
+        "--state",
+        "--pick",
+        "--lang",
+    ] {
         assert!(help.contains(flag), "{flag} missing from help");
     }
 }

@@ -44,8 +44,21 @@ pub fn run(args: &PreviewArgs, pack_root: &Path, keep: bool, format: Format) -> 
         .map(|stage| stage.backgrounds.ids().cloned().collect())
         .unwrap_or_default();
     let stage_positions = loaded.stage.stage().is_some();
+    let catalog = crate::language::LanguageCatalog {
+        source: loaded.pack.manifest.language.clone(),
+        languages: loaded.lang.languages().cloned().unwrap_or_default(),
+        plugin_copy: loaded
+            .plugin
+            .plugin()
+            .map(|plugin| plugin.manifest.copy.clone())
+            .unwrap_or_default(),
+    };
+    let requested_language = match preview_language(&loaded, args.lang.as_deref()) {
+        Ok(language) => language,
+        Err(finding) => return report_findings(vec![finding], format),
+    };
     let pack = loaded.pack;
-    let request = match request(args) {
+    let request = match request(args, requested_language) {
         Ok(request) => request,
         Err(finding) => return report_findings(vec![finding], format),
     };
@@ -55,6 +68,7 @@ pub fn run(args: &PreviewArgs, pack_root: &Path, keep: bool, format: Format) -> 
         &stage_backgrounds,
         &request,
         stage_positions,
+        &catalog,
     ) {
         Ok(plan) => plan,
         Err(finding) => return report_findings(vec![finding], format),
@@ -264,9 +278,57 @@ fn unreached(finding: &Finding) -> bool {
     finding.rule == rules::STEP_NO_TARGET || finding.rule == rules::STEP_DISABLED
 }
 
+/// Resolve `--lang` against the loaded pack: `None` renders the source
+/// language. A malformed tag, a tag with no `lang/<tag>/` folder, and a folder
+/// that failed validation are each one `keiko.case.reference` error naming the
+/// tag, so the preview exits 1 before any frame.
+fn preview_language(
+    loaded: &unmei_engine::LoadedPack,
+    requested: Option<&str>,
+) -> Result<Option<String>, Finding> {
+    let Some(tag) = requested else {
+        return Ok(None);
+    };
+    if !unmei_engine::lang::is_valid_tag(tag) {
+        return Err(Finding::new(
+            "preview",
+            Location::File,
+            rules::CASE_REFERENCE,
+            format!("--lang: {}", unmei_engine::lang::invalid_tag_message(tag)),
+        ));
+    }
+    let source = &loaded.pack.manifest.language;
+    if tag == source {
+        return Ok(None);
+    }
+    if loaded.lang.language(tag).is_some() {
+        return Ok(Some(tag.to_string()));
+    }
+    let prefix = format!("lang/{tag}/");
+    let failed = loaded.lang.findings().iter().find(|finding| {
+        finding.severity == unmei_engine::finding::Severity::Error
+            && finding.file.starts_with(&prefix)
+    });
+    let message = match failed {
+        Some(finding) => format!(
+            "--lang `{tag}`: the language pack failed validation: {}",
+            finding.message
+        ),
+        None => format!(
+            "--lang `{tag}`: this pack has no `lang/{tag}/` language pack and its source language is `{source}`"
+        ),
+    };
+    Err(Finding::new(
+        "preview",
+        Location::File,
+        rules::CASE_REFERENCE,
+        message,
+    ))
+}
+
 /// The grammar's request plus `--state`'s file, read here because the parser
 /// touches no filesystem (spec §1).
-fn request(args: &PreviewArgs) -> Result<PreviewRequest, Finding> {
+fn request(args: &PreviewArgs, language: Option<String>) -> Result<PreviewRequest, Finding> {
     let state = match &args.state {
         Some(path) => state_overrides(path)?,
         None => Vec::new(),
@@ -276,6 +338,7 @@ fn request(args: &PreviewArgs) -> Result<PreviewRequest, Finding> {
         at: args.at.clone(),
         state,
         picks: args.picks.clone(),
+        language,
     })
 }
 

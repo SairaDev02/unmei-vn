@@ -27,6 +27,8 @@ pub struct PreviewArgs {
     pub state: Option<PathBuf>,
     /// `--pick N,N,...`: the 1-based option to take at each successive choice.
     pub picks: Vec<usize>,
+    /// `--lang TAG`: the language pack to render, defaulting to the source language.
+    pub lang: Option<String>,
 }
 
 impl PreviewArgs {
@@ -74,6 +76,12 @@ impl PreviewArgs {
         }
         self.picks = picks;
         Ok(())
+    }
+
+    /// `--lang TAG`: stored as given; validation against the pack happens
+    /// after the pack loads, so an invalid tag is a preview finding (exit 1).
+    pub fn set_lang(&mut self, tag: &str) {
+        self.lang = Some(tag.to_string());
     }
 
     /// Whether `--preview` was given at all.
@@ -185,6 +193,16 @@ mod tests {
         for bad in ["0", "2,0", "2,", "", "two"] {
             assert!(args.set_picks(bad).is_err(), "{bad:?}");
         }
+    }
+
+    #[test]
+    fn a_language_tag_is_stored_as_given_for_the_preview_to_validate() {
+        let mut args = PreviewArgs::default();
+        assert_eq!(args.lang, None);
+        args.set_lang("ja");
+        assert_eq!(args.lang.as_deref(), Some("ja"));
+        args.set_lang("EN_us");
+        assert_eq!(args.lang.as_deref(), Some("EN_us"));
     }
 
     /// A folder inside the pack is refused; one beside it is not, and neither

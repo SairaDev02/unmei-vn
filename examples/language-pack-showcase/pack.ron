@@ -1,0 +1,7 @@
+(
+    name: "Rain at the Gate",
+    entry: "arrival",
+    language: "en-US",
+    tagline: "A short multilingual showcase",
+    scenes: ["arrival", "farewell"],
+)

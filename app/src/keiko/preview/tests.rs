@@ -269,3 +269,33 @@ fn a_replay_that_cannot_land_a_decision_reports_why() {
         );
     }
 }
+
+/// A request for a language carries `setting language <tag>` in the generated
+/// case, and a source-language request carries no language header.
+#[test]
+fn a_requested_language_is_a_setting_header_on_the_generated_case() {
+    let (_dir, _root, pack) = choice_pack();
+    let translated = PreviewRequest {
+        at: Some(("a".to_string(), LEFT_LINE)),
+        language: Some("ja".to_string()),
+        ..PreviewRequest::default()
+    };
+    let case = build_case(&pack, &translated).expect("the case builds");
+    assert_eq!(
+        case.headers.first().map(|line| &line.header),
+        Some(&unmei_engine::keiko::Header::Setting {
+            key: "language".to_string(),
+            value: "ja".to_string(),
+        })
+    );
+
+    let source = PreviewRequest {
+        at: Some(("a".to_string(), LEFT_LINE)),
+        ..PreviewRequest::default()
+    };
+    let case = build_case(&pack, &source).expect("the case builds");
+    assert!(case.headers.iter().all(|line| !matches!(
+        &line.header,
+        unmei_engine::keiko::Header::Setting { key, .. } if key == "language"
+    )));
+}

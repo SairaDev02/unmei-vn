@@ -39,11 +39,21 @@ pub fn run(pack_root: &Path, format: Format) -> u8 {
     let mut plugin: Option<unmei_engine::ui::PluginOutcome> = None;
     let mut stage_plugin: Option<unmei_engine::stage::Stage> = None;
     let mut languages: Option<unmei_engine::lang::LangOutcome> = None;
+    let mut catalog: Option<std::sync::Arc<crate::language::LanguageCatalog>> = None;
     let pack = match unmei_engine::load_pack(pack_root) {
         Ok(loaded) => {
             findings.extend(loaded.warnings);
             findings.extend_from_slice(loaded.stage.findings());
             findings.extend_from_slice(loaded.lang.findings());
+            catalog = Some(std::sync::Arc::new(crate::language::LanguageCatalog {
+                source: loaded.pack.manifest.language.clone(),
+                languages: loaded.lang.languages().cloned().unwrap_or_default(),
+                plugin_copy: loaded
+                    .plugin
+                    .plugin()
+                    .map(|plugin| plugin.manifest.copy.clone())
+                    .unwrap_or_default(),
+            }));
             stage_plugin = loaded.stage.stage().cloned();
             plugin = Some(loaded.plugin);
             languages = Some(loaded.lang);
@@ -99,22 +109,33 @@ pub fn run(pack_root: &Path, format: Format) -> u8 {
                 .plugin()
                 .map(|loaded| loaded.tokens.speakers.keys().cloned().collect())
                 .unwrap_or_default();
-            findings.extend(crate::layout::plugin_findings(
-                pack_root,
-                pack,
-                plugin,
-                crate::states::slate(
-                    pack,
-                    &crate::states::Plan {
-                        speakers,
-                        stage_backgrounds: stage_plugin
-                            .as_ref()
-                            .map(|stage| stage.backgrounds.ids().cloned().collect())
-                            .unwrap_or_default(),
-                        stage_positions: stage_plugin.is_some(),
-                        ..Default::default()
-                    },
-                ),
+            let stage_backgrounds: Vec<String> = stage_plugin
+                .as_ref()
+                .map(|stage| stage.backgrounds.ids().cloned().collect())
+                .unwrap_or_default();
+            let stage_positions = stage_plugin.is_some();
+            let mut tags = vec![None];
+            if let Some(present) = languages.as_ref().and_then(|outcome| outcome.present()) {
+                tags.extend(present.languages.keys().cloned().map(Some));
+            }
+            let slates = tags
+                .into_iter()
+                .map(|language| {
+                    crate::states::slate(
+                        pack,
+                        &crate::states::Plan {
+                            speakers: speakers.clone(),
+                            stage_backgrounds: stage_backgrounds.clone(),
+                            stage_positions,
+                            language,
+                            catalog: catalog.clone(),
+                            ..Default::default()
+                        },
+                    )
+                })
+                .collect();
+            findings.extend(crate::layout::plugin_language_findings(
+                pack_root, pack, plugin, slates,
             ));
         }
     }

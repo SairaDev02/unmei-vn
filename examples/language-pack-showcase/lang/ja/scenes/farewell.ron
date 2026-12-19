@@ -1,0 +1,9 @@
+(
+    say: {
+        ("Narrator", "The gate closes behind you."): "門が背後で閉まる。",
+        ("Ace", "Come back when the rain stops."): "雨が止んだら戻ってきて。",
+        ("Ace", "Don't look back."): "振り返らないで。",
+        ("Narrator", "Ace says nothing."): "エースは何も言わない。",
+        ("Narrator", "The platform empties."): "ホームは空になった。",
+    },
+)

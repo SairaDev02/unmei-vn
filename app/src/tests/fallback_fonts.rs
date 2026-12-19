@@ -358,3 +358,31 @@ fn the_player_compositions_register_the_noto_fallbacks() {
     );
     assert_registered_fallbacks(&mut keiko);
 }
+
+/// The showcase pack's Japanese translation shapes with the embedded Noto CJK
+/// fallback face in a system-font-free collection, so `--preview --lang ja`
+/// renders its CJK lines through the embedded face rather than OS fonts.
+#[test]
+fn the_showcase_pack_translation_shapes_with_the_embedded_noto_faces() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../examples/language-pack-showcase");
+    let loaded = unmei_engine::load_pack(&root).expect("the showcase pack loads");
+    let ja = loaded
+        .lang
+        .language("ja")
+        .expect("the complete Japanese pack");
+    let line = ja
+        .say("arrival", "Narrator", "Rain drums on the station roof.")
+        .expect("the translated say-line");
+    assert_eq!(line, "雨が駅の屋根を打っている。");
+    let speaker = ja.speakers.get("ace").expect("the translated speaker");
+    assert_eq!(speaker, "エース");
+    let name = ja.pack_name.as_deref().expect("the translated pack name");
+    assert_eq!(name, "雨の門");
+
+    let mut fixture = system_free_text_app(true);
+    let sans = fixture.faces.sans(24.0);
+    for text in [line, speaker, name] {
+        let runs = shape_runs(&mut fixture, &sans, text);
+        assert_rendered(&runs, "Noto Sans JP", text);
+    }
+}

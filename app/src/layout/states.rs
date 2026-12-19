@@ -13,12 +13,6 @@ use unmei_engine::{Finding, Pack};
 use crate::keiko::take;
 use crate::states::{Fixture, Outcome};
 
-/// The layout findings of every fixture given, deduplicated: the same surface
-/// judges the same in several states, so a repeated finding is one problem.
-pub(crate) fn findings(pack_root: &Path, pack: &Pack, fixtures: Vec<Fixture>) -> Vec<Finding> {
-    judge_states(pack_root, pack, fixtures).0
-}
-
 /// The rule findings of every state, with the surfaces those states laid out:
 /// the reference look's test reads the second half to prove every one of its
 /// trees was judged, not only the nine a demo playthrough reaches.
@@ -87,7 +81,7 @@ pub(crate) fn judge_states(
 /// is drawn in can move it a few pixels (the title's Settings door and the
 /// contents page are two mountings of one body), and an author has one defect to
 /// fix, not one per state.
-fn dedupe(mut findings: Vec<Finding>) -> Vec<Finding> {
+pub(crate) fn dedupe(mut findings: Vec<Finding>) -> Vec<Finding> {
     findings.sort_by(|one, two| {
         (&one.file, one.path.to_string(), &one.rule).cmp(&(
             &two.file,

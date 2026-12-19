@@ -19,6 +19,7 @@ use unmei_engine::keiko::{
 use unmei_engine::Pack;
 
 pub(crate) use plan::{move_past, park_line, reference, state_text, Refused, MAX_PARKS};
+mod language;
 mod model;
 mod names;
 mod plan;
@@ -215,8 +216,16 @@ pub fn slate(pack: &Pack, request: &Plan) -> Vec<Fixture> {
             stage_positions: Some(StagePositionsSample::first(pack)),
         });
     }
-    fixtures.extend(speaker::fixtures(pack, &request.speakers));
+    fixtures.extend(speaker::fixtures(
+        pack,
+        &request.speakers,
+        request.language.as_deref(),
+        request.catalog.as_deref(),
+    ));
     fixtures.extend(stage::fixtures(&request.stage_backgrounds));
+    if let Some(tag) = request.language.as_deref() {
+        language::set_language(&mut fixtures, tag);
+    }
     fixtures
 }
 
@@ -314,7 +323,9 @@ impl Slate<'_> {
         let mut builder = self.play();
         add_moves(&mut builder, &self.trail.moves_to(index));
         builder.step(Step::Expect(surface("play")));
-        builder.step(Step::Expect(Expect::Speaker(Some(speaker.to_string()))));
+        builder.step(Step::Expect(Expect::Speaker(Some(
+            language::translated_speaker(self.pack, self.request, speaker),
+        ))));
         // The take's frames have no duration, so `setting play.text_speed 0`
         // is what draws the line whole in one frame (spec §9.2).
         builder.step(Step::Expect(Expect::Revealed(true)));
@@ -324,13 +335,15 @@ impl Slate<'_> {
 
     /// `choice`: the first `choice` park, its options on screen.
     fn choice(&self) -> Outcome {
-        let Some((index, options)) =
+        let Some((index, scene_id, options)) =
             self.trail
                 .stops
                 .iter()
                 .enumerate()
                 .find_map(|(index, stop)| match &stop.park {
-                    Park::Choice { options } => Some((index, options.clone())),
+                    Park::Choice { scene_id, options } => {
+                        Some((index, scene_id.clone(), options.clone()))
+                    }
                     _ => None,
                 })
         else {
@@ -339,7 +352,11 @@ impl Slate<'_> {
         let mut builder = self.play();
         add_moves(&mut builder, &self.trail.moves_to(index));
         builder.step(Step::Expect(surface("play")));
-        builder.step(Step::Expect(Expect::Choices(options)));
+        builder.step(Step::Expect(Expect::Choices(language::translated_choices(
+            self.request,
+            &scene_id,
+            &options,
+        ))));
         builder.step(frame("choice"));
         Outcome::Case(builder.finish())
     }

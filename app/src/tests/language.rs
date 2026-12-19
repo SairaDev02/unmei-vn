@@ -381,6 +381,97 @@ fn switching_language_rerenders_surfaces_live_without_moving_the_runner() {
 }
 
 #[test]
+fn the_showcase_pack_switches_live_and_rerenders_the_backlog() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("showcase");
+    super::support::copy_dir(
+        &PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../examples/language-pack-showcase"),
+        &root,
+    );
+    let mut app = app_for_pack(root);
+    set_text_speed(&mut app, 0.0);
+    render_dialogue(&mut app);
+    assert_eq!(drawn_prose(&app), "Rain drums on the station roof.");
+
+    open_settings_to_language(&mut app);
+    press_and_update(&mut app, KeyCode::ArrowRight);
+    assert_eq!(
+        app.world().resource::<SettingsState>().language(),
+        Some("es"),
+        "the first translation in tag order is the partial Spanish pack"
+    );
+    press_and_update(&mut app, KeyCode::Escape);
+    press_and_update(&mut app, KeyCode::Escape);
+    render_dialogue(&mut app);
+    assert_eq!(
+        drawn_prose(&app),
+        "La lluvia golpea el techo de la estación."
+    );
+
+    press_and_update(&mut app, KeyCode::Space);
+    render_dialogue(&mut app);
+    assert_eq!(drawn_prose(&app), "Guardaste el billete, ¿verdad?");
+    assert_eq!(drawn_speaker(&app).as_deref(), Some("As"));
+
+    press_and_update(&mut app, KeyCode::Space);
+    render_dialogue(&mut app);
+    assert_eq!(
+        drawn_prose(&app),
+        "The evening feels cold.",
+        "a missing partial translation falls back to the source line"
+    );
+    press_and_update(&mut app, KeyCode::Space);
+    render_dialogue(&mut app);
+    let spanish = all_texts(&app);
+    assert!(
+        spanish.iter().any(|text| text == "Mostrar el billete"),
+        "the translated choice renders: {spanish:?}"
+    );
+    assert!(
+        spanish.iter().any(|text| text == "Say nothing"),
+        "the untranslated choice falls back to source: {spanish:?}"
+    );
+
+    open_settings_to_language(&mut app);
+    press_and_update(&mut app, KeyCode::ArrowRight);
+    assert_eq!(
+        app.world().resource::<SettingsState>().language(),
+        Some("ja")
+    );
+    press_and_update(&mut app, KeyCode::Escape);
+    press_and_update(&mut app, KeyCode::Escape);
+    render_dialogue(&mut app);
+    let japanese = all_texts(&app);
+    for wanted in ["切符を見せる", "何も言わない"] {
+        assert!(
+            japanese.iter().any(|text| text == wanted),
+            "the kept choice switches live to `{wanted}`: {japanese:?}"
+        );
+    }
+
+    press_and_update(&mut app, KeyCode::Digit1);
+    render_dialogue(&mut app);
+    assert_eq!(drawn_prose(&app), "よし。それなら門は開いている。");
+    assert_eq!(drawn_speaker(&app).as_deref(), Some("エース"));
+
+    press_and_update(&mut app, KeyCode::KeyL);
+    build_pause_tree(&mut app);
+    let backlog = all_texts(&app);
+    for wanted in [
+        "雨が駅の屋根を打っている。",
+        "切符を取っておいたんだね？",
+        "夜は冷たい。",
+        "→ 切符を見せる",
+        "よし。それなら門は開いている。",
+    ] {
+        assert!(
+            backlog.iter().any(|text| text == wanted),
+            "the Backlog re-renders `{wanted}` in the active language: {backlog:?}"
+        );
+    }
+}
+
+#[test]
 fn title_wordmark_tagline_and_title_settings_switch_live() {
     let pack = ja_demo_pack();
     let root = pack.path().join("pack");

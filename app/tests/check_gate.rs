@@ -30,11 +30,20 @@ fn fixture_pack(name: &str) -> PathBuf {
         .unwrap_or_else(|error| panic!("fixture pack `{name}` exists: {error}"))
 }
 
+/// The showcase pack: its two translations exercise complete and partial
+/// languages, CJK fallback faces and the multi-language layout check.
+fn showcase_pack() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../examples/language-pack-showcase")
+        .canonicalize()
+        .expect("the showcase pack exists")
+}
+
 fn pack(name: &str) -> PathBuf {
-    if name == "demo" {
-        demo_pack()
-    } else {
-        fixture_pack(name)
+    match name {
+        "demo" => demo_pack(),
+        "showcase" => showcase_pack(),
+        _ => fixture_pack(name),
     }
 }
 
@@ -756,6 +765,18 @@ const EXPECTATIONS: &[Expectation] = &[
             ("scenes/main.unmei", "author.lint.banned"),
         ],
     },
+    Expectation {
+        pack: "lang-layout-overflow",
+        errors: 1,
+        warnings: 0,
+        findings: &[("ui/surfaces/title.ron", "ui.layout.outside")],
+    },
+    Expectation {
+        pack: "showcase",
+        errors: 0,
+        warnings: 1,
+        findings: &[("lang/es/lang.ron", "lang.partial")],
+    },
 ];
 
 #[test]
@@ -1266,6 +1287,8 @@ fn two_runs_over_the_same_pack_give_byte_identical_json() {
         "author-rule-invalid",
         "author-unloaded",
         "lang-author-lint",
+        "lang-layout-overflow",
+        "showcase",
         "ui-no-manifest",
         "ui-version",
         "ui-parse",
@@ -1524,5 +1547,59 @@ fn a_lang_link_out_of_its_folder_escapes() {
             "lang.path.escape".to_string()
         )],
         "only the escape is reported, so the file behind it was never read"
+    );
+}
+
+/// Language-pack spec §14 rule 12: the layout-overflow fixture is clean in its
+/// source language and fails only when the Japanese translation expands the
+/// title's `pack.name` past the 1280×720 frame.
+#[test]
+fn the_cross_language_layout_fixture_fails_only_in_its_translation() {
+    let dir = tempfile::tempdir().unwrap();
+    let pack = dir.path().join("lang-layout-overflow");
+    copy_dir(&fixture_pack("lang-layout-overflow"), &pack);
+    std::fs::remove_dir_all(pack.join("lang")).unwrap();
+    let output = check_json(&pack);
+    assert_eq!(output.status.code(), Some(0), "{}", stdout(&output));
+    assert_eq!(reported(&output), []);
+
+    let overflow = check_json(&fixture_pack("lang-layout-overflow"));
+    assert_eq!(overflow.status.code(), Some(1), "{}", stdout(&overflow));
+    let text = stdout(&overflow);
+    let document: Value =
+        serde_json::from_str(&text).unwrap_or_else(|error| panic!("one JSON document: {error}"));
+    let findings = document["findings"].as_array().unwrap();
+    assert_eq!(findings.len(), 1, "{text}");
+    assert_eq!(findings[0]["file"], "ui/surfaces/title.ron", "{text}");
+    assert_eq!(findings[0]["path"], "pack.name", "{text}");
+    assert_eq!(findings[0]["rule"], "ui.layout.outside", "{text}");
+    assert!(
+        findings[0]["message"]
+            .as_str()
+            .is_some_and(|message| message.contains("1280×720")),
+        "{text}"
+    );
+}
+
+/// Language-pack spec §14 rule 12: the showcase pack's partial Spanish
+/// translation is one `lang.partial` warning and no error; its complete
+/// Japanese translation adds no finding.
+#[test]
+fn the_showcase_pack_reports_only_its_partial_language() {
+    let output = check_json(&showcase_pack());
+    assert_eq!(output.status.code(), Some(0), "{}", stdout(&output));
+    let text = stdout(&output);
+    let document: Value =
+        serde_json::from_str(&text).unwrap_or_else(|error| panic!("one JSON document: {error}"));
+    assert_eq!(document["errors"], 0, "{text}");
+    assert_eq!(document["warnings"], 1, "{text}");
+    let findings = document["findings"].as_array().unwrap();
+    assert_eq!(findings[0]["file"], "lang/es/lang.ron", "{text}");
+    assert_eq!(findings[0]["rule"], "lang.partial", "{text}");
+    assert!(
+        findings[0]["message"]
+            .as_str()
+            .is_some_and(|message| message.contains("6/15 entries translated (40%)")),
+        "{text}"
     );
 }

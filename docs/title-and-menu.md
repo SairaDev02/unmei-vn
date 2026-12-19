@@ -197,7 +197,7 @@ This section covers the **title screen**: what is true while it is up, what each
   - the title's Settings has no Resume control.
 - **`Exit to title` appears in the Settings left rail only when the door is the overlay** — there is no live session to leave when the door is the title. It joins Resume as a session-scoped rail control, so the Decisions group keeps its settled position as the last group; the rail control is the walk's one stop past it when the overlay's door shows it (the `↑`/`↓` walk reaches it after `Clear key`).
 - Leaving Settings still flushes the settings file (the existing dirty-state rule); the title itself writes nothing.
-- The shared Settings view's Play group carries the **Reduce motion** switch after Fullscreen, stored as `play.reduce_motion` — off by default, written only when on ([stage plugin spec §10](stage-plugin-spec.md#10-never-blocking-skip-and-reduce-motion-s5s7)). *(Added 2026-12-19.)*
+- The shared Settings view's Play group carries the **Language** selector after Text speed, offered only when the pack has a valid `lang/<tag>/` translation and stored as `play.language` ([language pack format §5](language-pack-format.md#5-settings-live-switching-and-fallback-faces)), and the **Reduce motion** switch after Fullscreen, stored as `play.reduce_motion` — off by default, written only when on ([stage plugin spec §10](stage-plugin-spec.md#10-never-blocking-skip-and-reduce-motion-s5s7)). *(Language added 2026-12-19; Reduce motion added 2026-12-19.)*
 
 ### 5. Exit to title
 
@@ -269,7 +269,7 @@ Amendments to this section are dated and made **in place**, with a note here say
 - **2026-10-14**: the settled banner above now reads **Built** — the section shipped. No rule changed.
 - **2026-11-18**: §4 and §7's walk rule now includes the overlay Settings rail's `Exit to title` as the walk's one stop past the Decisions group, so a keyboard (and Keiko) route reaches the control and its confirm; the title's door still draws no rail control.
 - **2026-12-17**: §1's "the title is silent" rule now covers BGM only. Interface sounds may play on the title and its doors, and no BGM plays before play; [UI sounds and speaker style spec §1](ui-sounds-speaker-style-spec.md#1-interface-events-u1-u3-u4).
-- **2026-12-19**: §4's Settings view gains the Play group's **Reduce motion** switch, stored as `play.reduce_motion`, [stage plugin spec §10](stage-plugin-spec.md#10-never-blocking-skip-and-reduce-motion-s5s7).
+- **2026-12-19**: §4's Settings view gains the Play group's **Reduce motion** switch, stored as `play.reduce_motion`, [stage plugin spec §10](stage-plugin-spec.md#10-never-blocking-skip-and-reduce-motion-s5s7); it also gains the **Language** selector after Text speed when the pack has a valid translation, stored as `play.language`, [language pack spec §6](language-pack-spec.md#6-settings-file-and-settings-ui-l4).
 
 ### Out of scope for this section
 
@@ -854,7 +854,7 @@ This section is the one owner of the default look of the play frame, the title a
 - **The quick row** runs along the bottom of the box, 12px mono in the faint tone, in this order: `Save`, `Load`, `Auto A`, `Skip Tab`, `Log`, then `Menu Esc` right-aligned. Each control is clickable, and a click on the row never also advances the line:
   - `Save` and `Load` open the Esc menu at that section, from any parked state where `Esc` opens it.
   - `Auto A` and `Skip Tab` act exactly as `A` and `Tab` do, including where those keys are inert ([Player comfort](runtime-hardening.md#player-comfort) §4, [Text skip](runtime-hardening.md#text-skip)).
-  - `Log` opens the **Backlog**, a new surface that is not yet specified. Until the Backlog is settled and built, the row has no `Log` control and the other controls close over its place. *(2026-11-14: the Backlog is specified in [Backlog](#backlog), not yet built; the control reads `Log L` there, and `L` and a play-frame wheel-up open it too.)*
+  - `Log L` opens the **Backlog** ([Backlog](#backlog) §1): the control reads `Log L`, and `L` and a play-frame wheel-up open it too. *(Amended 2026-12-19: the Backlog is built, so the quick row draws its `Log L` control.)*
   - `Menu Esc` opens the Esc menu as `Esc` does.
 - **The mode indicator is the lit label.** `Auto A` renders in the `FOCUS` tone while auto is on; `Skip Tab` renders in the `FOCUS` tone whenever skip is effective, the held-`Ctrl` force skip included. The exclusivity rule stands: while skip runs, `Auto A` is not lit. This replaces the separate `AUTO`/`SKIP` corner cue.
 - **There is no help line.** The quick row's key labels, the `▼` marker and the numbered choice buttons carry the keys in play; `Space`/`Enter`/left-click, `Ctrl` and `F11` are not shown in play. The README's controls table is unchanged.
@@ -894,10 +894,10 @@ This section is the one owner of the default look of the play frame, the title a
 ```
 
 - **One opaque full-frame page** replaces the overlay's rail, top bar, card grid and dimmed freeze: a `#0d0e12` fill with a 420px left column and a right column, divided by a hairline. The play frame is not drawn behind it. The pause doctrine is unchanged ([Menu overlay](runtime-hardening.md#menu-overlay) §6).
-- **The left column** holds a small mono `CONTENTS` label, then the sections as large SemiBold entries in order (`Save`, `Load`, `Timeline`, `Gallery`, `Settings`; *2026-11-14: [Backlog](#backlog) §4 adds `Backlog` after `Load` when built*), with the current one white and marked with an orange `·` and the others in the faint tone. At the column's foot sit `▶ Resume reading` in the `FOCUS` tone and `Exit to title`. The page replaces the rail, so the pack name and the current scene move into the right column's heading.
+- **The left column** holds a small mono `CONTENTS` label, then the sections as large SemiBold entries in order (`Save`, `Load`, `Backlog`, `Timeline`, `Gallery`, `Settings`), with the current one white and marked with an orange `·` and the others in the faint tone. At the column's foot sit `▶ Resume reading` in the `FOCUS` tone and `Exit to title`. The page replaces the rail, so the pack name and the current scene move into the right column's heading.
 - **Save and Load** show the slots as a ledger in the right column: a heading line (`Save your place — you are in <scene>` or `Return to a page — you are in <scene>`), then one row per slot in `Slot::ALL` order. A row holds the slot label (mono), the scene id or status over the saved-at line, and the action at the row's right, in the `FOCUS` tone or the muted tone when disabled. The ledger shows exactly the fields of [Menu overlay](runtime-hardening.md#menu-overlay) §2 and the actions of §3; the legacy entry becomes a final ledger row, in save mode only, under §4's rules.
 - **Timeline, Gallery and Settings** render their current views in the right column. Their own rails, back controls and Resume give way to the left column. This section does not redesign their interiors.
-- **The walk.** `Tab` cycles the sections exactly as the top bar did (Save → Load → Timeline → Gallery → Settings, and Save → Load inside the sub-views; *2026-11-14: [Backlog](#backlog) §5 inserts Backlog after Load when built*). In Save and Load, `↑`/`↓` walk the ledger rows, the legacy row included, and `1`–`3` focus a manual slot; `←`/`→` do nothing there. `Enter`/`Space` activate, focus wears the `FOCUS` ring, and pointer and keyboard are equal. `Esc` keeps its four moments, so it also resumes from the slots. Settings, Gallery and Timeline keep their own walks above the page's foot. *(Amended 2026-11-26, with #117: the Gallery's and the Timeline's walks now end on the same foot the ledger and Settings have — `↓` past the last card reaches `Resume reading`, then `Exit to title`, `↑` walks back to that card, and a view with no cards reaches the foot on any arrow, so pointer and keyboard are equal in every section. Their own rules above that point stand. The tail belongs to this page: the title's door draws no foot, so a gallery opened from the title keeps the grid's own clamp at its last card.)*
+- **The walk.** `Tab` cycles the sections exactly as the top bar did (Save → Load → Backlog → Timeline → Gallery → Settings, and Save → Load inside the sub-views). In Save and Load, `↑`/`↓` walk the ledger rows, the legacy row included, and `1`–`3` focus a manual slot; `←`/`→` do nothing there. `Enter`/`Space` activate, focus wears the `FOCUS` ring, and pointer and keyboard are equal. `Esc` keeps its four moments, so it also resumes from the slots. Settings, Gallery and Timeline keep their own walks above the page's foot. *(Amended 2026-11-26, with #117: the Gallery's and the Timeline's walks now end on the same foot the ledger and Settings have — `↓` past the last card reaches `Resume reading`, then `Exit to title`, `↑` walks back to that card, and a view with no cards reaches the foot on any arrow, so pointer and keyboard are equal in every section. Their own rules above that point stand. The tail belongs to this page: the title's door draws no foot, so a gallery opened from the title keeps the grid's own clamp at its last card.)*
 - **Exit to title moves** from the Settings view's rail to the contents page's foot, so every section reaches it, with [Title](#title) §5's confirm.
 
 ### 5. Monitor clearance
@@ -919,7 +919,7 @@ The say-line is no longer a mixed string: the tab and the prose are separate nod
 ### 7. Validation rules (the build's test list)
 
 - At 1280×720 the box, tab, prose, `▼` marker and quick row render at §1's geometry; long prose wraps inside the box; narration shows no tab, and its prose draws in the dim tone like every other say-line's.
-- Every quick-row control does exactly what its key does, and a click on the row never advances the line; with the Backlog unbuilt, the row has no `Log` control.
+- Every quick-row control does exactly what its key does, and a click on the row never advances the line; `Log L` opens the Backlog.
 - `Auto A` and `Skip Tab` light and unlight in the same frame as the auto preference and effective skip, held `Ctrl` included, and `Auto A` is unlit while skip runs.
 - At a choice-wait the previous say-line stays in the box, fully revealed and without `▼`; after a load onto a choice-wait the box is empty.
 - The title renders §3's left column and veil over pack art and over the default gradient, and fits in all four title states, including the longest `SlotInfo::Unreadable` reason.
@@ -935,7 +935,7 @@ The say-line is no longer a mixed string: the tab and the prose are separate nod
 
 ### Out of scope for this section
 
-The Backlog itself (a new surface, to be specified in its own section); the interiors of the Settings, Gallery and Timeline views; motion beyond the `▼` and three-dot loops; gamepad support and input rebinding; any `engine/` change; and window sizes below 1280×720. *(2026-11-14: the Backlog is now specified in [Backlog](#backlog).)*
+The Backlog's own contents are [Backlog](#backlog)'s; the interiors of the Settings, Gallery and Timeline views; motion beyond the `▼` and three-dot loops; gamepad support and input rebinding; any `engine/` change; and window sizes below 1280×720.
 
 ---
 

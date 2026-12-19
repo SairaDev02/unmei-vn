@@ -30,11 +30,11 @@ The launch grammar in [`app/src/launch/mod.rs`](../app/src/launch/mod.rs) gains 
 
 ```text
 unmei-play [PACK_DIR] --check [--format text|json]
-unmei-play [PACK_DIR] --preview DIR [--scene ID | --at SCENE:LINE] [--state FILE] [--pick N,N,...] [--format text|json]
+unmei-play [PACK_DIR] --preview DIR [--scene ID | --at SCENE:LINE] [--state FILE] [--pick N,N,...] [--lang TAG] [--format text|json]
 ```
 
 - **One mode per invocation.** `--check` and `--preview` join Keiko's group of modes ([Keiko spec §1](keiko-spec.md#1-commands-k3-k27)). Two modes together are a usage error.
-- **Modifiers.** `--format` is valid with both. `--scene`, `--at`, `--state` and `--pick` are valid only with `--preview`, and `--scene` and `--at` exclude each other. `--dev` is a usage error alongside either mode.
+- **Modifiers.** `--format` is valid with both. `--scene`, `--at`, `--state`, `--pick` and `--lang` are valid only with `--preview`, and `--scene` and `--at` exclude each other. `--dev` is a usage error alongside either mode. *(Amended 2026-12-19, with the language-pack slice 3 build: `--lang TAG` joins the preview's modifiers, per [language-pack spec §10](language-pack-spec.md#10---check---preview-and-keiko-c1c5).)*
 - **`PACK_DIR`.** It resolves exactly as for play, including the default `demo-pack` beside the executable ([`app/src/launch/pack.rs`](../app/src/launch/pack.rs)).
 - **`DIR`.** The preview's output folder. It is created when missing. A `DIR` inside the pack folder is a usage error, so a preview never writes into the pack it reads.
 - **No window, no sidecars.** Neither mode opens a window, and neither reads or writes the pack's sidecars (slots, read log, settings, log) or the user's credential file. The preview's takes run in Keiko's sandbox ([Keiko spec §4.2](keiko-spec.md#42-the-sandbox-k17)).
@@ -216,7 +216,7 @@ The preview is a generated Keiko case run through Keiko's take engine, the one r
 - **`--at SCENE:LINE`** writes one frame, `DIR/at-<scene>-<line>.png`, at the park that line produces. The line must be a say-line, a `choice` or a `decide`. Any other line is a `keiko.case.reference` finding, and so is a line the default picks cannot reach.
 - **`--scene ID`** writes a frame at every park the replay meets from the scene's first line until it leaves the scene, `DIR/scene-<id>-<line>.png`, taking the default picks and fallbacks (C5).
 - **`--preview DIR` alone** writes the fixture states of §9.2.
-- **`--state FILE`** and **`--pick N,N,...`** override the initial state and the picks, in the formats the Keiko spec §12 defines. They apply to every mode above. *(Amended 2026-11-20: a `--state` file that cannot be read or decoded is a `keiko.case.reference` finding naming the file, because it is the request's own argument rather than part of the pack.)* *(Amended 2026-11-29: a `--pick` outside `1..=min(9, options)` at the choice it reaches is a `keiko.case.reference` finding that names the pick and the choice's option count, and writes no frame. The replay no longer clamps it, and a `pick` step takes 1 to 9.)*
+- **`--state FILE`** and **`--pick N,N,...`** override the initial state and the picks, in the formats the Keiko spec §12 defines. They apply to every mode above. *(Amended 2026-11-20: a `--state` file that cannot be read or decoded is a `keiko.case.reference` finding naming the file, because it is the request's own argument rather than part of the pack.)* *(Amended 2026-11-29: a `--pick` outside `1..=min(9, options)` at the choice it reaches is a `keiko.case.reference` finding that names the pick and the choice's option count, and writes no frame. The replay no longer clamps it, and a `pick` step takes 1 to 9.)* *(Amended 2026-12-19: `--lang TAG` renders every mode above in that language pack, defaulting to the pack's source language. A tag that is invalid, absent or failed validation is one `keiko.case.reference` finding naming the tag, and no frame is written.)*
 
 A rerun overwrites the files it names and leaves every other file in `DIR` alone.
 
@@ -240,9 +240,9 @@ Each state is reached by Keiko steps over the pack under preview, from a fresh t
 | `scene-end` | The play surface after the script's last line, with no parked line. |
 | `contents-save` | The contents page at the first say-line, opened with `Esc`: the Save section, its first ledger row focused. |
 | `contents-load` | The contents page, `Tab`×2 then `Enter`: the Load section. |
-| `contents-timeline` | The contents page, `Tab`×3 then `Enter`: the Timeline section. |
-| `contents-gallery` | The contents page, `Tab`×4 then `Enter`: the Gallery section. |
-| `contents-settings` | The contents page, `Tab`×5 then `Enter`: the Settings section. |
+| `contents-timeline` | The contents page, `Tab`×4 then `Enter`: the Timeline section. |
+| `contents-gallery` | The contents page, `Tab`×5 then `Enter`: the Gallery section. |
+| `contents-settings` | The contents page, `Tab`×6 then `Enter`: the Settings section. |
 | `still` | The gallery's first card activated, so the still view is open. |
 | `legacy-picker` | The contents page's Save section, `overlay.legacy`: the one-time import dialog, which only a pack carrying an importable legacy save beside it offers. |
 | `confirm-overwrite` | `Save` on slot 1, twice. |
@@ -256,6 +256,8 @@ Each state is reached by Keiko steps over the pack under preview, from a fresh t
 | `confirm-timeline-jump` | The Timeline's card for the entry scene, the one card a fresh take has read, so the pack must declare a scene order. |
 
 A state the pack cannot reach, such as `narration` in a pack with no narrator, or a confirm whose precondition a take cannot set up, writes no file. It is reported as a `preview.state.unreachable` warning naming the state. The preview exits 0 when only such warnings occur.
+
+*(Amended 2026-12-19, with the language-pack slice 3 build: the contents page's section walk now includes Backlog after Load, so the Timeline, Gallery and Settings Tab counts include that section, per [language pack spec §13](language-pack-spec.md#13-amendments) and [title-and-menu § Backlog](title-and-menu.md#backlog).)*
 
 *(Amended 2026-12-19, with the stage plugin build.)* A pack with a loaded stage plugin adds two frame kinds beyond the fixture states above: `stage-positions.png` shows one sprite at each of the five positions with the play frame, and one `stage-bg-<id>.png` per `backgrounds` entry shows that background with its fit, treatment, vignette and ambient overlays at their first keyframe, with toggled ambients and the active look cleared ([stage plugin spec §12](stage-plugin-spec.md#12-the-preview)). The names follow the speaker frames' rule. A pack with no loaded stage plugin writes neither kind.
 
@@ -301,6 +303,8 @@ Each of these is amended in place on 2026-11-19, with a dated pointer to the sec
 
 *(Amended 2026-12-19, with the stage plugin build: §4's rule table and §9's preview frames and motion now cover the built stage plugin, through [stage plugin spec §15](stage-plugin-spec.md#15-amendments).)*
 
+*(Amended 2026-12-19, with the language-pack slice 3 build: §1's preview command gains `--lang TAG`, §9.1 defines what it renders and how invalid, absent and failed tags fail, §9.2's contents Tab counts include the Backlog section, and §13 adds rules 29 and 30, through [language pack spec §13](language-pack-spec.md#13-amendments).)*
+
 ## 13. Validation rules (the build's test list)
 
 **Slice 1**
@@ -340,6 +344,11 @@ Each of these is amended in place on 2026-11-19, with a dated pointer to the sec
 
 28. A pack that fails to load, with a missing asset, an unreachable scene, one case with a bad version line and one case that names an unknown scene, reports the load findings and the `keiko.case.version` finding only: no `keiko.case.reference`, asset or flow finding.
 
+**Language packs (slice 3), added 2026-12-19** *(numbered after the earlier rules so existing numbers stay stable)*
+
+29. `--check` lays out the source language and every valid `lang/<tag>/` through the same layout rules, so expanded or CJK translated text that overflows fails the check.
+30. `--preview --lang TAG` renders in the requested language through the embedded Noto fallback faces, defaults to the source language, and exits 1 with one `keiko.case.reference` finding when the tag is invalid, absent or failed validation.
+
 ## 14. Out of scope
 
 - G1, the plugin-folder loader, and every plugin kind's rules and surfaces. Each kind's spec adds them.
@@ -348,4 +357,4 @@ Each of these is amended in place on 2026-11-19, with a dated pointer to the sec
 - Decoding assets at boot, or any change to play's asset degradation.
 - A check command in the author CLI.
 - Comparing preview frames with stored frames.
-- A preview flag for a language. The language-pack spec adds it ([plugin family §9](plugin-family.md#9-left-to-the-spec)); the stage plugin spec settles that the preview takes no flag for Reduce motion ([§12](stage-plugin-spec.md#12-the-preview)).
+- The preview's language flag was added by the language-pack spec ([§10](language-pack-spec.md#10---check---preview-and-keiko-c1c5)); the stage plugin spec settles that the preview takes no Reduce motion flag ([§12](stage-plugin-spec.md#12-the-preview)).

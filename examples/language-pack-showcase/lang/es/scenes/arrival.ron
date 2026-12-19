@@ -1,0 +1,9 @@
+(
+    say: {
+        ("Narrator", "Rain drums on the station roof."): "La lluvia golpea el techo de la estación.",
+        ("Ace", "You kept the ticket, didn't you?"): "Guardaste el billete, ¿verdad?",
+    },
+    choices: {
+        "Show the ticket": "Mostrar el billete",
+    },
+)

@@ -194,6 +194,11 @@ impl KeikoArgs {
         self.preview.set_picks(value)
     }
 
+    /// `--lang TAG`.
+    pub fn set_lang(&mut self, tag: &str) {
+        self.preview.set_lang(tag);
+    }
+
     pub fn live(&mut self) -> Result<(), UsageError> {
         self.live = true;
         Ok(())
@@ -258,6 +263,7 @@ impl KeikoArgs {
                 (self.preview.at.is_some(), "--at"),
                 (self.preview.state.is_some(), "--state"),
                 (!self.preview.picks.is_empty(), "--pick"),
+                (self.preview.lang.is_some(), "--lang"),
             ] {
                 if given {
                     return Err(UsageError::new(format!(

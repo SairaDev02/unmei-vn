@@ -41,9 +41,25 @@ pub fn plugin_findings(
     plugin: &PluginOutcome,
     fixtures: Vec<Fixture>,
 ) -> Vec<Finding> {
+    plugin_language_findings(pack_root, pack, plugin, vec![fixtures])
+}
+
+/// The pack's plugin judged over one slate per language: the static findings
+/// once, and the layout findings of every valid language the pack offers,
+/// deduplicated across languages.
+pub fn plugin_language_findings(
+    pack_root: &Path,
+    pack: &Pack,
+    plugin: &PluginOutcome,
+    slates: Vec<Vec<Fixture>>,
+) -> Vec<Finding> {
     let mut out = plugin.findings().to_vec();
     if matches!(plugin, PluginOutcome::Loaded(_)) && pack_root.join("ui").is_dir() {
-        out.extend(states::findings(pack_root, pack, fixtures));
+        let mut laid = Vec::new();
+        for fixtures in slates {
+            laid.extend(states::judge_states(pack_root, pack, fixtures).0);
+        }
+        out.extend(states::dedupe(laid));
     }
     out
 }
