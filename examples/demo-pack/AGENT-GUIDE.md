@@ -2,8 +2,8 @@
 
 This file is for an AI coding agent helping an author edit this pack. It points at the files that
 matter and the ways to check a change. It does not replace the format documentation: the Guide
-carries [Write your first pack](https://github.com/SairaDev02/unmei-vn/blob/v0.2.0/docs/guide/write-your-first-pack.md) and the content format
-overview, which [the Guide's home page](https://github.com/SairaDev02/unmei-vn/blob/v0.2.0/docs/guide/README.md) links.
+carries [Write your first pack](https://github.com/SairaDev02/unmei-vn/blob/v0.3.0/docs/guide/write-your-first-pack.md) and the content format
+overview, which [the Guide's home page](https://github.com/SairaDev02/unmei-vn/blob/v0.3.0/docs/guide/README.md) links.
 
 ## Pack layout
 
@@ -109,7 +109,7 @@ assertion. The player ignores `tests/` during play.
   NanoGPT and needs `NANOGPT_API_KEY`.
 
 The worked case in this pack is `tests/opening.keiko`, and the Guide page is
-[Test your pack with Keiko](https://github.com/SairaDev02/unmei-vn/blob/v0.2.0/docs/guide/test-your-pack.md).
+[Test your pack with Keiko](https://github.com/SairaDev02/unmei-vn/blob/v0.3.0/docs/guide/test-your-pack.md).
 The rules are in [the Keiko spec](https://github.com/SairaDev02/unmei-vn/blob/v0.2.0/docs/keiko-spec.md).
 
 ## Preview the pack
