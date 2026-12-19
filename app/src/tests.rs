@@ -80,6 +80,7 @@ mod render;
 mod save_slots;
 mod settings_file;
 mod settings_tree;
+mod stage;
 mod support;
 mod timeline;
 mod timeline_tree;

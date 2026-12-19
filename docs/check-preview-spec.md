@@ -130,10 +130,18 @@ Every finding the loader, the check and the preview produce carries one id from 
 | `ui.speaker.invalid` | error | A `speakers` entry's `pace` outside 0.5 to 2.0, or two keys that resolve to one speaker ([sounds and speaker style spec §4](ui-sounds-speaker-style-spec.md#4-per-speaker-style-u5-u7), [§5](ui-sounds-speaker-style-spec.md#5-pace-u6)). |
 | `ui.speaker.unmatched` | warning | A `speakers` key no say-line's speaker matches in any scene ([sounds and speaker style spec §4](ui-sounds-speaker-style-spec.md#4-per-speaker-style-u5-u7)). |
 | `ui.speaker.no_tab` | warning | A name-tab field on the `Narrator` entry, which has no name tab ([sounds and speaker style spec §4](ui-sounds-speaker-style-spec.md#4-per-speaker-style-u5-u7)). |
+| `stage.file.read` | error | A file in `stage/` that cannot be read, including a `stage/` folder with no `stage.ron` ([stage plugin spec §11](stage-plugin-spec.md#11-confinement-and-caps), [§13](stage-plugin-spec.md#13-rule-ids)). |
+| `stage.parse` | error | Invalid RON, a file that is not UTF-8, a field the stage format does not accept, or a missing one of the five positions ([stage plugin spec §1](stage-plugin-spec.md#1-the-folder-and-the-file-s1), [§2](stage-plugin-spec.md#2-positions-and-arrangement-s2)). |
+| `stage.version` | error | A stage `format_version` this build does not read, which is any value but 1 ([stage plugin spec §1](stage-plugin-spec.md#1-the-folder-and-the-file-s1)). |
+| `stage.path.escape` | error | A path in `stage/` that resolves outside it: it names `..`, is absolute, or is a link out of the folder or out of the pack ([stage plugin spec §11](stage-plugin-spec.md#11-confinement-and-caps)). |
+| `stage.cap` | error | A §11 cap exceeded: the files in `stage/`, one file's size, the folder's total, or an image over 4096 px on a side ([stage plugin spec §11](stage-plugin-spec.md#11-confinement-and-caps)). |
+| `stage.image.format` | error | A file in `stage/` that is not a PNG: another extension, or a `.png` whose bytes are not PNG ([stage plugin spec §11](stage-plugin-spec.md#11-confinement-and-caps)). |
 
 The `author.*` ids are the authoring profile's, and each profile ticket adds its family's ids here as it builds them ([authoring profile spec §8](authoring-profile-spec.md#8-rule-ids)). *(Amended 2026-12-13: every id in the group is built — the folder's, the voices' and the five lint kinds' — so this table is the set `--check` and the draft gate report ([authoring profile spec §10](authoring-profile-spec.md#10-amendments)).)*
 
 The `ui.*` ids are the UI plugin's, and each plugin ticket adds its family's ids here as it builds them ([UI plugin spec §8](ui-plugin-spec.md#8-findings-and-the-plugin-outcome-r14-r15-r21)). *(Amended 2026-12-17: every `ui.sound.*` and `ui.speaker.*` id is built and this table is the set `--check` reports, with the `ui.cap` and `ui.parse` additions above; [sounds and speaker style spec §11](ui-sounds-speaker-style-spec.md#11-rule-ids).)*
+
+The `stage.*` ids are the stage plugin's, and each stage ticket adds its family's ids here as it builds them ([stage plugin spec §13](stage-plugin-spec.md#13-rule-ids)). The six above are the folder's rules; the position, motion, effect, transition, look and ambient families join them with the later tickets.
 
 A `.keiko` case reports Keiko's own ids ([Keiko spec §10.2](keiko-spec.md#102-rule-ids)) as errors (§7).
 
