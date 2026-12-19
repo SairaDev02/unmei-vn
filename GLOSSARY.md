@@ -26,8 +26,16 @@ The manifest's optional ordered `scenes` list — the pack's declared play order
 _Avoid_: chapter list, scene index
 
 **Plugin kind**:
-A class of optional data folder a content pack may hold, each with its own manifest, format version and static rules: a UI plugin in `ui/`, a stage plugin in `stage/`, an authoring profile in `author/` and, in the accepted requirements, a language pack in `lang/<tag>/`. A pack names no kind in `pack.ron`; the folder's presence selects it, and a kind that fails falls back to its own default without failing the pack.
+A class of optional data folder a content pack may hold, each with its own manifest, format version and static rules: a UI plugin in `ui/`, a stage plugin in `stage/`, an authoring profile in `author/` and a language pack in `lang/<tag>/`. A pack names no kind in `pack.ron`; the folder's presence selects it, and a kind that fails falls back to its own default without failing the pack.
 _Avoid_: mod, addon, extension, theme
+
+**Language pack**:
+One `lang/<tag>/` folder beside `pack.ron` that translates a content pack's interface copy and content into one language: a required `lang.ron` with the language's display name and optional `pack_name`, `tagline`, `speakers`, `values` and `copy` maps, plus optional `scenes/<scene_id>.ron` files of say-line and choice translations. Each language loads and validates independently, and a partial one shows its source-language text for missing entries. The author reference is `docs/language-pack-format.md`.
+_Avoid_: translation folder, locale, localization pack, language plugin
+
+**Stale translation**:
+An entry in a `lang/<tag>/` folder that matches no current source content: a scene file naming no loaded scene, a say-line or choice key missing from its scene, a speaker key no say-line uses, a tagline when the pack has none, or a state-value key absent or not a string in `state.ron`. Stale entries never show at runtime and each reports a `lang.stale` warning.
+_Avoid_: orphan translation, unused key, outdated entry
 
 ### Scripts
 
@@ -453,7 +461,7 @@ The check's static read of a pack's control-flow graph, which is state-blind: ev
 _Avoid_: flow checker, reachability analysis, dead-code scan
 
 **Preview**:
-The frames `unmei-play <pack-dir> --preview DIR` writes: one 1280×720 PNG per park a scene or a line meets, or one per fixture state when neither `--scene` nor `--at` names a selector, each drawn by the player's own composition on the software rasterizer and run through Keiko's take engine. It opens no window, needs no GPU or key, and reads or writes no pack sidecar or credential file. A fixture state the pack cannot reach writes no file and is reported as a `preview.state.unreachable` warning. Exit `0` means every frame was written or only those warnings occurred, `1` a finding or a pack that does not load, and `2` a usage error.
+The frames `unmei-play <pack-dir> --preview DIR` writes: one 1280×720 PNG per park a scene or a line meets, or one per fixture state when neither `--scene` nor `--at` names a selector, each drawn by the player's own composition on the software rasterizer and run through Keiko's take engine. `--lang <TAG>` selects one of the pack's language packs or its source language; an invalid, absent or failed tag is a `keiko.case.reference` error that writes no frame. It opens no window, needs no GPU or key, and reads or writes no pack sidecar or credential file. A fixture state the pack cannot reach writes no file and is reported as a `preview.state.unreachable` warning. Exit `0` means every frame was written or only those warnings occurred, `1` a finding or a pack that does not load, and `2` a usage error.
 _Avoid_: screenshot, visual regression (no frame is compared with a stored one), render test
 
 **Finding**:

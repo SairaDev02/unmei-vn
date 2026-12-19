@@ -14,6 +14,7 @@ mod source;
 
 pub use self::source::{check_relative, extension, DirSource, MemorySource, Source};
 
+use std::borrow::Cow;
 use std::io;
 use std::path::Path;
 
@@ -51,16 +52,32 @@ pub struct FileCaps {
 /// One plugin folder: the name findings report, the rules it reports and the
 /// caps its files obey. Two formats may hold a folder of the same shape at
 /// different names without the reader knowing either format.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Folder {
-    name: &'static str,
+    name: Cow<'static, str>,
     rules: Rules,
     caps: FileCaps,
 }
 
 impl Folder {
     pub const fn new(name: &'static str, rules: Rules, caps: FileCaps) -> Folder {
-        Folder { name, rules, caps }
+        Folder {
+            name: Cow::Borrowed(name),
+            rules,
+            caps,
+        }
+    }
+
+    pub fn named(name: impl Into<String>, rules: Rules, caps: FileCaps) -> Folder {
+        Folder {
+            name: Cow::Owned(name.into()),
+            rules,
+            caps,
+        }
+    }
+
+    pub fn name(&self) -> &str {
+        &self.name
     }
 
     /// The rules this folder reports.
@@ -95,7 +112,7 @@ impl Folder {
     /// pack without it, which is not a failure; `Err` holds the findings that
     /// stopped the walk.
     pub fn open(&self, pack_root: &Path) -> Result<Option<DirSource>, Vec<Finding>> {
-        let folder = pack_root.join(self.name);
+        let folder = pack_root.join(self.name());
         match std::fs::metadata(&folder) {
             Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
             Err(error) => Err(vec![self.read_finding(

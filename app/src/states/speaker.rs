@@ -36,7 +36,12 @@ fn speaker_text(pack: &Pack, key: &str) -> String {
         .unwrap_or_else(|| key.to_string())
 }
 
-pub(super) fn fixtures(pack: &Pack, keys: &[String]) -> Vec<Fixture> {
+pub(super) fn fixtures(
+    pack: &Pack,
+    keys: &[String],
+    active: Option<&str>,
+    catalog: Option<&crate::language::LanguageCatalog>,
+) -> Vec<Fixture> {
     keys.iter()
         .zip(frame_stems(keys))
         .map(|(key, name)| {
@@ -45,11 +50,17 @@ pub(super) fn fixtures(pack: &Pack, keys: &[String]) -> Vec<Fixture> {
                 speaker: speaker_text(pack, key),
                 line: SAMPLE.to_string(),
             };
+            let expected = match (active, catalog) {
+                (Some(tag), Some(catalog)) => {
+                    catalog.speaker_name(Some(tag), pack, &sample.speaker)
+                }
+                _ => sample.speaker.clone(),
+            };
             let mut builder = CaseBuilder::default();
             builder.header(text_speed());
             builder.step(Step::NewGame);
             builder.step(Step::Expect(surface("play")));
-            builder.step(Step::Expect(Expect::Speaker(Some(sample.speaker.clone()))));
+            builder.step(Step::Expect(Expect::Speaker(Some(expected))));
             builder.step(Step::Expect(Expect::Revealed(true)));
             builder.step(frame(&name));
             Fixture {

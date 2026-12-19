@@ -1,0 +1,19 @@
+Narrator: Rain drums on the station roof.
+
+Ace: You kept the ticket, didn't you?
+
+Narrator: The evening feels {mood}.
+
+choice
+  "Show the ticket" -> shown
+  "Say nothing" -> quiet
+end
+
+label shown
+set met_ace = true
+Ace: Good. Then the gate is open.
+jump farewell
+
+label quiet
+Ace: ...I see.
+jump farewell

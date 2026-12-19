@@ -108,7 +108,7 @@ fn entry_counts(world: &World) -> (usize, usize) {
 
 /// A surface's own list, before the sub-views' narrowed top bar is added. For
 /// the closed menu it is the play frame's list: the options while a choice is up,
-/// then the five quick-row ids (`docs/keiko-spec.md` §3.2).
+/// then the six quick-row ids (`docs/keiko-spec.md` §3.2).
 fn view_ids(
     menu: &MenuState,
     gallery_entries: usize,
@@ -126,6 +126,7 @@ fn view_ids(
                 "play.load",
                 "play.auto",
                 "play.skip",
+                "play.log",
                 "play.menu",
             ]
             .into_iter()
@@ -148,6 +149,7 @@ fn view_ids(
             let mut ids: Vec<String> = [
                 "overlay.save-tab",
                 "overlay.load-tab",
+                "contents.section.backlog",
                 "overlay.slot.1",
                 "overlay.slot.2",
                 "overlay.slot.3",
@@ -181,6 +183,24 @@ fn view_ids(
             }
             ids
         }
+        MenuView::Backlog => {
+            let mut ids: Vec<String> = [
+                "contents.section.backlog",
+                "overlay.save-tab",
+                "overlay.load-tab",
+                "overlay.timeline",
+                "overlay.gallery",
+                "overlay.settings",
+                "overlay.resume",
+            ]
+            .into_iter()
+            .map(str::to_string)
+            .collect();
+            if crate::menu::exit_to_title_shown(menu) {
+                ids.push("overlay.exit-to-title".to_string());
+            }
+            ids
+        }
         MenuView::Settings => {
             let mut ids: Vec<String> = [
                 "settings.master",
@@ -190,17 +210,26 @@ fn view_ids(
                 "settings.voice-blips",
                 "settings.reset-audio",
                 "settings.text-speed",
-                "settings.auto",
-                "settings.fullscreen",
-                "settings.reduce-motion",
-                "settings.reset-play",
-                "settings.key",
-                "settings.copy-path",
-                "settings.clear-key",
             ]
             .into_iter()
             .map(str::to_string)
             .collect();
+            if menu.language_available {
+                ids.push("settings.language".to_string());
+            }
+            ids.extend(
+                [
+                    "settings.auto",
+                    "settings.fullscreen",
+                    "settings.reduce-motion",
+                    "settings.reset-play",
+                    "settings.key",
+                    "settings.copy-path",
+                    "settings.clear-key",
+                ]
+                .into_iter()
+                .map(str::to_string),
+            );
             if menu.title_surface_up() {
                 ids.push("settings.back".to_string());
             }
@@ -295,9 +324,11 @@ pub(super) fn action_for_id(id: &str) -> Option<MenuAction> {
         "play.load" => MenuAction::QuickLoad,
         "play.auto" => MenuAction::QuickAuto,
         "play.skip" => MenuAction::QuickSkip,
+        "play.log" => MenuAction::QuickLog,
         "play.menu" => MenuAction::QuickMenu,
         "overlay.save-tab" => MenuAction::SetMode(MenuMode::Save),
         "overlay.load-tab" => MenuAction::SetMode(MenuMode::Load),
+        "contents.section.backlog" => MenuAction::OpenBacklog,
         "overlay.slot.1" => MenuAction::Card(0),
         "overlay.slot.2" => MenuAction::Card(1),
         "overlay.slot.3" => MenuAction::Card(2),
@@ -320,6 +351,7 @@ pub(super) fn action_for_id(id: &str) -> Option<MenuAction> {
         "settings.voice-blips" => MenuAction::VoiceBlips,
         "settings.reset-audio" => MenuAction::AudioReset,
         "settings.text-speed" => MenuAction::TextSpeed,
+        "settings.language" => MenuAction::Language,
         "settings.auto" => MenuAction::PlayAuto,
         "settings.fullscreen" => MenuAction::PlayFullscreen,
         "settings.reduce-motion" => MenuAction::ReduceMotion,

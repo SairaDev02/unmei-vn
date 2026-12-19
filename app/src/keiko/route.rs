@@ -98,12 +98,13 @@ mod tests {
             MenuFocus::TimelineButton,
         )
         .expect("Tab reaches the top bar");
-        assert_eq!(keys(&route), vec![KeyCode::Tab; 3]);
+        assert_eq!(keys(&route), vec![KeyCode::Tab; 4]);
         assert_eq!(
             route.iter().map(|hop| hop.to).collect::<Vec<_>>(),
             vec![
                 MenuFocus::SaveTab,
                 MenuFocus::LoadTab,
+                MenuFocus::BacklogButton,
                 MenuFocus::TimelineButton
             ]
         );

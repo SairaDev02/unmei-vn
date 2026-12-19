@@ -11,7 +11,7 @@ keywords:
 # unmei content format
 
 **Status:** settled · **Scope:** the vertical slice.
-**Amended:** conditionals added to §3 and fixed state-key kinds in §6 — see [ADR 0004](adr/0004-conditionals-in-the-dialogue-dsl.md); `noul`/`score` decision configs added to §1/§4 — see [ADR 0005](adr/0005-noul-and-score-question-types.md); optional manifest `tagline` and `title_backdrop` added to §2/§6 in the title-screen polish pass; the gallery's accepted-limitation line added to §2 from the gallery-entries resolution; the optional ordered manifest `scenes` list added to §2/§6, 2026-10-08; the `.unmei` encoding rule added to §2, 2026-11-06, because no rule covered editing a scene file's text; the encoding rule widened to every pack text file, with a leading byte order mark allowed and ignored, in §2, 2026-11-06, because a byte order mark turned the first comment line into a say-line; the NPC-id stem rule added to §2, and the GLOSSARY term "Decision point" adopted in §3/§4, 2026-11-06; `pack.glossary.md` added to the pack text files under the encoding and byte order mark rule in §2, 2026-11-06, because it still rejected, or passed on, a leading byte order mark; §4 amended 2026-11-16 for the NanoGPT migration ([ADR 0015](adr/0015-nanogpt-is-the-one-provider.md)): a `score` config takes at most ten levels, a model refusal takes the fallback, the example pin is `typesafe/jev-1.14` and the runtime has no default model; the pack text file size limit and the regular-file rule added to §2, 2026-11-28; `hide all` added to §3 and the reserved NPC id `all` added to §2/§3, 2026-12-19; `sprite ... at`, `bg ... with`, `fx` and the optional `stage/` folder added to §2/§3, 2026-12-19.
+**Amended:** conditionals added to §3 and fixed state-key kinds in §6 — see [ADR 0004](adr/0004-conditionals-in-the-dialogue-dsl.md); `noul`/`score` decision configs added to §1/§4 — see [ADR 0005](adr/0005-noul-and-score-question-types.md); optional manifest `tagline` and `title_backdrop` added to §2/§6 in the title-screen polish pass; the gallery's accepted-limitation line added to §2 from the gallery-entries resolution; the optional ordered manifest `scenes` list added to §2/§6, 2026-10-08; the `.unmei` encoding rule added to §2, 2026-11-06, because no rule covered editing a scene file's text; the encoding rule widened to every pack text file, with a leading byte order mark allowed and ignored, in §2, 2026-11-06, because a byte order mark turned the first comment line into a say-line; the NPC-id stem rule added to §2, and the GLOSSARY term "Decision point" adopted in §3/§4, 2026-11-06; `pack.glossary.md` added to the pack text files under the encoding and byte order mark rule in §2, 2026-11-06, because it still rejected, or passed on, a leading byte order mark; §4 amended 2026-11-16 for the NanoGPT migration ([ADR 0015](adr/0015-nanogpt-is-the-one-provider.md)): a `score` config takes at most ten levels, a model refusal takes the fallback, the example pin is `typesafe/jev-1.14` and the runtime has no default model; the pack text file size limit and the regular-file rule added to §2, 2026-11-28; `hide all` added to §3 and the reserved NPC id `all` added to §2/§3, 2026-12-19; `sprite ... at`, `bg ... with`, `fx` and the optional `stage/` folder added to §2/§3, 2026-12-19; the optional `lang/` folder and manifest `language` added to §2/§6, 2026-12-19.
 
 Three decisions define the slice's content: **RON** for all structured data, a **line-oriented dialogue DSL** (`.unmei` files) for scenes, and a **per-NPC pack layout**. This document is the working spec; the example files under `examples/demo-pack/` are load-bearing — they double as parse fixtures for the parser and the CLI.
 
@@ -25,7 +25,7 @@ Decision configs carry a **`type`** — `choice` (the default when the key is ab
 
 ```text
 my-pack/
-├── pack.ron          # manifest: name + entry scene (+ optional tagline, title_backdrop, scenes)
+├── pack.ron          # manifest: name + entry scene (+ optional language, tagline, title_backdrop, scenes)
 ├── state.ron         # declared initial state
 ├── pack.glossary.md  # optional: pack-local term list for the author CLI
 ├── author/           # optional: the pack's authoring profile, described by author/profile.ron
@@ -37,6 +37,7 @@ my-pack/
 │   └── ace.ron
 ├── ui/               # optional: the pack's one UI plugin, described by ui/plugin.ron
 ├── stage/            # optional: the pack's one stage plugin, described by stage/stage.ron
+├── lang/             # optional: one lang/<tag>/ folder per translation
 └── assets/
     ├── backgrounds/  # bg <id> or title_backdrop: "<id>" -> assets/backgrounds/<id>.png
     ├── sprites/      # sprite <id> <pose> -> assets/sprites/<id>/<pose>.png
@@ -56,6 +57,8 @@ Scene id = scene filename stem. An NPC id = NPC filename stem: `npcs/ace.ron` ho
 *(Amended 2026-11-19: loading still does not check that asset files exist, so play keeps its silent degradation. `unmei-play <pack> --check` reports every referenced asset that is missing or that the player cannot decode, and validates the cases in `tests/` ([check and preview spec §5, §7](check-preview-spec.md#5-assets-c2-second-bullet)).)*
 
 *(Amended 2026-12-13: a pack may also hold an optional `author/` folder, its authoring profile, and `pack.ron` gains no field for it. `author/profile.ron` names the style guide, keys the voices and lists the lint rules; an `author/` folder with no `profile.ron` fails the profile rather than the pack ([authoring profile spec §1](authoring-profile-spec.md#1-the-folder-and-the-profile-a1)). No loader reads the folder: `unmei author draft` and the check do, and the player's boot, a Keiko take and `--preview` never do ([authoring profile spec §4](authoring-profile-spec.md#4-where-the-profile-is-read-a3-a6)).)*
+
+*(Amended 2026-12-19, with the language-pack engine build: a pack may also hold an optional `lang/` folder beside `pack.ron`, and `pack.ron` gains an optional `language` string defaulting to `"en-US"`. Each `lang/<tag>/` holds a required `lang.ron` and optional `scenes/<scene_id>.ron` translations; each language validates alone, so a broken `lang/<tag>/` is dropped without affecting other languages, the source language or the other plugin folders. `--check` reports every `lang.*` finding ([language-pack spec §1](language-pack-spec.md#1-source-language-tags-and-the-folder-f1-f2-f3-l3-l6), [§9](language-pack-spec.md#9-rule-ids-c3)).)*
 
 `AGENT-GUIDE.md` is optional documentation, like this page is for an author: no loader reads it, so it adds no content and changes no validation. The demo pack ships one for an AI coding agent working on a pack.
 
@@ -266,7 +269,8 @@ No `call`/`return`, no arguments, no label parameters. The demo: `first_meeting`
 )
 ```
 
-- **Manifest**: `name` and `entry` are required; `tagline`, `title_backdrop` and `scenes` are optional. Deliberately minimal, and version fields were declined (the distribution/packaging fog owns versioning later).
+- **Manifest**: `name` and `entry` are required; `language`, `tagline`, `title_backdrop` and `scenes` are optional. Deliberately minimal, and version fields were declined (the distribution/packaging fog owns versioning later).
+  - `language` — the pack's source language tag: one of the canonical BCP 47 forms `ll`, `ll-RR`, `ll-Ssss` or `ll-Ssss-RR`; omitted means `"en-US"`. An invalid tag is `pack.manifest` ([language-pack spec §1](language-pack-spec.md#1-source-language-tags-and-the-folder-f1-f2-f3-l3-l6)).
   - `tagline` — optional natural-case copy for the title's tagline slot. Trimmed; empty or whitespace-only means none; a single line (newlines and control characters are load-time errors); `{var}` interpolation is deliberately not allowed. The title renders it **uppercased**. A load-time **warning** past 48 characters (the length the 1280×720 reference column fits) nudges the author; it is never an error and never a Notice.
   - `title_backdrop` — an optional asset id `[a-z0-9_]+`, resolved exactly like `bg`: `assets/backgrounds/<id>.png`. The title draws it full-window, scaled to cover, **exactly as authored** — no veil, tint or overlay — over the neutral gradient underlay, which remains the default when the field is absent and the fallback when the file is missing or undecodable (silent degradation: `warn!` once, no Notice).
   - `scenes` — an **optional ordered list of scene ids** (filename stems, no `.unmei`), the pack's declared play order and the only order any consumer reads:

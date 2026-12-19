@@ -46,4 +46,10 @@ pub struct Plan {
     pub stage_backgrounds: Vec<String>,
     /// Add the `stage-positions` frame when the pack has a loaded stage plugin.
     pub stage_positions: bool,
+    /// Render every fixture in this language tag, via `setting language <tag>`;
+    /// `None` is the pack's source language.
+    pub language: Option<String>,
+    /// The catalog that translates the cases' text assertions, when a language
+    /// is requested.
+    pub catalog: Option<std::sync::Arc<crate::language::LanguageCatalog>>,
 }

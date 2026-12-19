@@ -85,6 +85,56 @@ fn hide_all_stages_hiding_every_sprite_and_keeps_the_background() {
 }
 
 #[test]
+fn source_lookup_returns_uninterpolated_park_keys() {
+    let pack = test_pack(
+        &[(
+            "scene",
+            "Narrator: You have {letters_found} letters.\nchoice\n  \"Ask\" -> end\n  \"Leave\" -> end\nend\nlabel end\nNarrator: Done.\n",
+        )],
+        HashMap::from([("letters_found".to_string(), StateValue::Num(2.0))]),
+    );
+    let mut runner = ScriptRunner::new(pack);
+    let say = runner.run().unwrap();
+    assert_eq!(
+        say_text(say.wait.as_ref().unwrap()).1,
+        "You have 2 letters."
+    );
+    assert_eq!(
+        runner.source_say_line(),
+        Some(("scene", "Narrator", "You have {letters_found} letters."))
+    );
+    assert_eq!(runner.source_choices(), None);
+    assert_eq!(runner.source_choice_texts(), None);
+
+    runner.advance_say().unwrap();
+    assert!(matches!(
+        runner.run().unwrap().wait,
+        Some(Wait::Choice { .. })
+    ));
+    assert_eq!(runner.source_say_line(), None);
+    assert_eq!(
+        runner.source_choice_texts(),
+        Some(vec!["Ask".to_string(), "Leave".to_string()])
+    );
+    assert_eq!(
+        runner.source_choices().map(|options| options
+            .iter()
+            .map(|(text, _)| text.as_str())
+            .collect::<Vec<_>>()),
+        Some(vec!["Ask", "Leave"])
+    );
+    runner.choose(0).unwrap();
+    assert_eq!(runner.source_choices(), None);
+    assert_eq!(runner.source_say_line(), None);
+    let end = runner.run().unwrap();
+    assert_eq!(say_text(end.wait.as_ref().unwrap()).1, "Done.");
+    assert_eq!(
+        runner.source_say_line(),
+        Some(("scene", "Narrator", "Done."))
+    );
+}
+
+#[test]
 fn choose_branches_and_crosses_into_a_scene_file() {
     let mut runner = ScriptRunner::new(demo_pack());
     // Narrator -> Ace -> choice

@@ -152,10 +152,12 @@ impl PluginOutcome {
     }
 }
 
-/// Read the plugin in `pack_root`'s `ui/` folder (spec §2).
+/// Read the plugin in `pack_root`'s `ui/` folder (spec §2). The pack's
+/// `lang/` folder presence decides whether `settings.language` is required.
 pub fn load(pack_root: &Path) -> PluginOutcome {
+    let has_lang = pack_root.join(crate::lang::FOLDER.name()).is_dir();
     match FOLDER.open(pack_root) {
-        Ok(Some(source)) => load_from(&source),
+        Ok(Some(source)) => load_from_with(&source, has_lang),
         Ok(None) => PluginOutcome::Absent,
         Err(findings) => PluginOutcome::failed(findings),
     }
@@ -163,6 +165,13 @@ pub fn load(pack_root: &Path) -> PluginOutcome {
 
 /// Run every static plugin rule over one source (spec §8, R24).
 pub fn load_from(source: &dyn Source) -> PluginOutcome {
+    load_from_with(source, false)
+}
+
+/// [`load_from`] with the pack facts the interface rules need: `has_lang` is
+/// whether the pack has a `lang/` folder, which makes `settings.language`
+/// required on both Settings surfaces (language-pack spec §6).
+pub fn load_from_with(source: &dyn Source, has_lang: bool) -> PluginOutcome {
     // §7's confinement comes first: a path is checked before any file it names
     // is opened, and a source still holding one that leaves the folder stops
     // here.
@@ -216,7 +225,7 @@ pub fn load_from(source: &dyn Source) -> PluginOutcome {
     }
 
     let blips = tokens.speakers.values().any(|style| style.blip.is_some());
-    slots::check(&surfaces, blips, &mut findings);
+    slots::check(&surfaces, blips, has_lang, &mut findings);
     if stops(&findings) {
         return PluginOutcome::failed(findings);
     }

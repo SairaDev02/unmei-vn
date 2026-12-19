@@ -1,0 +1,17 @@
+(
+    id: "ace",
+    name: "Ace",
+    model: "typesafe/jev-1.14",
+    decisions: {
+        "leave": (
+            instructions: "How does Ace say goodbye at the station gate, given whether the player kept the ticket?",
+            state_keys: ["met_ace"],
+            criteria: {
+                "kind": "A warm goodbye fitting a player who showed the ticket (met_ace true).",
+                "distant": "A guarded goodbye fitting a player who stayed silent (met_ace false).",
+                "none": "Neither description fits what Ace would say.",
+            },
+            fallback: "distant",
+        ),
+    },
+)

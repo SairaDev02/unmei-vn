@@ -42,16 +42,18 @@ mod transition;
 pub(crate) use action::action_for_focus;
 pub use action::MenuAction;
 pub use cards::{
-    card_action, card_model, card_models, format_saved_at, legacy_targets, slot_index, slot_label,
-    CardAction, CardModel, LegacyTargetModel, SlotAction,
+    card_action, card_model, card_models, card_models_in, format_saved_at, legacy_targets,
+    legacy_targets_in, slot_index, slot_label, slot_label_in, CardAction, CardModel, CopyFn,
+    LegacyTargetModel, SlotAction,
 };
 pub(crate) use credential_sync::{read_on_settings_open, sync_key_focus, SettingsOpenSeen};
 pub(crate) use input::menu_input;
 pub use labels::{
-    control_focus, focus_control, focus_track, gallery_back_label, GALLERY_EMPTY,
-    GALLERY_GRID_LEGEND, GALLERY_HEADING, GALLERY_STILL_LEGEND, SETTINGS_ORDER, TIMELINE_BACK,
-    TIMELINE_CONFIRM_DETAIL, TIMELINE_EMPTY, TIMELINE_EXPLANATION, TIMELINE_HEADING,
-    TIMELINE_LEGEND, TIMELINE_LOCKED, TITLE_LEGEND, TITLE_ORDER,
+    control_focus, focus_control, focus_track, gallery_back_label, settings_order, BACKLOG_EMPTY,
+    BACKLOG_LEGEND, GALLERY_EMPTY, GALLERY_GRID_LEGEND, GALLERY_HEADING, GALLERY_STILL_LEGEND,
+    SETTINGS_ORDER, SETTINGS_ORDER_WITH_LANGUAGE, TIMELINE_BACK, TIMELINE_CONFIRM_DETAIL,
+    TIMELINE_EMPTY, TIMELINE_EXPLANATION, TIMELINE_HEADING, TIMELINE_LEGEND, TIMELINE_LOCKED,
+    TITLE_LEGEND, TITLE_ORDER,
 };
 pub use navigation::{gallery_browse, gallery_move, timeline_move, walk, GalleryDir, WalkCounts};
 // The re-export keeps the pre-split `menu::` load paths valid for tests.
@@ -61,4 +63,4 @@ pub use state::{
     exit_to_title_shown, legacy_slot, legacy_visible, live_session, menu_closed, ConfirmKind,
     LegacyPicker, MenuFocus, MenuMode, MenuOrigin, MenuState, MenuView, LEGACY_TARGETS,
 };
-pub(crate) use transition::open_slots;
+pub(crate) use transition::{open_backlog, open_slots};

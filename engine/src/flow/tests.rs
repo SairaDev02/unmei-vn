@@ -24,6 +24,7 @@ fn test_pack(entry: &str, scenes: &[(&str, &str)]) -> Pack {
         manifest: Manifest {
             name: "flow".to_string(),
             entry: entry.to_string(),
+            language: "en-US".to_string(),
             tagline: None,
             title_backdrop: None,
             scenes: Vec::new(),

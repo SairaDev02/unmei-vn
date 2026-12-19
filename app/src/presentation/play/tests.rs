@@ -109,7 +109,13 @@ fn one_replay_request_resets_audio_visuals_and_ui_together() {
             text: "one.".to_string(),
         }),
         ready: true,
-        say: Some(("A".to_string(), "one.".to_string())),
+        say: Some(crate::presentation::play::state::SayMemory {
+            scene_id: "main".to_string(),
+            speaker: "A".to_string(),
+            source_template: "one.".to_string(),
+            state: Default::default(),
+            fallback: "one.".to_string(),
+        }),
     };
 
     request_replay(&mut audio, &mut visuals, &mut ui);

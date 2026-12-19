@@ -6,7 +6,7 @@
 use bevy::input::ButtonInput;
 use bevy::prelude::KeyCode;
 
-use super::labels::{SETTINGS_ORDER, TITLE_ORDER};
+use super::labels::{settings_order, TITLE_ORDER};
 use super::state::{
     exit_to_title_shown, legacy_visible, MenuFocus, MenuState, MenuView, LEGACY_TARGETS,
 };
@@ -18,7 +18,8 @@ use super::state::{
 pub(super) fn next_top_bar(focus: MenuFocus) -> MenuFocus {
     match focus {
         MenuFocus::SaveTab => MenuFocus::LoadTab,
-        MenuFocus::LoadTab => MenuFocus::TimelineButton,
+        MenuFocus::LoadTab => MenuFocus::BacklogButton,
+        MenuFocus::BacklogButton => MenuFocus::TimelineButton,
         MenuFocus::TimelineButton => MenuFocus::GalleryButton,
         MenuFocus::GalleryButton => MenuFocus::SettingsButton,
         _ => MenuFocus::SaveTab,
@@ -272,6 +273,7 @@ pub(super) fn timeline_arrow(
 pub(super) fn settings_target(
     focus: MenuFocus,
     keys: &ButtonInput<KeyCode>,
+    language_available: bool,
     exit_to_title: bool,
 ) -> Option<MenuFocus> {
     let delta = if keys.just_pressed(KeyCode::ArrowDown) {
@@ -281,7 +283,7 @@ pub(super) fn settings_target(
     } else {
         return None;
     };
-    let mut order: Vec<MenuFocus> = SETTINGS_ORDER.to_vec();
+    let mut order: Vec<MenuFocus> = settings_order(language_available).to_vec();
     if exit_to_title {
         order.push(MenuFocus::ExitToTitle);
     }
@@ -401,6 +403,13 @@ pub fn walk(
                     .or_else(|| ledger_target(focus, &keys, legacy_visible(menu), foot.exit))
             }
         }
+        MenuView::Backlog => {
+            if tab {
+                Some(next_top_bar(focus))
+            } else {
+                None
+            }
+        }
         MenuView::Gallery => {
             if menu.gallery_still {
                 None
@@ -423,7 +432,12 @@ pub fn walk(
             } else if tab && !menu.title_surface_up() {
                 Some(next_top_bar_subview(focus))
             } else {
-                settings_target(focus, &keys, exit_to_title_shown(menu))
+                settings_target(
+                    focus,
+                    &keys,
+                    menu.language_available,
+                    exit_to_title_shown(menu),
+                )
             }
         }
     }

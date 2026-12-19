@@ -57,6 +57,7 @@ fn pack(scene: &str) -> Pack {
         manifest: Manifest {
             name: "test".into(),
             entry: "main".into(),
+            language: "en-US".to_string(),
             tagline: None,
             title_backdrop: None,
             scenes: Vec::new(),

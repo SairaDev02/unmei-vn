@@ -1,0 +1,5 @@
+(
+    name: "check lang: tag invalid",
+    entry: "main",
+    tagline: "A tagline",
+)

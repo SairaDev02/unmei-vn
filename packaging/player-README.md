@@ -187,4 +187,6 @@ Report bugs at https://github.com/SairaDev02/unmei-vn/issues and include:
 
 Unmei is MIT-licensed. The text is in `LICENSE`. Third-party code notices are in
 `THIRD-PARTY-LICENSES`. The bundled fonts are under the SIL Open Font License:
-`IBMPlexSans-license.txt`, `FiraMono-OFL.txt` and `FiraMono-LICENSE`.
+`IBMPlexSans-license.txt`, `FiraMono-OFL.txt`, `FiraMono-LICENSE`, `NotoSans-OFL.txt`,
+`NotoSansCJK-OFL.txt`, `NotoSansThai-OFL.txt`, `NotoSansDevanagari-OFL.txt` and
+`NotoSansArabic-OFL.txt`.

@@ -109,6 +109,10 @@ pub enum NoPackExit {
 
 /// What the binary should do with the parsed arguments.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[allow(
+    clippy::large_enum_variant,
+    reason = "the parsed launch carries every option and Keiko mode beside the two small help and version outcomes"
+)]
 pub enum LaunchRequest {
     /// Run the app with these settings.
     Run(Launch),
@@ -250,7 +254,7 @@ where
                     }
                     continue;
                 }
-                "--scene" | "--at" | "--pick" => {
+                "--scene" | "--at" | "--pick" | "--lang" => {
                     let value = tokens
                         .get(index)
                         .ok_or_else(|| UsageError::new(format!("{text} needs a value after it")))?;
@@ -259,6 +263,7 @@ where
                     match text.as_ref() {
                         "--scene" => keiko.set_scene(&value)?,
                         "--at" => keiko.set_at(&value)?,
+                        "--lang" => keiko.set_lang(&value),
                         _ => keiko.set_picks(&value)?,
                     }
                     continue;
@@ -329,7 +334,7 @@ pub const USAGE: &str = "\
 Usage: unmei-play [--dev] [PACK_DIR]
        unmei-play [PACK_DIR] --check [--format text|json]
        unmei-play [PACK_DIR] --preview DIR [--scene ID | --at SCENE:LINE]
-                          [--state FILE] [--pick N,N,...] [--format text|json]
+                          [--state FILE] [--pick N,N,...] [--lang TAG] [--format text|json]
        unmei-play [PACK_DIR] --export-ui
        unmei-play --help
        unmei-play --version
@@ -378,6 +383,10 @@ Preview:
                   pack's initial state.
   --pick N,N,...  With --preview: the 1-based option to take at each successive
                   choice; past the end of the list, option 1.
+  --lang TAG      With --preview: render the pack in language pack TAG, one of
+                  the pack's `lang/<tag>/` folders or its source language.
+                  Defaults to the source language. Exit codes: 0 frames written,
+                  1 a finding, an invalid or unavailable tag, or no rasterizer.
 
 Export:
   --export-ui     Write the embedded reference plugin into PACK_DIR/ui/ as a

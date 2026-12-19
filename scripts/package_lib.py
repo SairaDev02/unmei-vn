@@ -29,7 +29,16 @@ STAMP = "REHEARSAL — not a release"
 
 DEMO_PACK_SOURCE = "examples/demo-pack"
 DEMO_PACK_PREFIX = DEMO_PACK_SOURCE + "/"
-FONT_LICENSES = ("IBMPlexSans-license.txt", "FiraMono-OFL.txt", "FiraMono-LICENSE")
+FONT_LICENSES = (
+    "IBMPlexSans-license.txt",
+    "FiraMono-OFL.txt",
+    "FiraMono-LICENSE",
+    "NotoSans-OFL.txt",
+    "NotoSansCJK-OFL.txt",
+    "NotoSansThai-OFL.txt",
+    "NotoSansDevanagari-OFL.txt",
+    "NotoSansArabic-OFL.txt",
+)
 BINARY_EXE = {"player": "unmei-play", "cli": "unmei"}
 BINARY_MANIFEST = {"player": "app/Cargo.toml", "cli": "cli/Cargo.toml"}
 BINARY_README = {"player": "packaging/player-README.md", "cli": "packaging/author-README.md"}

@@ -174,6 +174,39 @@ impl ScriptRunner {
         self.wait.as_ref()
     }
 
+    /// The active say-line's authored source keys: scene id, raw speaker and
+    /// uninterpolated source template.
+    pub fn source_say_line(&self) -> Option<(&str, &str, &str)> {
+        if !matches!(self.wait, Some(Wait::Say { .. })) {
+            return None;
+        }
+        let index = self.pc.checked_sub(1)?;
+        let line = self.pack.scenes.get(&self.scene_id)?.lines.get(index)?;
+        match line {
+            Line::Say { speaker, text } => Some((&self.scene_id, speaker, text)),
+            _ => None,
+        }
+    }
+
+    /// The active choice park's authored source options.
+    pub fn source_choices(&self) -> Option<&[(String, String)]> {
+        if !matches!(self.wait, Some(Wait::Choice { .. })) {
+            return None;
+        }
+        let index = self.pc.checked_sub(1)?;
+        let line = self.pack.scenes.get(&self.scene_id)?.lines.get(index)?;
+        match line {
+            Line::Choice(options) => Some(options.as_slice()),
+            _ => None,
+        }
+    }
+
+    /// The active choice park's authored option texts, in option order.
+    pub fn source_choice_texts(&self) -> Option<Vec<String>> {
+        self.source_choices()
+            .map(|options| options.iter().map(|(text, _)| text.clone()).collect())
+    }
+
     /// Overwrite the whole runtime position from a save file: state map, scene,
     /// pc, and the parked wait. This is the only writer of these fields outside
     /// [`run`](Self::run); it exists so the save/load seam ([`crate::save`])

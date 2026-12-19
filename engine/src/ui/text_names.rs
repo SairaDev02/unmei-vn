@@ -27,6 +27,7 @@ const TEXT: &[&str] = &[
     "play.load",
     "play.auto",
     "play.skip",
+    "play.log",
     "play.menu",
     "settings.heading",
     "settings.key-state",
@@ -37,6 +38,7 @@ const TEXT: &[&str] = &[
     "settings.audio.value",
     "settings.mute",
     "settings.voice-blips",
+    "settings.language",
     "settings.reset-audio",
     "settings.text-speed",
     "settings.auto",
@@ -54,6 +56,12 @@ const TEXT: &[&str] = &[
     "contents.ledger.detail",
     "contents.ledger.saved-at",
     "contents.ledger.action",
+    "backlog.entry.speaker",
+    "backlog.entry.prose",
+    "backlog.entry.choice",
+    "backlog.entry.decision",
+    "backlog.empty",
+    "backlog.legend",
     "overlay.resume",
     "overlay.exit-to-title",
     "gallery.empty",
@@ -88,9 +96,11 @@ pub fn shows_text(name: &str) -> bool {
 #[cfg(test)]
 const NOT_TEXT: &[&str] = &[
     "advance-marker",
+    "backlog.entries",
     "choices",
     "confirm.yes",
     "contents.ledger",
+    "contents.section.backlog",
     "contents.sections",
     "deciding-marker",
     "gallery.card.<n>",
@@ -146,6 +156,7 @@ mod tests {
             listed.extend(spec.optional_slots.iter().copied());
             listed.extend(spec.controls.iter().copied());
             listed.extend(spec.blip_controls.iter().copied());
+            listed.extend(spec.lang_controls.iter().copied());
             for list in spec.lists {
                 listed.insert(list.slot);
                 listed.extend(list.item_slots.iter().copied());
@@ -172,6 +183,7 @@ mod tests {
             names.extend(spec.optional_slots.iter().copied());
             names.extend(spec.controls.iter().copied());
             names.extend(spec.blip_controls.iter().copied());
+            names.extend(spec.lang_controls.iter().copied());
             for list in spec.lists {
                 names.extend(list.item_slots.iter().copied());
                 names.extend(list.optional_item_slots.iter().copied());

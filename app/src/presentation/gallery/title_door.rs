@@ -68,7 +68,7 @@ pub(in crate::presentation) fn build_title_gallery(
                 watch.as_deref_mut(),
             );
             spawn_title_gallery_scrim(root);
-            spawn_door_back(root, faces, menu);
+            spawn_door_back(root, faces, menu, look);
             gallery_surface(root, faces, menu, runtime, asset_server, watch, look);
         });
 }
@@ -76,7 +76,19 @@ pub(in crate::presentation) fn build_title_gallery(
 /// The title door's own way back, above the surface: `← Back to title`, the
 /// door-aware label the gallery's one copy key names
 /// (`docs/title-and-menu.md` § Gallery `### Behavior` §3/§7).
-fn spawn_door_back(parent: &mut ChildSpawnerCommands, faces: &TextFaces, menu: &MenuState) {
+fn spawn_door_back(
+    parent: &mut ChildSpawnerCommands,
+    faces: &TextFaces,
+    menu: &MenuState,
+    look: Option<&UiLook>,
+) {
+    let label = match look {
+        Some(look) => match menu.gallery_origin {
+            crate::menu::MenuOrigin::Slots => look.copy("gallery.back.slots").to_string(),
+            crate::menu::MenuOrigin::Title => look.copy("gallery.back.title").to_string(),
+        },
+        None => menu::gallery_back_label(menu.gallery_origin).to_string(),
+    };
     parent
         .spawn(Node {
             width: Val::Percent(100.0),
@@ -94,7 +106,7 @@ fn spawn_door_back(parent: &mut ChildSpawnerCommands, faces: &TextFaces, menu: &
                 },
                 BackgroundColor(BUTTON_BG),
                 BorderColor::all(focus_border(menu, MenuAction::GalleryBack)),
-                Text::new(menu::gallery_back_label(menu.gallery_origin)),
+                Text::new(label),
                 faces.sans(16.0),
                 TextColor::from(TEXT),
             ));

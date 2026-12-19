@@ -140,6 +140,13 @@
                 (kind: "box",
                     component: "row",
                     children: [
+                        (kind: "slot", slot: "settings.language",
+                            focused: (border: (width: 2.0, color: "{colors.focus}"))),
+                    ],
+                ),
+                (kind: "box",
+                    component: "row",
+                    children: [
                         (kind: "slot", slot: "settings.auto",
                             focused: (border: (width: 2.0, color: "{colors.focus}"))),
                     ],

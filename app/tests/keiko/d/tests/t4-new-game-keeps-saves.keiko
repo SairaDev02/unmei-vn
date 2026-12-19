@@ -22,6 +22,7 @@ press Tab
 press Tab
 press Tab
 press Tab
+press Tab
 press Enter
 expect surface settings
 activate overlay.exit-to-title
@@ -43,6 +44,7 @@ expect slot autosave empty
 expect read first_meeting:7
 expect unread first_meeting:10
 menu
+press Tab
 press Tab
 press Tab
 press Tab

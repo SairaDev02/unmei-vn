@@ -5,8 +5,9 @@ use bevy::input::ButtonInput;
 use bevy::prelude::*;
 use unmei_engine::runner::Wait;
 
+use crate::backlog::BacklogState;
 use crate::failure::Failures;
-use crate::presentation::play::{line_speed, TextReveal};
+use crate::presentation::play::{displayed_say, line_speed, TextReveal};
 use crate::presentation::render::UiLook;
 use crate::read_log::ReadLogState;
 use crate::settings::SettingsState;
@@ -200,6 +201,7 @@ pub(crate) fn skip_advance(
     settings: Option<Res<SettingsState>>,
     look: Option<Res<UiLook>>,
     mut read_log: ResMut<ReadLogState>,
+    mut backlog: ResMut<BacklogState>,
     mut skip: ResMut<SkipState>,
     mut reveal: ResMut<TextReveal>,
     mut runtime: ResMut<Runtime>,
@@ -242,7 +244,13 @@ pub(crate) fn skip_advance(
     if skip.park.as_ref() != Some(&park) {
         skip.park = Some(park);
         let speed = line_speed(settings.as_deref(), look.as_deref(), &runtime, Some(&wait));
-        let was_whole = reveal.is_whole_for(&wait, speed);
+        let total = displayed_say(look.as_deref(), &runtime)
+            .map(|rendered| rendered.prose.chars().count())
+            .unwrap_or_else(|| match &wait {
+                Wait::Say { text, .. } => text.chars().count(),
+                _ => 0,
+            });
+        let was_whole = reveal.is_whole_for_text(&wait, speed, total);
         reveal.complete(speed);
         if skip.fresh {
             // The engage/arm frame only completes the line: the full `0.05`
@@ -271,6 +279,7 @@ pub(crate) fn skip_advance(
     read_log.on_park_departure();
     match runtime.runner.advance_say() {
         Ok(()) => {
+            backlog.on_park_departure();
             if force {
                 // The force step's arrival is exempt from the read mark; the
                 // park observer consumes this on the transition it causes.

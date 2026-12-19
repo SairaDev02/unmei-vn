@@ -1,0 +1,31 @@
+(
+    colors: {
+        "page": (r: 0.05, g: 0.055, b: 0.071, a: 1.0),
+        "text": (r: 0.9, g: 0.9, b: 0.92, a: 1.0),
+        "dim": (r: 0.8, g: 0.8, b: 0.85, a: 1.0),
+        "focus": (r: 0.9, g: 0.62, b: 0.36, a: 1.0),
+    },
+    typography: {
+        "wordmark": (face: "IBM Plex Sans", weight: 700, size_px: 64.0, line_height_px: 72.0),
+        "row": (face: "IBM Plex Sans", weight: 400, size_px: 22.0, line_height_px: 28.0),
+        "legend": (face: "Fira Mono", weight: 500, size_px: 12.0, line_height_px: 16.0),
+    },
+    components: {
+        "page": (
+            position: "absolute",
+            left: 0.0,
+            top: 0.0,
+            width: "fill",
+            height: "fill",
+            fill: "{colors.page}",
+        ),
+        "row": (
+            direction: "row",
+            align_items: "center",
+            width: "fill",
+            height: 36.0,
+            padding: (top: 4.0, right: 8.0, bottom: 4.0, left: 8.0),
+            fill: "{colors.page}",
+        ),
+    },
+)

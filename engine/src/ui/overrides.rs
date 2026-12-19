@@ -72,16 +72,13 @@ pub(super) fn check(manifest: &Manifest, findings: &mut Vec<Finding>) {
 
 /// Every `{name}` `text` carries, in the order it carries them.
 fn placeholders(text: &str) -> Vec<&str> {
-    let mut found = Vec::new();
-    let mut rest = text;
-    while let Some((_, after)) = rest.split_once('{') {
-        let Some((name, tail)) = after.split_once('}') else {
-            break;
-        };
-        found.push(name);
-        rest = tail;
-    }
-    found
+    crate::placeholder::segments(text)
+        .into_iter()
+        .filter_map(|segment| match segment {
+            crate::placeholder::Segment::Reference(name) => Some(name),
+            _ => None,
+        })
+        .collect()
 }
 
 fn push(file: &str, path: &str, rule: &str, message: String, findings: &mut Vec<Finding>) {

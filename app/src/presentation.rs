@@ -14,6 +14,7 @@
 //! this module introduces no second reader or metric formula.
 
 pub(crate) mod assets;
+pub(crate) mod fallback_fonts;
 pub(crate) mod gallery;
 pub(crate) mod overlay;
 pub(crate) mod play;
@@ -28,6 +29,7 @@ use bevy::prelude::*;
 use bevy::ui::ScrollPosition;
 use unmei_engine::save::SlotInfo;
 
+use crate::backlog::BacklogState;
 use crate::credentials::CredentialsState;
 use crate::menu::{self, MenuAction, MenuState, MenuView};
 use crate::settings::SettingsState;
@@ -69,6 +71,8 @@ pub(crate) struct MenuBuilt {
     /// Whether the still view is up, so entering or leaving it swaps the grid
     /// for the one contain-fit entry and its caption strip.
     gallery_still: bool,
+    backlog_revision: u64,
+    language: Option<String>,
 }
 
 fn focus_border(menu: &MenuState, action: MenuAction) -> Color {
@@ -90,6 +94,7 @@ pub(crate) fn sync_menu_ui(
     credentials: Option<Res<CredentialsState>>,
     asset_server: Option<Res<AssetServer>>,
     read_log: Option<Res<crate::read_log::ReadLogState>>,
+    backlog: Option<Res<BacklogState>>,
     bodies: Query<&ScrollPosition, With<TimelineBody>>,
     look: Option<Res<render::UiLook>>,
     mut watch: Option<ResMut<AssetWatch>>,
@@ -109,6 +114,10 @@ pub(crate) fn sync_menu_ui(
         settings_origin: Some(menu.settings_origin),
         gallery_origin: Some(menu.gallery_origin),
         gallery_still: menu.gallery_still,
+        backlog_revision: backlog.as_deref().map_or(0, |state| state.revision),
+        language: look
+            .as_deref()
+            .and_then(|look| look.active_language().map(str::to_string)),
     };
     if *built == signature {
         return;
@@ -177,6 +186,7 @@ pub(crate) fn sync_menu_ui(
                     asset_server.as_deref(),
                     watch,
                     read_log.as_deref(),
+                    backlog.as_deref(),
                     look.as_deref(),
                     restored_scroll,
                 ),

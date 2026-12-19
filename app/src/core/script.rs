@@ -14,6 +14,8 @@ use crate::slots::PendingAutosave;
 use crate::{InterfaceEvent, Runtime};
 use unmei_engine::stage::Stage;
 
+use crate::backlog::BacklogState;
+
 /// Apply one run's staging commands to the snapshot and hand the last `bg`
 /// line's transition request and every `fx` cue to the play surface, with the
 /// loaded stage's effects so the toggle kinds leave the ambient set and the
@@ -43,6 +45,7 @@ pub(crate) fn drive_script(
     mut held: ResMut<HeldDecision>,
     mut autosave: ResMut<PendingAutosave>,
     mut read_log: ResMut<ReadLogState>,
+    mut backlog: ResMut<BacklogState>,
     mut skip: ResMut<SkipState>,
     mut cue: ResMut<BackgroundCue>,
     mut fx: Option<ResMut<StageFxCues>>,
@@ -58,6 +61,7 @@ pub(crate) fn drive_script(
         apply_resolution(
             &resolved,
             &mut runtime,
+            &mut backlog,
             &mut autosave,
             &mut read_log,
             &mut failures.outlets(),
@@ -138,6 +142,7 @@ pub(crate) fn drive_script(
             apply_resolution(
                 &resolved,
                 &mut runtime,
+                &mut backlog,
                 &mut autosave,
                 &mut read_log,
                 &mut failures.outlets(),

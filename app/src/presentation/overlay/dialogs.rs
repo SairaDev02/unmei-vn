@@ -48,14 +48,19 @@ impl Bind for Picker {
 /// imported over, which the label states.
 struct Row {
     target: menu::LegacyTargetModel,
+    display: String,
     control: &'static str,
 }
 
 impl Row {
-    fn new(target: menu::LegacyTargetModel) -> Self {
+    fn new(target: menu::LegacyTargetModel, look: &UiLook) -> Self {
+        let copy = |id: &str| look.copy(id).to_string();
+        let control = row_control(target.slot);
+        let display = target.display_in(&copy);
         Self {
-            control: row_control(target.slot),
+            control,
             target,
+            display,
         }
     }
 }
@@ -63,12 +68,12 @@ impl Row {
 impl Bind for Row {
     fn words(&self, name: &str) -> Option<Words> {
         match name {
-            "legacy.target.label" => Some(Words::text(self.target.display())),
+            "legacy.target.label" => Some(Words::text(self.display.clone())),
             "legacy.target.detail" => Some(Words::text(format!(
                 "{} - {}",
                 self.target.status, self.target.detail
             ))),
-            _ if name == self.control => Some(Words::text(self.target.display())),
+            _ if name == self.control => Some(Words::text(self.display.clone())),
             _ => None,
         }
     }
@@ -124,10 +129,11 @@ pub(super) fn legacy_picker(
     ) else {
         return;
     };
-    let rows = menu::legacy_targets(menu);
+    let copy = |id: &str| look.copy(id).to_string();
+    let rows = menu::legacy_targets_in(menu, &copy);
     parent.commands().entity(list).with_children(|list| {
         for target in rows {
-            let row = Row::new(target);
+            let row = Row::new(target, look);
             surface.spawn_item(&item.node, list, &row, Some(row.control), item.opacity);
         }
     });

@@ -412,14 +412,14 @@ fn click_row(app: &mut App, action: MenuAction) {
         .insert(Interaction::Hovered);
 }
 
-/// The row's five labels are the copy table's, drawn from the plugin's tree
+/// The row's six labels are the copy table's, drawn from the plugin's tree
 /// (Default look §1, rule 40).
 #[test]
-fn the_quick_row_draws_its_five_labels() {
+fn the_quick_row_draws_its_six_labels() {
     let pack = temp_pack();
     let mut app = app_for_pack(pack.path().join("pack"));
     frame(&mut app);
-    for words in ["Save", "Load", "Auto A", "Skip Tab", "Menu Esc"] {
+    for words in ["Save", "Load", "Auto A", "Skip Tab", "Log L", "Menu Esc"] {
         let label = node_with_words(&app, words);
         assert!(!hidden(&app, label), "the row draws {words:?}");
     }

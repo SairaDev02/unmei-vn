@@ -38,6 +38,7 @@ menu
 press Tab
 press Tab
 press Tab
+press Tab
 press Enter
 expect surface timeline
 expect control timeline.card.2 label "smoke_target"

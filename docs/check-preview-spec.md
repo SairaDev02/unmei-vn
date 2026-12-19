@@ -30,11 +30,11 @@ The launch grammar in [`app/src/launch/mod.rs`](../app/src/launch/mod.rs) gains 
 
 ```text
 unmei-play [PACK_DIR] --check [--format text|json]
-unmei-play [PACK_DIR] --preview DIR [--scene ID | --at SCENE:LINE] [--state FILE] [--pick N,N,...] [--format text|json]
+unmei-play [PACK_DIR] --preview DIR [--scene ID | --at SCENE:LINE] [--state FILE] [--pick N,N,...] [--lang TAG] [--format text|json]
 ```
 
 - **One mode per invocation.** `--check` and `--preview` join Keiko's group of modes ([Keiko spec §1](keiko-spec.md#1-commands-k3-k27)). Two modes together are a usage error.
-- **Modifiers.** `--format` is valid with both. `--scene`, `--at`, `--state` and `--pick` are valid only with `--preview`, and `--scene` and `--at` exclude each other. `--dev` is a usage error alongside either mode.
+- **Modifiers.** `--format` is valid with both. `--scene`, `--at`, `--state`, `--pick` and `--lang` are valid only with `--preview`, and `--scene` and `--at` exclude each other. `--dev` is a usage error alongside either mode. *(Amended 2026-12-19, with the language-pack slice 3 build: `--lang TAG` joins the preview's modifiers, per [language-pack spec §10](language-pack-spec.md#10---check---preview-and-keiko-c1c5).)*
 - **`PACK_DIR`.** It resolves exactly as for play, including the default `demo-pack` beside the executable ([`app/src/launch/pack.rs`](../app/src/launch/pack.rs)).
 - **`DIR`.** The preview's output folder. It is created when missing. A `DIR` inside the pack folder is a usage error, so a preview never writes into the pack it reads.
 - **No window, no sidecars.** Neither mode opens a window, and neither reads or writes the pack's sidecars (slots, read log, settings, log) or the user's credential file. The preview's takes run in Keiko's sandbox ([Keiko spec §4.2](keiko-spec.md#42-the-sandbox-k17)).
@@ -144,12 +144,25 @@ Every finding the loader, the check and the preview produce carries one id from 
 | `stage.transition.unknown` | error | A `with` naming no transition in the stage plugin, or a stage `default_transition` naming no `transitions` entry ([stage plugin spec §8](stage-plugin-spec.md#8-transitions-and-fx-s4), [§13](stage-plugin-spec.md#13-rule-ids)). |
 | `stage.fx.unknown` | error | A script's `fx` names no effect of the stage plugin, including a pack with no stage plugin or one that failed ([stage plugin spec §8](stage-plugin-spec.md#8-transitions-and-fx-s4), [§13](stage-plugin-spec.md#13-rule-ids)). |
 | `stage.fx.target` | error, or warning off stage | A missing or extra NPC argument for the effect's kind (a `stage` effect takes none and a `sprite` effect one), or a `sprite` effect on an NPC not on stage within a straight run of lines (no label, jump, `if`, `else` or `choice` between them) ([stage plugin spec §8](stage-plugin-spec.md#8-transitions-and-fx-s4), [§13](stage-plugin-spec.md#13-rule-ids)). |
+| `lang.file.read` | error | Unreadable `lang/` or `lang/<tag>/` file, non-directory directly in `lang/`, or `lang/<tag>/` missing `lang.ron` ([language-pack spec §9](language-pack-spec.md#9-rule-ids-c3)). |
+| `lang.parse` | error | Invalid RON, non-UTF-8 bytes, unknown field, blank `name` or `pack_name`, stray file outside `lang.ron` and `scenes/*.ron`, duplicate resolved speaker key or `Narrator` in `speakers` ([language-pack spec §9](language-pack-spec.md#9-rule-ids-c3)). |
+| `lang.version` | error | A `format_version` other than `1` ([language-pack spec §9](language-pack-spec.md#9-rule-ids-c3)). |
+| `lang.path.escape` | error | A path or symlink leaving `lang/` or `lang/<tag>/` ([language-pack spec §8](language-pack-spec.md#8-confinement-and-caps-f1), [§9](language-pack-spec.md#9-rule-ids-c3)). |
+| `lang.cap` | error | A language-pack cap exceeded ([language-pack spec §8](language-pack-spec.md#8-confinement-and-caps-f1), [§9](language-pack-spec.md#9-rule-ids-c3)). |
+| `lang.tag.invalid` | error | A `lang/<tag>/` folder name outside the restricted BCP 47 grammar ([language-pack spec §1](language-pack-spec.md#1-source-language-tags-and-the-folder-f1-f2-f3-l3-l6), [§9](language-pack-spec.md#9-rule-ids-c3)). |
+| `lang.tag.duplicate-source` | error | A `lang/<tag>/` folder whose tag equals `pack.ron`'s source `language` ([language-pack spec §9](language-pack-spec.md#9-rule-ids-c3)). |
+| `lang.copy.unknown` | error | A `copy` override key not in `copy::KEYS` ([language-pack spec §2](language-pack-spec.md#2-content-keys-speakers-values-and-placeholders-l1-l5-l7-l11), [§9](language-pack-spec.md#9-rule-ids-c3)). |
+| `lang.placeholder` | error | A translated say-line or `copy` override with missing, extra or malformed `{var}` placeholders ([language-pack spec §2](language-pack-spec.md#2-content-keys-speakers-values-and-placeholders-l1-l5-l7-l11), [§9](language-pack-spec.md#9-rule-ids-c3)). |
+| `lang.partial` | warning | One summary warning per valid partial language, reporting translated/total counts and percentage ([language-pack spec §4](language-pack-spec.md#4-completeness-partial-display-and-stale-entries-l5-l6), [§9](language-pack-spec.md#9-rule-ids-c3)). |
+| `lang.stale` | warning | One warning per stale scene file, say-line, choice, speaker, tagline or state-value key ([language-pack spec §4](language-pack-spec.md#4-completeness-partial-display-and-stale-entries-l5-l6), [§9](language-pack-spec.md#9-rule-ids-c3)). |
 
 The `author.*` ids are the authoring profile's, and each profile ticket adds its family's ids here as it builds them ([authoring profile spec §8](authoring-profile-spec.md#8-rule-ids)). *(Amended 2026-12-13: every id in the group is built — the folder's, the voices' and the five lint kinds' — so this table is the set `--check` and the draft gate report ([authoring profile spec §10](authoring-profile-spec.md#10-amendments)).)*
 
 The `ui.*` ids are the UI plugin's, and each plugin ticket adds its family's ids here as it builds them ([UI plugin spec §8](ui-plugin-spec.md#8-findings-and-the-plugin-outcome-r14-r15-r21)). *(Amended 2026-12-17: every `ui.sound.*` and `ui.speaker.*` id is built and this table is the set `--check` reports, with the `ui.cap` and `ui.parse` additions above; [sounds and speaker style spec §11](ui-sounds-speaker-style-spec.md#11-rule-ids).)*
 
 The `stage.*` ids are the stage plugin's, and every id in the family is built ([stage plugin spec §13](stage-plugin-spec.md#13-rule-ids)). `stage.file.read`, `stage.parse`, `stage.version`, `stage.path.escape`, `stage.cap` and `stage.image.format` are the folder's and format's rules; `stage.motion.rest` and `stage.motion.flash` are the tracks', transitions', effects' and loops' rules; `stage.npc.unknown` and `stage.background.unknown` are the `npcs` and `backgrounds` maps' warnings; `stage.position.shared` is the placements' warning; `stage.transition.unknown` is the `with` name's and `default_transition`'s rule; and `stage.fx.unknown` and `stage.fx.target` are the `fx` rules, judged against the loaded stage plugin and, for an unknown name, even with none. *(Amended 2026-12-19, with the stage plugin build: every `stage.*` id is built and this table is the set `--check` reports.)*
+
+The `lang.*` ids are the language-pack plugin's, and every id in the family is built ([language-pack spec §9](language-pack-spec.md#9-rule-ids-c3)). *(Amended 2026-12-19, with the language-pack engine build: every `lang.*` id is built and this table adds them.)*
 
 A `.keiko` case reports Keiko's own ids ([Keiko spec §10.2](keiko-spec.md#102-rule-ids)) as errors (§7).
 
@@ -203,7 +216,7 @@ The preview is a generated Keiko case run through Keiko's take engine, the one r
 - **`--at SCENE:LINE`** writes one frame, `DIR/at-<scene>-<line>.png`, at the park that line produces. The line must be a say-line, a `choice` or a `decide`. Any other line is a `keiko.case.reference` finding, and so is a line the default picks cannot reach.
 - **`--scene ID`** writes a frame at every park the replay meets from the scene's first line until it leaves the scene, `DIR/scene-<id>-<line>.png`, taking the default picks and fallbacks (C5).
 - **`--preview DIR` alone** writes the fixture states of §9.2.
-- **`--state FILE`** and **`--pick N,N,...`** override the initial state and the picks, in the formats the Keiko spec §12 defines. They apply to every mode above. *(Amended 2026-11-20: a `--state` file that cannot be read or decoded is a `keiko.case.reference` finding naming the file, because it is the request's own argument rather than part of the pack.)* *(Amended 2026-11-29: a `--pick` outside `1..=min(9, options)` at the choice it reaches is a `keiko.case.reference` finding that names the pick and the choice's option count, and writes no frame. The replay no longer clamps it, and a `pick` step takes 1 to 9.)*
+- **`--state FILE`** and **`--pick N,N,...`** override the initial state and the picks, in the formats the Keiko spec §12 defines. They apply to every mode above. *(Amended 2026-11-20: a `--state` file that cannot be read or decoded is a `keiko.case.reference` finding naming the file, because it is the request's own argument rather than part of the pack.)* *(Amended 2026-11-29: a `--pick` outside `1..=min(9, options)` at the choice it reaches is a `keiko.case.reference` finding that names the pick and the choice's option count, and writes no frame. The replay no longer clamps it, and a `pick` step takes 1 to 9.)* *(Amended 2026-12-19: `--lang TAG` renders every mode above in that language pack, defaulting to the pack's source language. A tag that is invalid, absent or failed validation is one `keiko.case.reference` finding naming the tag, and no frame is written.)*
 
 A rerun overwrites the files it names and leaves every other file in `DIR` alone.
 
@@ -218,7 +231,7 @@ Each state is reached by Keiko steps over the pack under preview, from a fresh t
 | State | Reached by |
 |---|---|
 | `title-fresh` | Boot with nothing to continue, so `Continue` is disabled. |
-| `title-continue` | Play to the first say-line, `Esc`, `Tab`×5, `Enter`, `Exit to title`, then `Yes`, so `Continue` is enabled. |
+| `title-continue` | Play to the first say-line, `Esc`, `Tab`×6, `Enter`, `Exit to title`, then `Yes`, so `Continue` is enabled. |
 | `title-settings` | The title's own Settings door, by activating `title.settings`. |
 | `say` | The first say-line a speaker other than `Narrator` says, fully revealed. |
 | `narration` | The first say-line spoken by `Narrator`, fully revealed. |
@@ -227,9 +240,9 @@ Each state is reached by Keiko steps over the pack under preview, from a fresh t
 | `scene-end` | The play surface after the script's last line, with no parked line. |
 | `contents-save` | The contents page at the first say-line, opened with `Esc`: the Save section, its first ledger row focused. |
 | `contents-load` | The contents page, `Tab`×2 then `Enter`: the Load section. |
-| `contents-timeline` | The contents page, `Tab`×3 then `Enter`: the Timeline section. |
-| `contents-gallery` | The contents page, `Tab`×4 then `Enter`: the Gallery section. |
-| `contents-settings` | The contents page, `Tab`×5 then `Enter`: the Settings section. |
+| `contents-timeline` | The contents page, `Tab`×4 then `Enter`: the Timeline section. |
+| `contents-gallery` | The contents page, `Tab`×5 then `Enter`: the Gallery section. |
+| `contents-settings` | The contents page, `Tab`×6 then `Enter`: the Settings section. |
 | `still` | The gallery's first card activated, so the still view is open. |
 | `legacy-picker` | The contents page's Save section, `overlay.legacy`: the one-time import dialog, which only a pack carrying an importable legacy save beside it offers. |
 | `confirm-overwrite` | `Save` on slot 1, twice. |
@@ -243,6 +256,8 @@ Each state is reached by Keiko steps over the pack under preview, from a fresh t
 | `confirm-timeline-jump` | The Timeline's card for the entry scene, the one card a fresh take has read, so the pack must declare a scene order. |
 
 A state the pack cannot reach, such as `narration` in a pack with no narrator, or a confirm whose precondition a take cannot set up, writes no file. It is reported as a `preview.state.unreachable` warning naming the state. The preview exits 0 when only such warnings occur.
+
+*(Amended 2026-12-19, with the language-pack slice 3 build: the contents page's section walk now includes Backlog after Load, so the Timeline, Gallery and Settings Tab counts include that section, per [language pack spec §13](language-pack-spec.md#13-amendments) and [title-and-menu § Backlog](title-and-menu.md#backlog).)*
 
 *(Amended 2026-12-19, with the stage plugin build.)* A pack with a loaded stage plugin adds two frame kinds beyond the fixture states above: `stage-positions.png` shows one sprite at each of the five positions with the play frame, and one `stage-bg-<id>.png` per `backgrounds` entry shows that background with its fit, treatment, vignette and ambient overlays at their first keyframe, with toggled ambients and the active look cleared ([stage plugin spec §12](stage-plugin-spec.md#12-the-preview)). The names follow the speaker frames' rule. A pack with no loaded stage plugin writes neither kind.
 
@@ -288,6 +303,8 @@ Each of these is amended in place on 2026-11-19, with a dated pointer to the sec
 
 *(Amended 2026-12-19, with the stage plugin build: §4's rule table and §9's preview frames and motion now cover the built stage plugin, through [stage plugin spec §15](stage-plugin-spec.md#15-amendments).)*
 
+*(Amended 2026-12-19, with the language-pack slice 3 build: §1's preview command gains `--lang TAG`, §9.1 defines what it renders and how invalid, absent and failed tags fail, §9.2's contents Tab counts include the Backlog section, and §13 adds rules 29 and 30, through [language pack spec §13](language-pack-spec.md#13-amendments).)*
+
 ## 13. Validation rules (the build's test list)
 
 **Slice 1**
@@ -327,6 +344,11 @@ Each of these is amended in place on 2026-11-19, with a dated pointer to the sec
 
 28. A pack that fails to load, with a missing asset, an unreachable scene, one case with a bad version line and one case that names an unknown scene, reports the load findings and the `keiko.case.version` finding only: no `keiko.case.reference`, asset or flow finding.
 
+**Language packs (slice 3), added 2026-12-19** *(numbered after the earlier rules so existing numbers stay stable)*
+
+29. `--check` lays out the source language and every valid `lang/<tag>/` through the same layout rules, so expanded or CJK translated text that overflows fails the check.
+30. `--preview --lang TAG` renders in the requested language through the embedded Noto fallback faces, defaults to the source language, and exits 1 with one `keiko.case.reference` finding when the tag is invalid, absent or failed validation.
+
 ## 14. Out of scope
 
 - G1, the plugin-folder loader, and every plugin kind's rules and surfaces. Each kind's spec adds them.
@@ -335,4 +357,4 @@ Each of these is amended in place on 2026-11-19, with a dated pointer to the sec
 - Decoding assets at boot, or any change to play's asset degradation.
 - A check command in the author CLI.
 - Comparing preview frames with stored frames.
-- A preview flag for a language. The language-pack spec adds it ([plugin family §9](plugin-family.md#9-left-to-the-spec)); the stage plugin spec settles that the preview takes no flag for Reduce motion ([§12](stage-plugin-spec.md#12-the-preview)).
+- The preview's language flag was added by the language-pack spec ([§10](language-pack-spec.md#10---check---preview-and-keiko-c1c5)); the stage plugin spec settles that the preview takes no Reduce motion flag ([§12](stage-plugin-spec.md#12-the-preview)).

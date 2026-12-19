@@ -5,8 +5,9 @@ use bevy::prelude::*;
 use unmei_engine::runner::Wait;
 
 use super::SkipState;
+use crate::backlog::BacklogState;
 use crate::failure::Failures;
-use crate::presentation::play::{line_speed, TextReveal};
+use crate::presentation::play::{displayed_say, line_speed, TextReveal};
 use crate::presentation::render::UiLook;
 use crate::read_log::ReadLogState;
 use crate::settings::SettingsState;
@@ -75,6 +76,7 @@ pub(crate) fn auto_dwell(
     skip: Res<SkipState>,
     reveal: Res<TextReveal>,
     mut read_log: ResMut<ReadLogState>,
+    mut backlog: ResMut<BacklogState>,
     mut runtime: ResMut<Runtime>,
     mut auto: ResMut<AutoDwell>,
     mut interface: MessageWriter<InterfaceEvent>,
@@ -106,7 +108,13 @@ pub(crate) fn auto_dwell(
     }
 
     let speed = line_speed(settings.as_deref(), look.as_deref(), &runtime, Some(&wait));
-    if !reveal.is_whole_for(&wait, speed) {
+    let total = displayed_say(look.as_deref(), &runtime)
+        .map(|rendered| rendered.prose.chars().count())
+        .unwrap_or_else(|| match &wait {
+            Wait::Say { text, .. } => text.chars().count(),
+            _ => 0,
+        });
+    if !reveal.is_whole_for_text(&wait, speed, total) {
         // Still revealing, or not yet armed for this park: hold the full dwell
         // for the moment the line becomes whole.
         auto.remaining = AUTO_DWELL_SECONDS;
@@ -134,6 +142,7 @@ pub(crate) fn auto_dwell(
         // Row 13 — defensive: the wait check above makes it unreachable.
         failures.report_runner_call(error);
     } else {
+        backlog.on_park_departure();
         interface.write(InterfaceEvent::LineAdvance);
     }
 }

@@ -10,7 +10,7 @@
 
 use crate::finding::{rules, Finding, Location};
 
-use super::profile::Profile;
+use super::profile::{Profile, Rule};
 use super::FOLDER;
 use crate::plugin_folder::Source;
 
@@ -31,6 +31,15 @@ pub const MAX_SAMPLES: usize = 16;
 
 /// Rules in one profile.
 pub const MAX_RULES: usize = 128;
+
+/// Translation entries in one profile.
+pub const MAX_TRANSLATIONS: usize = 64;
+
+/// Glossary entries in one translation.
+pub const MAX_GLOSSARY_ENTRIES: usize = 512;
+
+/// Rules in one translation.
+pub const MAX_TRANSLATION_RULES: usize = 128;
 
 /// Entries in one `words` or `allowed` list.
 pub const MAX_LIST_ENTRIES: usize = 512;
@@ -73,20 +82,72 @@ pub(super) fn check_profile(profile: &Profile, file: &str, findings: &mut Vec<Fi
         ));
     }
     for (index, rule) in profile.rules.iter().enumerate() {
-        let lists = [("words", &rule.words), ("allowed", &rule.allowed)];
-        for (name, list) in lists {
-            let Some(list) = list else { continue };
-            if list.len() > MAX_LIST_ENTRIES {
-                findings.push(cap(
-                    file,
-                    format!("rules[{index}].{name}"),
-                    format!(
-                        "rule {}'s `{name}` list holds {} entries; the cap is {MAX_LIST_ENTRIES}",
-                        index + 1,
-                        list.len()
-                    ),
-                ));
-            }
+        check_rule_lists("rules", "", index, rule, file, findings);
+    }
+    if profile.translations.len() > MAX_TRANSLATIONS {
+        findings.push(cap(
+            file,
+            "translations",
+            format!(
+                "the profile holds {} translations; the cap is {MAX_TRANSLATIONS}",
+                profile.translations.len()
+            ),
+        ));
+    }
+    for (tag, translation) in &profile.translations {
+        if translation.glossary.len() > MAX_GLOSSARY_ENTRIES {
+            findings.push(cap(
+                file,
+                format!("translations.{tag}.glossary"),
+                format!(
+                    "translation `{tag}`'s glossary holds {} entries; the cap is {MAX_GLOSSARY_ENTRIES}",
+                    translation.glossary.len()
+                ),
+            ));
+        }
+        if translation.rules.len() > MAX_TRANSLATION_RULES {
+            findings.push(cap(
+                file,
+                format!("translations.{tag}.rules"),
+                format!(
+                    "translation `{tag}` holds {} rules; the cap is {MAX_TRANSLATION_RULES}",
+                    translation.rules.len()
+                ),
+            ));
+        }
+        for (index, rule) in translation.rules.iter().enumerate() {
+            check_rule_lists(
+                &format!("translations.{tag}.rules"),
+                &format!("translation `{tag}`'s "),
+                index,
+                rule,
+                file,
+                findings,
+            );
+        }
+    }
+}
+
+fn check_rule_lists(
+    prefix: &str,
+    owner: &str,
+    index: usize,
+    rule: &Rule,
+    file: &str,
+    findings: &mut Vec<Finding>,
+) {
+    for (name, list) in [("words", &rule.words), ("allowed", &rule.allowed)] {
+        let Some(list) = list else { continue };
+        if list.len() > MAX_LIST_ENTRIES {
+            findings.push(cap(
+                file,
+                format!("{prefix}[{index}].{name}"),
+                format!(
+                    "{owner}rule {}'s `{name}` list holds {} entries; the cap is {MAX_LIST_ENTRIES}",
+                    index + 1,
+                    list.len()
+                ),
+            ));
         }
     }
 }

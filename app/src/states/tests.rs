@@ -331,6 +331,7 @@ fn a_declared_scene_order_gives_the_timeline_confirm_a_card() {
             Step::Press("Tab".to_string()),
             Step::Press("Tab".to_string()),
             Step::Press("Tab".to_string()),
+            Step::Press("Tab".to_string()),
             Step::Press("Enter".to_string()),
             activate("timeline.card.1"),
             Step::Expect(surface("confirm")),
@@ -484,4 +485,44 @@ fn a_plan_with_speakers_adds_one_sample_fixture_per_entry() {
         Some("Ghost"),
         "a key with no NPC speaks as its raw text"
     );
+}
+
+/// A planned language adds `setting language <tag>` to every reachable
+/// fixture case, keeping each case's step lines unchanged.
+#[test]
+fn a_plan_language_sets_the_language_header_on_every_case() {
+    let plan = Plan {
+        language: Some("ja".to_string()),
+        ..Plan::default()
+    };
+    let planned = slate(&demo(), &plan);
+    let plain = slate(&demo(), &Plan::default());
+    for (fixture, plain_fixture) in planned.iter().zip(&plain) {
+        let (Outcome::Case(with), Outcome::Case(without)) =
+            (&fixture.outcome, &plain_fixture.outcome)
+        else {
+            continue;
+        };
+        assert_eq!(
+            with.headers.first().map(|line| (&line.header, line.line)),
+            Some((
+                &Header::Setting {
+                    key: "language".to_string(),
+                    value: "ja".to_string(),
+                },
+                2
+            )),
+            "{}",
+            fixture.name
+        );
+        let with_header_lines: Vec<_> = with.headers[1..].iter().map(|line| line.line).collect();
+        let plain_header_lines: Vec<_> = without.headers.iter().map(|line| line.line + 1).collect();
+        assert_eq!(with_header_lines, plain_header_lines, "{}", fixture.name);
+        let with_step_lines: Vec<_> = with.steps.iter().map(|line| line.line).collect();
+        let plain_step_lines: Vec<_> = without.steps.iter().map(|line| line.line + 1).collect();
+        assert_eq!(with_step_lines, plain_step_lines, "{}", fixture.name);
+        let with_steps: Vec<Step> = with.steps.iter().map(|line| line.step.clone()).collect();
+        let plain_steps: Vec<Step> = without.steps.iter().map(|line| line.step.clone()).collect();
+        assert_eq!(with_steps, plain_steps, "{}", fixture.name);
+    }
 }

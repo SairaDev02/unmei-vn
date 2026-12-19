@@ -1,0 +1,4 @@
+(
+    name: "check lang: stale",
+    entry: "main",
+)

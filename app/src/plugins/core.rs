@@ -4,9 +4,9 @@
 use bevy::prelude::*;
 
 use crate::{
-    core, credentials, dev_mode_enabled, dev_mode_is_on, drawer, failure, input, interface, menu,
-    monitor, presentation, read_log, settings, slots, DefensiveHold, HeldDecision, InterfaceEvent,
-    PendingDecision, Runtime, RuntimeConfig, RuntimeCorePlugin, VoiceBlip,
+    backlog, core, credentials, dev_mode_enabled, dev_mode_is_on, drawer, failure, input,
+    interface, menu, monitor, presentation, read_log, settings, slots, DefensiveHold, HeldDecision,
+    InterfaceEvent, PendingDecision, Runtime, RuntimeConfig, RuntimeCorePlugin, VoiceBlip,
 };
 
 impl Plugin for RuntimeCorePlugin {
@@ -116,6 +116,7 @@ fn init_core_state(app: &mut App) {
         .init_resource::<core::DecisionFactory>()
         .init_resource::<core::PendingKeyCheck>()
         .init_resource::<menu::MenuState>()
+        .init_resource::<backlog::BacklogState>()
         .init_resource::<credentials::CredentialsState>()
         .init_resource::<credentials::ClipboardPort>()
         .init_resource::<credentials::CopyPathLabel>()
@@ -125,7 +126,8 @@ fn init_core_state(app: &mut App) {
         .init_resource::<input::ChoicePresses>()
         .init_resource::<interface::InterfaceFrame>()
         .add_message::<InterfaceEvent>()
-        .add_message::<VoiceBlip>();
+        .add_message::<VoiceBlip>()
+        .add_message::<bevy::input::mouse::MouseWheel>();
     // Each presentation owner initializes its own realization state, so a
     // headless core app keeps exactly the state its input and session
     // tests exercise.
@@ -234,6 +236,7 @@ fn register_frame_schedules(app: &mut App) {
                 // made behind a gate can never start a skip when play
                 // resumes (`docs/runtime-hardening.md` § Text skip §5).
                 core::force_release_mirror,
+                backlog::open_input,
                 // A request in flight keeps running under the overlay.
                 core::poll_decision,
                 // A committed key's ping keeps running under the overlay
@@ -274,11 +277,13 @@ fn register_frame_schedules(app: &mut App) {
                 // After the parks have settled: apply the arrival/mark
                 // rule, then honour a flush moment from this frame.
                 read_log::observe_parks,
+                backlog::observe_park,
                 read_log::write_pending_read_log,
                 // Last in the chain: the runner has parked and staging
                 // matches the screen before the autosave captures.
                 slots::write_pending_autosave,
                 interface::announce_surface_changes,
+                crate::language::sync_language,
             )
                 .chain()
                 .in_set(crate::RuntimeCoreSet)
@@ -295,5 +300,13 @@ fn register_frame_schedules(app: &mut App) {
             )
                 .in_set(crate::NoticeSet),
         ),
+    )
+    .add_systems(
+        PostUpdate,
+        (backlog::scroll_input, backlog::anchor_scroll)
+            .chain()
+            .after(bevy::ui::UiSystems::Layout)
+            .after(crate::presentation::settings_view::scroll_settings_wheel)
+            .before(bevy::ui::UiSystems::PostLayout),
     );
 }

@@ -9,6 +9,7 @@ use unmei_engine::decision::{resolve_or_fallback, DecisionError, ResolvedDecisio
 use unmei_engine::runner::{RunnerError, Wait};
 use unmei_engine::{DecisionResolver, ScriptRunner};
 
+use crate::backlog::BacklogState;
 use crate::failure::{Failure, FailureOutlets, FailureRow, Failures};
 use crate::menu::MenuState;
 use crate::read_log::ReadLogState;
@@ -58,6 +59,7 @@ pub(crate) fn poll_decision(
     mut held: ResMut<HeldDecision>,
     mut autosave: ResMut<PendingAutosave>,
     mut read_log: ResMut<ReadLogState>,
+    mut backlog: ResMut<BacklogState>,
     mut interface: MessageWriter<InterfaceEvent>,
     mut failures: Failures,
     menu: Res<MenuState>,
@@ -80,6 +82,7 @@ pub(crate) fn poll_decision(
     apply_resolution(
         &resolved,
         &mut runtime,
+        &mut backlog,
         &mut autosave,
         &mut read_log,
         &mut failures.outlets(),
@@ -92,14 +95,23 @@ pub(crate) fn poll_decision(
 pub(super) fn apply_resolution(
     resolved: &ResolvedDecision,
     runtime: &mut Runtime,
+    backlog: &mut BacklogState,
     autosave: &mut PendingAutosave,
     read_log: &mut ReadLogState,
     failures: &mut FailureOutlets,
     interface: &mut MessageWriter<InterfaceEvent>,
 ) {
     log_resolution(resolved, failures);
+    let npc_id = match runtime.runner.wait() {
+        Some(Wait::Decision { npc_id, .. }) => Some(npc_id.clone()),
+        _ => None,
+    };
     match runtime.runner.resolve_decision(&resolved.action) {
         Ok(()) => {
+            if let Some(npc_id) = npc_id {
+                backlog.record_decision(&npc_id);
+            }
+            backlog.on_park_departure();
             // The decision park is left; a landing back on the same coordinates
             // is still a fresh arrival.
             read_log.on_park_departure();

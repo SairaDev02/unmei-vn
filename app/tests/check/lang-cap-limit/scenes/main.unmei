@@ -1,0 +1,7 @@
+Ace: Hello {mood}.
+choice
+  "Stay silent" -> done
+  "Answer honestly" -> done
+end
+label done
+Narrator: The rain stops.

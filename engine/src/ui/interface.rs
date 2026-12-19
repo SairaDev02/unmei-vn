@@ -51,6 +51,8 @@ pub struct SurfaceSpec {
     /// entry of the same plugin's `tokens.ron` sets `blip` (sounds and speaker
     /// style spec §7). A plugin that blips nothing may leave them out.
     pub blip_controls: &'static [&'static str],
+    /// The controls a tree must place only when the pack has a `lang/` folder.
+    pub lang_controls: &'static [&'static str],
     /// The surface's lists, each also one of [`Self::slots`].
     pub lists: &'static [ListSpec],
     /// The copy keys a `text` node on this surface may name.
@@ -95,10 +97,23 @@ const CONTENTS_SECTIONS: ListSpec = ListSpec {
     item_controls: &[
         "overlay.save-tab",
         "overlay.load-tab",
+        "contents.section.backlog",
         "overlay.timeline",
         "overlay.gallery",
         "overlay.settings",
     ],
+};
+
+const BACKLOG_ENTRIES: ListSpec = ListSpec {
+    slot: "backlog.entries",
+    item_slots: &[
+        "backlog.entry.speaker",
+        "backlog.entry.prose",
+        "backlog.entry.choice",
+        "backlog.entry.decision",
+    ],
+    optional_item_slots: &[],
+    item_controls: &[],
 };
 
 /// The ledger's rows: the three manual slots, the autosave and the legacy entry
@@ -175,6 +190,10 @@ const SETTINGS_CONTROLS: &[&str] = &[
 /// require it under the same condition.
 const SETTINGS_BLIP_CONTROLS: &[&str] = &["settings.voice-blips"];
 
+/// The Language control a Settings tree draws only when the pack has a `lang/`
+/// folder. Both Settings doors draw the shared body, so both require it then.
+const SETTINGS_LANG_CONTROLS: &[&str] = &["settings.language"];
+
 /// The Settings body's words. The `title-settings` door draws that body, so both
 /// surfaces may show them; `settings.back.title` is the door's own label.
 const SETTINGS_KEYS: &[&str] = &[
@@ -189,6 +208,8 @@ const SETTINGS_KEYS: &[&str] = &[
     "settings.voice-blips",
     "settings.control.reset-audio",
     "settings.control.text-speed",
+    "settings.control.language",
+    "settings.language.partial",
     "settings.control.auto",
     "settings.control.fullscreen",
     "settings.control.reduce-motion",
@@ -235,6 +256,7 @@ pub const SURFACES: &[SurfaceSpec] = &[
             "title.quit",
         ],
         blip_controls: &[],
+        lang_controls: &[],
         lists: &[TITLE_ROWS],
         copy_keys: &[
             "title.row.continue",
@@ -259,6 +281,7 @@ pub const SURFACES: &[SurfaceSpec] = &[
         optional_slots: &["settings.key-placeholder", "settings.copy-path-label"],
         controls: SETTINGS_CONTROLS,
         blip_controls: SETTINGS_BLIP_CONTROLS,
+        lang_controls: SETTINGS_LANG_CONTROLS,
         lists: &[AUDIO_ROWS],
         copy_keys: SETTINGS_KEYS,
     },
@@ -277,15 +300,18 @@ pub const SURFACES: &[SurfaceSpec] = &[
             "play.load",
             "play.auto",
             "play.skip",
+            "play.log",
             "play.menu",
         ],
         blip_controls: &[],
+        lang_controls: &[],
         lists: &[CHOICES],
         copy_keys: &[
             "play.quick.save",
             "play.quick.load",
             "play.quick.auto",
             "play.quick.skip",
+            "play.quick.log",
             "play.quick.menu",
             "play.deciding",
             "play.end-of-scene",
@@ -293,19 +319,26 @@ pub const SURFACES: &[SurfaceSpec] = &[
     },
     SurfaceSpec {
         id: "contents",
-        slots: &["contents.sections", "contents.ledger"],
-        optional_slots: &["pack.name", "contents.scene"],
+        slots: &["contents.sections", "contents.ledger", "backlog.entries"],
+        optional_slots: &[
+            "pack.name",
+            "contents.scene",
+            "backlog.empty",
+            "backlog.legend",
+        ],
         controls: &[
             "overlay.resume",
             "overlay.exit-to-title",
             "overlay.save-tab",
             "overlay.load-tab",
+            "contents.section.backlog",
             "overlay.timeline",
             "overlay.gallery",
             "overlay.settings",
         ],
         blip_controls: &[],
-        lists: &[CONTENTS_SECTIONS, CONTENTS_LEDGER],
+        lang_controls: &[],
+        lists: &[CONTENTS_SECTIONS, CONTENTS_LEDGER, BACKLOG_ENTRIES],
         copy_keys: &[
             "contents.label",
             "contents.heading.save",
@@ -315,6 +348,7 @@ pub const SURFACES: &[SurfaceSpec] = &[
             "contents.rail.exit-to-title",
             "contents.tab.save",
             "contents.tab.load",
+            "contents.tab.backlog",
             "contents.tab.timeline",
             "contents.tab.gallery",
             "contents.tab.settings",
@@ -335,6 +369,11 @@ pub const SURFACES: &[SurfaceSpec] = &[
             "contents.action.overwrite",
             "contents.action.load",
             "contents.action.load-only",
+            "backlog.heading",
+            "backlog.choice",
+            "backlog.decided",
+            "backlog.empty",
+            "backlog.legend",
         ],
     },
     SurfaceSpec {
@@ -348,6 +387,7 @@ pub const SURFACES: &[SurfaceSpec] = &[
         optional_slots: &["settings.key-placeholder", "settings.copy-path-label"],
         controls: SETTINGS_CONTROLS,
         blip_controls: SETTINGS_BLIP_CONTROLS,
+        lang_controls: SETTINGS_LANG_CONTROLS,
         lists: &[AUDIO_ROWS],
         copy_keys: SETTINGS_KEYS,
     },
@@ -357,6 +397,7 @@ pub const SURFACES: &[SurfaceSpec] = &[
         optional_slots: &["gallery.empty"],
         controls: &[],
         blip_controls: &[],
+        lang_controls: &[],
         lists: &[GALLERY_CARDS],
         copy_keys: &[
             "gallery.heading",
@@ -372,6 +413,7 @@ pub const SURFACES: &[SurfaceSpec] = &[
         optional_slots: &[],
         controls: &[],
         blip_controls: &[],
+        lang_controls: &[],
         lists: &[STILL_ENTRY],
         copy_keys: &["still.legend"],
     },
@@ -381,6 +423,7 @@ pub const SURFACES: &[SurfaceSpec] = &[
         optional_slots: &["timeline.empty"],
         controls: &[],
         blip_controls: &[],
+        lang_controls: &[],
         lists: &[TIMELINE_CARDS],
         copy_keys: &[
             "timeline.heading",
@@ -397,6 +440,7 @@ pub const SURFACES: &[SurfaceSpec] = &[
         optional_slots: &[],
         controls: &["legacy.cancel"],
         blip_controls: &[],
+        lang_controls: &[],
         lists: &[LEGACY_TARGETS],
         copy_keys: &[
             "legacy-picker.heading",
@@ -416,6 +460,7 @@ pub const SURFACES: &[SurfaceSpec] = &[
         optional_slots: &["confirm.detail"],
         controls: &["confirm.yes", "confirm.no"],
         blip_controls: &[],
+        lang_controls: &[],
         lists: &[],
         copy_keys: &[
             "confirm.overwrite.title",

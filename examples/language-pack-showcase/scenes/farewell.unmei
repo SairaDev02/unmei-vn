@@ -1,0 +1,18 @@
+Narrator: The gate closes behind you.
+
+decide ace.leave -> reply
+
+label reply.kind
+Ace: Come back when the rain stops.
+jump done
+
+label reply.distant
+Ace: Don't look back.
+jump done
+
+label reply.none
+Narrator: Ace says nothing.
+jump done
+
+label done
+Narrator: The platform empties.

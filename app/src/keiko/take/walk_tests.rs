@@ -150,7 +150,7 @@ fn walk_case() -> String {
     case.push_str(&presses(&all, 3));
     case.push_str(&presses(&["Tab"], 7));
     case.push_str("press Escape\npress Escape\nexpect surface menu\n");
-    for (tabs, surface) in [(5, "settings"), (4, "gallery"), (3, "timeline")] {
+    for (tabs, surface) in [(6, "settings"), (5, "gallery"), (4, "timeline")] {
         case.push_str("press Digit1\n");
         case.push_str(&presses(&["Tab"], tabs));
         case.push_str(&format!("press Enter\nexpect surface {surface}\n"));

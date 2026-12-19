@@ -19,6 +19,40 @@ use super::pattern::{Pattern, Refusal, MAX_MESSAGE_CHARS, MAX_REGEX_BYTES, MAX_R
 use super::punctuation::{Dash, Ellipsis, Mark, Punctuation};
 use super::Kind;
 
+#[derive(Clone, Copy)]
+pub(super) enum Scope<'a> {
+    Source,
+    Translation(&'a str),
+}
+
+impl Scope<'_> {
+    fn path(self, index: usize, field: Option<&str>) -> String {
+        let prefix = match self {
+            Scope::Source => format!("rules[{index}]"),
+            Scope::Translation(tag) => format!("translations.{tag}.rules[{index}]"),
+        };
+        match field {
+            Some(field) => format!("{prefix}.{field}"),
+            None => prefix,
+        }
+    }
+
+    fn allows_speakers_kind(self) -> bool {
+        matches!(self, Scope::Source)
+    }
+
+    fn kind_list(self) -> &'static str {
+        match self {
+            Scope::Source => {
+                "it reads `max_length`, `banned`, `speakers`, `punctuation` and `pattern`"
+            }
+            Scope::Translation(_) => {
+                "a translation rule reads `max_length`, `banned`, `punctuation` and `pattern`"
+            }
+        }
+    }
+}
+
 /// Judge one rule's own fields, returning the kind ready to evaluate or the
 /// findings that make the rule invalid. `pack` is `None` when the caller holds
 /// no loaded pack, and then a `scenes` entry has no scene list to be judged
@@ -28,24 +62,39 @@ pub(super) fn check(
     rule: &Rule,
     pack: Option<&Pack>,
     file: &str,
+    scope: Scope,
     findings: &mut Vec<Finding>,
 ) -> Option<Kind> {
     let Some(name) = KindName::parse(&rule.kind) else {
         invalid(
+            scope,
             index,
             file,
             Some("kind"),
             format!(
-                "`{}` is not a kind this build reads; it reads `max_length`, `banned`, `speakers`, `punctuation` and `pattern`",
-                rule.kind
+                "`{}` is not a kind this build reads; {}",
+                rule.kind,
+                scope.kind_list()
             ),
             findings,
         );
         return None;
     };
+    if name == KindName::Speakers && !scope.allows_speakers_kind() {
+        invalid(
+            scope,
+            index,
+            file,
+            Some("kind"),
+            "`speakers` is a rule kind a translation may not use; a translation rule uses `max_length`, `banned`, `punctuation` and `pattern`".to_string(),
+            findings,
+        );
+        return None;
+    }
     for (field, takes, set) in KIND_FIELDS {
         if set(rule) && *takes != name {
             invalid(
+                scope,
                 index,
                 file,
                 Some(field),
@@ -55,13 +104,13 @@ pub(super) fn check(
         }
     }
     let kind = match name {
-        KindName::MaxLength => max_length_kind(index, rule, file, findings)?,
-        KindName::Banned => banned_kind(index, rule, file, findings)?,
-        KindName::Speakers => speakers_kind(index, rule, file, findings)?,
-        KindName::Punctuation => punctuation_kind(index, rule, file, findings)?,
-        KindName::Pattern => pattern_kind(index, rule, file, findings)?,
+        KindName::MaxLength => max_length_kind(scope, index, rule, file, findings)?,
+        KindName::Banned => banned_kind(scope, index, rule, file, findings)?,
+        KindName::Speakers => speakers_kind(scope, index, rule, file, findings)?,
+        KindName::Punctuation => punctuation_kind(scope, index, rule, file, findings)?,
+        KindName::Pattern => pattern_kind(scope, index, rule, file, findings)?,
     };
-    check_scenes(index, rule, pack, file, findings);
+    check_scenes(scope, index, rule, pack, file, findings);
     Some(kind)
 }
 
@@ -118,6 +167,7 @@ const KIND_FIELDS: &[Field] = &[
 ];
 
 fn max_length_kind(
+    scope: Scope,
     index: usize,
     rule: &Rule,
     file: &str,
@@ -126,6 +176,7 @@ fn max_length_kind(
     let max = match rule.max {
         Some(0) => {
             invalid(
+                scope,
                 index,
                 file,
                 Some("max"),
@@ -136,6 +187,7 @@ fn max_length_kind(
         }
         None => {
             invalid(
+                scope,
                 index,
                 file,
                 Some("max"),
@@ -149,9 +201,16 @@ fn max_length_kind(
     Some(Kind::MaxLength { max })
 }
 
-fn banned_kind(index: usize, rule: &Rule, file: &str, findings: &mut Vec<Finding>) -> Option<Kind> {
+fn banned_kind(
+    scope: Scope,
+    index: usize,
+    rule: &Rule,
+    file: &str,
+    findings: &mut Vec<Finding>,
+) -> Option<Kind> {
     Some(Kind::Banned {
         words: list(
+            scope,
             index,
             rule.words.as_deref(),
             "banned",
@@ -165,6 +224,7 @@ fn banned_kind(index: usize, rule: &Rule, file: &str, findings: &mut Vec<Finding
 }
 
 fn speakers_kind(
+    scope: Scope,
     index: usize,
     rule: &Rule,
     file: &str,
@@ -172,6 +232,7 @@ fn speakers_kind(
 ) -> Option<Kind> {
     Some(Kind::Speakers {
         allowed: list(
+            scope,
             index,
             rule.allowed.as_deref(),
             "speakers",
@@ -183,12 +244,14 @@ fn speakers_kind(
 }
 
 fn punctuation_kind(
+    scope: Scope,
     index: usize,
     rule: &Rule,
     file: &str,
     findings: &mut Vec<Finding>,
 ) -> Option<Kind> {
     let ellipsis = form(
+        scope,
         index,
         rule.ellipsis.as_deref(),
         ELLIPSIS_FORMS,
@@ -197,6 +260,7 @@ fn punctuation_kind(
         findings,
     )?;
     let dash = form(
+        scope,
         index,
         rule.dash.as_deref(),
         DASH_SETTINGS,
@@ -205,6 +269,7 @@ fn punctuation_kind(
         findings,
     )?;
     let quotes = form(
+        scope,
         index,
         rule.quotes.as_deref(),
         MARK_SETTINGS,
@@ -213,6 +278,7 @@ fn punctuation_kind(
         findings,
     )?;
     let apostrophe = form(
+        scope,
         index,
         rule.apostrophe.as_deref(),
         MARK_SETTINGS,
@@ -222,6 +288,7 @@ fn punctuation_kind(
     )?;
     if ellipsis.is_none() && dash.is_none() && quotes.is_none() && apostrophe.is_none() {
         invalid(
+            scope,
             index,
             file,
             None,
@@ -243,6 +310,7 @@ fn punctuation_kind(
 /// is at most §3's length, and the `regex` passes §7's two caps before it is
 /// compiled (spec §3, §7).
 fn pattern_kind(
+    scope: Scope,
     index: usize,
     rule: &Rule,
     file: &str,
@@ -254,6 +322,7 @@ fn pattern_kind(
             for (field, set) in [("regex", regex.is_some()), ("message", message.is_some())] {
                 if !set {
                     invalid(
+                        scope,
                         index,
                         file,
                         Some(field),
@@ -269,6 +338,7 @@ fn pattern_kind(
         Ok(pattern) => Some(Kind::Pattern(pattern)),
         Err(Refusal::EmptyRegex) => {
             invalid(
+                scope,
                 index,
                 file,
                 Some("regex"),
@@ -279,6 +349,7 @@ fn pattern_kind(
         }
         Err(Refusal::EmptyMessage) => {
             invalid(
+                scope,
                 index,
                 file,
                 Some("message"),
@@ -289,6 +360,7 @@ fn pattern_kind(
         }
         Err(Refusal::MessageTooLong { found }) => {
             invalid(
+                scope,
                 index,
                 file,
                 Some("message"),
@@ -302,7 +374,7 @@ fn pattern_kind(
         Err(Refusal::TooManyChars { found }) => {
             findings.push(caps::cap(
                 file,
-                format!("rules[{index}].regex"),
+                scope.path(index, Some("regex")),
                 format!("the regex holds {found} characters; the cap is {MAX_REGEX_CHARS}"),
             ));
             None
@@ -310,7 +382,7 @@ fn pattern_kind(
         Err(Refusal::OverSizeCap) => {
             findings.push(caps::cap(
                 file,
-                format!("rules[{index}].regex"),
+                scope.path(index, Some("regex")),
                 format!(
                     "the regex's compiled program exceeds the cap of {MAX_REGEX_BYTES} bytes; the `regex` crate reports the cap, not the size reached"
                 ),
@@ -319,6 +391,7 @@ fn pattern_kind(
         }
         Err(Refusal::Syntax(reason)) => {
             invalid(
+                scope,
                 index,
                 file,
                 Some("regex"),
@@ -333,6 +406,7 @@ fn pattern_kind(
 /// A `words` or `allowed` list, which spec §3 rejects empty and the profile may
 /// leave out altogether.
 fn list(
+    scope: Scope,
     index: usize,
     entries: Option<&[String]>,
     kind: &str,
@@ -342,6 +416,7 @@ fn list(
 ) -> Option<Vec<String>> {
     let Some(entries) = entries.filter(|entries| !entries.is_empty()) else {
         invalid(
+            scope,
             index,
             file,
             Some(field),
@@ -373,6 +448,7 @@ const MARK_SETTINGS: Forms<Mark> = &[("straight", Mark::Straight), ("curly", Mar
 /// One `punctuation` setting's form, or the finding that its value names no form
 /// this build reads. `None` is the setting the profile leaves out.
 fn form<T: Copy>(
+    scope: Scope,
     index: usize,
     value: Option<&str>,
     forms: Forms<T>,
@@ -386,6 +462,7 @@ fn form<T: Copy>(
     let Some((_, form)) = forms.iter().find(|(name, _)| *name == value) else {
         let names: Vec<String> = forms.iter().map(|(name, _)| format!("`{name}`")).collect();
         invalid(
+            scope,
             index,
             file,
             Some(setting),
@@ -403,6 +480,7 @@ fn form<T: Copy>(
 /// A `scenes` entry that names no scene in the pack is invalid; a `speakers` key
 /// that matches no speaker is no finding (spec §3).
 fn check_scenes(
+    scope: Scope,
     index: usize,
     rule: &Rule,
     pack: Option<&Pack>,
@@ -415,6 +493,7 @@ fn check_scenes(
     for scene in &rule.scenes {
         if !pack.scenes.contains_key(scene) {
             invalid(
+                scope,
                 index,
                 file,
                 Some("scenes"),
@@ -428,19 +507,16 @@ fn check_scenes(
 /// An `author.rule.invalid` finding: the rule it names, and the field when the
 /// rule has one.
 fn invalid(
+    scope: Scope,
     index: usize,
     file: &str,
     field: Option<&str>,
     message: String,
     findings: &mut Vec<Finding>,
 ) {
-    let path = match field {
-        Some(field) => format!("rules[{index}].{field}"),
-        None => format!("rules[{index}]"),
-    };
     findings.push(Finding::new(
         file,
-        Location::Field(path),
+        Location::Field(scope.path(index, field)),
         rules::AUTHOR_RULE_INVALID,
         message,
     ));

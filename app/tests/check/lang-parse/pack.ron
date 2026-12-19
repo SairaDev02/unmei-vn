@@ -1,0 +1,5 @@
+(
+    name: "check lang: parse",
+    entry: "main",
+    tagline: "A tagline",
+)

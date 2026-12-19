@@ -1,0 +1,5 @@
+(
+    say: {
+        ("Narrator", "A clean line."): "きれいな一行です。",
+    },
+)

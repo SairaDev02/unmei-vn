@@ -60,13 +60,13 @@ fn body(app: &App) -> Entity {
     let children = children_of(app, column);
     assert_eq!(
         children.len(),
-        2,
-        "the right column holds the heading and its body"
+        5,
+        "the right column holds the heading, its body, the Backlog states and the section's own view"
     );
     children[1]
 }
 
-/// The drawn control for `action`: the template places all five of a list's
+/// The drawn control for `action`: the template places all six of a list's
 /// controls in every item and the engine shows only the item's own, so a hidden
 /// sibling never stands for the row.
 fn shown_action_entity(app: &App, action: MenuAction) -> Entity {
@@ -128,7 +128,7 @@ fn shows_action(app: &App, action: MenuAction) -> bool {
 }
 
 /// §4's entries and the actions they carry, in order.
-const ENTRIES: [(MenuAction, MenuFocus, &str); 5] = [
+const ENTRIES: [(MenuAction, MenuFocus, &str); 6] = [
     (
         MenuAction::SetMode(MenuMode::Save),
         MenuFocus::SaveTab,
@@ -139,6 +139,7 @@ const ENTRIES: [(MenuAction, MenuFocus, &str); 5] = [
         MenuFocus::LoadTab,
         "Load",
     ),
+    (MenuAction::OpenBacklog, MenuFocus::BacklogButton, "Backlog"),
     (
         MenuAction::OpenTimeline,
         MenuFocus::TimelineButton,
@@ -160,7 +161,7 @@ fn open_page(app: &mut App) {
 }
 
 /// §4's page: one opaque full-frame fill, a 420px column, a hairline, and the
-/// five section entries under a small mono `CONTENTS` label.
+/// six section entries under a small mono `CONTENTS` label.
 #[test]
 fn the_page_draws_the_opaque_frame_the_column_and_the_hairline() {
     let pack = temp_pack();
@@ -223,10 +224,10 @@ fn the_page_draws_the_opaque_frame_the_column_and_the_hairline() {
     );
 }
 
-/// §4's entries: `Save`, `Load`, `Timeline`, `Gallery`, `Settings` in that
-/// order, faint until one is current, white with an orange `·` when it is.
+/// §4's entries: `Save`, `Load`, `Backlog`, `Timeline`, `Gallery`, `Settings`
+/// in that order, faint until one is current, white with an orange `·` when it is.
 #[test]
-fn the_five_entries_stand_in_order_with_the_current_one_white_and_marked() {
+fn the_six_entries_stand_in_order_with_the_current_one_white_and_marked() {
     let pack = temp_pack();
     let mut app = app_for_pack(pack.path().join("pack"));
     open_page(&mut app);
@@ -252,6 +253,7 @@ fn the_five_entries_stand_in_order_with_the_current_one_white_and_marked() {
         vec![
             "Save \u{00b7}".to_string(),
             "Load \u{00b7}".to_string(),
+            "Backlog \u{00b7}".to_string(),
             "Timeline \u{00b7}".to_string(),
             "Gallery \u{00b7}".to_string(),
             "Settings \u{00b7}".to_string(),
@@ -719,7 +721,7 @@ fn exit_to_title_stands_at_the_foot_of_every_section() {
 }
 
 /// §4's right column holds the ledger on Save and Load and the section's own view
-/// in the same place for the other three, inside the height the heading leaves.
+/// in the same place for the other four, inside the height the heading leaves.
 #[test]
 fn the_section_s_own_view_draws_in_the_right_column() {
     let pack = temp_pack();

@@ -22,7 +22,7 @@ Sections so far:
 - **Timeline** — settled 2026-10-08 (behaviour), prototype-validated: roomier layout A.
 - **Gallery** — settled 2026-10-05, prototype-validated; layout B, the framed-card grid.
 - **Default look** — settled 2026-11-14, prototype-validated: variant E, the play frame, title and Esc menu for the default install. **Built**, §1–§7, through the plugin renderer as the reference plugin ([UI plugin spec §14](ui-plugin-spec.md#14-amendments)). The title's two doors stay in part the player's: the Gallery's, a limit accepted on 2026-12-12 ([the format page](ui-plugin-format.md#10-known-limits)), and Settings', whose `title-settings` surface is not mounted yet ([the format page](ui-plugin-format.md#title-settings)).
-- **Backlog** — settled 2026-11-14: the session scrollback the quick row's `Log` opens. Not built.
+- **Backlog** — settled 2026-11-14: the session scrollback the quick row's `Log` opens. **Built** on 2026-12-19.
 
 The Settings view these sections extend — its shape, its pause doctrine and its focus conventions — is [Menu overlay](runtime-hardening.md#menu-overlay)'s and is inherited, not re-decided here.
 
@@ -197,7 +197,7 @@ This section covers the **title screen**: what is true while it is up, what each
   - the title's Settings has no Resume control.
 - **`Exit to title` appears in the Settings left rail only when the door is the overlay** — there is no live session to leave when the door is the title. It joins Resume as a session-scoped rail control, so the Decisions group keeps its settled position as the last group; the rail control is the walk's one stop past it when the overlay's door shows it (the `↑`/`↓` walk reaches it after `Clear key`).
 - Leaving Settings still flushes the settings file (the existing dirty-state rule); the title itself writes nothing.
-- The shared Settings view's Play group carries the **Reduce motion** switch after Fullscreen, stored as `play.reduce_motion` — off by default, written only when on ([stage plugin spec §10](stage-plugin-spec.md#10-never-blocking-skip-and-reduce-motion-s5s7)). *(Added 2026-12-19.)*
+- The shared Settings view's Play group carries the **Language** selector after Text speed, offered only when the pack has a valid `lang/<tag>/` translation and stored as `play.language` ([language pack format §5](language-pack-format.md#5-settings-live-switching-and-fallback-faces)), and the **Reduce motion** switch after Fullscreen, stored as `play.reduce_motion` — off by default, written only when on ([stage plugin spec §10](stage-plugin-spec.md#10-never-blocking-skip-and-reduce-motion-s5s7)). *(Language added 2026-12-19; Reduce motion added 2026-12-19.)*
 
 ### 5. Exit to title
 
@@ -269,7 +269,7 @@ Amendments to this section are dated and made **in place**, with a note here say
 - **2026-10-14**: the settled banner above now reads **Built** — the section shipped. No rule changed.
 - **2026-11-18**: §4 and §7's walk rule now includes the overlay Settings rail's `Exit to title` as the walk's one stop past the Decisions group, so a keyboard (and Keiko) route reaches the control and its confirm; the title's door still draws no rail control.
 - **2026-12-17**: §1's "the title is silent" rule now covers BGM only. Interface sounds may play on the title and its doors, and no BGM plays before play; [UI sounds and speaker style spec §1](ui-sounds-speaker-style-spec.md#1-interface-events-u1-u3-u4).
-- **2026-12-19**: §4's Settings view gains the Play group's **Reduce motion** switch, stored as `play.reduce_motion`, [stage plugin spec §10](stage-plugin-spec.md#10-never-blocking-skip-and-reduce-motion-s5s7).
+- **2026-12-19**: §4's Settings view gains the Play group's **Reduce motion** switch, stored as `play.reduce_motion`, [stage plugin spec §10](stage-plugin-spec.md#10-never-blocking-skip-and-reduce-motion-s5s7); it also gains the **Language** selector after Text speed when the pack has a valid translation, stored as `play.language`, [language pack spec §6](language-pack-spec.md#6-settings-file-and-settings-ui-l4).
 
 ### Out of scope for this section
 
@@ -421,8 +421,9 @@ This section covers the faces every surface renders with and the split between t
 
 - **IBM Plex Sans** is the app's prose and control face, in three weights: **Regular**, **SemiBold** and **Bold**. Source: [IBM/plex](https://github.com/IBM/plex), `packages/plex-sans/fonts/complete/ttf/`, pinned at commit `763c36e`; SIL OFL 1.1, and the license text ships with the faces.
 - **Fira Mono** is the annotation and machine-value face: **Medium** for every string the split sends to mono — today's embedded face is Fira Mono Medium, so the weight is unchanged — with **Regular** shipped as the available lighter face. Source: [Google Fonts `ofl/firamono`](https://github.com/google/fonts/tree/main/ofl/firamono); SIL OFL 1.1, and the license text ships with the faces.
-- **Both families are embedded in the binary**, not loaded as loose files: the asset root is the pack's `assets/` directory (set in `app/src/main.rs`), so the app's own faces cannot live in that source. `app/assets/fonts/` holds the five TTFs, both license files and a provenance note (family, source, pinned revision). *(Amended 2026-12-12, with the UI plugin build's close-out: these five are the reference plugin's faces, not the only faces a surface can draw with. Every surface draws the face its `typography` tokens name, and a pack's plugin may ship its own faces, selected by family and weight and declared with a licence ([UI plugin spec §3](ui-plugin-spec.md#3-tokens-r3), [UI plugin format §2](ui-plugin-format.md#2-the-manifest)). The five stay addressable by name with no file of the plugin's own, so a plugin that ships nothing keeps this section's faces.)*
-- **Bevy's `system_font_discovery` feature is enabled** as the fallback: a codepoint the bundled faces lack resolves to an OS font. This is best-effort and platform-dependent — the demo's copy is fully covered by the bundle, while non-Latin scripts depend on the machine's fonts. No test asserts a fallback glyph. *(Amended 2026-11-25: the contents page's Resume mark is the `►` (U+25BA) glyph node in Fira Mono, which the bundle carries, so no interface string depends on a fallback any more; [Default look](#default-look) §4's `▶` is drawn as `►` for that reason.)*
+- **Both families are embedded in the binary**, not loaded as loose files: the asset root is the pack's `assets/` directory (set in `app/src/main.rs`), so the app's own faces cannot live in that source. `app/assets/fonts/` holds the five interface TTFs, the embedded Noto fallback faces, their license files and a provenance note (family, source, pinned revision). *(Amended 2026-12-12, with the UI plugin build's close-out: these five are the reference plugin's faces, not the only faces a surface can draw with. Every surface draws the face its `typography` tokens name, and a pack's plugin may ship its own faces, selected by family and weight and declared with a licence ([UI plugin spec §3](ui-plugin-spec.md#3-tokens-r3), [UI plugin format §2](ui-plugin-format.md#2-the-manifest)). The five stay addressable by name with no file of the plugin's own, so a plugin that ships nothing keeps this section's faces.)*
+- **Embedded Noto fallback faces resolve missing codepoints.** At startup, in both windowed play and headless `--preview` and Keiko compositions, the player registers Regular-weight **Noto Sans** (extended Latin, Greek, Cyrillic, Vietnamese), **Noto Sans CJK** (Japanese, Simplified Chinese, Traditional Chinese, Korean), **Noto Sans Thai**, **Noto Sans Devanagari** and **Noto Sans Arabic** into Bevy 0.19's Parley/Fontique font collection (`FontCx.collection`) as per-script fallbacks ([language pack spec §7](language-pack-spec.md#7-embedded-noto-fallback-faces-l9)). The bundled IBM Plex Sans and Fira Mono faces, and any UI plugin shipped faces, remain primary; Noto resolves only missing codepoints, deterministically even when no OS font is present. Layout stays LTR; RTL UI mirroring is out of scope. The faces' OFL-1.1 texts live beside them under `app/assets/fonts/` and ship in the player archive through `FONT_LICENSES` ([release-certification.md](release-certification.md)).
+- **Bevy's `system_font_discovery` feature stays enabled** as the last-resort fallback: a codepoint neither the bundled faces nor the embedded Noto fallback faces cover resolves to an OS font, best-effort and platform-dependent. *(Amended 2026-11-25: the contents page's Resume mark is the `►` (U+25BA) glyph node in Fira Mono, which the bundle carries, so no interface string depends on a fallback any more; [Default look](#default-look) §4's `▶` is drawn as `►` for that reason. Amended 2026-12-19: the embedded Noto fallback faces cover non-Latin scripts; see the Noto bullet above.)*
 - **Bevy's embedded default font is not the app's look.** Every app string names a bundled face; the `default_font` feature stays on only as Bevy's own safety net.
 
 ### 2. The split
@@ -466,7 +467,7 @@ Two surfaces hold prose and machine text in one node; each renders as `TextSpan`
 - The Settings panel title is SemiBold; its group headers and control values are mono; its row labels are sans.
 - The error screen's intro is sans while its pack path, error lines and quit footer are mono.
 - A headless UI world renders with the embedded faces without a pack asset root; the fonts load and the handles are distinct.
-- No test asserts a system-fallback glyph.
+- A headless test with no system fonts renders CJK (JP/SC/TC/KR), Arabic, Devanagari, Thai and extended Latin glyphs through the embedded Noto fallbacks, while the bundled faces keep precedence and existing Latin renders are unchanged. No test asserts an OS-fallback glyph.
 
 ### Amendments
 
@@ -477,10 +478,11 @@ Amendments to this section are dated and made **in place**, with a note here say
 - **2026-10-14**: the settled banner above now reads **Built** — the faces and the split shipped. No face, split or weight rule changed.
 - **2026-11-14**: §2's Title, Dialogue band and Esc overlay rows and §4's dialogue bullet are superseded by [Default look](#default-look) §6. The faces and weights are unchanged.
 - **2026-12-12**: with the UI plugin build's close-out: faces become per-pack tokens, as [UI plugin spec §14](ui-plugin-spec.md#14-amendments) asks. §1's five embedded faces are the reference plugin's and a plugin may ship its own declared faces, and §5's first rule accepts one ([UI plugin spec §3](ui-plugin-spec.md#3-tokens-r3)). No face, split or weight rule changed.
+- **2026-12-19**: with the language pack spec §7 fallback faces: §1 names the embedded Noto per-script fallback faces and §5's last two rules become the no-system-fonts multi-script rendering and precedence rule. No face, split or weight rule changed.
 
 ### Out of scope for this section
 
-Font-size or legibility controls (a recorded [player-comfort non-goal](runtime-hardening.md#player-comfort)); a per-pack font surface; italics, small caps, or any weight beyond the three sans faces and the two mono faces; glyph-by-glyph fallback behaviour on any given OS; motion (the title is static, [Title](#title) §1); and shipping the license files with packaged binaries (the packaging trajectory's — that work inherits the OFL obligation to carry both license texts alongside the binary).
+Font-size or legibility controls (a recorded [player-comfort non-goal](runtime-hardening.md#player-comfort)); a per-pack font surface; italics, small caps, or any weight beyond the three sans faces and the two mono faces; glyph-by-glyph fallback behaviour on any given OS; motion (the title is static, [Title](#title) §1); and shipping the license files with packaged binaries (the packaging trajectory's — [release-certification.md](release-certification.md) owns the archive's license texts, including the interface and Noto fallback faces).
 
 ---
 
@@ -852,7 +854,7 @@ This section is the one owner of the default look of the play frame, the title a
 - **The quick row** runs along the bottom of the box, 12px mono in the faint tone, in this order: `Save`, `Load`, `Auto A`, `Skip Tab`, `Log`, then `Menu Esc` right-aligned. Each control is clickable, and a click on the row never also advances the line:
   - `Save` and `Load` open the Esc menu at that section, from any parked state where `Esc` opens it.
   - `Auto A` and `Skip Tab` act exactly as `A` and `Tab` do, including where those keys are inert ([Player comfort](runtime-hardening.md#player-comfort) §4, [Text skip](runtime-hardening.md#text-skip)).
-  - `Log` opens the **Backlog**, a new surface that is not yet specified. Until the Backlog is settled and built, the row has no `Log` control and the other controls close over its place. *(2026-11-14: the Backlog is specified in [Backlog](#backlog), not yet built; the control reads `Log L` there, and `L` and a play-frame wheel-up open it too.)*
+  - `Log L` opens the **Backlog** ([Backlog](#backlog) §1): the control reads `Log L`, and `L` and a play-frame wheel-up open it too. *(Amended 2026-12-19: the Backlog is built, so the quick row draws its `Log L` control.)*
   - `Menu Esc` opens the Esc menu as `Esc` does.
 - **The mode indicator is the lit label.** `Auto A` renders in the `FOCUS` tone while auto is on; `Skip Tab` renders in the `FOCUS` tone whenever skip is effective, the held-`Ctrl` force skip included. The exclusivity rule stands: while skip runs, `Auto A` is not lit. This replaces the separate `AUTO`/`SKIP` corner cue.
 - **There is no help line.** The quick row's key labels, the `▼` marker and the numbered choice buttons carry the keys in play; `Space`/`Enter`/left-click, `Ctrl` and `F11` are not shown in play. The README's controls table is unchanged.
@@ -892,10 +894,10 @@ This section is the one owner of the default look of the play frame, the title a
 ```
 
 - **One opaque full-frame page** replaces the overlay's rail, top bar, card grid and dimmed freeze: a `#0d0e12` fill with a 420px left column and a right column, divided by a hairline. The play frame is not drawn behind it. The pause doctrine is unchanged ([Menu overlay](runtime-hardening.md#menu-overlay) §6).
-- **The left column** holds a small mono `CONTENTS` label, then the sections as large SemiBold entries in order (`Save`, `Load`, `Timeline`, `Gallery`, `Settings`; *2026-11-14: [Backlog](#backlog) §4 adds `Backlog` after `Load` when built*), with the current one white and marked with an orange `·` and the others in the faint tone. At the column's foot sit `▶ Resume reading` in the `FOCUS` tone and `Exit to title`. The page replaces the rail, so the pack name and the current scene move into the right column's heading.
+- **The left column** holds a small mono `CONTENTS` label, then the sections as large SemiBold entries in order (`Save`, `Load`, `Backlog`, `Timeline`, `Gallery`, `Settings`), with the current one white and marked with an orange `·` and the others in the faint tone. At the column's foot sit `▶ Resume reading` in the `FOCUS` tone and `Exit to title`. The page replaces the rail, so the pack name and the current scene move into the right column's heading.
 - **Save and Load** show the slots as a ledger in the right column: a heading line (`Save your place — you are in <scene>` or `Return to a page — you are in <scene>`), then one row per slot in `Slot::ALL` order. A row holds the slot label (mono), the scene id or status over the saved-at line, and the action at the row's right, in the `FOCUS` tone or the muted tone when disabled. The ledger shows exactly the fields of [Menu overlay](runtime-hardening.md#menu-overlay) §2 and the actions of §3; the legacy entry becomes a final ledger row, in save mode only, under §4's rules.
 - **Timeline, Gallery and Settings** render their current views in the right column. Their own rails, back controls and Resume give way to the left column. This section does not redesign their interiors.
-- **The walk.** `Tab` cycles the sections exactly as the top bar did (Save → Load → Timeline → Gallery → Settings, and Save → Load inside the sub-views; *2026-11-14: [Backlog](#backlog) §5 inserts Backlog after Load when built*). In Save and Load, `↑`/`↓` walk the ledger rows, the legacy row included, and `1`–`3` focus a manual slot; `←`/`→` do nothing there. `Enter`/`Space` activate, focus wears the `FOCUS` ring, and pointer and keyboard are equal. `Esc` keeps its four moments, so it also resumes from the slots. Settings, Gallery and Timeline keep their own walks above the page's foot. *(Amended 2026-11-26, with #117: the Gallery's and the Timeline's walks now end on the same foot the ledger and Settings have — `↓` past the last card reaches `Resume reading`, then `Exit to title`, `↑` walks back to that card, and a view with no cards reaches the foot on any arrow, so pointer and keyboard are equal in every section. Their own rules above that point stand. The tail belongs to this page: the title's door draws no foot, so a gallery opened from the title keeps the grid's own clamp at its last card.)*
+- **The walk.** `Tab` cycles the sections exactly as the top bar did (Save → Load → Backlog → Timeline → Gallery → Settings, and Save → Load inside the sub-views). In Save and Load, `↑`/`↓` walk the ledger rows, the legacy row included, and `1`–`3` focus a manual slot; `←`/`→` do nothing there. `Enter`/`Space` activate, focus wears the `FOCUS` ring, and pointer and keyboard are equal. `Esc` keeps its four moments, so it also resumes from the slots. Settings, Gallery and Timeline keep their own walks above the page's foot. *(Amended 2026-11-26, with #117: the Gallery's and the Timeline's walks now end on the same foot the ledger and Settings have — `↓` past the last card reaches `Resume reading`, then `Exit to title`, `↑` walks back to that card, and a view with no cards reaches the foot on any arrow, so pointer and keyboard are equal in every section. Their own rules above that point stand. The tail belongs to this page: the title's door draws no foot, so a gallery opened from the title keeps the grid's own clamp at its last card.)*
 - **Exit to title moves** from the Settings view's rail to the contents page's foot, so every section reaches it, with [Title](#title) §5's confirm.
 
 ### 5. Monitor clearance
@@ -917,7 +919,7 @@ The say-line is no longer a mixed string: the tab and the prose are separate nod
 ### 7. Validation rules (the build's test list)
 
 - At 1280×720 the box, tab, prose, `▼` marker and quick row render at §1's geometry; long prose wraps inside the box; narration shows no tab, and its prose draws in the dim tone like every other say-line's.
-- Every quick-row control does exactly what its key does, and a click on the row never advances the line; with the Backlog unbuilt, the row has no `Log` control.
+- Every quick-row control does exactly what its key does, and a click on the row never advances the line; `Log L` opens the Backlog.
 - `Auto A` and `Skip Tab` light and unlight in the same frame as the auto preference and effective skip, held `Ctrl` included, and `Auto A` is unlit while skip runs.
 - At a choice-wait the previous say-line stays in the box, fully revealed and without `▼`; after a load onto a choice-wait the box is empty.
 - The title renders §3's left column and veil over pack art and over the default gradient, and fits in all four title states, including the longest `SlotInfo::Unreadable` reason.
@@ -933,21 +935,21 @@ The say-line is no longer a mixed string: the tab and the prose are separate nod
 
 ### Out of scope for this section
 
-The Backlog itself (a new surface, to be specified in its own section); the interiors of the Settings, Gallery and Timeline views; motion beyond the `▼` and three-dot loops; gamepad support and input rebinding; any `engine/` change; and window sizes below 1280×720. *(2026-11-14: the Backlog is now specified in [Backlog](#backlog).)*
+The Backlog's own contents are [Backlog](#backlog)'s; the interiors of the Settings, Gallery and Timeline views; motion beyond the `▼` and three-dot loops; gamepad support and input rebinding; any `engine/` change; and window sizes below 1280×720.
 
 ---
 
 ## Backlog
 
-Settled 2026-11-14, one requirements review. **Not built.** No prototype was run: the Backlog renders in the right column of [Default look](#default-look) §4's contents page and reuses its tones and faces.
+Settled 2026-11-14, one requirements review. **Built** *(amended 2026-12-19: slice 1 of the language-pack spec)*. No prototype was run: the Backlog renders in the right column of [Default look](#default-look) §4's contents page and reuses its tones and faces.
 
 This section owns the **Backlog**: the scrollback of what passed on screen in the live session — the say-lines shown, the choices picked and the decisions resolved — and the surface the quick row's `Log` control opens ([Default look](#default-look) §1). The contents page, its left column, Resume and `Exit to title` are [Default look](#default-look) §4's; the pause doctrine and Esc's four moments are [Menu overlay](runtime-hardening.md#menu-overlay) §6's; both are inherited, not re-decided here. The Backlog is not the [Read log](runtime-hardening.md#read-log): that file records which lines were ever read, and the Backlog records the order things happened in the live session.
 
 ### 1. What an entry is
 
-- **A say entry** is one say-line park: the speaker and the text of that park's `Wait::Say`, as rendered. A `{var}` line keeps the text it showed on that visit. Speaker `Narrator` stores no name, exactly as the box shows no tab ([Default look](#default-look) §1).
-- **A choice entry** is the display text of the option the player picked, recorded when the pick succeeds. The options not picked are not recorded.
-- **A decision entry** is the line `<npc_id> decided`, recorded when a resolution is applied to the runner: a model answer and the author fallback alike, and a held answer when it lands on resume. The action id, the criterion and whether the fallback answered are never recorded or shown. They are author-internal, and the outcome shows in the say-lines that follow.
+- **A say entry** is one say-line park: its scene id, raw speaker (`None` for `Narrator`), uninterpolated source template and the `{var}` state values the line references at park time, captured as `captured_vars`. A `{var}` line therefore keeps the source keys of the text it showed on that visit. Speaker `Narrator` stores no name, exactly as the box shows no tab ([Default look](#default-look) §1).
+- **A choice entry** is the scene id and authored source text of the option the player picked, recorded when the pick succeeds. The options not picked are not recorded.
+- **A decision entry** is the NPC id, recorded when a resolution is applied to the runner: a model answer and the author fallback alike, and a held answer when it lands on resume. It renders through the copy key `backlog.decided` (`"{npc} decided"`), using the translated NPC name in a translated language. The action id, the criterion and whether the fallback answered are never recorded or shown. They are author-internal, and the outcome shows in the say-lines that follow.
 - **Nothing else is an entry**: no staging command, scene crossing, label jump, end-of-scene marker or Notice.
 
 ### 2. When entries are recorded
@@ -992,7 +994,7 @@ This section owns the **Backlog**: the scrollback of what passed on screen in th
 - **Recording never touches the read log.** It adds no mark, visited scene, dirty flag or flush moment, and the Backlog does not consult the log. Entries carry no read or unread styling.
 - **Browsing writes nothing.** Opening, scrolling, switching sections and closing write no file and read no slot.
 - **Skip and auto need no new rule.** They advance through parks, and those parks record entries under §2. Resuming from the Backlog leaves seen skip off and force skip under its existing release rule ([Text skip](runtime-hardening.md#text-skip) §5); auto's dwell resumes under the pause doctrine.
-- **The engine is unchanged.** `Wait`, `ScriptRunner` and the decision seam already expose everything an entry needs. The history, its cap and its clears are `app/` state, realized by the Backlog's own presentation owner ([ADR 0013](adr/0013-presentation-surface-partition.md)).
+- **The save and script contracts are unchanged.** `Wait`, `SaveFile` and `SAVE_VERSION` do not change; [`ScriptRunner`](language-pack-spec.md#5-live-lookup-saves-and-backlog-l8-g5) exposes the active uninterpolated source say-line and active source choice options by reading the parked line (`pc - 1`) alongside `state()`. The history, its cap and its clears are `app/` state, realized by the Backlog's own presentation owner ([ADR 0013](adr/0013-presentation-surface-partition.md)).
 
 ### 7. Copy and faces
 
@@ -1034,7 +1036,8 @@ This section owns the **Backlog**: the scrollback of what passed on screen in th
 Amendments to this section are dated and made **in place**, with a note here saying what changed. The vocabulary this section introduces, **Backlog**, is in [`GLOSSARY.md`](../GLOSSARY.md#pause--menu).
 
 - **2026-11-14**: the section is new. [Default look](#default-look) §1's `Log` bullet, §4's left column and walk, and its Out of scope line carry dated pointers here. The Backlog adds the `L` key, the play-frame wheel-up and a sixth contents-page section. No save, read-log, settings or engine contract changes.
+- **2026-12-19**: built as slice 1 of the language-pack spec (#360). Entries store source keys with captured `{var}` values; decision entries render through `backlog.decided`; `ScriptRunner` gains the additive source lookup; the UI interface gains `play.log`, `play.quick.log`, `contents.section.backlog` and the Backlog slots/copy keys. `Wait`, `SaveFile` and `SAVE_VERSION` are unchanged.
 
 ### Out of scope for this section
 
-Jumping back or rolling back to an entry; voice or audio replay; keeping the history across launches, in a save slot or in any file; search, filtering, copying text out and read or unread styling; a title door; a layout prototype; gamepad support and input rebinding; any `engine/` change; and window sizes below 1280×720.
+Jumping back or rolling back to an entry; voice or audio replay; keeping the history across launches, in a save slot or in any file; search, filtering, copying text out and read or unread styling; a title door; a layout prototype; gamepad support and input rebinding; any `engine/` change beyond the additive source-key lookup `ScriptRunner` gains; and window sizes below 1280×720.

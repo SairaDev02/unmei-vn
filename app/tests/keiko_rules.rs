@@ -1353,7 +1353,7 @@ fn a_held_key_at_a_load_does_not_act_until_it_is_released() {
 
 const GALLERY_FROM_THE_FOOT_CASE: &str = "keiko 1\nsetting play.text_speed 0\n\nnew-game\nmenu\n\
     expect surface menu\n\
-    press Tab\npress Tab\npress Tab\npress Tab\npress Enter\n\
+    press Tab\npress Tab\npress Tab\npress Tab\npress Tab\npress Enter\n\
     expect surface gallery\n\
     press ArrowDown\npress ArrowDown\n\
     expect control overlay.resume focused\n\
@@ -1651,6 +1651,7 @@ press Tab
 press Tab
 press Tab
 press Tab
+press Tab
 press Enter
                  expect surface settings
 activate overlay.exit-to-title
@@ -1666,6 +1667,7 @@ setting play.text_speed 0
 new-game
 menu
                  press Tab
+press Tab
 press Tab
 press Tab
 press Tab
@@ -1686,6 +1688,7 @@ setting play.text_speed 0
 new-game
 menu
                  press Tab
+press Tab
 press Tab
 press Tab
 press Tab
@@ -1920,6 +1923,7 @@ press Tab
 press Tab
 press Tab
 press Tab
+press Tab
 press Enter
 expect surface settings
 activate overlay.exit-to-title
@@ -1962,6 +1966,7 @@ setting play.text_speed 0
 click title.new-game
 expect surface play
 menu
+press Tab
 press Tab
 press Tab
 press Tab

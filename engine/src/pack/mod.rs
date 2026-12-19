@@ -63,6 +63,7 @@ use std::path::{Path, PathBuf};
 
 use crate::content::{Manifest, Npc, Pack, Scene, StateValue};
 use crate::finding::{rules, sort_findings, Finding, Location};
+use crate::lang;
 use crate::parser::Parser;
 use crate::stage;
 use crate::ui;
@@ -83,6 +84,7 @@ pub struct LoadedPack {
     /// stage plugin's alone: the reference stage draws and the UI plugin is
     /// unaffected (plugin family F3).
     pub stage: stage::StageOutcome,
+    pub lang: lang::LangOutcome,
 }
 
 /// The tagline length the 1280x720 title column fits; past it the loader warns
@@ -94,7 +96,7 @@ const TAGLINE_WARN_LEN: usize = 48;
 /// is trimmed of surrounding ASCII spaces; an empty or space-only value means
 /// the tagline is absent. `{var}` interpolation is deliberately not performed —
 /// the value is returned exactly as authored (minus the surrounding spaces).
-fn normalise_tagline(raw: &str) -> Result<Option<String>, String> {
+pub(crate) fn normalise_tagline(raw: &str) -> Result<Option<String>, String> {
     if let Some(bad) = raw.chars().find(|c| is_line_break(*c)) {
         return Err(format!(
             "tagline must be a single line with no control characters; found {bad:?}"
@@ -205,17 +207,20 @@ pub fn load_pack(root: &Path) -> Result<LoadedPack, Vec<Finding>> {
     if !errors.is_empty() {
         return Err(errors);
     }
+    let pack = Pack {
+        manifest,
+        state,
+        scenes,
+        npcs,
+        root: root.to_path_buf(),
+    };
+    let lang = lang::load(root, Some(&pack));
     Ok(LoadedPack {
-        pack: Pack {
-            manifest,
-            state,
-            scenes,
-            npcs,
-            root: root.to_path_buf(),
-        },
+        pack,
         warnings,
         plugin: ui::load(root),
         stage: stage::load(root),
+        lang,
     })
 }
 
@@ -250,6 +255,14 @@ fn read_manifest(
             return None;
         }
     };
+    if !lang::is_valid_tag(&manifest.language) {
+        errors.push(Finding::new(
+            "pack.ron",
+            Location::File,
+            rules::PACK_MANIFEST,
+            lang::invalid_tag_message(&manifest.language),
+        ));
+    }
     // Normalise the optional tagline before validation: the raw value is
     // checked for control characters first, then trimmed.
     if let Some(raw) = manifest.tagline.take() {

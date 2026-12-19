@@ -19,6 +19,13 @@ fn demo_pack() -> PathBuf {
         .expect("the demo pack exists")
 }
 
+fn showcase_pack() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../examples/language-pack-showcase")
+        .canonicalize()
+        .expect("the showcase pack exists")
+}
+
 /// A fixture pack that breaks one family of rules, shared with the check gate.
 fn fixture_pack(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -1474,4 +1481,174 @@ fn a_pack_whose_author_profile_is_invalid_still_previews() {
         !text.contains("author."),
         "a preview never reads the profile: {text}"
     );
+}
+
+/// Language-pack spec §10 and §14 rule 12: `--lang` names a language pack the
+/// loaded pack offers, and an invalid, absent or failed tag is one
+/// `keiko.case.reference` diagnostic with exit 1 and no frame.
+#[test]
+fn preview_language_rejects_invalid_absent_and_failed_tags() {
+    let dir = tempfile::tempdir().expect("a temp dir");
+    let out = dir.path().join("out");
+    let out_arg = out.to_str().expect("a folder path");
+    let showcase = showcase_pack();
+    let pack = showcase.to_str().expect("a pack path");
+
+    for (tag, needle) in [
+        ("EN_us", "is not a language tag"),
+        ("fr", "no `lang/fr/` language pack"),
+    ] {
+        let output = run(&[
+            pack,
+            "--preview",
+            out_arg,
+            "--lang",
+            tag,
+            "--at",
+            "arrival:3",
+        ]);
+        assert_eq!(
+            output.status.code(),
+            Some(1),
+            "{tag}: stdout:\n{}\nstderr:\n{}",
+            stdout(&output),
+            stderr(&output)
+        );
+        assert!(
+            stdout(&output).contains(needle),
+            "{tag}: the diagnostic names the reason: {}",
+            stdout(&output)
+        );
+        assert!(!out.exists(), "{tag}: no frame folder is created");
+    }
+
+    let broken = dir.path().join("showcase");
+    copy_dir(&showcase, &broken);
+    let failed = broken.join("lang/xx");
+    std::fs::create_dir_all(&failed).expect("a language folder");
+    std::fs::write(
+        failed.join("lang.ron"),
+        "(format_version: 99, name: \"Broken\")",
+    )
+    .expect("a broken language pack");
+    let output = run(&[
+        broken.to_str().expect("a pack path"),
+        "--preview",
+        out_arg,
+        "--lang",
+        "xx",
+        "--at",
+        "arrival:3",
+    ]);
+    assert_eq!(
+        output.status.code(),
+        Some(1),
+        "stdout:\n{}\nstderr:\n{}",
+        stdout(&output),
+        stderr(&output)
+    );
+    let text = stdout(&output);
+    assert!(text.contains("failed validation"), "{text}");
+    assert!(text.contains("format_version is 99"), "{text}");
+    assert!(!out.exists(), "a failed tag writes no frame");
+}
+
+/// Language-pack spec §14 rule 11: `--preview --lang ja` renders the showcase
+/// pack's CJK text headlessly, deterministically and differently from the
+/// source language; the partial Spanish language renders its translated line
+/// too.
+#[test]
+fn preview_language_renders_cjk_and_latin_deterministically_headlessly() {
+    let dir = tempfile::tempdir().expect("a temp dir");
+    let showcase = showcase_pack();
+    let pack = showcase.to_str().expect("a pack path");
+    let frame = "at-arrival-3.png";
+
+    let mut outputs = Vec::new();
+    for name in ["ja-1", "ja-2", "source", "es"] {
+        let out = dir.path().join(name);
+        let mut args = vec![
+            pack,
+            "--preview",
+            out.to_str().expect("a folder path"),
+            "--at",
+            "arrival:3",
+        ];
+        match name {
+            "ja-1" | "ja-2" => args.extend(["--lang", "ja"]),
+            "es" => args.extend(["--lang", "es"]),
+            _ => {}
+        }
+        let output = run(&args);
+        assert_eq!(
+            output.status.code(),
+            Some(0),
+            "{name}: stdout:\n{}\nstderr:\n{}",
+            stdout(&output),
+            stderr(&output)
+        );
+        assert_eq!(written(&out), [frame], "{name}");
+        assert_eq!(size(&out.join(frame)), (1280, 720), "{name}");
+        outputs.push(out);
+    }
+    assert_same_frames("preview_language_cjk", &outputs[0], &outputs[1], &[frame]);
+    for (name, out) in [("ja", &outputs[0]), ("es", &outputs[3])] {
+        let source = std::fs::read(outputs[2].join(frame)).expect("the source frame");
+        let translated = std::fs::read(out.join(frame)).expect("the translated frame");
+        let difference = pixel_difference(&source, &translated)
+            .unwrap_or_else(|error| panic!("{name}: the frames decode: {error}"));
+        assert!(
+            difference.differing > 200,
+            "{name}: the rendered text changes the frame: {}",
+            difference.describe()
+        );
+    }
+}
+
+/// Language-pack spec §14 rules 11 and 12: the showcase pack renders cleanly
+/// under `--preview --lang ja` across every reachable §9.2 fixture state, with
+/// its two unreachable states reported as the only warnings.
+#[test]
+fn the_showcase_pack_previews_every_reachable_state_in_cjk() {
+    let dir = tempfile::tempdir().expect("a temp dir");
+    let out = dir.path().join("out");
+    let output = run(&[
+        showcase_pack().to_str().expect("a pack path"),
+        "--preview",
+        out.to_str().expect("a folder path"),
+        "--lang",
+        "ja",
+        "--format",
+        "json",
+    ]);
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "stdout:\n{}\nstderr:\n{}",
+        stdout(&output),
+        stderr(&output)
+    );
+    let states: Vec<&str> = SLATE_STATES
+        .iter()
+        .copied()
+        .filter(|name| !["legacy-picker.png", "still.png"].contains(name))
+        .collect();
+    assert_eq!(written(&out), expected(&states));
+    for name in states {
+        assert_eq!(size(&out.join(name)), (1280, 720), "{name}");
+    }
+    let document: serde_json::Value =
+        serde_json::from_str(&stdout(&output)).expect("one JSON document");
+    let warnings: Vec<&str> = document["findings"]
+        .as_array()
+        .expect("findings")
+        .iter()
+        .filter(|finding| finding["rule"] == "preview.state.unreachable")
+        .filter_map(|finding| finding["message"].as_str())
+        .collect();
+    assert_eq!(warnings.len(), 2, "{warnings:?}");
+    assert!(warnings
+        .iter()
+        .any(|text| text.starts_with("legacy-picker: ")));
+    assert!(warnings.iter().any(|text| text.starts_with("still: ")));
 }

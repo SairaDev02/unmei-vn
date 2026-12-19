@@ -1,0 +1,18 @@
+(
+    format_version: 1,
+    name: "日本語",
+    pack_name: "雨の門",
+    tagline: "小さな多言語ショーケース",
+    speakers: {
+        "ace": "エース",
+    },
+    values: {
+        "mood": {
+            "cold": "冷たい",
+        },
+    },
+    copy: {
+        "play.deciding": "{npc}は考えている…",
+        "backlog.decided": "{npc}が決めた",
+    },
+)

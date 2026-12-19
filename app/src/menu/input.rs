@@ -11,6 +11,7 @@ use bevy::text::EditableText;
 use crate::core::{DecisionChannel, KeyCheckChannel, PendingKeyCheck};
 use crate::credentials::{ClipboardPort, CopyPathLabel, CredentialsState, KeyField};
 use crate::interface::{InterfaceEvent, InterfaceFrame};
+use crate::language::PackLanguages;
 use crate::session::SessionInput;
 use crate::settings::SettingsState;
 use crate::RuntimeConfig;
@@ -68,6 +69,7 @@ pub(crate) fn menu_input(
     mut exit: MessageWriter<AppExit>,
     mut interface: MessageWriter<InterfaceEvent>,
     mut frame: ResMut<InterfaceFrame>,
+    languages: Option<Res<PackLanguages>>,
     mut key: KeyRowInput,
 ) {
     let was_open = menu.open;
@@ -94,6 +96,14 @@ pub(crate) fn menu_input(
     let mut clicked = None;
     for (interaction, action) in &mut interactions {
         if *interaction == Interaction::Pressed {
+            if menu.confirm.is_some()
+                && !matches!(
+                    action,
+                    MenuAction::ConfirmAccept | MenuAction::ConfirmCancel
+                )
+            {
+                continue;
+            }
             clicked = Some(*action);
         }
     }
@@ -200,17 +210,31 @@ pub(crate) fn menu_input(
             picker.target = target;
         }
         menu.focus = focus;
-    } else if let Some(track) = (menu.view == MenuView::Settings
+    } else if menu.view == MenuView::Settings
         && menu.confirm.is_none()
         && menu.picker.is_none()
-        && !menu.key_editing)
-        .then(|| focus_track(menu.focus))
-        .flatten()
+        && !menu.key_editing
     {
-        if keys.just_pressed(KeyCode::ArrowLeft) {
-            track.step(&mut settings, -1);
-        } else if keys.just_pressed(KeyCode::ArrowRight) {
-            track.step(&mut settings, 1);
+        if menu.focus == MenuFocus::Language {
+            let steps = if keys.just_pressed(KeyCode::ArrowLeft) {
+                -1
+            } else if keys.just_pressed(KeyCode::ArrowRight) {
+                1
+            } else {
+                0
+            };
+            if steps != 0 {
+                if let Some(languages) = languages.as_deref() {
+                    let next = languages.catalog.cycled(settings.language(), steps);
+                    settings.set_language(next);
+                }
+            }
+        } else if let Some(track) = focus_track(menu.focus) {
+            if keys.just_pressed(KeyCode::ArrowLeft) {
+                track.step(&mut settings, -1);
+            } else if keys.just_pressed(KeyCode::ArrowRight) {
+                track.step(&mut settings, 1);
+            }
         }
     }
     if let (None, Some(picker)) = (menu.confirm, menu.picker) {
@@ -238,6 +262,9 @@ pub(crate) fn menu_input(
             // still's own `←`/`→`/`↑`/`↓`, `Esc` and a click act
             // (`docs/title-and-menu.md` § Gallery `### Behavior` §5).
             if menu.view == MenuView::Gallery && menu.gallery_still {
+                return None;
+            }
+            if menu.view == MenuView::Backlog && menu.confirm.is_none() {
                 return None;
             }
             let enter = keys.just_pressed(KeyCode::Enter);

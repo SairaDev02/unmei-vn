@@ -28,6 +28,7 @@ pub(super) struct Confirm<'a> {
     kind: menu::ConfirmKind,
     credentials: Option<&'a CredentialsState>,
     runtime: &'a Runtime,
+    look: &'a UiLook,
 }
 
 impl Bind for Confirm<'_> {
@@ -58,6 +59,10 @@ impl Bind for Confirm<'_> {
 }
 
 impl Confirm<'_> {
+    fn copy(&self, id: &str) -> String {
+        self.look.copy(id).to_string()
+    }
+
     /// What the confirm asks: the kind's question line, with the scene a
     /// Timeline jump names.
     fn question(&self) -> Words {
@@ -74,7 +79,8 @@ impl Confirm<'_> {
     fn detail(&self) -> Words {
         match self.kind {
             menu::ConfirmKind::Overwrite(slot) | menu::ConfirmKind::Load(slot) => {
-                Words::with(prompt(self.kind), &[("slot", menu::slot_label(slot))])
+                let slot = menu::slot_label_in(slot, &|id| self.copy(id));
+                Words::with(prompt(self.kind), &[("slot", &slot)])
             }
             menu::ConfirmKind::ClearKey => {
                 Words::with("confirm.clear-key.prompt", &[("path", &self.key_path())])
@@ -90,7 +96,7 @@ impl Confirm<'_> {
         self.credentials
             .and_then(|state| state.path.as_deref())
             .map(|path| path.display().to_string())
-            .unwrap_or_else(|| unmei_engine::copy::text("confirm.clear-key.none").to_string())
+            .unwrap_or_else(|| self.copy("confirm.clear-key.none"))
     }
 
     /// The scene a Timeline jump would land on.
@@ -162,6 +168,7 @@ pub(in crate::presentation) fn confirm_dialog(
         kind: confirm,
         credentials,
         runtime,
+        look,
     };
     let surface = Surface {
         look,

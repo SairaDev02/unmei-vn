@@ -27,6 +27,8 @@ pub struct PreviewRequest {
     pub state: Vec<(String, StateValue)>,
     /// The 1-based option to take at each successive choice.
     pub picks: Vec<usize>,
+    /// The language tag to render, or `None` for the pack's source language.
+    pub language: Option<String>,
 }
 
 /// Which of a scene's parks the request frames (spec §9.1).
@@ -72,6 +74,7 @@ pub fn plan(
     stage_backgrounds: &[String],
     request: &PreviewRequest,
     stage_positions: bool,
+    catalog: &crate::language::LanguageCatalog,
 ) -> Result<Plan, Finding> {
     if request.scene.is_none() && request.at.is_none() {
         return Ok(Plan::Slate(crate::states::slate(
@@ -82,6 +85,8 @@ pub fn plan(
                 speakers: speakers.to_vec(),
                 stage_backgrounds: stage_backgrounds.to_vec(),
                 stage_positions,
+                language: request.language.clone(),
+                catalog: Some(std::sync::Arc::new(catalog.clone())),
             },
         )));
     }
@@ -106,6 +111,9 @@ pub fn build_case(pack: &Pack, request: &PreviewRequest) -> Result<Case, Finding
     let walk = walk(pack, &scene, parks, request)?;
 
     let mut text = String::from("keiko 1\n");
+    if let Some(tag) = &request.language {
+        text.push_str(&format!("setting language {tag}\n"));
+    }
     for point in &walk.holds {
         text.push_str(&format!("fault decision-hold {point}\n"));
     }

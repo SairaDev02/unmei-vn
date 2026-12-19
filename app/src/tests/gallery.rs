@@ -120,6 +120,8 @@ fn tab_cycles_the_sections_and_narrows_inside_the_sub_views() {
     press_and_update(&mut app, KeyCode::Tab);
     assert_eq!(menu(&app).focus, MenuFocus::LoadTab);
     press_and_update(&mut app, KeyCode::Tab);
+    assert_eq!(menu(&app).focus, MenuFocus::BacklogButton);
+    press_and_update(&mut app, KeyCode::Tab);
     assert_eq!(menu(&app).focus, MenuFocus::TimelineButton);
     press_and_update(&mut app, KeyCode::Tab);
     assert_eq!(menu(&app).focus, MenuFocus::GalleryButton);
@@ -207,6 +209,7 @@ fn the_section_entries_stand_in_every_section() {
             [
                 MenuAction::SetMode(MenuMode::Save),
                 MenuAction::SetMode(MenuMode::Load),
+                MenuAction::OpenBacklog,
                 MenuAction::OpenTimeline,
                 MenuAction::OpenGallery,
                 MenuAction::OpenSettings,
@@ -222,7 +225,7 @@ fn the_section_entries_stand_in_every_section() {
                     .is_some_and(|node| node.display != Display::None)
         })
         .count();
-    assert_eq!(entries, 5, "the page's five section entries and no other");
+    assert_eq!(entries, 6, "the page's six section entries and no other");
 }
 
 /// The Gallery entry draws the spec's copy verbatim in the section column's face:

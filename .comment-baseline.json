@@ -11,7 +11,7 @@
   ".github/workflows/mood-previews.yml": "56a12cb5 bef4908f bf672c8c c45a6446 f80b03c4",
   ".github/workflows/publish.yml": "017c43c9 084a2598 103419d1 166c31e0 169fc36b 24ebd28b 30438a3a 30ed3fce 334359b9 334359b9 3510fb53 352d5197 3a704067 40c0fc98 429ad4d6 4bc33047 4e61b2d0 580e54d0 5e892538 5ea6e8e3 6129efbd 6349ba4a 64824eed 731817f5 7b1032c8 8b12da61 90d3ada6 948a3534 9a3b9e35 a323f837 a54c60cd ad2712ad b17d3c31 b2e22965 b39155e6 b98d405e bb5d8b32 be2f4a70 c40ec26a cca5866c d449b790 d6f788c2 da67de5e db794ea5 e4d9a4de e5bb3a4a f2f38fec fdc18cad",
   "Cargo.toml": "080e8781 83d4de52 83dee79d 85bec6cf 8bfed9bd aa516630 ac7e4a58 c6916c9a da963eed dee94cef fba62f0b",
-  "app/Cargo.toml": "0085300c 1c65ea58 2c396d44 2f3810d9 325ab68c 39ba2b84 4654d06b 52a63b05 6cc73de6 6cd8622a 7438ad9a 7b27c8ba 8020eb3d 9044335f 9fb18ee9 9fc8fb3a a2951cbb a40c9fc8 b4d606e8 c8324b9e d2628554 d60cf4fe dbdaa6e6 f0d84445",
+  "app/Cargo.toml": "0085300c 06aaf3cd 13ed405e 2c396d44 39ba2b84 4654d06b 52a63b05 6cc73de6 6cd8622a 7438ad9a 7b27c8ba 8020eb3d 9044335f 9fb18ee9 a2951cbb a40c9fc8 b4d606e8 c8324b9e d2628554 d60cf4fe dbdaa6e6 f0d84445",
   "app/examples/monitor_acceptance/anchor.rs": "10fac1ae 2e53f43d 397db7a0 ed26fbed",
   "app/examples/monitor_acceptance/checks.rs": "81fe50bc",
   "app/examples/monitor_acceptance/fixture.rs": "083ac339 0ea4ed57 15c943ff 17a0c24b 2fb1dd40 361ecf32 39518210 494a8e59 5589e53f 621dde82 727a73ea 7387f516 9e203494 9efa9643 a5ac0fc4 a76f5431 ac7fa951 b3e38a1e b6fadacd d4f96a2f dc872c41 de9f61b8 e63ffb6b",

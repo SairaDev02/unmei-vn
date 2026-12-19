@@ -27,6 +27,7 @@
 mod caps;
 mod lint;
 mod profile;
+mod translations;
 mod voices;
 
 use std::collections::BTreeMap;
@@ -37,8 +38,8 @@ use crate::finding::{rules, sort_findings, Finding, Severity};
 use crate::plugin_folder::{FileCaps, Folder, Rules};
 
 pub use self::caps::{
-    MAX_FILES, MAX_FILE_BYTES, MAX_LIST_ENTRIES, MAX_RULES, MAX_SAMPLES, MAX_TOTAL_BYTES,
-    MAX_VOICES,
+    MAX_FILES, MAX_FILE_BYTES, MAX_GLOSSARY_ENTRIES, MAX_LIST_ENTRIES, MAX_RULES, MAX_SAMPLES,
+    MAX_TOTAL_BYTES, MAX_TRANSLATIONS, MAX_TRANSLATION_RULES, MAX_VOICES,
 };
 pub use self::lint::{Break, Linter, MAX_MESSAGE_CHARS, MAX_REGEX_BYTES, MAX_REGEX_CHARS};
 pub use self::profile::{Rule, FORMAT_VERSION};
@@ -88,8 +89,33 @@ pub struct AuthorProfile {
     pub voices: BTreeMap<String, Voice>,
     /// Every lint rule, in the order the profile lists them.
     pub rules: Vec<Rule>,
+    /// Per-language translation guidance, glossaries and lint rules, by tag.
+    pub translations: BTreeMap<String, TranslationProfile>,
     /// The same rules compiled for the lint, validated when the profile loaded.
     validated: Vec<lint::ValidatedRule>,
+}
+
+/// One translation entry's resolved guidance, glossary and rules
+/// (language-pack spec §11).
+#[derive(Clone, Debug, PartialEq)]
+pub struct TranslationProfile {
+    /// The resolved guidance, when the entry gives `file` or `text`.
+    pub guidance: Option<TranslationGuidance>,
+    /// Source term to target term.
+    pub glossary: BTreeMap<String, String>,
+    /// The lint rules, in the order the profile lists them.
+    pub rules: Vec<Rule>,
+    /// The same rules compiled for the lint, validated when the profile loaded.
+    validated: Vec<lint::ValidatedRule>,
+}
+
+/// A translation entry's resolved guidance text and the file it came from.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TranslationGuidance {
+    /// The pack-relative file the profile named, or `None` for inline text.
+    pub file: Option<String>,
+    /// The guidance text a translation command sends.
+    pub text: String,
 }
 
 /// What a pack's `author/` folder gives its author commands and the check
@@ -129,6 +155,12 @@ impl ProfileOutcome {
     }
 }
 
+fn has_error(findings: &[Finding]) -> bool {
+    findings
+        .iter()
+        .any(|finding| finding.severity == Severity::Error)
+}
+
 /// Read the profile in `pack_root`'s `author/` folder (spec §1, §4).
 ///
 /// `pack` is what the profile needs from the pack: §2's speaker match for a
@@ -152,7 +184,7 @@ pub fn load_from(source: &dyn Source, pack: Option<&Pack>) -> ProfileOutcome {
     // is opened, and a source still holding one that leaves the folder stops
     // here.
     let findings = FOLDER.check_paths(source);
-    if !findings.is_empty() {
+    if has_error(&findings) {
         return ProfileOutcome::failed(findings);
     }
 
@@ -160,20 +192,20 @@ pub fn load_from(source: &dyn Source, pack: Option<&Pack>) -> ProfileOutcome {
     caps::check_files(source, &mut findings);
     // The passes after this one open files, and a folder over a cap is exactly
     // what the caps say not to open.
-    if !findings.is_empty() {
+    if has_error(&findings) {
         return ProfileOutcome::failed(findings);
     }
 
     let Some(profile) = profile::check(source, &mut findings) else {
         return ProfileOutcome::failed(findings);
     };
-    if !findings.is_empty() {
+    if has_error(&findings) {
         return ProfileOutcome::failed(findings);
     }
 
     let file = source.display(profile::FILE);
     caps::check_profile(&profile, &file, &mut findings);
-    if !findings.is_empty() {
+    if has_error(&findings) {
         return ProfileOutcome::failed(findings);
     }
 
@@ -187,7 +219,7 @@ pub fn load_from(source: &dyn Source, pack: Option<&Pack>) -> ProfileOutcome {
             })
         }
     };
-    if !findings.is_empty() {
+    if has_error(&findings) {
         return ProfileOutcome::failed(findings);
     }
 
@@ -196,15 +228,42 @@ pub fn load_from(source: &dyn Source, pack: Option<&Pack>) -> ProfileOutcome {
     let mut voice_findings = Vec::new();
     let voices = voices::resolve(&profile, source, cast.as_ref(), &mut voice_findings);
     findings.append(&mut voice_findings);
-    let (Some(validated), Some(voices)) = (validated, voices) else {
+    let translations = translations::resolve(&profile, source, &mut findings);
+    let (Some(validated), Some(voices), Some(translations)) = (validated, voices, translations)
+    else {
         return ProfileOutcome::failed(findings);
     };
+    let lint::ValidatedRules {
+        source: validated,
+        translations: mut translation_rules,
+    } = validated;
+    let translations = translations
+        .into_iter()
+        .map(|(tag, mut translation)| {
+            translation.validated = translation_rules.remove(&tag).unwrap_or_default();
+            (tag, translation)
+        })
+        .collect();
     ProfileOutcome::Loaded(AuthorProfile {
         style_guide,
         voices,
         rules: profile.rules,
+        translations,
         validated,
     })
+}
+
+/// The lint findings a loaded set of languages gives a loaded profile: every
+/// say-line of every valid `lang/<tag>/scenes/*.ron` is linted by the rules of
+/// its `translations.<tag>` entry in check (language-pack spec §11, §14 rule
+/// 13). A break is a warning on the translation scene file and key, and never
+/// fails the pack.
+pub fn translation_findings(
+    profile: &AuthorProfile,
+    pack: &Pack,
+    languages: &crate::lang::LangOutcome,
+) -> Vec<Finding> {
+    lint::translation_findings(profile, pack, languages)
 }
 
 /// Every finding a loaded pack gives a loaded profile (spec §2, §3, §6): a voice

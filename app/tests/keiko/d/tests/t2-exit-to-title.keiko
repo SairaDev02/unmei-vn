@@ -15,6 +15,7 @@ press Tab
 press Tab
 press Tab
 press Tab
+press Tab
 press Enter
 expect surface settings
 expect control overlay.exit-to-title label "Exit to title"

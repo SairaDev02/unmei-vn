@@ -103,7 +103,10 @@ impl MenuAction {
         match self {
             MenuAction::Resume => None,
             MenuAction::BackToSlots | MenuAction::GalleryBack | MenuAction::TimelineBack => None,
-            MenuAction::QuickSave | MenuAction::QuickLoad | MenuAction::QuickMenu => None,
+            MenuAction::QuickSave
+            | MenuAction::QuickLoad
+            | MenuAction::QuickMenu
+            | MenuAction::QuickLog => None,
             MenuAction::Choice(_) => None,
             _ => Some(InterfaceEvent::ControlPress),
         }
@@ -167,7 +170,7 @@ impl Surface {
             MenuView::Settings => self.settings_origin,
             MenuView::Gallery => self.gallery_origin,
             MenuView::Timeline => return Some(MenuView::Slots),
-            MenuView::Title | MenuView::Slots => return None,
+            MenuView::Title | MenuView::Slots | MenuView::Backlog => return None,
         };
         Some(match origin {
             MenuOrigin::Slots => MenuView::Slots,

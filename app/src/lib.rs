@@ -28,6 +28,7 @@ use unmei_engine::save::StagingState;
 use unmei_engine::{DecisionResolver, ScriptRunner};
 
 // Named `core`; note this shadows the `core` crate within this crate.
+pub mod backlog;
 pub mod check;
 pub mod composition;
 mod core;
@@ -38,6 +39,7 @@ pub mod failure;
 mod input;
 mod interface;
 pub mod keiko;
+pub mod language;
 pub mod launch;
 pub mod layout;
 pub mod menu;

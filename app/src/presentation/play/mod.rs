@@ -46,7 +46,7 @@ pub(crate) use interface::play_interface_sound;
 pub(crate) use interface::SoundRequest;
 pub(crate) use interface::{InterfaceSoundRequests, InterfaceVoices};
 pub(crate) use loops::{sync_ambient_loops, sync_idle_loops, AmbientOverlay, IdlePlayback};
-pub(crate) use reveal::{line_speed, TextReveal};
+pub(crate) use reveal::{displayed_say, line_speed, TextReveal};
 pub(crate) use sounds::{resolve_interface_sounds, InterfaceSounds};
 pub(crate) use state::{request_replay, AppliedAudio, AppliedUi, AppliedVisuals, AppliedVolume};
 pub(crate) use state::{BackgroundCue, Bgm, ChoiceButton, Sfx, StagePositionsPreview};

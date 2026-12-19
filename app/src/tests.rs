@@ -56,18 +56,21 @@ pub(crate) use support::{
 };
 
 mod asset_root;
+mod backlog;
 mod choice_focus;
 mod comfort;
 mod contents_page;
 mod decisions;
 mod failed_look;
 mod failure_posture;
+mod fallback_fonts;
 mod gallery;
 mod gallery_tree;
 mod input_ownership;
 mod interface_events;
 mod interface_sounds;
 mod key_row;
+mod language;
 mod legacy_picker_tree;
 mod monitor_drawer;
 mod monitor_reading;

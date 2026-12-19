@@ -1,0 +1,13 @@
+(
+    say: {
+        ("Narrator", "Rain drums on the station roof."): "雨が駅の屋根を打っている。",
+        ("Ace", "You kept the ticket, didn't you?"): "切符を取っておいたんだね？",
+        ("Narrator", "The evening feels {mood}."): "夜は{mood}。",
+        ("Ace", "Good. Then the gate is open."): "よし。それなら門は開いている。",
+        ("Ace", "...I see."): "…そう。",
+    },
+    choices: {
+        "Show the ticket": "切符を見せる",
+        "Say nothing": "何も言わない",
+    },
+)

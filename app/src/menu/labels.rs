@@ -69,6 +69,11 @@ pub const TIMELINE_LEGEND: &str = copy::text("timeline.legend");
 /// § Timeline §3).
 pub const TIMELINE_CONFIRM_DETAIL: &str = copy::text("confirm.timeline-jump.detail");
 
+/// The Backlog's empty-history line (`docs/title-and-menu.md` § Backlog §5).
+pub const BACKLOG_EMPTY: &str = copy::text("backlog.empty");
+/// The Backlog's walk legend.
+pub const BACKLOG_LEGEND: &str = copy::text("backlog.legend");
+
 /// The Settings view's controls, top to bottom. The keyboard walks this order
 /// with `↑`/`↓`; the card grid's `←`/`→` focus rule deliberately does not apply
 /// here. The door-aware back control is a click/`Esc` affordance and is **not**
@@ -90,6 +95,36 @@ pub const SETTINGS_ORDER: [MenuFocus; 14] = [
     MenuFocus::CopyKeyPath,
     MenuFocus::ClearKey,
 ];
+
+/// The Settings walk when the pack has translations: the same order with the
+/// Language control between Text speed and Auto.
+pub const SETTINGS_ORDER_WITH_LANGUAGE: [MenuFocus; 15] = [
+    MenuFocus::AudioMaster,
+    MenuFocus::AudioMusic,
+    MenuFocus::AudioSfx,
+    MenuFocus::AudioMute,
+    MenuFocus::VoiceBlips,
+    MenuFocus::AudioReset,
+    MenuFocus::TextSpeed,
+    MenuFocus::Language,
+    MenuFocus::PlayAuto,
+    MenuFocus::PlayFullscreen,
+    MenuFocus::ReduceMotion,
+    MenuFocus::PlayReset,
+    MenuFocus::KeyRow,
+    MenuFocus::CopyKeyPath,
+    MenuFocus::ClearKey,
+];
+
+/// The Settings walk order for a pack, with the Language row omitted on a
+/// single-language pack.
+pub fn settings_order(language_available: bool) -> &'static [MenuFocus] {
+    if language_available {
+        &SETTINGS_ORDER_WITH_LANGUAGE
+    } else {
+        &SETTINGS_ORDER
+    }
+}
 
 /// The track a focus points at — an audio slider or the stepped Text-speed
 /// control — or `None` for a row that is not a track.

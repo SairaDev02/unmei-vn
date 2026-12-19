@@ -100,6 +100,18 @@ pub const STAGE_TRANSITION_UNKNOWN: &str = "stage.transition.unknown";
 pub const STAGE_FX_UNKNOWN: &str = "stage.fx.unknown";
 pub const STAGE_FX_TARGET: &str = "stage.fx.target";
 
+pub const LANG_FILE_READ: &str = "lang.file.read";
+pub const LANG_PARSE: &str = "lang.parse";
+pub const LANG_VERSION: &str = "lang.version";
+pub const LANG_PATH_ESCAPE: &str = "lang.path.escape";
+pub const LANG_CAP: &str = "lang.cap";
+pub const LANG_TAG_INVALID: &str = "lang.tag.invalid";
+pub const LANG_TAG_DUPLICATE_SOURCE: &str = "lang.tag.duplicate-source";
+pub const LANG_COPY_UNKNOWN: &str = "lang.copy.unknown";
+pub const LANG_PLACEHOLDER: &str = "lang.placeholder";
+pub const LANG_PARTIAL: &str = "lang.partial";
+pub const LANG_STALE: &str = "lang.stale";
+
 /// The finding rule a failure row the pack causes is filed under.
 pub fn log_row(row: u32) -> String {
     format!("keiko.log.row-{row}")

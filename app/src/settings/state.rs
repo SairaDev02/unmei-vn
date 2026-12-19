@@ -84,6 +84,20 @@ impl SettingsState {
         self.settings.play.reduce_motion
     }
 
+    /// The stored language tag, `None` for the pack's source language.
+    pub fn language(&self) -> Option<&str> {
+        self.settings.play.language.as_deref()
+    }
+
+    /// Store a language choice and mark the settings dirty. `None` selects
+    /// the pack's source language.
+    pub fn set_language(&mut self, tag: Option<String>) {
+        if self.settings.play.language != tag {
+            self.settings.play.language = tag;
+            self.dirty = true;
+        }
+    }
+
     /// The reveal pace in effect: the player's own choice, else the plugin's
     /// suggestion, else Instant.
     pub fn text_speed(&self) -> f32 {

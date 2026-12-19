@@ -12,7 +12,7 @@ keywords:
 ---
 # Language packs: build-ready spec
 
-**Status (2026-12-19).** **Specified, not built.** This page turns the accepted [plugin family requirements](plugin-family.md#2-language-packs) L1–L11 and the deferred translation guidance from [A2](plugin-family.md#6-authoring-profile) into a build-ready spec. The decisions marked *decided 2026-12-19* come from the maintainer's requirements review on [issue #13](https://github.com/SairaDev02/unmei-vn/issues/13).
+**Status (2026-12-19).** **Built** on the integration branch `spec/358-language-packs`: the `lang/` format and its static rules, built-in copy, Backlog source keys, Settings Language control, live switching, embedded Noto fallback faces, cross-language layout checks, `--preview --lang`, authoring-profile translations and `unmei author translate` ship across the branch's slices. *(Amended 2026-12-19, with the language-pack build.)* This page turns the accepted [plugin family requirements](plugin-family.md#2-language-packs) L1–L11 and the deferred translation guidance from [A2](plugin-family.md#6-authoring-profile) into a build-ready spec. The decisions marked *decided 2026-12-19* come from the maintainer's requirements review on [issue #13](https://github.com/SairaDev02/unmei-vn/issues/13).
 
 **What this spec covers.** A new plugin kind, the **language pack**: one `lang/<tag>/` folder per translation beside `pack.ron`, read by the player and the author CLI. With no `lang/` folder, a pack behaves exactly as today, and no Language control appears in Settings.
 

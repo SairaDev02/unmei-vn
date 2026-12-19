@@ -9,7 +9,7 @@ use super::super::assets::{audio_asset_path, AssetWatch};
 use super::super::stage::{StageImages, StageMaterial, StageQuad};
 use super::backgrounds;
 use super::blips::{self, BlipClock};
-use super::reveal::{line_speed, TextReveal};
+use super::reveal::{displayed_say, line_speed, TextReveal};
 use super::staging::{apply_sprite_focus, remove_material, StageDraw};
 use super::state::{
     AppliedAudio, AppliedVisuals, AppliedVolume, BackgroundCue, Bgm, NpcSprite, Sfx,
@@ -339,16 +339,25 @@ pub(crate) fn advance_reveal(
         return;
     };
     let speed = line_speed(settings.as_deref(), look.as_deref(), &runtime, Some(&wait));
+    let rendered = displayed_say(look.as_deref(), &runtime);
+    let display_text = rendered
+        .as_ref()
+        .map(|rendered| rendered.prose.clone())
+        .unwrap_or_else(|| match &wait {
+            unmei_engine::runner::Wait::Say { text, .. } => text.clone(),
+            _ => String::new(),
+        });
+    let total = display_text.chars().count();
     let revealing = reveal.is_revealing(&wait, speed);
-    let before = reveal.chars_shown(speed);
+    let before = reveal.chars_shown_for(speed, total);
     reveal.advance(delta, &wait, speed);
     if !revealing {
         return;
     }
     let blip = reveal_blip(
         &wait,
-        before,
-        reveal.chars_shown(speed),
+        &display_text,
+        before..reveal.chars_shown_for(speed, total),
         skip.as_deref(),
         settings.as_deref(),
         look.as_deref(),
@@ -367,20 +376,20 @@ pub(crate) fn advance_reveal(
 /// of the newly revealed characters is not whitespace or Unicode punctuation.
 fn reveal_blip(
     wait: &unmei_engine::runner::Wait,
-    before: usize,
-    after: usize,
+    display_text: &str,
+    revealed: std::ops::Range<usize>,
     skip: Option<&SkipState>,
     settings: Option<&SettingsState>,
     look: Option<&UiLook>,
     runtime: &Runtime,
 ) -> Option<String> {
-    if after <= before
+    if revealed.is_empty()
         || skip.is_some_and(SkipState::is_on)
         || settings.is_some_and(|settings| !settings.voice_blips())
     {
         return None;
     }
-    let unmei_engine::runner::Wait::Say { speaker, text } = wait else {
+    let unmei_engine::runner::Wait::Say { speaker, .. } = wait else {
         return None;
     };
     let look = look?;
@@ -388,10 +397,10 @@ fn reveal_blip(
     let file = look
         .speaker_style(&cast, speaker)
         .and_then(|style| style.blip.clone())?;
-    let sounds = text
+    let sounds = display_text
         .chars()
-        .skip(before)
-        .take(after - before)
+        .skip(revealed.start)
+        .take(revealed.len())
         .any(blips::sounds);
     sounds.then_some(file)
 }

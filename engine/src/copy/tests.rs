@@ -195,3 +195,23 @@ fn fill_substitutes_a_placeholder_in_a_template_that_is_not_the_table() {
         "the override's own text is read the same way the table's is"
     );
 }
+
+#[test]
+fn the_language_setting_keys_are_in_the_table() {
+    assert_eq!(text("settings.control.language"), "Language");
+    let partial = key("settings.language.partial").expect("the partial-language key");
+    assert_eq!(partial.placeholders, ["name", "percent"]);
+    assert_eq!(partial.text, "{name} \u{00b7} Partial ({percent}%)");
+}
+
+#[test]
+fn every_builtin_entries_table_lists_every_key_once() {
+    let ids: std::collections::BTreeSet<&str> = KEYS.iter().map(|key| key.id).collect();
+    for tag in ["ja", "zh-Hans", "es"] {
+        let entries = super::builtin::entries(tag).expect("a built-in table");
+        assert_eq!(entries.len(), KEYS.len(), "{tag}");
+        let listed: std::collections::BTreeSet<&str> = entries.iter().map(|(id, _)| *id).collect();
+        assert_eq!(listed, ids, "{tag}");
+    }
+    assert!(super::builtin::entries("en-US").is_none());
+}

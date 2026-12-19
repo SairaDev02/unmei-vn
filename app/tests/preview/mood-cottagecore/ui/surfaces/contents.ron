@@ -1,5 +1,5 @@
 // Default look §4: the contents page. One opaque full-frame page, a 420px left
-// column holding the CONTENTS label, the five section entries and the foot's
+// column holding the CONTENTS label, the six section entries and the foot's
 // Resume and Exit to title, a hairline, and the right column's heading over the
 // Save and Load ledger.
 //
@@ -9,7 +9,7 @@
 // ledger row's five controls are one absolute ring over the whole row.
 //
 // The ledger list is the right column's body, so it fills the height the heading
-// leaves: in Save and Load it holds the rows, and in the other three sections it
+// leaves: in Save and Load it holds the rows, and in the other four sections it
 // holds that section's own view, which is why the player draws the view there.
 //
 // Fira Mono carries `►` and `·` and IBM Plex Sans carries `·` but not `►`, so
@@ -64,6 +64,9 @@
                                 position: "absolute", left: 0.0, top: 0.0, right: 0.0, bottom: 0.0,
                                 focused: (border: (width: 2.0, color: "{colors.focus}"))),
                             (kind: "slot", slot: "overlay.load-tab",
+                                position: "absolute", left: 0.0, top: 0.0, right: 0.0, bottom: 0.0,
+                                focused: (border: (width: 2.0, color: "{colors.focus}"))),
+                            (kind: "slot", slot: "contents.section.backlog",
                                 position: "absolute", left: 0.0, top: 0.0, right: 0.0, bottom: 0.0,
                                 focused: (border: (width: 2.0, color: "{colors.focus}"))),
                             (kind: "slot", slot: "overlay.timeline",
@@ -193,6 +196,52 @@
                                 focused: (border: (width: 2.0, color: "{colors.focus}"))),
                         ],
                     ),
+                ),
+                (kind: "box",
+                    direction: "column",
+                    width: "fill",
+                    align_items: "center",
+                    justify_content: "center",
+                    children: [
+                        (kind: "slot", slot: "backlog.empty",
+                            typography: "{typography.label}",
+                            color: "{colors.faint}"),
+                    ],
+                ),
+                (kind: "list",
+                    list: "backlog.entries",
+                    width: "fill",
+                    height: "fill",
+                    item: (kind: "box",
+                        direction: "column",
+                        width: "fill",
+                        gap: 2.0,
+                        padding: (top: 4.0, right: 8.0, bottom: 4.0, left: 8.0),
+                        children: [
+                            (kind: "slot", slot: "backlog.entry.speaker",
+                                typography: "{typography.speaker}",
+                                color: "{colors.focus}"),
+                            (kind: "slot", slot: "backlog.entry.prose",
+                                typography: "{typography.label}",
+                                color: "{colors.dim}"),
+                            (kind: "slot", slot: "backlog.entry.choice",
+                                typography: "{typography.label}",
+                                color: "{colors.focus}"),
+                            (kind: "slot", slot: "backlog.entry.decision",
+                                typography: "{typography.legend}",
+                                color: "{colors.faint}"),
+                        ],
+                    ),
+                ),
+                (kind: "box",
+                    direction: "row",
+                    width: "fill",
+                    justify_content: "end",
+                    children: [
+                        (kind: "slot", slot: "backlog.legend",
+                            typography: "{typography.legend}",
+                            color: "{colors.faint}"),
+                    ],
                 ),
             ],
         ),

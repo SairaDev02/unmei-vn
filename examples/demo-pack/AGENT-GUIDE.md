@@ -232,6 +232,42 @@ with an error is dropped whole while the pack still plays. The format is in
 [the stage plugin format](https://github.com/SairaDev02/unmei-vn/blob/v@@VERSION@@/docs/stage-plugin-format.md)
 and [its spec](https://github.com/SairaDev02/unmei-vn/blob/v@@VERSION@@/docs/stage-plugin-spec.md).
 
+## Translate the pack
+
+A pack translates its interface and its content with an optional `lang/` folder beside `pack.ron`, one
+`lang/<tag>/` folder per language. This demo pack ships no `lang/` folder, so it stays in its source
+language; add the folder only to your own copy. The author reference is
+[the language pack format](https://github.com/SairaDev02/unmei-vn/blob/v@@VERSION@@/docs/language-pack-format.md).
+
+- **Source language.** `pack.ron` takes an optional `language` tag and defaults to `en-US`. A
+translation folder must use a canonical tag: `ll` (`ja`, `es`), `ll-RR` (`en-US`), `ll-Ssss`
+(`zh-Hans`) or `ll-Ssss-RR` (`zh-Hans-CN`).
+- **`lang/<tag>/lang.ron`.** Required. It declares `format_version: 1` and the language's display
+`name`. Optional maps are `pack_name`, `tagline`, `speakers` (keyed by NPC id, NPC name or raw
+speaker text; not `Narrator`), `values` (string state values by state key) and `copy` (interface copy
+keys such as `play.deciding`).
+- **`lang/<tag>/scenes/<scene_id>.ron`.** Optional per scene. Its `say` map is keyed by
+`("Speaker", "source text")`, exactly as the source scene writes the line before interpolation; its
+`choices` map is keyed by the authored option text.
+- **Keep placeholders exact.** Every translated say-line and `copy` override carries the same
+`{var}` placeholders as its source; a missing or extra placeholder is `lang.placeholder`. A missing
+or stale entry shows the source text instead of failing the pack.
+- **Partial languages are marked.** A language with untranslated entries still appears in Settings
+as `Name · Partial (N%)`. A language folder with a parsing or validation error is dropped alone and
+logged; the other languages still load.
+- **Check and preview.** `unmei-play <pack-dir> --check` validates every `lang/<tag>/` and lays out
+the source language and each valid translation, so expanded or CJK text that overflows a surface is
+reported. `unmei-play <pack-dir> --preview <dir> --lang <tag>` renders the chosen language with the
+embedded Noto fallback faces; an invalid, absent or failed tag exits `1`.
+- **Play and Backlog.** A pack with a valid translation adds the Language row to the Play group of
+Settings, cycling the source language and every valid `lang/<tag>/` in tag order. Switching language
+re-renders the dialogue, choices, menus, title and the whole Backlog without moving the runner or
+the read log. Saves do not change.
+- **Draft translations.** `author/profile.ron` may carry optional `translations.<tag>` guidance,
+glossary and lint rules for the authoring CLI. `unmei author translate <scene> --lang <tag>` drafts
+missing entries, `--meta` drafts the metadata and copy overrides, and `--status` reports what is
+missing or stale.
+
 ## Rules of thumb
 
 - Scene, NPC and asset ids are filename stems. Renaming a file renames the id everywhere it is

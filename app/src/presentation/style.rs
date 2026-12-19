@@ -90,16 +90,18 @@ impl TextFaces {
     }
 }
 
-/// Embed the five faces and install the [`TextFaces`] resource.
-/// `UnmeiPlugin::build` calls this once `Assets<Font>` exists (the
-/// `TextPlugin` in `DefaultPlugins` adds it). It panics only when the font
-/// store is absent, i.e. no `TextPlugin` was added.
+/// Embed the five faces, install the [`TextFaces`] resource and register the
+/// embedded Noto per-script fallbacks into `FontCx`.
+/// `UnmeiPlugin::build` calls this once `Assets<Font>` and `FontCx` exist (the
+/// `TextPlugin` in `DefaultPlugins` adds them). It panics only when one of
+/// those resources is absent, i.e. no `TextPlugin` was added.
 pub(crate) fn embed_text_faces(app: &mut App) {
     let faces = {
         let mut fonts = app.world_mut().resource_mut::<Assets<Font>>();
         TextFaces::embed(&mut fonts)
     };
     app.insert_resource(faces);
+    super::fallback_fonts::register(app);
 }
 
 pub(super) const CARD_BG: Color = Color::srgb(0.12, 0.13, 0.17);

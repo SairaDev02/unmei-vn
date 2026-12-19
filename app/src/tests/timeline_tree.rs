@@ -43,8 +43,9 @@ fn timeline_root(app: &App) -> Entity {
     let column = *children_of(app, page_root(app))
         .last()
         .expect("the page draws a right column");
-    let body = *children_of(app, column)
-        .last()
+    let body = children_of(app, column)
+        .get(1)
+        .copied()
         .expect("the right column holds the section's body");
     *children_of(app, body)
         .first()

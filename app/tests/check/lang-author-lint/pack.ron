@@ -1,0 +1,4 @@
+(
+    name: "check lang author lint",
+    entry: "main",
+)

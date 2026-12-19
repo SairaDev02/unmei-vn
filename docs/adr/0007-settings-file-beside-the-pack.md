@@ -58,3 +58,9 @@ Two additive fields follow [UI sounds and speaker style spec §7 and §8](ui-sou
 One additive field follows [stage plugin spec §10](stage-plugin-spec.md#10-never-blocking-skip-and-reduce-motion-s5s7); it changes neither the file's sectioning, its unversioned shape nor its lossy rewrite.
 
 - **`play.reduce_motion`** is a `bool`, default `false`, written only when `true`. An older file without the key loads with Reduce motion off.
+
+## Amendment (2026-12-19, Language)
+
+One additive field follows [language pack spec §6](language-pack-spec.md#6-settings-file-and-settings-ui-l4); it changes neither the file's sectioning, its unversioned shape nor its lossy rewrite.
+
+- **`play.language`** is `Option<String>`, omitted when `None`. `None` selects the pack's source language. A stored tag that matches neither the source language nor any valid `lang/<tag>/` falls back to the source language with one warning, and the bytes on disk stay untouched until the player saves Settings.

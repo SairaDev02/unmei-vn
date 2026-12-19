@@ -23,8 +23,10 @@ use super::super::settings_view::{settings_body, settings_scroll};
 use super::super::style::TextFaces;
 use super::super::timeline::timeline_surface;
 use super::super::MenuRoot;
+use super::backlog_mount;
 use super::confirm::confirm_dialog;
 use super::dialogs::legacy_picker;
+use crate::backlog::BacklogState;
 use crate::credentials::CredentialsState;
 use crate::menu::{self, MenuAction, MenuMode, MenuState, MenuView};
 use crate::settings::SettingsState;
@@ -33,9 +35,9 @@ use crate::Runtime;
 /// The surface's id, as the plugin folder names it.
 const SURFACE: &str = "contents";
 
-/// Default look §4's five section entries, top to bottom, with the control each
+/// Default look §4's six section entries, top to bottom, with the control each
 /// carries and the copy key its label draws.
-const SECTIONS: [(&str, MenuAction, &str); 5] = [
+const SECTIONS: [(&str, MenuAction, &str); 6] = [
     (
         "overlay.save-tab",
         MenuAction::SetMode(MenuMode::Save),
@@ -45,6 +47,11 @@ const SECTIONS: [(&str, MenuAction, &str); 5] = [
         "overlay.load-tab",
         MenuAction::SetMode(MenuMode::Load),
         "contents.tab.load",
+    ),
+    (
+        "contents.section.backlog",
+        MenuAction::OpenBacklog,
+        "contents.tab.backlog",
     ),
     (
         "overlay.timeline",
@@ -91,6 +98,7 @@ fn current_section(menu: &MenuState) -> Option<&'static str> {
             MenuMode::Save => "overlay.save-tab",
             MenuMode::Load => "overlay.load-tab",
         }),
+        MenuView::Backlog => Some("contents.section.backlog"),
         MenuView::Timeline => Some("overlay.timeline"),
         MenuView::Gallery => Some("overlay.gallery"),
         MenuView::Settings => Some("overlay.settings"),
@@ -201,19 +209,28 @@ struct Page<'a> {
     menu: &'a MenuState,
     pack_name: &'a str,
     scene: &'a str,
+    backlog_empty: bool,
 }
 
 impl Bind for Page<'_> {
     fn words(&self, name: &str) -> Option<Words> {
         match name {
             "pack.name" => Some(Words::text(self.pack_name.to_string())),
-            "contents.scene" => Some(Words::with(
-                match self.menu.mode {
-                    MenuMode::Save => "contents.heading.save",
-                    MenuMode::Load => "contents.heading.load",
-                },
-                &[("scene", self.scene)],
-            )),
+            "contents.scene" => Some(match self.menu.view {
+                MenuView::Backlog => Words::with("backlog.heading", &[("scene", self.scene)]),
+                _ => Words::with(
+                    match self.menu.mode {
+                        MenuMode::Save => "contents.heading.save",
+                        MenuMode::Load => "contents.heading.load",
+                    },
+                    &[("scene", self.scene)],
+                ),
+            }),
+            "backlog.empty" => (self.menu.view == MenuView::Backlog && self.backlog_empty)
+                .then(|| Words::new("backlog.empty")),
+            "backlog.legend" => {
+                (self.menu.view == MenuView::Backlog).then(|| Words::new("backlog.legend"))
+            }
             "overlay.resume" => Some(Words::new("contents.rail.resume")),
             "overlay.exit-to-title" => Some(Words::new("contents.rail.exit-to-title")),
             _ => None,
@@ -223,7 +240,9 @@ impl Bind for Page<'_> {
     fn shows(&self, name: &str) -> bool {
         match name {
             "overlay.exit-to-title" => menu::exit_to_title_shown(self.menu),
-            "contents.scene" => self.menu.view == MenuView::Slots,
+            "contents.scene" => matches!(self.menu.view, MenuView::Slots | MenuView::Backlog),
+            "backlog.empty" => self.menu.view == MenuView::Backlog && self.backlog_empty,
+            "backlog.legend" => self.menu.view == MenuView::Backlog,
             _ => true,
         }
     }
@@ -262,18 +281,28 @@ pub(in crate::presentation) fn build_page(
     asset_server: Option<&AssetServer>,
     watch: Option<&mut AssetWatch>,
     read_log: Option<&crate::read_log::ReadLogState>,
+    backlog: Option<&BacklogState>,
     look: Option<&UiLook>,
     timeline_scroll: Option<Vec2>,
 ) {
     let Some(look) = look else {
         return;
     };
-    let pack_name = runtime.runner.pack().manifest.name.clone();
+    let manifest = &runtime.runner.pack().manifest;
+    let pack_name = match look.catalog() {
+        Some(catalog) => catalog
+            .pack_name(look.active_language(), &manifest.name)
+            .to_string(),
+        None => manifest.name.clone(),
+    };
+    let copy = |id: &str| look.copy(id).to_string();
     let scene = runtime.runner.scene_id().to_string();
+    let backlog_empty = backlog.is_none_or(BacklogState::is_empty);
     let page = Page {
         menu,
         pack_name: &pack_name,
         scene: &scene,
+        backlog_empty,
     };
     let surface = Surface {
         look,
@@ -281,7 +310,7 @@ pub(in crate::presentation) fn build_page(
         bind: &page,
     };
     let ledger = if menu.view == MenuView::Slots {
-        menu::card_models(menu)
+        menu::card_models_in(menu, &copy)
     } else {
         Vec::new()
     };
@@ -377,6 +406,7 @@ pub(in crate::presentation) fn build_page(
             );
         });
     }
+    backlog_mount(commands, &surface, &bound, menu, runtime, backlog);
     if menu.confirm.is_some() || menu.picker.is_some() {
         if let Some(root) = bound.root {
             commands.entity(root).with_children(|parent| {
@@ -413,7 +443,7 @@ fn ledger_control(slot: unmei_engine::save::Slot) -> &'static str {
 }
 
 /// The right column's body for the open section: §4's ledger rows fill it on Save
-/// and Load, and the other three sections render their own view in the same
+/// and Load, and the other four sections render their own view in the same
 /// place, each inside the height the heading leaves (`docs/title-and-menu.md`
 /// § Default look §4 — their interiors are their own until they are drawn from
 /// trees).
@@ -431,6 +461,9 @@ fn section_body(
     timeline_scroll: Option<Vec2>,
     look: Option<&UiLook>,
 ) {
+    let back = look
+        .map(|look| look.copy("settings.back.slots").to_string())
+        .unwrap_or_else(|| copy::text("settings.back.slots").to_string());
     match menu.view {
         MenuView::Gallery => {
             gallery_surface(parent, faces, menu, runtime, asset_server, watch, look);
@@ -447,19 +480,13 @@ fn section_body(
             );
         }
         MenuView::Settings => {
-            let Some(rendered) = settings_body(
-                parent,
-                look,
-                faces,
-                menu,
-                settings,
-                credentials,
-                copy::text("settings.back.slots"),
-            ) else {
+            let Some(rendered) =
+                settings_body(parent, look, faces, menu, settings, credentials, &back)
+            else {
                 return;
             };
             settings_scroll(&mut parent.commands(), &rendered);
         }
-        MenuView::Slots | MenuView::Title => {}
+        MenuView::Slots | MenuView::Backlog | MenuView::Title => {}
     }
 }

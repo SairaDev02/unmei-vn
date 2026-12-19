@@ -1,0 +1,9 @@
+(
+    format_version: 1,
+    name: "Español",
+    pack_name: "Lluvia en la puerta",
+    tagline: "Una breve muestra multilingüe",
+    speakers: {
+        "ace": "As",
+    },
+)
