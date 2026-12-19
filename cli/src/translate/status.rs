@@ -164,12 +164,12 @@ pub fn render_status(pack: &Pack, root: &Path, only: Option<&str>) -> Result<Str
         for (tag, language) in languages {
             let meta = meta_for(language);
             let missing = missing_entries(pack, &meta, Some(language));
-            let stale: Vec<Finding> = stale_for(outcome.findings(), tag)
+            let stale: Vec<Finding> = stale_for(outcome.findings(), tag.as_str())
                 .into_iter()
                 .cloned()
                 .collect();
             out.push_str(&render_report(
-                tag,
+                tag.as_str(),
                 Some(&language.name),
                 language.completeness,
                 &missing,

@@ -5,4 +5,10 @@
         "NARRATOR": (text: "Plain and unhurried."),
         "Mira": (text: "Warm, and slow to answer."),
     },
+    rules: [
+        (kind: "banned", words: ["Fine"], whole_words: false),
+    ],
+    translations: {
+        "ja": (text: "Use polite Japanese."),
+    },
 )

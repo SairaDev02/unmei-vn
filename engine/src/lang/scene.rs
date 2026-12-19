@@ -5,7 +5,7 @@ use crate::finding::{rules, Finding, Location};
 use crate::plugin_folder::{Folder, Source};
 
 use super::file;
-use super::placeholders::placeholders;
+use crate::placeholder::{compare, placeholders};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct SceneTranslation {
@@ -92,8 +92,9 @@ fn check_placeholders(
     let scene = pack.scenes.get(scene_id);
     for ((speaker, source_text), translated) in &raw.say {
         let path = format!("say[\"{speaker}\", \"{source_text}\"]");
-        let found = match placeholders(translated) {
-            Ok(found) => found,
+        let expected = placeholders(source_text).unwrap_or_default();
+        let changes = match compare(translated, expected.iter().map(String::as_str)) {
+            Ok(changes) => changes,
             Err(reason) => {
                 findings.push(Finding::new(
                     file,
@@ -112,8 +113,7 @@ fn check_placeholders(
         if !matches_source {
             continue;
         }
-        let expected = placeholders(source_text).unwrap_or_default();
-        for missing in expected.difference(&found) {
+        for missing in changes.missing {
             findings.push(Finding::new(
                 file,
                 Location::Field(path.clone()),
@@ -121,7 +121,7 @@ fn check_placeholders(
                 format!("the translation drops the placeholder `{{{missing}}}`"),
             ));
         }
-        for extra in found.difference(&expected) {
+        for extra in changes.extra {
             findings.push(Finding::new(
                 file,
                 Location::Field(path.clone()),

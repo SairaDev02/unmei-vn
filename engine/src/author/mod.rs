@@ -155,6 +155,12 @@ impl ProfileOutcome {
     }
 }
 
+fn has_error(findings: &[Finding]) -> bool {
+    findings
+        .iter()
+        .any(|finding| finding.severity == Severity::Error)
+}
+
 /// Read the profile in `pack_root`'s `author/` folder (spec §1, §4).
 ///
 /// `pack` is what the profile needs from the pack: §2's speaker match for a
@@ -178,7 +184,7 @@ pub fn load_from(source: &dyn Source, pack: Option<&Pack>) -> ProfileOutcome {
     // is opened, and a source still holding one that leaves the folder stops
     // here.
     let findings = FOLDER.check_paths(source);
-    if !findings.is_empty() {
+    if has_error(&findings) {
         return ProfileOutcome::failed(findings);
     }
 
@@ -186,20 +192,20 @@ pub fn load_from(source: &dyn Source, pack: Option<&Pack>) -> ProfileOutcome {
     caps::check_files(source, &mut findings);
     // The passes after this one open files, and a folder over a cap is exactly
     // what the caps say not to open.
-    if !findings.is_empty() {
+    if has_error(&findings) {
         return ProfileOutcome::failed(findings);
     }
 
     let Some(profile) = profile::check(source, &mut findings) else {
         return ProfileOutcome::failed(findings);
     };
-    if !findings.is_empty() {
+    if has_error(&findings) {
         return ProfileOutcome::failed(findings);
     }
 
     let file = source.display(profile::FILE);
     caps::check_profile(&profile, &file, &mut findings);
-    if !findings.is_empty() {
+    if has_error(&findings) {
         return ProfileOutcome::failed(findings);
     }
 
@@ -213,7 +219,7 @@ pub fn load_from(source: &dyn Source, pack: Option<&Pack>) -> ProfileOutcome {
             })
         }
     };
-    if !findings.is_empty() {
+    if has_error(&findings) {
         return ProfileOutcome::failed(findings);
     }
 
@@ -233,17 +239,9 @@ pub fn load_from(source: &dyn Source, pack: Option<&Pack>) -> ProfileOutcome {
     } = validated;
     let translations = translations
         .into_iter()
-        .map(|(tag, resolved)| {
-            let validated = translation_rules.remove(&tag).unwrap_or_default();
-            (
-                tag,
-                TranslationProfile {
-                    guidance: resolved.guidance,
-                    glossary: resolved.glossary,
-                    rules: resolved.rules,
-                    validated,
-                },
-            )
+        .map(|(tag, mut translation)| {
+            translation.validated = translation_rules.remove(&tag).unwrap_or_default();
+            (tag, translation)
         })
         .collect();
     ProfileOutcome::Loaded(AuthorProfile {

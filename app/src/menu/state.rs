@@ -317,6 +317,8 @@ impl MenuState {
                     let text = copy("title.continue.autosave");
                     copy::fill(&text, &[("scene", scene_id), ("saved_at", &saved_at)])
                 }
+                // The engine's own string, verbatim — one source of truth
+                // with the overlay's card.
                 SlotStatus::Unreadable { reason } => reason.clone(),
                 SlotStatus::Empty => copy("title.continue.empty"),
             },

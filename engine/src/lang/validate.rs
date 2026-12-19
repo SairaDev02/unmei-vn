@@ -1,4 +1,4 @@
-use std::collections::{BTreeSet, HashMap};
+use std::collections::HashMap;
 
 use crate::content::Speakers;
 use crate::copy;
@@ -6,7 +6,7 @@ use crate::finding::{rules, Finding, Location};
 
 use super::caps::{MAX_COPY_CHARS, MAX_SPEAKER_ENTRIES, MAX_VALUE_ENTRIES, MAX_VALUE_KEYS};
 use super::file::LanguageFile;
-use super::placeholders::placeholders;
+use crate::placeholder::compare;
 
 pub(super) fn fields(
     language: &LanguageFile,
@@ -117,8 +117,8 @@ fn copy(language: &LanguageFile, file: &str, findings: &mut Vec<Finding>) {
                 ),
             ));
         }
-        let found = match placeholders(text) {
-            Ok(found) => found,
+        let changes = match compare(text, key.placeholders.iter().copied()) {
+            Ok(changes) => changes,
             Err(reason) => {
                 findings.push(Finding::new(
                     file,
@@ -129,9 +129,7 @@ fn copy(language: &LanguageFile, file: &str, findings: &mut Vec<Finding>) {
                 continue;
             }
         };
-        let declared: BTreeSet<&str> = key.placeholders.iter().copied().collect();
-        let found_refs: BTreeSet<&str> = found.iter().map(String::as_str).collect();
-        for missing in declared.difference(&found_refs) {
+        for missing in changes.missing {
             findings.push(Finding::new(
                 file,
                 Location::Field(path.clone()),
@@ -139,7 +137,7 @@ fn copy(language: &LanguageFile, file: &str, findings: &mut Vec<Finding>) {
                 format!("the override of `{id}` drops the placeholder `{{{missing}}}`"),
             ));
         }
-        for extra in found_refs.difference(&declared) {
+        for extra in changes.extra {
             findings.push(Finding::new(
                 file,
                 Location::Field(path.clone()),

@@ -103,7 +103,6 @@ fn source_lookup_returns_uninterpolated_park_keys() {
         runner.source_say_line(),
         Some(("scene", "Narrator", "You have {letters_found} letters."))
     );
-    assert_eq!(runner.source_say(), runner.source_say_line());
     assert_eq!(runner.source_choices(), None);
     assert_eq!(runner.source_choice_texts(), None);
 

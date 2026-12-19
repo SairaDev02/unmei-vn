@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use unmei_engine::copy;
-use unmei_engine::lang::{Completeness, LanguagePack};
+use unmei_engine::lang::{Completeness, LanguagePack, LanguageTag};
 
 #[test]
 fn builtin_lookup_matches_bcp47_prefixes() {
@@ -114,7 +114,7 @@ fn each_shipped_language_has_its_own_builtin_text() {
 
 fn language(tag: &str, copy_entries: &[(&str, &str)]) -> LanguagePack {
     LanguagePack {
-        tag: tag.to_string(),
+        tag: LanguageTag::parse(tag).expect("a valid tag"),
         name: tag.to_string(),
         pack_name: None,
         tagline: None,
@@ -160,7 +160,7 @@ fn translation_copy_uses_lang_override_then_tag_builtin_and_never_plugin_copy() 
     ]);
     let mut languages = BTreeMap::new();
     languages.insert(
-        "ja".to_string(),
+        LanguageTag::parse("ja").unwrap(),
         language(
             "ja",
             &[
@@ -169,7 +169,7 @@ fn translation_copy_uses_lang_override_then_tag_builtin_and_never_plugin_copy() 
             ],
         ),
     );
-    languages.insert("es".to_string(), language("es", &[]));
+    languages.insert(LanguageTag::parse("es").unwrap(), language("es", &[]));
     let resolver = copy::CopyResolver::new("en-US", Some(&plugin), Some(&languages));
 
     assert_eq!(

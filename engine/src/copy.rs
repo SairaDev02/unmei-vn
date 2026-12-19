@@ -94,25 +94,22 @@ pub fn render(id: &str, values: &[(&str, &str)]) -> String {
 /// fill a line in stages.
 pub fn fill(text: &str, values: &[(&str, &str)]) -> String {
     let mut rendered = String::with_capacity(text.len());
-    let mut rest = text;
-    while let Some((before, after)) = rest.split_once('{') {
-        rendered.push_str(before);
-        let Some((name, tail)) = after.split_once('}') else {
-            rendered.push('{');
-            rest = after;
-            continue;
-        };
-        match values.iter().find(|(placeholder, _)| *placeholder == name) {
-            Some((_, value)) => rendered.push_str(value),
-            None => {
-                rendered.push('{');
-                rendered.push_str(name);
-                rendered.push('}');
+    for segment in crate::placeholder::segments(text) {
+        match segment {
+            crate::placeholder::Segment::Literal(text)
+            | crate::placeholder::Segment::Unterminated(text) => rendered.push_str(text),
+            crate::placeholder::Segment::Reference(name) => {
+                match values.iter().find(|(placeholder, _)| *placeholder == name) {
+                    Some((_, value)) => rendered.push_str(value),
+                    None => {
+                        rendered.push('{');
+                        rendered.push_str(name);
+                        rendered.push('}');
+                    }
+                }
             }
         }
-        rest = tail;
     }
-    rendered.push_str(rest);
     rendered
 }
 

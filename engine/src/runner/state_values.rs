@@ -59,29 +59,19 @@ fn values_equal(actual: Option<&StateValue>, expected: &Literal) -> bool {
 /// names are left literal (pack load rejects them for real packs).
 pub(super) fn interpolate(text: &str, state: &HashMap<String, StateValue>) -> String {
     let mut out = String::with_capacity(text.len());
-    let mut rest = text;
-    while let Some(open) = rest.find('{') {
-        out.push_str(&rest[..open]);
-        let after = &rest[open + 1..];
-        match after.find('}') {
-            Some(close) => {
-                let name = &after[..close];
-                match state.get(name) {
-                    Some(value) => out.push_str(&value.display()),
-                    None => {
-                        out.push('{');
-                        out.push_str(name);
-                        out.push('}');
-                    }
+    for segment in crate::placeholder::segments(text) {
+        match segment {
+            crate::placeholder::Segment::Literal(text)
+            | crate::placeholder::Segment::Unterminated(text) => out.push_str(text),
+            crate::placeholder::Segment::Reference(name) => match state.get(name) {
+                Some(value) => out.push_str(&value.display()),
+                None => {
+                    out.push('{');
+                    out.push_str(name);
+                    out.push('}');
                 }
-                rest = &after[close + 1..];
-            }
-            None => {
-                out.push_str(&rest[open..]);
-                return out;
-            }
+            },
         }
     }
-    out.push_str(rest);
     out
 }

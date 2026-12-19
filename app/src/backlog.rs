@@ -139,15 +139,12 @@ impl BacklogState {
 
 fn referenced_vars(template: &str) -> Vec<&str> {
     let mut names = Vec::new();
-    let mut rest = template;
-    while let Some((_, after)) = rest.split_once('{') {
-        let Some((name, tail)) = after.split_once('}') else {
-            break;
-        };
-        if !names.contains(&name) {
-            names.push(name);
+    for segment in unmei_engine::placeholder::segments(template) {
+        if let unmei_engine::placeholder::Segment::Reference(name) = segment {
+            if !names.contains(&name) {
+                names.push(name);
+            }
         }
-        rest = tail;
     }
     names
 }

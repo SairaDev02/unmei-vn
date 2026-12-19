@@ -7,8 +7,57 @@ use crate::finding::{rules, Finding, Location};
 use crate::plugin_folder::{DirSource, Source};
 
 use super::caps::MAX_LANGUAGE_FOLDERS;
-use super::tag::{invalid_tag_message, is_valid_tag};
-use super::{has_error, load_tag, present, tag_folder, LangOutcome, FOLDER};
+use super::tag::invalid_tag_message;
+use super::{has_error, load_tag, present, tag_folder, LangOutcome, LanguageTag, FOLDER};
+
+fn folder_name() -> String {
+    FOLDER.display("")
+}
+
+fn unreadable_folder(findings: Vec<Finding>) -> LangOutcome {
+    present(BTreeMap::new(), findings)
+}
+
+fn folder_read_finding(error: impl std::fmt::Display) -> Finding {
+    read_finding(folder_name(), format!("cannot read the folder: {error}"))
+}
+
+fn unreadable(error: impl std::fmt::Display) -> LangOutcome {
+    unreadable_folder(vec![folder_read_finding(error)])
+}
+
+fn cap_finding(count: usize) -> Finding {
+    Finding::new(
+        folder_name(),
+        Location::File,
+        rules::LANG_CAP,
+        format!(
+            "the folder `lang/` holds {count} language folders; the cap is {MAX_LANGUAGE_FOLDERS}"
+        ),
+    )
+}
+
+fn tag_key(tag: &str, pack: Option<&Pack>, findings: &mut Vec<Finding>) -> Option<LanguageTag> {
+    let Some(key) = LanguageTag::parse(tag) else {
+        findings.push(Finding::new(
+            format!("lang/{tag}/"),
+            Location::File,
+            rules::LANG_TAG_INVALID,
+            invalid_tag_message(tag),
+        ));
+        return None;
+    };
+    if pack.is_some_and(|pack| pack.manifest.language == tag) {
+        findings.push(Finding::new(
+            format!("lang/{tag}/"),
+            Location::File,
+            rules::LANG_TAG_DUPLICATE_SOURCE,
+            format!("language folder `{tag}` equals pack.ron's source language"),
+        ));
+        return None;
+    }
+    Some(key)
+}
 
 pub(super) fn load(pack_root: &Path, pack: Option<&Pack>) -> LangOutcome {
     let lang_dir = pack_root.join(FOLDER.name());
@@ -16,62 +65,32 @@ pub(super) fn load(pack_root: &Path, pack: Option<&Pack>) -> LangOutcome {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
             return LangOutcome::Absent;
         }
-        Err(error) => {
-            return present(
-                BTreeMap::new(),
-                vec![read_finding(
-                    "lang/",
-                    format!("cannot read the folder: {error}"),
-                )],
-            );
-        }
+        Err(error) => return unreadable(error),
         Ok(_) => {}
     }
     let root = match fs::canonicalize(&lang_dir) {
         Ok(root) => root,
-        Err(error) => {
-            return present(
-                BTreeMap::new(),
-                vec![read_finding(
-                    "lang/",
-                    format!("cannot read the folder: {error}"),
-                )],
-            );
-        }
+        Err(error) => return unreadable(error),
     };
     if !root.is_dir() {
-        return present(
-            BTreeMap::new(),
-            vec![read_finding(
-                "lang/",
-                "the folder is not a folder".to_string(),
-            )],
-        );
+        return unreadable_folder(vec![read_finding(
+            folder_name(),
+            "the folder is not a folder".to_string(),
+        )]);
     }
     let inside = fs::canonicalize(pack_root).is_ok_and(|pack| root.starts_with(pack));
     if !inside {
-        return present(
-            BTreeMap::new(),
-            vec![escape_finding(
-                "lang/".to_string(),
-                "the folder resolves outside the pack".to_string(),
-            )],
-        );
+        return unreadable_folder(vec![escape_finding(
+            folder_name(),
+            "the folder resolves outside the pack".to_string(),
+        )]);
     }
 
     let mut findings = Vec::new();
     let mut dirs: Vec<(String, PathBuf)> = Vec::new();
     let entries = match fs::read_dir(&lang_dir) {
         Ok(entries) => entries,
-        Err(error) => {
-            return present(
-                BTreeMap::new(),
-                vec![read_finding(
-                    "lang/",
-                    format!("cannot read the folder: {error}"),
-                )],
-            );
-        }
+        Err(error) => return unreadable(error),
     };
     for entry in entries {
         let entry = match entry {
@@ -147,38 +166,15 @@ pub(super) fn load(pack_root: &Path, pack: Option<&Pack>) -> LangOutcome {
     }
     dirs.sort_by(|left, right| left.0.cmp(&right.0));
     if dirs.len() > MAX_LANGUAGE_FOLDERS {
-        findings.push(Finding::new(
-            "lang/",
-            Location::File,
-            rules::LANG_CAP,
-            format!(
-                "the folder `lang/` holds {} language folders; the cap is {MAX_LANGUAGE_FOLDERS}",
-                dirs.len()
-            ),
-        ));
+        findings.push(cap_finding(dirs.len()));
         return present(BTreeMap::new(), findings);
     }
 
     let mut languages = BTreeMap::new();
     for (tag, path) in dirs {
-        if !is_valid_tag(&tag) {
-            findings.push(Finding::new(
-                format!("lang/{tag}/"),
-                Location::File,
-                rules::LANG_TAG_INVALID,
-                invalid_tag_message(&tag),
-            ));
+        let Some(key) = tag_key(&tag, pack, &mut findings) else {
             continue;
-        }
-        if pack.is_some_and(|pack| pack.manifest.language == tag) {
-            findings.push(Finding::new(
-                format!("lang/{tag}/"),
-                Location::File,
-                rules::LANG_TAG_DUPLICATE_SOURCE,
-                format!("language folder `{tag}` equals pack.ron's source language"),
-            ));
-            continue;
-        }
+        };
         let folder = tag_folder(&tag);
         let source = match DirSource::open(&folder, &path) {
             Ok(source) => source,
@@ -187,9 +183,9 @@ pub(super) fn load(pack_root: &Path, pack: Option<&Pack>) -> LangOutcome {
                 continue;
             }
         };
-        match load_tag(&tag, &folder, &source, pack) {
+        match load_tag(key.clone(), &folder, &source, pack) {
             Ok((language, warnings)) => {
-                languages.insert(tag, language);
+                languages.insert(key, language);
                 findings.extend(warnings);
             }
             Err(errors) => findings.extend(errors),
@@ -220,42 +216,19 @@ pub(super) fn load_from(source: &dyn Source, pack: Option<&Pack>) -> LangOutcome
         }
     }
     if groups.len() > MAX_LANGUAGE_FOLDERS {
-        findings.push(Finding::new(
-            FOLDER.display(""),
-            Location::File,
-            rules::LANG_CAP,
-            format!(
-                "the folder `lang/` holds {} language folders; the cap is {MAX_LANGUAGE_FOLDERS}",
-                groups.len()
-            ),
-        ));
+        findings.push(cap_finding(groups.len()));
         return present(BTreeMap::new(), findings);
     }
     let mut languages = BTreeMap::new();
     for (tag, paths) in groups {
-        if !is_valid_tag(&tag) {
-            findings.push(Finding::new(
-                format!("lang/{tag}/"),
-                Location::File,
-                rules::LANG_TAG_INVALID,
-                invalid_tag_message(&tag),
-            ));
+        let Some(key) = tag_key(&tag, pack, &mut findings) else {
             continue;
-        }
-        if pack.is_some_and(|pack| pack.manifest.language == tag) {
-            findings.push(Finding::new(
-                format!("lang/{tag}/"),
-                Location::File,
-                rules::LANG_TAG_DUPLICATE_SOURCE,
-                format!("language folder `{tag}` equals pack.ron's source language"),
-            ));
-            continue;
-        }
+        };
         let folder = tag_folder(&tag);
         let tag_source = TagSource::new(source, &tag, &paths);
-        match load_tag(&tag, &folder, &tag_source, pack) {
+        match load_tag(key.clone(), &folder, &tag_source, pack) {
             Ok((language, warnings)) => {
-                languages.insert(tag, language);
+                languages.insert(key, language);
                 findings.extend(warnings);
             }
             Err(errors) => findings.extend(errors),

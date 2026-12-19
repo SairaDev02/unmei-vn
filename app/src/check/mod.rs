@@ -116,7 +116,7 @@ pub fn run(pack_root: &Path, format: Format) -> u8 {
             let stage_positions = stage_plugin.is_some();
             let mut tags = vec![None];
             if let Some(present) = languages.as_ref().and_then(|outcome| outcome.present()) {
-                tags.extend(present.languages.keys().cloned().map(Some));
+                tags.extend(present.languages.keys().map(|tag| Some(tag.to_string())));
             }
             let slates = tags
                 .into_iter()

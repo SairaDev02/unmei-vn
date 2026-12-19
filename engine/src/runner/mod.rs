@@ -188,11 +188,6 @@ impl ScriptRunner {
         }
     }
 
-    /// [`Self::source_say_line`] under the shorter name.
-    pub fn source_say(&self) -> Option<(&str, &str, &str)> {
-        self.source_say_line()
-    }
-
     /// The active choice park's authored source options.
     pub fn source_choices(&self) -> Option<&[(String, String)]> {
         if !matches!(self.wait, Some(Wait::Choice { .. })) {
@@ -210,11 +205,6 @@ impl ScriptRunner {
     pub fn source_choice_texts(&self) -> Option<Vec<String>> {
         self.source_choices()
             .map(|options| options.iter().map(|(text, _)| text.clone()).collect())
-    }
-
-    /// [`Self::source_choice_texts`] under an alias that names the park.
-    pub fn source_choice_options(&self) -> Option<Vec<String>> {
-        self.source_choice_texts()
     }
 
     /// Overwrite the whole runtime position from a save file: state map, scene,

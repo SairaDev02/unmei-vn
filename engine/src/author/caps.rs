@@ -10,7 +10,7 @@
 
 use crate::finding::{rules, Finding, Location};
 
-use super::profile::Profile;
+use super::profile::{Profile, Rule};
 use super::FOLDER;
 use crate::plugin_folder::Source;
 
@@ -82,21 +82,7 @@ pub(super) fn check_profile(profile: &Profile, file: &str, findings: &mut Vec<Fi
         ));
     }
     for (index, rule) in profile.rules.iter().enumerate() {
-        let lists = [("words", &rule.words), ("allowed", &rule.allowed)];
-        for (name, list) in lists {
-            let Some(list) = list else { continue };
-            if list.len() > MAX_LIST_ENTRIES {
-                findings.push(cap(
-                    file,
-                    format!("rules[{index}].{name}"),
-                    format!(
-                        "rule {}'s `{name}` list holds {} entries; the cap is {MAX_LIST_ENTRIES}",
-                        index + 1,
-                        list.len()
-                    ),
-                ));
-            }
-        }
+        check_rule_lists("rules", "", index, rule, file, findings);
     }
     if profile.translations.len() > MAX_TRANSLATIONS {
         findings.push(cap(
@@ -130,21 +116,38 @@ pub(super) fn check_profile(profile: &Profile, file: &str, findings: &mut Vec<Fi
             ));
         }
         for (index, rule) in translation.rules.iter().enumerate() {
-            let lists = [("words", &rule.words), ("allowed", &rule.allowed)];
-            for (name, list) in lists {
-                let Some(list) = list else { continue };
-                if list.len() > MAX_LIST_ENTRIES {
-                    findings.push(cap(
-                        file,
-                        format!("translations.{tag}.rules[{index}].{name}"),
-                        format!(
-                            "translation `{tag}`'s rule {}'s `{name}` list holds {} entries; the cap is {MAX_LIST_ENTRIES}",
-                            index + 1,
-                            list.len()
-                        ),
-                    ));
-                }
-            }
+            check_rule_lists(
+                &format!("translations.{tag}.rules"),
+                &format!("translation `{tag}`'s "),
+                index,
+                rule,
+                file,
+                findings,
+            );
+        }
+    }
+}
+
+fn check_rule_lists(
+    prefix: &str,
+    owner: &str,
+    index: usize,
+    rule: &Rule,
+    file: &str,
+    findings: &mut Vec<Finding>,
+) {
+    for (name, list) in [("words", &rule.words), ("allowed", &rule.allowed)] {
+        let Some(list) = list else { continue };
+        if list.len() > MAX_LIST_ENTRIES {
+            findings.push(cap(
+                file,
+                format!("{prefix}[{index}].{name}"),
+                format!(
+                    "{owner}rule {}'s `{name}` list holds {} entries; the cap is {MAX_LIST_ENTRIES}",
+                    index + 1,
+                    list.len()
+                ),
+            ));
         }
     }
 }

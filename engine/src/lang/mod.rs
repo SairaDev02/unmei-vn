@@ -10,7 +10,6 @@
 mod caps;
 mod completeness;
 mod file;
-mod placeholders;
 mod scene;
 mod tag;
 mod validate;
@@ -29,9 +28,9 @@ pub use self::caps::{
 };
 pub use self::completeness::{percentage, Completeness};
 pub use self::file::FORMAT_VERSION;
-pub use self::placeholders::placeholders;
-pub use self::scene::SceneTranslation;
+use self::scene::SceneTranslation;
 pub use self::tag::{invalid_tag_message, is_valid_tag, LanguageTag};
+pub use crate::placeholder::placeholders;
 pub use crate::plugin_folder::{MemorySource, Source};
 
 pub const DEFAULT_LANGUAGE: &str = "en-US";
@@ -68,7 +67,7 @@ pub(super) fn tag_folder(tag: &str) -> Folder {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct LanguagePack {
-    pub tag: String,
+    pub tag: LanguageTag,
     pub name: String,
     pub pack_name: Option<String>,
     pub tagline: Option<String>,
@@ -105,7 +104,7 @@ impl LanguagePack {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Languages {
-    pub languages: BTreeMap<String, LanguagePack>,
+    pub languages: BTreeMap<LanguageTag, LanguagePack>,
     findings: Vec<Finding>,
 }
 
@@ -140,21 +139,17 @@ impl LangOutcome {
         }
     }
 
-    pub fn languages(&self) -> Option<&BTreeMap<String, LanguagePack>> {
+    pub fn languages(&self) -> Option<&BTreeMap<LanguageTag, LanguagePack>> {
         self.present().map(|present| &present.languages)
     }
 
     pub fn language(&self, tag: &str) -> Option<&LanguagePack> {
         self.present().and_then(|present| present.language(tag))
     }
-
-    pub fn is_absent(&self) -> bool {
-        matches!(self, LangOutcome::Absent)
-    }
 }
 
 pub(super) fn present(
-    languages: BTreeMap<String, LanguagePack>,
+    languages: BTreeMap<LanguageTag, LanguagePack>,
     mut findings: Vec<Finding>,
 ) -> LangOutcome {
     sort_findings(&mut findings);
@@ -171,7 +166,7 @@ pub(super) fn has_error(findings: &[Finding]) -> bool {
 }
 
 pub(super) fn load_tag(
-    tag: &str,
+    tag: LanguageTag,
     folder: &Folder,
     source: &dyn Source,
     pack: Option<&Pack>,
@@ -222,14 +217,14 @@ pub(super) fn load_tag(
     let completeness = match pack {
         Some(pack) => {
             let (completeness, mut warnings) =
-                completeness::evaluate(tag, &language_file, &scenes, pack);
+                completeness::evaluate(tag.as_str(), &language_file, &scenes, pack);
             findings.append(&mut warnings);
             completeness
         }
         None => Completeness::new(0, 0),
     };
     let language = LanguagePack {
-        tag: tag.to_string(),
+        tag,
         name: language_file.name,
         pack_name: language_file.pack_name,
         tagline: language_file.tagline,

@@ -1,6 +1,15 @@
 use super::{es, ja, key, zh_hans};
 
-pub const BUILTIN_TAGS: &[&str] = &["en-US", "ja", "zh-Hans", "es"];
+pub const BUILTIN_TAGS: &[&str] = &[TABLES[0].0, TABLES[1].0, TABLES[2].0, TABLES[3].0];
+
+type Entries = &'static [(&'static str, &'static str)];
+
+const TABLES: &[(&str, Option<Entries>)] = &[
+    ("en-US", None),
+    ("ja", Some(ja::ENTRIES)),
+    ("zh-Hans", Some(zh_hans::ENTRIES)),
+    ("es", Some(es::ENTRIES)),
+];
 
 pub fn builtin_tag(tag: &str) -> &'static str {
     let mut candidate = tag;
@@ -26,21 +35,16 @@ pub fn builtin_text(tag: &str, id: &str) -> Option<&'static str> {
         .or_else(|| key(id).map(|key| key.text))
 }
 
-pub(super) fn entries(tag: &str) -> Option<&'static [(&'static str, &'static str)]> {
-    match tag {
-        "ja" => Some(ja::ENTRIES),
-        "zh-Hans" => Some(zh_hans::ENTRIES),
-        "es" => Some(es::ENTRIES),
-        _ => None,
-    }
+pub(super) fn entries(tag: &str) -> Option<Entries> {
+    TABLES
+        .iter()
+        .find(|(candidate, _)| *candidate == tag)
+        .and_then(|(_, entries)| *entries)
 }
 
 fn known(candidate: &str) -> Option<&'static str> {
-    match candidate {
-        "en-US" => Some("en-US"),
-        "ja" => Some("ja"),
-        "zh-Hans" => Some("zh-Hans"),
-        "es" => Some("es"),
-        _ => None,
-    }
+    TABLES
+        .iter()
+        .find(|(tag, _)| *tag == candidate)
+        .map(|(tag, _)| *tag)
 }

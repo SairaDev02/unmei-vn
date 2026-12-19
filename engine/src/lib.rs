@@ -49,6 +49,7 @@ pub mod motion;
 pub mod pack;
 pub mod pack_ron;
 pub mod parser;
+pub mod placeholder;
 pub mod plugin_folder;
 pub mod read_log;
 pub mod runner;

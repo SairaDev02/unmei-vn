@@ -353,8 +353,11 @@ const EXPECTATIONS: &[Expectation] = &[
     Expectation {
         pack: "author-voice-unmatched",
         errors: 0,
-        warnings: 1,
-        findings: &[("author/profile.ron", "author.voice.unmatched")],
+        warnings: 2,
+        findings: &[
+            ("author/profile.ron", "author.voice.unmatched"),
+            ("scenes/main.unmei", "author.lint.banned"),
+        ],
     },
     Expectation {
         pack: "author-voice-escape",

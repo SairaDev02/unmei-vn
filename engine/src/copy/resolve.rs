@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use crate::lang::LanguagePack;
+use crate::lang::{LanguagePack, LanguageTag};
 
 use super::{builtin_text, fill, key};
 
@@ -8,7 +8,7 @@ use super::{builtin_text, fill, key};
 pub struct CopyResolver<'a> {
     source_language: &'a str,
     plugin_copy: Option<&'a BTreeMap<String, String>>,
-    languages: Option<&'a BTreeMap<String, LanguagePack>>,
+    languages: Option<&'a BTreeMap<LanguageTag, LanguagePack>>,
 }
 
 impl<'a> CopyResolver<'a> {
@@ -17,7 +17,7 @@ impl<'a> CopyResolver<'a> {
     pub fn new(
         source_language: &'a str,
         plugin_copy: Option<&'a BTreeMap<String, String>>,
-        languages: Option<&'a BTreeMap<String, LanguagePack>>,
+        languages: Option<&'a BTreeMap<LanguageTag, LanguagePack>>,
     ) -> CopyResolver<'a> {
         CopyResolver {
             source_language,

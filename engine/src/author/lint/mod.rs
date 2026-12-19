@@ -22,7 +22,7 @@ use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 use crate::content::{Line, Pack, Speakers};
-use crate::finding::{rules, sort_findings, Finding, Location};
+use crate::finding::{rules, sort_findings, Finding, Location, Severity};
 use crate::lang::LangOutcome;
 
 use self::pattern::Pattern;
@@ -298,7 +298,10 @@ pub(super) fn validate(
         }
         translations.insert(tag.clone(), rules);
     }
-    if !findings.is_empty() {
+    if findings
+        .iter()
+        .any(|finding| finding.severity == Severity::Error)
+    {
         sort_findings(findings);
         return None;
     }
@@ -347,7 +350,7 @@ pub(super) fn translation_findings(
     };
     let mut findings = Vec::new();
     for (tag, language) in languages {
-        let Some(linter) = Linter::translation(profile, tag, pack) else {
+        let Some(linter) = Linter::translation(profile, tag.as_str(), pack) else {
             continue;
         };
         for (scene_id, translation) in &language.scenes {

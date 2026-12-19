@@ -14,6 +14,7 @@ mod source;
 
 pub use self::source::{check_relative, extension, DirSource, MemorySource, Source};
 
+use std::borrow::Cow;
 use std::io;
 use std::path::Path;
 
@@ -53,30 +54,15 @@ pub struct FileCaps {
 /// different names without the reader knowing either format.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Folder {
-    name: Name,
+    name: Cow<'static, str>,
     rules: Rules,
     caps: FileCaps,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-enum Name {
-    Static(&'static str),
-    Owned(String),
-}
-
-impl Name {
-    fn as_str(&self) -> &str {
-        match self {
-            Name::Static(name) => name,
-            Name::Owned(name) => name,
-        }
-    }
 }
 
 impl Folder {
     pub const fn new(name: &'static str, rules: Rules, caps: FileCaps) -> Folder {
         Folder {
-            name: Name::Static(name),
+            name: Cow::Borrowed(name),
             rules,
             caps,
         }
@@ -84,14 +70,14 @@ impl Folder {
 
     pub fn named(name: impl Into<String>, rules: Rules, caps: FileCaps) -> Folder {
         Folder {
-            name: Name::Owned(name.into()),
+            name: Cow::Owned(name.into()),
             rules,
             caps,
         }
     }
 
     pub fn name(&self) -> &str {
-        self.name.as_str()
+        &self.name
     }
 
     /// The rules this folder reports.
@@ -119,7 +105,7 @@ impl Folder {
     /// The pack-relative name of a file in the folder, or of the folder itself
     /// for the empty path: `ui/surfaces/play.ron`, `ui/`.
     pub fn display(&self, path: &str) -> String {
-        format!("{}/{path}", self.name.as_str())
+        format!("{}/{path}", self.name)
     }
 
     /// Read the folder `pack_root` holds under this folder's name. `None` is a

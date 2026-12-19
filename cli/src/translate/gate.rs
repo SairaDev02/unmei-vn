@@ -4,7 +4,8 @@ use serde::Deserialize;
 use unmei_engine::author::{AuthorProfile, Linter};
 use unmei_engine::content::{Pack, Speakers};
 use unmei_engine::copy;
-use unmei_engine::lang::{placeholders, MAX_COPY_CHARS};
+use unmei_engine::lang::MAX_COPY_CHARS;
+use unmei_engine::placeholder::compare;
 
 use super::files::SceneFile;
 use super::plan::DraftEntry;
@@ -60,25 +61,23 @@ where
 }
 
 fn check_placeholders(source: &str, translated: &str, label: &str, corrections: &mut Vec<String>) {
-    let found = match placeholders(translated) {
-        Ok(found) => found,
-        Err(reason) => {
-            corrections.push(format!(
-                "translation for {label} has a malformed placeholder: {reason}"
-            ));
-            return;
+    let expected = unmei_engine::placeholder::placeholders(source).unwrap_or_default();
+    match compare(translated, expected.iter().map(String::as_str)) {
+        Err(reason) => corrections.push(format!(
+            "translation for {label} has a malformed placeholder: {reason}"
+        )),
+        Ok(changes) => {
+            for missing in changes.missing {
+                corrections.push(format!(
+                    "translation for {label} drops the placeholder `{{{missing}}}`"
+                ));
+            }
+            for extra in changes.extra {
+                corrections.push(format!(
+                    "translation for {label} adds the placeholder `{{{extra}}}`, which the source does not have"
+                ));
+            }
         }
-    };
-    let expected = placeholders(source).unwrap_or_default();
-    for missing in expected.difference(&found) {
-        corrections.push(format!(
-            "translation for {label} drops the placeholder `{{{missing}}}`"
-        ));
-    }
-    for extra in found.difference(&expected) {
-        corrections.push(format!(
-            "translation for {label} adds the placeholder `{{{extra}}}`, which the source does not have"
-        ));
     }
 }
 
@@ -99,26 +98,24 @@ fn check_copy(id: &str, text: &str, label: &str, corrections: &mut Vec<String>) 
             "copy override `{id}` holds {count} characters; the cap is {MAX_COPY_CHARS}"
         ));
     }
-    let found = match placeholders(text) {
-        Ok(found) => found,
+    match compare(text, key.placeholders.iter().copied()) {
         Err(reason) => {
             corrections.push(format!(
                 "translation for {label} has a malformed placeholder: {reason}"
             ));
-            return;
         }
-    };
-    let declared: BTreeSet<&str> = key.placeholders.iter().copied().collect();
-    let found_refs: BTreeSet<&str> = found.iter().map(String::as_str).collect();
-    for missing in declared.difference(&found_refs) {
-        corrections.push(format!(
-            "copy override `{id}` drops the placeholder `{{{missing}}}`"
-        ));
-    }
-    for extra in found_refs.difference(&declared) {
-        corrections.push(format!(
-            "copy override `{id}` names the placeholder `{{{extra}}}`, which the key does not declare"
-        ));
+        Ok(changes) => {
+            for missing in changes.missing {
+                corrections.push(format!(
+                    "copy override `{id}` drops the placeholder `{{{missing}}}`"
+                ));
+            }
+            for extra in changes.extra {
+                corrections.push(format!(
+                    "copy override `{id}` names the placeholder `{{{extra}}}`, which the key does not declare"
+                ));
+            }
+        }
     }
 }
 

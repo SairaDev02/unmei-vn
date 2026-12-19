@@ -507,6 +507,85 @@ fn lang_with_say(tag: &str, scene_id: &str, say_entries: &[((&str, &str), &str)]
 }
 
 #[test]
+fn an_unmatched_voice_warning_does_not_fail_a_profile_with_translations_and_rules() {
+    let ron = r#"(
+        format_version: 1,
+        voices: {
+            "ace": (text: "Dry."),
+            "Mira": (text: "Warm."),
+        },
+        rules: [
+            (kind: "banned", words: ["forbidden"]),
+        ],
+        translations: {
+            "ja": (text: "Use polite Japanese."),
+        },
+    )"#;
+    let source = MemorySource::from_text(&author::FOLDER, &[("profile.ron", ron)]);
+    let pack = pack_of(
+        &[("ace", "Ace Tanaka")],
+        &[("main", &[say("Ace Tanaka", "A forbidden word.")])],
+    );
+
+    let outcome = author::load_from(&source, Some(&pack));
+    assert_eq!(outcome.findings(), [], "{outcome:?}");
+    let profile = outcome
+        .profile()
+        .expect("an unmatched voice warning leaves the profile loaded");
+    assert!(profile.translations.contains_key("ja"));
+
+    let findings = author::findings(profile, &pack);
+    assert_eq!(
+        reported(&findings),
+        [
+            (
+                "author/profile.ron",
+                "voices.Mira".to_string(),
+                rules::AUTHOR_VOICE_UNMATCHED
+            ),
+            (
+                "scenes/main.unmei",
+                "line 1".to_string(),
+                rules::AUTHOR_LINT_BANNED
+            ),
+        ],
+        "{findings:?}"
+    );
+    assert!(findings
+        .iter()
+        .all(|finding| finding.severity == Severity::Warning));
+}
+
+#[test]
+fn a_voice_error_and_a_translation_error_report_together() {
+    let ron = r#"(
+        format_version: 1,
+        voices: {
+            "ace": (file: "a.md", text: "Dry."),
+        },
+        translations: {
+            "ja": (file: "missing.md"),
+        },
+    )"#;
+    let source = MemorySource::from_text(&author::FOLDER, &[("profile.ron", ron)]);
+
+    let outcome = author::load_from(&source, None);
+    assert!(outcome.profile().is_none());
+    assert_eq!(
+        reported(outcome.findings()),
+        [
+            ("author/missing.md", String::new(), rules::AUTHOR_FILE_READ),
+            (
+                "author/profile.ron",
+                "voices.ace".to_string(),
+                rules::AUTHOR_PARSE
+            ),
+        ],
+        "{outcome:?}"
+    );
+}
+
+#[test]
 fn translation_rules_lint_only_translated_lines_and_respect_in_check() {
     let profile = loaded(
         r#"(

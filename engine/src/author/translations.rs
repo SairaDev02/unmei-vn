@@ -10,14 +10,8 @@ use std::collections::BTreeMap;
 use crate::finding::{rules, Finding, Location};
 use crate::plugin_folder::{check_relative, Source};
 
-use super::profile::{self, Profile, Rule};
-use super::{TranslationGuidance, FOLDER};
-
-pub(super) struct ResolvedTranslation {
-    pub(super) guidance: Option<TranslationGuidance>,
-    pub(super) glossary: BTreeMap<String, String>,
-    pub(super) rules: Vec<Rule>,
-}
+use super::profile::{self, Profile};
+use super::{TranslationGuidance, TranslationProfile, FOLDER};
 
 enum Guidance<'a> {
     File(&'a str),
@@ -29,7 +23,18 @@ pub(super) fn resolve(
     profile: &Profile,
     source: &dyn Source,
     findings: &mut Vec<Finding>,
-) -> Option<BTreeMap<String, ResolvedTranslation>> {
+) -> Option<BTreeMap<String, TranslationProfile>> {
+    let mut own = Vec::new();
+    let resolved = resolve_entries(profile, source, &mut own);
+    findings.extend(own);
+    resolved
+}
+
+fn resolve_entries(
+    profile: &Profile,
+    source: &dyn Source,
+    findings: &mut Vec<Finding>,
+) -> Option<BTreeMap<String, TranslationProfile>> {
     let file = source.display(profile::FILE);
     let mut checked = Vec::with_capacity(profile.translations.len());
     for (tag, raw) in &profile.translations {
@@ -81,10 +86,11 @@ pub(super) fn resolve(
         };
         translations.insert(
             tag.clone(),
-            ResolvedTranslation {
+            TranslationProfile {
                 guidance,
                 glossary: raw.glossary.clone(),
                 rules: raw.rules.clone(),
+                validated: Vec::new(),
             },
         );
     }

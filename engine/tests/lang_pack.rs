@@ -138,7 +138,7 @@ fn a_valid_language_folder_loads_with_completeness_and_no_findings() {
         present
             .languages
             .keys()
-            .map(String::as_str)
+            .map(LanguageTag::as_str)
             .collect::<Vec<_>>(),
         ["ja"]
     );
@@ -208,7 +208,7 @@ fn a_broken_language_is_dropped_alone_while_a_valid_sibling_loads() {
         present
             .languages
             .keys()
-            .map(String::as_str)
+            .map(LanguageTag::as_str)
             .collect::<Vec<_>>(),
         ["ja"]
     );
@@ -653,7 +653,7 @@ fn invalid_tags_duplicate_source_and_stray_entries_drop_only_their_language() {
             .languages()
             .unwrap()
             .keys()
-            .map(String::as_str)
+            .map(LanguageTag::as_str)
             .collect::<Vec<_>>(),
         ["es"]
     );

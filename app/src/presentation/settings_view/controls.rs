@@ -142,7 +142,7 @@ pub(super) fn settings_label_text(
         ),
         SettingsLabelKind::Language => match languages {
             Some(languages) => languages.catalog.label(settings.language()),
-            None => "en-US".to_string(),
+            None => unmei_engine::lang::DEFAULT_LANGUAGE.to_string(),
         },
         SettingsLabelKind::Mute => on_off_in(settings, languages, settings.muted()),
         SettingsLabelKind::VoiceBlips => on_off_in(settings, languages, settings.voice_blips()),

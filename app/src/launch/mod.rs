@@ -109,7 +109,10 @@ pub enum NoPackExit {
 
 /// What the binary should do with the parsed arguments.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[allow(clippy::large_enum_variant)]
+#[allow(
+    clippy::large_enum_variant,
+    reason = "the parsed launch carries every option and Keiko mode beside the two small help and version outcomes"
+)]
 pub enum LaunchRequest {
     /// Run the app with these settings.
     Run(Launch),

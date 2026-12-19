@@ -3,14 +3,14 @@ use std::sync::Arc;
 
 use bevy::prelude::*;
 use unmei_engine::copy::CopyResolver;
-use unmei_engine::lang::LanguagePack;
+use unmei_engine::lang::{LanguagePack, LanguageTag};
 use unmei_engine::runner::Wait;
 use unmei_engine::{Pack, ScriptRunner, Speakers, StateValue};
 
 #[derive(Debug, Clone)]
 pub struct LanguageCatalog {
     pub source: String,
-    pub languages: BTreeMap<String, LanguagePack>,
+    pub languages: BTreeMap<LanguageTag, LanguagePack>,
     pub plugin_copy: BTreeMap<String, String>,
 }
 
@@ -21,10 +21,6 @@ impl LanguageCatalog {
             languages: BTreeMap::new(),
             plugin_copy: BTreeMap::new(),
         }
-    }
-
-    pub fn has_translations(&self) -> bool {
-        !self.languages.is_empty()
     }
 
     pub fn active_for(&self, stored: Option<&str>) -> Option<String> {
@@ -68,35 +64,25 @@ impl LanguageCatalog {
     ) -> String {
         let language = self.language(active);
         let mut out = String::with_capacity(template.len());
-        let mut rest = template;
-        while let Some(open) = rest.find('{') {
-            out.push_str(&rest[..open]);
-            let after = &rest[open + 1..];
-            match after.find('}') {
-                Some(close) => {
-                    let name = &after[..close];
-                    match state.get(name) {
-                        Some(StateValue::Str(value)) => out.push_str(
-                            language
-                                .and_then(|language| language.value(name, value))
-                                .unwrap_or(value.as_str()),
-                        ),
-                        Some(value) => out.push_str(&value.display()),
-                        None => {
-                            out.push('{');
-                            out.push_str(name);
-                            out.push('}');
-                        }
+        for segment in unmei_engine::placeholder::segments(template) {
+            match segment {
+                unmei_engine::placeholder::Segment::Literal(text)
+                | unmei_engine::placeholder::Segment::Unterminated(text) => out.push_str(text),
+                unmei_engine::placeholder::Segment::Reference(name) => match state.get(name) {
+                    Some(StateValue::Str(value)) => out.push_str(
+                        language
+                            .and_then(|language| language.value(name, value))
+                            .unwrap_or(value.as_str()),
+                    ),
+                    Some(value) => out.push_str(&value.display()),
+                    None => {
+                        out.push('{');
+                        out.push_str(name);
+                        out.push('}');
                     }
-                    rest = &after[close + 1..];
-                }
-                None => {
-                    out.push_str(&rest[open..]);
-                    return out;
-                }
+                },
             }
         }
-        out.push_str(rest);
         out
     }
 
@@ -185,9 +171,13 @@ impl LanguageCatalog {
             return None;
         }
         let mut options: Vec<Option<String>> = vec![None];
-        options.extend(self.languages.keys().cloned().map(Some));
+        options.extend(
+            self.languages
+                .keys()
+                .map(|tag| Some(tag.as_str().to_string())),
+        );
         let current = stored
-            .and_then(|tag| self.languages.keys().position(|key| key == tag))
+            .and_then(|tag| self.languages.keys().position(|key| key.as_str() == tag))
             .map_or(0, |index| index + 1);
         let next = (current as i32 + steps).rem_euclid(options.len() as i32) as usize;
         options[next].clone()
@@ -258,7 +248,7 @@ pub struct PackLanguages {
 impl PackLanguages {
     pub fn new(
         source: String,
-        languages: BTreeMap<String, LanguagePack>,
+        languages: BTreeMap<LanguageTag, LanguagePack>,
         plugin_copy: BTreeMap<String, String>,
     ) -> Self {
         PackLanguages {
@@ -278,10 +268,6 @@ impl PackLanguages {
             active: None,
             warned: BTreeSet::new(),
         }
-    }
-
-    pub fn has_translations(&self) -> bool {
-        self.catalog.has_translations()
     }
 
     pub fn active_tag(&self) -> &str {

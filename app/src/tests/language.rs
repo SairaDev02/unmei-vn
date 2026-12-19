@@ -111,10 +111,10 @@ fn play_language_round_trips_bare_and_is_omitted_when_none() {
 
 #[test]
 fn language_labels_show_source_tag_complete_names_and_floor_partial_percent() {
-    use unmei_engine::lang::{Completeness, LanguagePack};
+    use unmei_engine::lang::{Completeness, LanguagePack, LanguageTag};
     let mut languages = BTreeMap::new();
     let pack = |name: &str, completeness| LanguagePack {
-        tag: "ja".to_string(),
+        tag: LanguageTag::parse("ja").unwrap(),
         name: name.to_string(),
         pack_name: None,
         tagline: None,
@@ -124,7 +124,10 @@ fn language_labels_show_source_tag_complete_names_and_floor_partial_percent() {
         scenes: BTreeMap::new(),
         completeness,
     };
-    languages.insert("ja".to_string(), pack("日本語", Completeness::new(3, 3)));
+    languages.insert(
+        LanguageTag::parse("ja").unwrap(),
+        pack("日本語", Completeness::new(3, 3)),
+    );
     let catalog = LanguageCatalog {
         source: "en-US".to_string(),
         languages,
@@ -137,7 +140,10 @@ fn language_labels_show_source_tag_complete_names_and_floor_partial_percent() {
     assert_eq!(catalog.cycled(Some("ja"), 1), None);
 
     let mut languages = BTreeMap::new();
-    languages.insert("ja".to_string(), pack("日本語", Completeness::new(2, 3)));
+    languages.insert(
+        LanguageTag::parse("ja").unwrap(),
+        pack("日本語", Completeness::new(2, 3)),
+    );
     let partial = LanguageCatalog {
         source: "en-US".to_string(),
         languages,
