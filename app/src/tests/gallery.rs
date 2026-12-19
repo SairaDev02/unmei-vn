@@ -120,6 +120,8 @@ fn tab_cycles_the_sections_and_narrows_inside_the_sub_views() {
     press_and_update(&mut app, KeyCode::Tab);
     assert_eq!(menu(&app).focus, MenuFocus::LoadTab);
     press_and_update(&mut app, KeyCode::Tab);
+    assert_eq!(menu(&app).focus, MenuFocus::BacklogButton);
+    press_and_update(&mut app, KeyCode::Tab);
     assert_eq!(menu(&app).focus, MenuFocus::TimelineButton);
     press_and_update(&mut app, KeyCode::Tab);
     assert_eq!(menu(&app).focus, MenuFocus::GalleryButton);

@@ -148,10 +148,11 @@ const PLAY_INTERFACE: &str = r#"
         (kind: "slot", slot: "play.load", typography: "{typography.body}", color: "{colors.ink}"),
         (kind: "slot", slot: "play.auto", typography: "{typography.body}", color: "{colors.ink}"),
         (kind: "slot", slot: "play.skip", typography: "{typography.body}", color: "{colors.ink}"),
+        (kind: "slot", slot: "play.log", typography: "{typography.body}", color: "{colors.ink}"),
         (kind: "slot", slot: "play.menu", typography: "{typography.body}", color: "{colors.ink}")"#;
 
-/// The nodes [`PLAY_INTERFACE`] adds, its ten root children included.
-const PLAY_INTERFACE_NODES: usize = 14;
+/// The nodes [`PLAY_INTERFACE`] adds, its eleven root children included.
+const PLAY_INTERFACE_NODES: usize = 15;
 
 const ALL_KINDS: &str = r#"(
     kind: "box",
@@ -198,6 +199,7 @@ const ALL_KINDS: &str = r#"(
         (kind: "slot", slot: "play.load", typography: "{typography.body}", color: "{colors.ink}"),
         (kind: "slot", slot: "play.auto", typography: "{typography.body}", color: "{colors.ink}"),
         (kind: "slot", slot: "play.skip", typography: "{typography.body}", color: "{colors.ink}"),
+        (kind: "slot", slot: "play.log", typography: "{typography.body}", color: "{colors.ink}"),
         (kind: "slot", slot: "play.menu", typography: "{typography.body}", color: "{colors.ink}"),
     ],
 )"#;
@@ -250,7 +252,7 @@ fn the_six_node_kinds_round_trip_through_the_tree() {
     );
     assert_eq!(root_box.align_items, AlignItems::Center);
     assert_eq!(root_box.justify_content, JustifyContent::SpaceBetween);
-    assert_eq!(root_box.children.len(), 13);
+    assert_eq!(root_box.children.len(), 14);
 
     let NodeKind::Image(ref image) = root_box.children[0].kind else {
         panic!("an image: {:?}", root_box.children[0].kind);
@@ -508,6 +510,7 @@ fn a_text_slot_takes_a_typography_token_and_a_color() {
         (kind: "slot", slot: "play.load"),
         (kind: "slot", slot: "play.auto"),
         (kind: "slot", slot: "play.skip"),
+        (kind: "slot", slot: "play.log"),
         (kind: "slot", slot: "play.menu"),
     ])"#;
     let outcome = load(TOKENS, &[("play", tree)]);

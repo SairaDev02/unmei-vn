@@ -95,10 +95,23 @@ const CONTENTS_SECTIONS: ListSpec = ListSpec {
     item_controls: &[
         "overlay.save-tab",
         "overlay.load-tab",
+        "contents.section.backlog",
         "overlay.timeline",
         "overlay.gallery",
         "overlay.settings",
     ],
+};
+
+const BACKLOG_ENTRIES: ListSpec = ListSpec {
+    slot: "backlog.entries",
+    item_slots: &[
+        "backlog.entry.speaker",
+        "backlog.entry.prose",
+        "backlog.entry.choice",
+        "backlog.entry.decision",
+    ],
+    optional_item_slots: &[],
+    item_controls: &[],
 };
 
 /// The ledger's rows: the three manual slots, the autosave and the legacy entry
@@ -277,6 +290,7 @@ pub const SURFACES: &[SurfaceSpec] = &[
             "play.load",
             "play.auto",
             "play.skip",
+            "play.log",
             "play.menu",
         ],
         blip_controls: &[],
@@ -286,6 +300,7 @@ pub const SURFACES: &[SurfaceSpec] = &[
             "play.quick.load",
             "play.quick.auto",
             "play.quick.skip",
+            "play.quick.log",
             "play.quick.menu",
             "play.deciding",
             "play.end-of-scene",
@@ -293,19 +308,25 @@ pub const SURFACES: &[SurfaceSpec] = &[
     },
     SurfaceSpec {
         id: "contents",
-        slots: &["contents.sections", "contents.ledger"],
-        optional_slots: &["pack.name", "contents.scene"],
+        slots: &["contents.sections", "contents.ledger", "backlog.entries"],
+        optional_slots: &[
+            "pack.name",
+            "contents.scene",
+            "backlog.empty",
+            "backlog.legend",
+        ],
         controls: &[
             "overlay.resume",
             "overlay.exit-to-title",
             "overlay.save-tab",
             "overlay.load-tab",
+            "contents.section.backlog",
             "overlay.timeline",
             "overlay.gallery",
             "overlay.settings",
         ],
         blip_controls: &[],
-        lists: &[CONTENTS_SECTIONS, CONTENTS_LEDGER],
+        lists: &[CONTENTS_SECTIONS, CONTENTS_LEDGER, BACKLOG_ENTRIES],
         copy_keys: &[
             "contents.label",
             "contents.heading.save",
@@ -315,6 +336,7 @@ pub const SURFACES: &[SurfaceSpec] = &[
             "contents.rail.exit-to-title",
             "contents.tab.save",
             "contents.tab.load",
+            "contents.tab.backlog",
             "contents.tab.timeline",
             "contents.tab.gallery",
             "contents.tab.settings",
@@ -335,6 +357,11 @@ pub const SURFACES: &[SurfaceSpec] = &[
             "contents.action.overwrite",
             "contents.action.load",
             "contents.action.load-only",
+            "backlog.heading",
+            "backlog.choice",
+            "backlog.decided",
+            "backlog.empty",
+            "backlog.legend",
         ],
     },
     SurfaceSpec {

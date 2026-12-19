@@ -375,7 +375,7 @@ The play frame: the dialogue box, the name tab, the prose, the two markers, the 
 | required slot | `prose` | — | — | The say-line's prose, revealed at the pack's text speed. |
 | required slot | `advance-marker` | — | — | Ornament carrier: the plugin's own advance mark. The engine decides when it shows. |
 | required slot | `deciding-marker` | — | — | Ornament carrier: the plugin's own deciding mark. The engine decides when it shows. |
-| required slot | `quick-row` | — | — | Where the quick row runs. The five quick-row controls sit in the same box. |
+| required slot | `quick-row` | — | — | Where the quick row runs. The six quick-row controls sit in the same box. |
 | optional slot | `speaker` | — | — | The say-line's speaker, for the name tab. Narration has none. |
 | optional slot | `deciding` | — | — | The deciding line, shown while a decision resolves. |
 | optional slot | `scene-end` | — | — | The end-of-scene line. |
@@ -383,6 +383,7 @@ The play frame: the dialogue box, the name tab, the prose, the two markers, the 
 | required control | `play.load` | — | — | Opens the contents page on Load. |
 | required control | `play.auto` | — | — | Turns auto on or off; lit while auto runs. |
 | required control | `play.skip` | — | — | Turns skip on or off; lit while skip is effective. |
+| required control | `play.log` | — | — | Opens the contents page on Backlog. |
 | required control | `play.menu` | — | — | Opens the contents page. |
 | list | `choices` | — | — | One button per option, in script order. |
 | item slot | `choice.number` | `choices` | — | The option's number, in the manifest's numbering style. |
@@ -392,6 +393,7 @@ The play frame: the dialogue box, the name tab, the prose, the two markers, the 
 | copy key | `play.quick.load` | — | — | `Load` |
 | copy key | `play.quick.auto` | — | — | `Auto A` |
 | copy key | `play.quick.skip` | — | — | `Skip Tab` |
+| copy key | `play.quick.log` | — | — | `Log L` |
 | copy key | `play.quick.menu` | — | — | `Menu Esc` |
 | copy key | `play.deciding` | — | `npc` | `{npc} is deciding…` |
 | copy key | `play.end-of-scene` | — | — | `— end of scene —` |
@@ -403,11 +405,14 @@ The contents page: the section column, the ledger, Resume and Exit to title.
 | Kind | Name | In list | Placeholders | Shows |
 | --- | --- | --- | --- | --- |
 | optional slot | `pack.name` | — | — | The pack's name. |
-| optional slot | `contents.scene` | — | — | The heading line: `Save your place — you are in <scene>`, or `Return to a page — you are in <scene>` in the Load section. |
+| optional slot | `contents.scene` | — | — | The heading line: `Save your place — you are in <scene>`, `Return to a page — you are in <scene>` in the Load section, or `What came before — you are in <scene>` in the Backlog section. |
+| optional slot | `backlog.empty` | — | — | The Backlog's empty-history line. |
+| optional slot | `backlog.legend` | — | — | The Backlog's walk legend. |
 | required control | `overlay.resume` | — | — | Closes the page and resumes reading. |
 | required control | `overlay.exit-to-title` | — | — | Returns to the title, after a confirm. |
 | required control | `overlay.save-tab` | — | — | Shows the Save section. |
 | required control | `overlay.load-tab` | — | — | Shows the Load section. |
+| required control | `contents.section.backlog` | — | — | Shows the Backlog section. |
 | required control | `overlay.timeline` | — | — | Shows the Timeline. |
 | required control | `overlay.gallery` | — | — | Shows the Gallery. |
 | required control | `overlay.settings` | — | — | Shows Settings. |
@@ -415,6 +420,7 @@ The contents page: the section column, the ledger, Resume and Exit to title.
 | item slot | `contents.section.label` | `contents.sections` | — | The section's name. |
 | item control | `overlay.save-tab` | `contents.sections` | — | The row's control; the engine shows the row's own. |
 | item control | `overlay.load-tab` | `contents.sections` | — | The row's control; the engine shows the row's own. |
+| item control | `contents.section.backlog` | `contents.sections` | — | The row's control; the engine shows the row's own. |
 | item control | `overlay.timeline` | `contents.sections` | — | The row's control; the engine shows the row's own. |
 | item control | `overlay.gallery` | `contents.sections` | — | The row's control; the engine shows the row's own. |
 | item control | `overlay.settings` | `contents.sections` | — | The row's control; the engine shows the row's own. |
@@ -430,6 +436,11 @@ The contents page: the section column, the ledger, Resume and Exit to title.
 | item control | `overlay.slot.3` | `contents.ledger` | — | The row's control; the engine shows the row's own. |
 | item control | `overlay.slot.autosave` | `contents.ledger` | — | The row's control; the engine shows the row's own. |
 | item control | `overlay.legacy` | `contents.ledger` | — | The row's control; the engine shows the row's own. |
+| list | `backlog.entries` | — | — | One row per Backlog entry, oldest first. |
+| item slot | `backlog.entry.speaker` | `backlog.entries` | — | A say entry's speaker, absent for narration. |
+| item slot | `backlog.entry.prose` | `backlog.entries` | — | A say entry's prose. |
+| item slot | `backlog.entry.choice` | `backlog.entries` | — | A picked choice's line. |
+| item slot | `backlog.entry.decision` | `backlog.entries` | — | A resolved decision's line. |
 | copy key | `contents.label` | — | — | `CONTENTS` |
 | copy key | `contents.heading.save` | — | `scene` | `Save your place — you are in {scene}` |
 | copy key | `contents.heading.load` | — | `scene` | `Return to a page — you are in {scene}` |
@@ -438,6 +449,7 @@ The contents page: the section column, the ledger, Resume and Exit to title.
 | copy key | `contents.rail.exit-to-title` | — | — | `Exit to title` |
 | copy key | `contents.tab.save` | — | — | `Save` |
 | copy key | `contents.tab.load` | — | — | `Load` |
+| copy key | `contents.tab.backlog` | — | — | `Backlog` |
 | copy key | `contents.tab.timeline` | — | — | `Timeline` |
 | copy key | `contents.tab.gallery` | — | — | `Gallery` |
 | copy key | `contents.tab.settings` | — | — | `Settings` |
@@ -458,6 +470,11 @@ The contents page: the section column, the ledger, Resume and Exit to title.
 | copy key | `contents.action.overwrite` | — | — | `Overwrite` |
 | copy key | `contents.action.load` | — | — | `Load` |
 | copy key | `contents.action.load-only` | — | — | `Load-only` |
+| copy key | `backlog.heading` | — | `scene` | `What came before — you are in {scene}` |
+| copy key | `backlog.choice` | — | `text` | `→ {text}` |
+| copy key | `backlog.decided` | — | `npc` | `{npc} decided` |
+| copy key | `backlog.empty` | — | — | `Nothing to look back on yet.` |
+| copy key | `backlog.legend` | — | — | `↑/↓ scroll · PgUp/PgDn page · Home/End ends · Esc resume` |
 
 Two of the copy keys keep the names of the pieces §4 replaced: `contents.rail.scene` (the deleted rail's scene line) and `contents.card.legacy-import` (the deleted card grid's entry, which the ledger's legacy row draws). Both stay at format version 1; nothing draws the first.
 
@@ -645,7 +662,6 @@ One tree for every confirm kind. The kind's prompt, detail and accept label are 
 
 ## 9. Names the format reserves
 
-- `play.log` is reserved for the Backlog's control, which is not built. It is not a control id, so a tree that places it is `ui.slot.unknown`.
 - Two clicks are the player's own and no plugin places them: the Gallery's back control, which only the title's door draws (the overlay's door leaves through the contents page's column, [Default look](title-and-menu.md#default-look) §4), and the view that closes the still. They have no Keiko id, so the tables above leave them out and those two clicks stay the player's. *(Amended 2026-12-12, with the UI plugin build's close-out: the Timeline draws no back control either, so two clicks stay the player's rather than three.)*
 - **The Gallery's title door draws its backdrop and its scrim, beside that back control.** Both are the player's nodes, under the `gallery` tree, and neither has a Keiko id ([Default look](title-and-menu.md#default-look) §3). [Known limits](#10-known-limits) records why they are not the tree's. *(Added 2026-12-12, with the UI plugin build's close-out.)*
 - The error screen, the Notice and the developer Monitor are not surfaces. A plugin does not restyle them.

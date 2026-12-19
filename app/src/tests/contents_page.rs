@@ -60,8 +60,8 @@ fn body(app: &App) -> Entity {
     let children = children_of(app, column);
     assert_eq!(
         children.len(),
-        2,
-        "the right column holds the heading and its body"
+        5,
+        "the right column holds the heading, its body, the Backlog states and the section's own view"
     );
     children[1]
 }

@@ -133,6 +133,7 @@ const RESOURCES: &[Rule] = &[
     Rule::reset::<InterfaceSoundRequests>(),
     Rule::reset::<InterfaceVoices>(),
     Rule::reset::<ReadLogState>(),
+    Rule::reset::<crate::backlog::BacklogState>(),
     Rule::reset::<crate::slots::PendingAutosave>(),
     Rule::reset::<crate::input::ChoicePresses>(),
     Rule::reset::<crate::input::InputOwnership>(),

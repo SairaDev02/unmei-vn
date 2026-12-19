@@ -43,9 +43,9 @@ const ENTER: &str = "Enter";
 /// section column reads Save, Load, Timeline, Gallery, Settings
 /// (`docs/title-and-menu.md` § Default look §4).
 const LOAD_TABS: usize = 2;
-const TIMELINE_TABS: usize = 3;
-const GALLERY_TABS: usize = 4;
-const SETTINGS_TABS: usize = 5;
+const TIMELINE_TABS: usize = 4;
+const GALLERY_TABS: usize = 5;
+const SETTINGS_TABS: usize = 6;
 
 /// §12's table, in its order, for one pack and request.
 pub fn slate(pack: &Pack, request: &Plan) -> Vec<Fixture> {

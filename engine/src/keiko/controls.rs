@@ -5,9 +5,8 @@
 //! Bevy-free case validator can check them without depending on the runtime.
 //!
 //! One group is the exception: the play frame's quick row has its ids here, and
-//! its five controls are clicked rather than walked, so the player has a focus
-//! target for each without a place in any walk. `play.log` stays reserved for the
-//! Backlog, which is not built, so it has no id here.
+//! its controls are clicked rather than walked, so the player has a focus
+//! target for each without a place in any walk.
 
 /// The fixed control ids, in the player's walk order where one exists.
 pub const CONTROL_IDS: &[&str] = &[
@@ -20,9 +19,11 @@ pub const CONTROL_IDS: &[&str] = &[
     "play.load",
     "play.auto",
     "play.skip",
+    "play.log",
     "play.menu",
     "overlay.save-tab",
     "overlay.load-tab",
+    "contents.section.backlog",
     "overlay.slot.1",
     "overlay.slot.2",
     "overlay.slot.3",
@@ -105,25 +106,22 @@ mod tests {
         assert!(!is_control_id("title.nope"));
     }
 
-    /// The play frame's five quick-row ids are in the table, and `play.log` is
-    /// reserved for the Backlog: no table names it, so a plugin that places it
-    /// is placing a control the format does not have.
+    /// The play frame's six quick-row ids are in the table, and the contents
+    /// page's Backlog section is a control id.
     #[test]
-    fn the_quick_row_has_five_ids_and_a_reserved_log() {
+    fn the_quick_row_has_six_ids_and_the_backlog_section_is_an_id() {
         for id in [
             "play.save",
             "play.load",
             "play.auto",
             "play.skip",
+            "play.log",
             "play.menu",
+            "contents.section.backlog",
         ] {
             assert!(is_control_id(id), "`{id}` is a control id");
             assert!(CONTROL_IDS.contains(&id), "`{id}` is in the fixed table");
         }
-        assert!(
-            !is_control_id("play.log"),
-            "`play.log` is reserved for the Backlog"
-        );
     }
 
     #[test]

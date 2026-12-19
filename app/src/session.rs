@@ -28,6 +28,7 @@ use bevy::prelude::*;
 use unmei_engine::save::{self, SaveFile, Slot, StagingState};
 use unmei_engine::{Pack, ScriptRunner};
 
+use crate::backlog::BacklogState;
 use crate::core::{self, AutoDwell, HeldDecision, PendingDecision, SkipState, StageLook};
 use crate::failure::{Failure, FailureOutlets, FailureRow, Failures};
 use crate::presentation::play::{
@@ -108,6 +109,7 @@ pub(crate) struct SessionTransitions<'a> {
     auto: &'a mut AutoDwell,
     skip: &'a mut SkipState,
     read_log: &'a mut ReadLogState,
+    backlog: &'a mut BacklogState,
     failures: FailureOutlets<'a>,
     autosave: &'a mut PendingAutosave,
     reveal: &'a mut TextReveal,
@@ -212,6 +214,7 @@ impl SessionTransitions<'_> {
                 self.failures.hold.release();
                 core::reset_for_replacement(self.auto, self.skip);
                 self.read_log.on_position_replaced();
+                self.backlog.on_position_replaced();
                 self.read_log.request_flush();
                 request_replay(self.audio, self.visuals, self.ui);
                 log::info!("unmei: loaded {}", path.display());
@@ -257,6 +260,7 @@ impl SessionTransitions<'_> {
         // the runner was already sitting on; existing knowledge is retained and
         // only ordinary entry marks are added.
         self.read_log.on_position_replaced();
+        self.backlog.on_position_replaced();
 
         // Force audio and visuals to replay from the top, exactly as a load
         // does.
@@ -328,6 +332,7 @@ impl SessionTransitions<'_> {
         self.failures.notice.clear();
         core::reset_for_replacement(self.auto, self.skip);
         self.read_log.on_position_replaced();
+        self.backlog.on_position_replaced();
         self.read_log.request_flush();
         request_replay(self.audio, self.visuals, self.ui);
         session_lines::entered_scene(scene_id);
@@ -353,6 +358,7 @@ pub(crate) struct SessionInput<'w> {
     auto: ResMut<'w, AutoDwell>,
     skip: ResMut<'w, SkipState>,
     read_log: ResMut<'w, ReadLogState>,
+    backlog: ResMut<'w, BacklogState>,
     failures: Failures<'w>,
     autosave: ResMut<'w, PendingAutosave>,
     reveal: ResMut<'w, TextReveal>,
@@ -375,6 +381,7 @@ impl SessionInput<'_> {
             auto: &mut self.auto,
             skip: &mut self.skip,
             read_log: &mut self.read_log,
+            backlog: &mut self.backlog,
             failures: self.failures.outlets(),
             autosave: &mut self.autosave,
             reveal: &mut self.reveal,

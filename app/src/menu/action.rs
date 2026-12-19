@@ -20,7 +20,7 @@ use super::state::{
 };
 use super::transition::{
     back_out_of_gallery, back_out_of_settings, back_out_of_timeline, close, confirm_focus,
-    enter_play, open_gallery, open_timeline,
+    enter_play, open_backlog, open_gallery, open_timeline,
 };
 
 /// A control's identity, attached to every clickable node. Both the pointer and
@@ -65,6 +65,7 @@ pub enum MenuAction {
     QuickAuto,
     /// The quick row's `Skip Tab`: the `Tab` key's toggle.
     QuickSkip,
+    QuickLog,
     /// The quick row's `Menu Esc`: open the contents page.
     QuickMenu,
     /// A play option at a choice-wait, 0-based in option order.
@@ -87,6 +88,7 @@ pub enum MenuAction {
     /// The page's `Timeline` section entry: opens the Timeline from any
     /// section, which is its only door.
     OpenTimeline,
+    OpenBacklog,
     /// The Timeline's door-aware back control.
     TimelineBack,
     /// One card of the Timeline, in declared order. Activation confirms a jump
@@ -121,6 +123,7 @@ impl MenuAction {
                 | MenuAction::QuickLoad
                 | MenuAction::QuickAuto
                 | MenuAction::QuickSkip
+                | MenuAction::QuickLog
                 | MenuAction::QuickMenu
         )
     }
@@ -156,6 +159,7 @@ pub(crate) fn action_for_focus(focus: MenuFocus) -> MenuAction {
         MenuFocus::QuickLoad => MenuAction::QuickLoad,
         MenuFocus::QuickAuto => MenuAction::QuickAuto,
         MenuFocus::QuickSkip => MenuAction::QuickSkip,
+        MenuFocus::QuickLog => MenuAction::QuickLog,
         MenuFocus::QuickMenu => MenuAction::QuickMenu,
         MenuFocus::Choice(index) => MenuAction::Choice(index),
         MenuFocus::KeyRow => MenuAction::KeyRow,
@@ -168,6 +172,7 @@ pub(crate) fn action_for_focus(focus: MenuFocus) -> MenuAction {
         MenuFocus::TitleQuit => MenuAction::Quit,
         MenuFocus::GalleryButton => MenuAction::OpenGallery,
         MenuFocus::TimelineButton => MenuAction::OpenTimeline,
+        MenuFocus::BacklogButton => MenuAction::OpenBacklog,
         MenuFocus::ExitToTitle => MenuAction::ExitToTitle,
     }
 }
@@ -278,6 +283,14 @@ pub(super) fn apply(
         MenuAction::OpenTimeline => {
             if menu.confirm.is_none() && menu.view != MenuView::Title {
                 open_timeline(menu, session);
+            }
+        }
+        MenuAction::OpenBacklog => {
+            if menu.confirm.is_none()
+                && menu.view != MenuView::Title
+                && menu.view != MenuView::Backlog
+            {
+                open_backlog(menu);
             }
         }
         MenuAction::TimelineBack => {
@@ -470,6 +483,7 @@ pub(super) fn apply(
         | MenuAction::QuickLoad
         | MenuAction::QuickAuto
         | MenuAction::QuickSkip
+        | MenuAction::QuickLog
         | MenuAction::QuickMenu
         | MenuAction::Choice(_) => {}
     }

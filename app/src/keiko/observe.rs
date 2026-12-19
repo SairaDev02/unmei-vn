@@ -273,6 +273,7 @@ pub fn observe(app: &mut App, log: Vec<LogLine>, live: bool) -> Observation {
             match menu.view {
                 crate::menu::MenuView::Title => "title",
                 crate::menu::MenuView::Slots => "menu",
+                crate::menu::MenuView::Backlog => "menu",
                 crate::menu::MenuView::Settings => "settings",
                 crate::menu::MenuView::Gallery => "gallery",
                 crate::menu::MenuView::Timeline => "timeline",

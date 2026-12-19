@@ -18,7 +18,8 @@ use super::state::{
 pub(super) fn next_top_bar(focus: MenuFocus) -> MenuFocus {
     match focus {
         MenuFocus::SaveTab => MenuFocus::LoadTab,
-        MenuFocus::LoadTab => MenuFocus::TimelineButton,
+        MenuFocus::LoadTab => MenuFocus::BacklogButton,
+        MenuFocus::BacklogButton => MenuFocus::TimelineButton,
         MenuFocus::TimelineButton => MenuFocus::GalleryButton,
         MenuFocus::GalleryButton => MenuFocus::SettingsButton,
         _ => MenuFocus::SaveTab,
@@ -399,6 +400,13 @@ pub fn walk(
             } else {
                 focus_by_digit(&keys)
                     .or_else(|| ledger_target(focus, &keys, legacy_visible(menu), foot.exit))
+            }
+        }
+        MenuView::Backlog => {
+            if tab {
+                Some(next_top_bar(focus))
+            } else {
+                None
             }
         }
         MenuView::Gallery => {

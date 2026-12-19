@@ -12,6 +12,7 @@ press Tab
 press Tab
 press Tab
 press Tab
+press Tab
 expect control overlay.gallery focused
 press Enter
 expect surface gallery

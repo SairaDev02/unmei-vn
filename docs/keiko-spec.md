@@ -124,8 +124,8 @@ A control is named by a stable role id, never by its displayed text. This table 
 | Surface | Ids |
 |---|---|
 | Title | `title.continue`, `title.new-game`, `title.settings`, `title.gallery`, `title.quit` |
-| Play | `play.save`, `play.load`, `play.auto`, `play.skip`, `play.menu`; `play.choice.<n>` (1-based, in option order, while a choice is up) |
-| Overlay | `overlay.save-tab`, `overlay.load-tab`, `overlay.slot.1`, `overlay.slot.2`, `overlay.slot.3`, `overlay.slot.autosave`, `overlay.resume`, `overlay.exit-to-title`, `overlay.settings`, `overlay.gallery`, `overlay.timeline`, `overlay.legacy` |
+| Play | `play.save`, `play.load`, `play.auto`, `play.skip`, `play.log`, `play.menu`; `play.choice.<n>` (1-based, in option order, while a choice is up) |
+| Overlay | `overlay.save-tab`, `overlay.load-tab`, `contents.section.backlog`, `overlay.slot.1`, `overlay.slot.2`, `overlay.slot.3`, `overlay.slot.autosave`, `overlay.resume`, `overlay.exit-to-title`, `overlay.settings`, `overlay.gallery`, `overlay.timeline`, `overlay.legacy` |
 | Legacy picker | `legacy.target.1`, `legacy.target.2`, `legacy.target.3`, `legacy.cancel` |
 | Settings | `settings.master`, `settings.music`, `settings.sfx`, `settings.mute`, `settings.voice-blips`, `settings.reset-audio`, `settings.text-speed`, `settings.auto`, `settings.fullscreen`, `settings.reduce-motion`, `settings.reset-play`, `settings.key`, `settings.copy-path`, `settings.clear-key`; `settings.back` only from the title's door |
 | Gallery | `gallery.card.<n>` (1-based, in entry order) |
@@ -497,7 +497,7 @@ Keiko's takes are release evidence under [Keiko replaces the human walks](releas
 
 39. Fixture pack E's cases pass: on the empty Gallery from both doors and on the empty Timeline, `Enter` and every arrow leave the observation unchanged, and `Esc` backs out to the door.
 40. The menu's walk function (§3.1) gives the same focus as the player's input for every walk key, from every focus, on every surface the fixture packs reach. The player's menu input calls that function, and no other code moves the focus for a walk key.
-41. `activate` reaches every control on every control list that the fixture packs' cases reach, except the pointer-only controls (§3.2). Each route is the shortest one, ties broken by the walk-key order, and Keiko presses no other key. For example, `activate overlay.timeline` from the slot grid's first card presses `Tab` three times, then `Enter`.
+41. `activate` reaches every control on every control list that the fixture packs' cases reach, except the pointer-only controls (§3.2). Each route is the shortest one, ties broken by the walk-key order, and Keiko presses no other key. For example, `activate overlay.timeline` from the slot grid's first card presses `Tab` four times, then `Enter`.
 42. `activate settings.back`, `activate legacy.cancel` and `activate` on a control no route reaches each fail with `keiko.step.no-target`, naming the starting focus and the number of stops searched, and press nothing.
 43. In a take that draws, every control on the control list of every surface the fixture packs reach has a visible laid-out node. The overlay's Settings, Gallery and Timeline lists hold `overlay.save-tab` and `overlay.load-tab`, and the title's door lists do not.
 44. A test-only plugin that moves the focus onto a control the surface does not list (such as `overlay.resume` on the Gallery after `ArrowDown` from the last card) fails a take with `keiko.focus.hidden` at that step, in every mode.
@@ -563,6 +563,7 @@ Each of these was amended in place on 2026-11-17, with a dated pointer to the se
 - **2026-11-30 (issue #263):** The maintainer decided that the focus check also requires the focused control to be in view in every take that draws, that the menu walk draws on Settings, Gallery and Timeline, that the rule id stays `keiko.focus.hidden`, and that in view means wholly inside the nearest scroll container's visible box and the 1280×720 screen, within 1 pixel. §4.3, §9.5 and §13 are amended, and §15 gains rules 59–63. Because the drawn walk costs tens of minutes, the maintainer then decided that it runs in its own CI job and that the test step's walks stay undrawn, which §14 records. No rule id is added, so the case version stays 1.
 - **2026-12-01:** The sandbox also copies the pack's one-time legacy save, so a take can reach the import entry the player sees, and the preview can frame it (issue #118, §4.2). The original file is never touched.
 - **2026-12-19:** [Stage plugin spec §14 and §15](stage-plugin-spec.md#14-fixtures-keiko-the-showcase-and-the-docs) add `settings.reduce-motion` to the Settings control ids (§3.2), `play.reduce_motion` to the `setting` keys (§2.2), and `expect sprite <npc> <pose> at <position>` to the assertions (§3.5). The case grammar stays at version 1.
+- **2026-12-19 (language packs slice 1, #360):** The Backlog adds `play.log` and `contents.section.backlog` to the control ids (§3.2), and the contents page's `Tab` walk gains its Backlog section. The grammar and case version stay 1.
 
 The requirements' list also names `check.yml`. It needs no change, because the gate is an integration test (§14).
 

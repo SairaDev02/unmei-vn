@@ -566,6 +566,7 @@ fn write_loop_plugin(pack: &Path) {
         (kind: "slot", slot: "play.load", typography: "{typography.own}", color: "{colors.ink}"),
         (kind: "slot", slot: "play.auto", typography: "{typography.own}", color: "{colors.ink}"),
         (kind: "slot", slot: "play.skip", typography: "{typography.own}", color: "{colors.ink}"),
+        (kind: "slot", slot: "play.log", typography: "{typography.own}", color: "{colors.ink}"),
         (kind: "slot", slot: "play.menu", typography: "{typography.own}", color: "{colors.ink}"),
     ],
 )

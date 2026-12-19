@@ -19,6 +19,7 @@ use super::cards::{format_saved_at, slot_index};
 pub enum MenuView {
     Title,
     Slots,
+    Backlog,
     Settings,
     Gallery,
     Timeline,
@@ -110,13 +111,14 @@ pub enum MenuFocus {
     TitleGallery,
     /// The title's `Quit` row.
     TitleQuit,
-    /// The play frame's quick row: `Save`, `Load`, `Auto A`, `Skip Tab` and
-    /// `Menu Esc`. The row is clicked, not walked, so no focus rests on one
-    /// (`docs/title-and-menu.md` §1).
+    /// The play frame's quick row: `Save`, `Load`, `Auto A`, `Skip Tab`,
+    /// `Log L` and `Menu Esc`. The row is clicked, not walked, so no focus
+    /// rests on one (`docs/title-and-menu.md` §1).
     QuickSave,
     QuickLoad,
     QuickAuto,
     QuickSkip,
+    QuickLog,
     QuickMenu,
     /// A play option at a choice-wait, 0-based in option order. The first option
     /// takes focus when the options appear and `↑`/`↓` walk them
@@ -127,6 +129,8 @@ pub enum MenuFocus {
     TimelineButton,
     /// The page's `Gallery` section entry.
     GalleryButton,
+    /// The page's `Backlog` section entry.
+    BacklogButton,
     /// The page's `Exit to title` control at the column's foot: drawn in every
     /// section of the overlay's page and never on a surface the title opened,
     /// which has no live session to leave (`docs/title-and-menu.md` §4, §5). It
@@ -254,7 +258,7 @@ impl MenuState {
             MenuView::Title => true,
             MenuView::Settings => self.settings_origin == MenuOrigin::Title,
             MenuView::Gallery => self.gallery_origin == MenuOrigin::Title,
-            MenuView::Slots | MenuView::Timeline => false,
+            MenuView::Slots | MenuView::Backlog | MenuView::Timeline => false,
         }
     }
 

@@ -38,6 +38,7 @@ const PLAY_INTERFACE: &str = r#"
         (kind: "slot", slot: "play.load", typography: "{typography.flourish}", color: "{colors.ink}"),
         (kind: "slot", slot: "play.auto", typography: "{typography.flourish}", color: "{colors.ink}"),
         (kind: "slot", slot: "play.skip", typography: "{typography.flourish}", color: "{colors.ink}"),
+        (kind: "slot", slot: "play.log", typography: "{typography.flourish}", color: "{colors.ink}"),
         (kind: "slot", slot: "play.menu", typography: "{typography.flourish}", color: "{colors.ink}")"#;
 
 /// The interface a `title` tree must place, in the same form.
@@ -68,6 +69,7 @@ const REST_OF_PLAY: &str = r#"(kind: "slot", slot: "prose", typography: "{typogr
         (kind: "slot", slot: "play.load", typography: "{typography.flourish}", color: "{colors.ink}"),
         (kind: "slot", slot: "play.auto", typography: "{typography.flourish}", color: "{colors.ink}"),
         (kind: "slot", slot: "play.skip", typography: "{typography.flourish}", color: "{colors.ink}"),
+        (kind: "slot", slot: "play.log", typography: "{typography.flourish}", color: "{colors.ink}"),
         (kind: "slot", slot: "play.menu", typography: "{typography.flourish}", color: "{colors.ink}")"#;
 
 fn load(surfaces: &[(&str, &str)]) -> PluginOutcome {

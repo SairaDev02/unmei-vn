@@ -381,6 +381,7 @@ pub(super) fn surface_name(menu: &MenuState) -> &'static str {
         match menu.view {
             MenuView::Title => "title",
             MenuView::Slots => "menu",
+            MenuView::Backlog => "menu",
             MenuView::Settings => "settings",
             MenuView::Gallery => "gallery",
             MenuView::Timeline => "timeline",

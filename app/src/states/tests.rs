@@ -331,6 +331,7 @@ fn a_declared_scene_order_gives_the_timeline_confirm_a_card() {
             Step::Press("Tab".to_string()),
             Step::Press("Tab".to_string()),
             Step::Press("Tab".to_string()),
+            Step::Press("Tab".to_string()),
             Step::Press("Enter".to_string()),
             activate("timeline.card.1"),
             Step::Expect(surface("confirm")),
