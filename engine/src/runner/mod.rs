@@ -47,6 +47,7 @@ pub enum StageCommand {
     Bg(String),
     Sprite { npc_id: String, pose: String },
     Hide(String),
+    HideAll,
     Play(String),
     Stop(String),
 }
@@ -309,6 +310,7 @@ impl ScriptRunner {
                 Line::Bg(id) => staged.push(StageCommand::Bg(id)),
                 Line::Sprite { npc_id, pose } => staged.push(StageCommand::Sprite { npc_id, pose }),
                 Line::Hide(id) => staged.push(StageCommand::Hide(id)),
+                Line::HideAll => staged.push(StageCommand::HideAll),
                 Line::Play(id) => staged.push(StageCommand::Play(id)),
                 Line::Stop(id) => staged.push(StageCommand::Stop(id)),
             }

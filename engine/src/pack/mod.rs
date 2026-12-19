@@ -442,6 +442,18 @@ fn read_npcs(root: &Path, errors: &mut Vec<Finding>) -> HashMap<String, Npc> {
                     ));
                     continue;
                 }
+                if npc.id == crate::content::RESERVED_NPC_ID {
+                    errors.push(Finding::new(
+                        &rel,
+                        Location::File,
+                        rules::PACK_NPC,
+                        format!(
+                            "npc id `{}` is reserved by `hide all`",
+                            crate::content::RESERVED_NPC_ID
+                        ),
+                    ));
+                    continue;
+                }
                 let mut npc = npc;
                 if npc.model.as_deref().is_some_and(|m| m.trim().is_empty()) {
                     npc.model = None;

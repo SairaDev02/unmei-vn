@@ -106,8 +106,12 @@ impl<'a> Parser<'a> {
                     })
                 }
                 "hide" => {
-                    check_id(rest, "npc id").map_err(|m| self.err(line_no, m))?;
-                    Some(Line::Hide(rest.to_string()))
+                    if rest == crate::content::RESERVED_NPC_ID {
+                        Some(Line::HideAll)
+                    } else {
+                        check_id(rest, "npc id").map_err(|m| self.err(line_no, m))?;
+                        Some(Line::Hide(rest.to_string()))
+                    }
                 }
                 "play" => {
                     check_id(rest, "sound id").map_err(|m| self.err(line_no, m))?;
@@ -244,7 +248,7 @@ mod tests {
     #[test]
     fn staging_commands_parse() {
         let scene = parse(
-            "bg school_gate\nsprite ace neutral\nhide ace\nplay music_morning\nstop music_morning\n",
+            "bg school_gate\nsprite ace neutral\nhide ace\nhide all\nplay music_morning\nstop music_morning\n",
         )
         .unwrap();
         assert_eq!(scene.lines[0], Line::Bg("school_gate".into()));
@@ -256,8 +260,9 @@ mod tests {
             }
         );
         assert_eq!(scene.lines[2], Line::Hide("ace".into()));
-        assert_eq!(scene.lines[3], Line::Play("music_morning".into()));
-        assert_eq!(scene.lines[4], Line::Stop("music_morning".into()));
+        assert_eq!(scene.lines[3], Line::HideAll);
+        assert_eq!(scene.lines[4], Line::Play("music_morning".into()));
+        assert_eq!(scene.lines[5], Line::Stop("music_morning".into()));
     }
 
     #[test]

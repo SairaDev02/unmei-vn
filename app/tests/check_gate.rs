@@ -165,7 +165,9 @@ impl Expectation {
 /// rows sit: `author-cap` is §7's caps, reported before any rule is read, so its
 /// one finding is the cap alone, and `author-unloaded` is a pack whose manifest
 /// does not decode beside a profile at the wrong format version: the profile's
-/// finding still reports (spec §6).
+/// finding still reports (spec §6). `npc-reserved-id` names its NPC `all`, which
+/// is reserved by `hide all`, so `pack.npc` reports at `npcs/all.ron` (stage
+/// plugin spec §16 rule 7).
 ///
 /// The `stage-*` packs are the stage plugin's folder rules (stage plugin spec
 /// §1, §2, §11, §13). Each fails the stage plugin alone with one finding while
@@ -188,6 +190,12 @@ const EXPECTATIONS: &[Expectation] = &[
         errors: 0,
         warnings: 1,
         findings: &[("pack.ron", "pack.manifest.tagline-length")],
+    },
+    Expectation {
+        pack: "npc-reserved-id",
+        errors: 1,
+        warnings: 0,
+        findings: &[("npcs/all.ron", "pack.npc")],
     },
     Expectation {
         pack: "cases",
