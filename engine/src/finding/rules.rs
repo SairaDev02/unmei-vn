@@ -92,6 +92,8 @@ pub const STAGE_PATH_ESCAPE: &str = "stage.path.escape";
 pub const STAGE_CAP: &str = "stage.cap";
 pub const STAGE_IMAGE_FORMAT: &str = "stage.image.format";
 pub const STAGE_POSITION_SHARED: &str = "stage.position.shared";
+pub const STAGE_MOTION_REST: &str = "stage.motion.rest";
+pub const STAGE_MOTION_FLASH: &str = "stage.motion.flash";
 
 /// The finding rule a failure row the pack causes is filed under.
 pub fn log_row(row: u32) -> String {

@@ -218,6 +218,7 @@ fn a_plugins_placement_numbers_draw_the_sprite() {
         background: Stage::reference().background,
         positions: Positions::new(placements),
         auto: Stage::reference().auto,
+        tracks: unmei_engine::stage::Tracks::NONE,
     };
     let staging = StagingState {
         background: None,

@@ -44,6 +44,7 @@ pub mod decision;
 pub mod finding;
 pub mod flow;
 pub mod keiko;
+pub mod motion;
 pub mod pack;
 pub mod pack_ron;
 pub mod parser;

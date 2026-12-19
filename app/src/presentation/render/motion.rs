@@ -12,7 +12,8 @@
 use bevy::prelude::*;
 use bevy::ui::BoxShadow;
 
-use unmei_engine::ui::{Easing, Motion, Transform};
+use unmei_engine::motion::eased;
+use unmei_engine::ui::{Motion, Transform};
 
 use super::paint;
 use crate::settings::SettingsState;
@@ -102,15 +103,6 @@ impl UiLoop {
             scale: self.base.scale * scale,
             rotation_deg: self.base.rotation_deg + rotation_deg,
         }
-    }
-}
-
-/// The easing curve at `t` in 0..1: `linear` keeps the pace, `ease-in-out`
-/// starts and ends slowly.
-fn eased(t: f32, easing: Easing) -> f32 {
-    match easing {
-        Easing::Linear => t,
-        Easing::EaseInOut => t * t * (3.0 - 2.0 * t),
     }
 }
 

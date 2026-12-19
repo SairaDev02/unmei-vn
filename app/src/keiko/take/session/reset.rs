@@ -21,7 +21,8 @@ use crate::menu::MenuState;
 use crate::presentation::assets::AssetWatch;
 use crate::presentation::play::{
     AppliedAudio, AppliedUi, AppliedVisuals, AppliedVolume, Bgm, InterfaceSoundRequests,
-    InterfaceSounds, InterfaceVoices, PlayFrame, Sfx, StagePositionsPreview, TextReveal,
+    InterfaceSounds, InterfaceVoices, PlayFrame, Sfx, StagePositionsPreview, StageTrackRequests,
+    TextReveal,
 };
 use crate::presentation::render::tree::SurfaceTrees;
 use crate::presentation::render::UiLook;
@@ -157,6 +158,7 @@ const RESOURCES: &[Rule] = &[
     Rule::reset::<AppliedVolume>(),
     Rule::reset::<AppliedVisuals>(),
     Rule::remove::<StagePositionsPreview>(),
+    Rule::reset::<StageTrackRequests>(),
     Rule::reset::<AppliedUi>(),
     Rule::reset::<PlayFrame>(),
     Rule::reset::<TextReveal>(),

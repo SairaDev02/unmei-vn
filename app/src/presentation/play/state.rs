@@ -4,6 +4,9 @@
 use bevy::prelude::*;
 use std::collections::BTreeMap;
 use unmei_engine::runner::Wait;
+use unmei_engine::stage::Placement;
+
+use super::tracks::SpriteAnimation;
 
 #[derive(Component)]
 pub(crate) struct NoticeText;
@@ -21,6 +24,29 @@ pub(crate) struct NpcSprite {
         reason = "the sprite's staged NPC id; readers match the component by entity"
     )]
     pub(super) npc_id: String,
+    pub(super) pose: String,
+    pub(super) placement: Placement,
+    pub(super) animation: Option<SpriteAnimation>,
+    pub(super) hiding: bool,
+}
+
+#[cfg(test)]
+impl NpcSprite {
+    pub(crate) fn npc_id(&self) -> &str {
+        &self.npc_id
+    }
+
+    pub(crate) fn pose(&self) -> &str {
+        &self.pose
+    }
+
+    pub(crate) fn placement(&self) -> Placement {
+        self.placement
+    }
+
+    pub(crate) fn is_animating(&self) -> bool {
+        self.animation.is_some()
+    }
 }
 
 /// The preview's `stage-positions` fixture: one repeated sprite drawn at each
@@ -87,6 +113,7 @@ pub(crate) struct AppliedVisuals {
     pub(super) sprite_positions: BTreeMap<String, String>,
     pub(super) preview: Option<(String, String)>,
     pub(super) force: bool,
+    pub(super) initialized: bool,
 }
 
 impl FromWorld for AppliedVisuals {
@@ -97,6 +124,7 @@ impl FromWorld for AppliedVisuals {
             sprite_positions: BTreeMap::new(),
             preview: None,
             force: false,
+            initialized: false,
         }
     }
 }
@@ -171,6 +199,7 @@ pub(crate) fn request_replay(
         sprite_positions: BTreeMap::new(),
         preview: None,
         force: true,
+        initialized: false,
     };
     *ui = AppliedUi {
         wait: None,

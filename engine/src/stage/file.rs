@@ -16,7 +16,9 @@ use std::collections::BTreeMap;
 use crate::finding::{rules, Finding, Location};
 use crate::plugin_folder::Source;
 
-use super::description::{AutoArrangement, BackgroundFrame, Placement, Position, Positions, Stage};
+use super::description::{
+    AutoArrangement, BackgroundFrame, Placement, Position, Positions, Stage, Tracks,
+};
 use super::FOLDER;
 
 /// The stage file, relative to the plugin folder.
@@ -100,6 +102,11 @@ pub(super) fn check(source: &dyn Source, findings: &mut Vec<Finding>) -> Option<
         return None;
     }
 
+    let mut value = value;
+    let track_value = match &mut value {
+        ron::Value::Map(map) => map.remove(&ron::Value::String("tracks".to_string())),
+        _ => None,
+    };
     let raw: RawStage = match value.into_rust() {
         Ok(raw) => raw,
         Err(error) => {
@@ -108,6 +115,10 @@ pub(super) fn check(source: &dyn Source, findings: &mut Vec<Finding>) -> Option<
         }
     };
     let positions = positions(&raw.positions, &file, findings)?;
+    let tracks = match track_value {
+        Some(value) => super::motion::parse(value, &file, findings)?,
+        None => Tracks::NONE,
+    };
     Some(Stage {
         background: BackgroundFrame::STAGE,
         positions,
@@ -117,6 +128,7 @@ pub(super) fn check(source: &dyn Source, findings: &mut Vec<Finding>) -> Option<
             scale: raw.auto.scale,
             layer: raw.auto.layer,
         },
+        tracks,
     })
 }
 
