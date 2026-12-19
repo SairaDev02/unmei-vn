@@ -150,7 +150,10 @@ fn pack_with_mismatched_wait_line(save: &SaveFile) -> Pack {
         .scenes
         .get_mut(&save.scene_id)
         .expect("the save names a demo scene");
-    scene.lines[save.pc - 1] = Line::Bg("school_gate".to_string());
+    scene.lines[save.pc - 1] = Line::Bg {
+        id: "school_gate".to_string(),
+        transition: None,
+    };
     pack
 }
 

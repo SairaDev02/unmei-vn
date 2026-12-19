@@ -172,9 +172,13 @@ pub(super) fn check(source: &dyn Source, findings: &mut Vec<Finding>) -> Option<
     }
 
     let mut value = value;
-    let track_value = match &mut value {
-        ron::Value::Map(map) => map.remove(&ron::Value::String("tracks".to_string())),
-        _ => None,
+    let (track_value, transitions_value, default_transition) = match &mut value {
+        ron::Value::Map(map) => (
+            map.remove(&ron::Value::String("tracks".to_string())),
+            map.remove(&ron::Value::String("transitions".to_string())),
+            map.remove(&ron::Value::String("default_transition".to_string())),
+        ),
+        _ => (None, None, None),
     };
     let raw: RawStage = match value.into_rust() {
         Ok(raw) => raw,
@@ -191,6 +195,8 @@ pub(super) fn check(source: &dyn Source, findings: &mut Vec<Finding>) -> Option<
         Some(value) => super::motion::parse(value, &file, findings),
         None => Some(Tracks::NONE),
     };
+    let transitions =
+        super::transitions::parse(transitions_value, default_transition, &file, findings);
     Some(Stage {
         background: BackgroundFrame::STAGE,
         positions,
@@ -203,6 +209,7 @@ pub(super) fn check(source: &dyn Source, findings: &mut Vec<Finding>) -> Option<
         npcs,
         backgrounds: backgrounds?,
         tracks: tracks?,
+        transitions: transitions?,
         focus,
     })
 }

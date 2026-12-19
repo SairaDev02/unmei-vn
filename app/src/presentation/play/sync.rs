@@ -5,15 +5,14 @@
 use bevy::prelude::*;
 use bevy_kira_audio::{AudioChannel, AudioControl as AudioPlaybackControl};
 
-use super::super::assets::{audio_asset_path, background_asset_path, AssetWatch};
-use super::super::stage::{BackgroundVignette, StageImages, StageMaterial, StageQuad};
+use super::super::assets::{audio_asset_path, AssetWatch};
+use super::super::stage::{StageImages, StageMaterial, StageQuad};
+use super::backgrounds;
 use super::blips::{self, BlipClock};
 use super::reveal::{line_speed, TextReveal};
-use super::staging::{
-    apply_sprite_focus, despawn_backgrounds, remove_material, spawn_background, StageDraw,
-};
+use super::staging::{apply_sprite_focus, remove_material, StageDraw};
 use super::state::{
-    AppliedAudio, AppliedVisuals, AppliedVolume, BackgroundSprite, Bgm, NpcSprite, Sfx,
+    AppliedAudio, AppliedVisuals, AppliedVolume, BackgroundCue, Bgm, NpcSprite, Sfx,
     StagePositionsPreview,
 };
 use super::tracks::{self, StageTrackRequests};
@@ -35,6 +34,18 @@ pub(crate) struct StageAssets<'w> {
     stage_images: Option<ResMut<'w, StageImages>>,
 }
 
+/// The play surface's frame inputs that gate or cut stage motion: the clock,
+/// text skip, Reduce motion, the key-press track requests and the background
+/// cue a `bg` line left.
+#[derive(bevy::ecs::system::SystemParam)]
+pub(crate) struct StageFrameInputs<'w> {
+    time: Option<Res<'w, Time>>,
+    skip: Option<Res<'w, SkipState>>,
+    settings: Option<Res<'w, SettingsState>>,
+    cue: Option<ResMut<'w, BackgroundCue>>,
+    track_requests: Option<ResMut<'w, StageTrackRequests>>,
+}
+
 /// Rebuild background + NPC sprite entities whenever the staging snapshot changes.
 #[allow(
     clippy::too_many_arguments,
@@ -47,15 +58,12 @@ pub(crate) fn sync_staging_visuals(
     menu: Option<Res<MenuState>>,
     stage: Option<Res<StageLook>>,
     positions_preview: Option<Res<StagePositionsPreview>>,
-    time: Option<Res<Time>>,
-    skip: Option<Res<SkipState>>,
-    settings: Option<Res<SettingsState>>,
-    mut track_requests: Option<ResMut<StageTrackRequests>>,
+    mut inputs: StageFrameInputs,
     mut applied: ResMut<AppliedVisuals>,
     mut watch: ResMut<AssetWatch>,
     asset_server: Res<AssetServer>,
     mut assets: StageAssets,
-    backgrounds: Query<(Entity, Option<&MeshMaterial2d<StageMaterial>>), With<BackgroundSprite>>,
+    mut backgrounds: backgrounds::BackgroundQuads,
     mut npc_queries: ParamSet<(
         Query<
             (
@@ -70,7 +78,7 @@ pub(crate) fn sync_staging_visuals(
         >,
         Query<(&NpcSprite, &MeshMaterial2d<StageMaterial>)>,
     )>,
-    vignettes: Query<&MeshMaterial2d<StageMaterial>, With<BackgroundVignette>>,
+    vignettes: backgrounds::Vignettes,
 ) {
     let mut draw = match (
         assets.meshes.as_deref_mut(),
@@ -91,7 +99,10 @@ pub(crate) fn sync_staging_visuals(
     // frame: the world sprites are removed while one is up, and the applied
     // bookkeeping is reset so entering play rebuilds them.
     if menu.as_deref().is_some_and(MenuState::title_surface_up) {
-        despawn_backgrounds(&mut commands, &mut draw, &backgrounds, &vignettes);
+        backgrounds::despawn_all(&mut commands, &mut draw, &mut backgrounds, &vignettes);
+        if let Some(cue) = inputs.cue.as_deref_mut() {
+            cue.clear();
+        }
         {
             let mut npcs = npc_queries.p0();
             for (entity, _, _, _, _, material) in npcs.iter_mut() {
@@ -130,49 +141,31 @@ pub(crate) fn sync_staging_visuals(
     } else {
         None
     };
-    let want_bg = runtime.staging.background.clone();
-    if applied.force || applied.bg != want_bg {
-        despawn_backgrounds(&mut commands, &mut draw, &backgrounds, &vignettes);
-        if let Some(id) = &want_bg {
-            let style = stage.backgrounds.style(id);
-            let frame = stage.background;
-            // Row 3: a missing or undecodable background leaves nothing drawn
-            // and logs once; the next `bg` replaces it.
-            let texture = match (&style.image, draw.as_mut()) {
-                (Some(path), Some(draw)) => {
-                    draw.cache.stage_file(&runtime.pack_root, path, draw.images)
-                }
-                _ => watch.watch_image(
-                    &asset_server,
-                    FailureRow::BackgroundAsset,
-                    background_asset_path(id),
-                ),
-            };
-            if let Some(texture) = texture {
-                match draw.as_mut() {
-                    Some(draw) => {
-                        spawn_background(&mut commands, draw, frame, &style, texture);
-                    }
-                    None => {
-                        commands.spawn((
-                            BackgroundSprite,
-                            Sprite {
-                                image: texture,
-                                custom_size: Some(Vec2::new(frame.width, frame.height)),
-                                ..default()
-                            },
-                            Transform::from_xyz(frame.x, frame.y, frame.z()),
-                        ));
-                    }
-                }
-            }
-        }
-        applied.bg = want_bg;
-    }
-
-    let finish_running = track_requests
+    let request = inputs.cue.as_deref_mut().and_then(BackgroundCue::take);
+    let finish_running = inputs
+        .track_requests
         .as_deref_mut()
         .is_some_and(StageTrackRequests::take_finish_running);
+    let reduce_motion = inputs
+        .settings
+        .as_deref()
+        .is_some_and(SettingsState::reduce_motion);
+    let skip_on = inputs.skip.as_deref().is_some_and(SkipState::is_on);
+    backgrounds::sync_backgrounds(
+        &mut commands,
+        &runtime,
+        stage,
+        &mut applied,
+        &mut watch,
+        &asset_server,
+        &mut draw,
+        inputs.time.as_deref(),
+        skip_on || reduce_motion,
+        finish_running,
+        request,
+        &mut backgrounds,
+        &vignettes,
+    );
     {
         let mut npcs = npc_queries.p0();
         tracks::sync_npc_visuals(
@@ -185,11 +178,9 @@ pub(crate) fn sync_staging_visuals(
             &mut watch,
             &asset_server,
             &mut draw,
-            time.as_deref(),
-            skip.as_deref().is_some_and(SkipState::is_on),
-            settings
-                .as_deref()
-                .is_some_and(SettingsState::reduce_motion),
+            inputs.time.as_deref(),
+            skip_on,
+            reduce_motion,
             finish_running,
             &mut npcs,
         );

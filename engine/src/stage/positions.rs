@@ -62,7 +62,7 @@ pub fn position_findings(pack: &Pack) -> Vec<Finding> {
                     }
                     placed.insert(npc_id.clone(), *position);
                 }
-                Line::Sprite { .. } | Line::Bg(_) | Line::Play(_) | Line::Stop(_) => {}
+                Line::Sprite { .. } | Line::Bg { .. } | Line::Play(_) | Line::Stop(_) => {}
                 Line::Set { .. } | Line::Say { .. } | Line::Decide { .. } => {}
             }
         }

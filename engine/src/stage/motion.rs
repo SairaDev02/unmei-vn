@@ -65,7 +65,7 @@ pub(super) fn parse(value: ron::Value, file: &str, findings: &mut Vec<Finding>) 
     (parsed && findings.len() == before).then_some(tracks)
 }
 
-fn entries(
+pub(super) fn entries(
     value: ron::Value,
     path: &str,
     file: &str,
@@ -466,7 +466,7 @@ fn number(value: ron::Value, path: &str, file: &str, findings: &mut Vec<Finding>
     }
 }
 
-fn kind(value: &ron::Value) -> &'static str {
+pub(super) fn kind(value: &ron::Value) -> &'static str {
     match value {
         ron::Value::Unit => "unit",
         ron::Value::Bool(_) => "a boolean",

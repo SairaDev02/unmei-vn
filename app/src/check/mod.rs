@@ -71,6 +71,10 @@ pub fn run(pack_root: &Path, format: Format) -> u8 {
     if let Some(pack) = pack.as_ref() {
         findings.extend(unmei_engine::flow::findings(pack));
         findings.extend(unmei_engine::stage::position_findings(pack));
+        findings.extend(unmei_engine::stage::transition_findings(
+            pack,
+            stage_plugin.as_ref(),
+        ));
         // §5: the engine lists every asset the pack's files reference and
         // reports the ones that are not there; the player decodes the rest.
         findings.extend(pack.missing_asset_findings());

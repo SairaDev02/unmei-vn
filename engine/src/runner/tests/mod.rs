@@ -16,6 +16,13 @@ fn demo_pack() -> Pack {
     crate::pack::load_pack(&root).expect("demo pack loads").pack
 }
 
+fn bg(id: &str) -> StageCommand {
+    StageCommand::Bg {
+        id: id.to_string(),
+        transition: None,
+    }
+}
+
 fn test_pack(scenes: &[(&str, &str)], state: HashMap<String, StateValue>) -> Pack {
     let mut map = HashMap::new();
     for (id, src) in scenes {

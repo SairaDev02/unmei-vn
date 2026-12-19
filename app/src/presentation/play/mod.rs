@@ -9,6 +9,7 @@
 //! chrome that is not a surface, the startup error screen and the sync systems
 //! — and re-exports the items callers and the app's tests already use.
 
+mod backgrounds;
 mod blips;
 mod chrome;
 mod error_screen;
@@ -42,7 +43,7 @@ pub(crate) use interface::{InterfaceSoundRequests, InterfaceVoices};
 pub(crate) use reveal::{line_speed, TextReveal};
 pub(crate) use sounds::{resolve_interface_sounds, InterfaceSounds};
 pub(crate) use state::{request_replay, AppliedAudio, AppliedUi, AppliedVisuals, AppliedVolume};
-pub(crate) use state::{Bgm, ChoiceButton, Sfx, StagePositionsPreview};
+pub(crate) use state::{BackgroundCue, Bgm, ChoiceButton, Sfx, StagePositionsPreview};
 pub(crate) use sync::{
     advance_reveal, report_silent_degradations, sync_audio, sync_audio_volume, sync_staging_visuals,
 };
@@ -70,6 +71,7 @@ pub(crate) fn init(app: &mut App) {
         .init_resource::<AppliedVolume>()
         .init_resource::<AppliedVisuals>()
         .init_resource::<AppliedUi>()
+        .init_resource::<BackgroundCue>()
         .init_resource::<PlayFrame>()
         .init_resource::<TextReveal>()
         .init_resource::<BlipClock>()

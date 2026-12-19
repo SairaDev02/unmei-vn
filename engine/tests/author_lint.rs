@@ -160,9 +160,15 @@ fn a_break_names_the_scene_file_and_the_source_line() {
     let pack = pack(
         &[],
         &[
-            Line::Bg("school".to_string()),
+            Line::Bg {
+                id: "school".to_string(),
+                transition: None,
+            },
             say("Narrator", "Short"),
-            Line::Bg("hall".to_string()),
+            Line::Bg {
+                id: "hall".to_string(),
+                transition: None,
+            },
             say("Narrator", "Far too long"),
         ],
     );

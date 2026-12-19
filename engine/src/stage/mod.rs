@@ -24,6 +24,7 @@ mod images;
 mod motion;
 mod npcs;
 mod positions;
+mod transitions;
 
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -39,13 +40,14 @@ pub use self::caps::{
 };
 pub use self::description::{
     AutoArrangement, BackgroundFrame, BackgroundStyle, Backgrounds, Color, Fit, MoveTrack,
-    NpcEntry, Offset, Placement, Position, Positions, Stage, Track, Tracks, Treatment,
-    SPRITE_Z_BASE, STAGE_HEIGHT, STAGE_WIDTH,
+    NpcEntry, Offset, Placement, Position, Positions, Stage, Track, Tracks, Transition,
+    Transitions, Treatment, SPRITE_Z_BASE, STAGE_HEIGHT, STAGE_WIDTH,
 };
 pub use self::file::FORMAT_VERSION;
 pub use self::focus::Focus;
 pub use self::npcs::npc_findings;
 pub use self::positions::position_findings;
+pub use self::transitions::transition_findings;
 pub use crate::plugin_folder::{MemorySource, Source};
 
 /// The folder a stage plugin lives in, relative to the pack root: its name, the
@@ -154,7 +156,7 @@ pub fn background_findings(stage: &Stage, pack: &Pack) -> Vec<Finding> {
         .values()
         .flat_map(|scene| scene.lines.iter())
         .filter_map(|line| match line {
-            Line::Bg(id) => Some(id.as_str()),
+            Line::Bg { id, .. } => Some(id.as_str()),
             _ => None,
         })
         .collect();

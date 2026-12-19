@@ -60,7 +60,13 @@ fn simple() -> impl Strategy<Value = Stmt> {
     let id = || pick(&["ace", "school_gate", "music_morning", "neutral"]);
     let key = || pick(&["met_ace", "mood", "n"]);
     prop_oneof![
-        id().prop_map(|id| Stmt::Simple(format!("bg {id}"), Line::Bg(id))),
+        (id(), prop::option::of(id())).prop_map(|(id, transition)| Stmt::Simple(
+            match &transition {
+                Some(name) => format!("bg {id} with {name}"),
+                None => format!("bg {id}"),
+            },
+            Line::Bg { id, transition },
+        )),
         (
             id(),
             id(),

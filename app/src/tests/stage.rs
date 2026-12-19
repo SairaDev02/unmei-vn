@@ -234,6 +234,7 @@ fn a_plugins_placement_numbers_draw_the_sprite() {
         npcs: BTreeMap::new(),
         backgrounds: Stage::reference().backgrounds,
         tracks: unmei_engine::stage::Tracks::NONE,
+        transitions: unmei_engine::stage::Transitions::empty(),
         focus: None,
     };
     let staging = StagingState {

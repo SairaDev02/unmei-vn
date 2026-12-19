@@ -61,7 +61,7 @@ impl Pack {
             let file = format!("scenes/{}.unmei", scene.id);
             for (index, line) in scene.lines.iter().enumerate() {
                 let (kind, path) = match line {
-                    Line::Bg(id) => (AssetKind::Background, background_path(id)),
+                    Line::Bg { id, .. } => (AssetKind::Background, background_path(id)),
                     Line::Sprite { npc_id, pose, .. } => {
                         (AssetKind::Sprite, sprite_path(npc_id, pose))
                     }
