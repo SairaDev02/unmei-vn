@@ -43,6 +43,26 @@ fn parks_on_say_then_choice_with_staging() {
 }
 
 #[test]
+fn hide_all_stages_hiding_every_sprite_and_keeps_the_background() {
+    let pack = test_pack(
+        &[(
+            "scene",
+            "bg school_gate\nsprite ace neutral\nsprite mira happy\nplay music_morning\nhide all\nNarrator: Done.\n",
+        )],
+        HashMap::new(),
+    );
+    let mut runner = ScriptRunner::new(pack);
+    let outcome = runner.run().unwrap();
+    let mut staging = crate::save::StagingState::default();
+    staging.apply_all(&outcome.staged);
+
+    assert!(staging.sprites.is_empty(), "every sprite is hidden");
+    assert_eq!(staging.background.as_deref(), Some("school_gate"));
+    assert_eq!(staging.bgm.as_deref(), Some("music_morning"));
+    assert_eq!(say_text(outcome.wait.as_ref().unwrap()).1, "Done.");
+}
+
+#[test]
 fn choose_branches_and_crosses_into_a_scene_file() {
     let mut runner = ScriptRunner::new(demo_pack());
     // Narrator -> Ace -> choice

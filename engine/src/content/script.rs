@@ -14,6 +14,8 @@ pub enum Line {
     Sprite { npc_id: String, pose: String },
     /// `hide <npc_id>`
     Hide(String),
+    /// `hide all`
+    HideAll,
     /// `play <sound_id>`
     Play(String),
     /// `stop <sound_id>`
