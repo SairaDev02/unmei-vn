@@ -365,6 +365,8 @@ Settings opened from the title: the pack backdrop under a panel that draws the s
 | copy key | `settings.text-speed.normal` | — | — | `Normal` |
 | copy key | `settings.text-speed.slow` | — | — | `Slow` |
 | copy key | `settings.text-speed.slowest` | — | — | `Slowest` |
+| copy key | `settings.control.language` | — | — | `Language` |
+| copy key | `settings.language.partial` | — | `name`, `percent` | `{name} · Partial ({percent}%)` |
 
 ### `play`
 
@@ -553,6 +555,8 @@ Each track's filled part is the player's: its width is the control's value, and 
 | copy key | `settings.text-speed.normal` | — | — | `Normal` |
 | copy key | `settings.text-speed.slow` | — | — | `Slow` |
 | copy key | `settings.text-speed.slowest` | — | — | `Slowest` |
+| copy key | `settings.control.language` | — | — | `Language` |
+| copy key | `settings.language.partial` | — | `name`, `percent` | `{name} · Partial ({percent}%)` |
 
 ### `gallery`
 

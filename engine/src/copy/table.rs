@@ -317,6 +317,16 @@ pub const KEYS: &[CopyKey] = &[
         text: "Text speed",
     },
     CopyKey {
+        id: "settings.control.language",
+        placeholders: &[],
+        text: "Language",
+    },
+    CopyKey {
+        id: "settings.language.partial",
+        placeholders: &["name", "percent"],
+        text: "{name} \u{00b7} Partial ({percent}%)",
+    },
+    CopyKey {
         id: "settings.control.auto",
         placeholders: &[],
         text: "Auto",

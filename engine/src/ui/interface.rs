@@ -202,6 +202,8 @@ const SETTINGS_KEYS: &[&str] = &[
     "settings.voice-blips",
     "settings.control.reset-audio",
     "settings.control.text-speed",
+    "settings.control.language",
+    "settings.language.partial",
     "settings.control.auto",
     "settings.control.fullscreen",
     "settings.control.reduce-motion",

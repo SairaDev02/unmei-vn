@@ -25,8 +25,15 @@
 //! [spec §5]: https://github.com/SairaDev02/unmei-vn/blob/main/docs/ui-plugin-spec.md#5-surfaces-slots-controls-and-copy-keys-r6r9-r25
 //! [Keiko control ids]: crate::keiko::CONTROL_IDS
 
+mod builtin;
+mod es;
+mod ja;
+mod resolve;
 mod table;
+mod zh_hans;
 
+pub use self::builtin::{builtin_tag, builtin_text, BUILTIN_TAGS};
+pub use self::resolve::CopyResolver;
 pub use self::table::KEYS;
 
 /// One keyed interface string: its id, the placeholders its text carries, and
