@@ -273,7 +273,7 @@ The one-time **Legacy save** card appears at the bottom of the grid in **save mo
 Both settings groups live in the overlay's **Settings view**:
 
 - **Audio** — Master, Music, SFX, Mute ([audio settings](#audio-settings)).
-- **Play** — Text speed, Auto, Fullscreen; skip is not a setting — its two in-play controls are [Text skip](#text-skip)'s *(amended 2026-10-08)*.
+- **Play** — Text speed, Auto, Fullscreen, Reduce motion; skip is not a setting — its two in-play controls are [Text skip](#text-skip)'s *(amended 2026-10-08)*. *(Amended 2026-12-19: the Reduce motion switch joins the group, stored as `play.reduce_motion`, [stage plugin spec §10](stage-plugin-spec.md#10-never-blocking-skip-and-reduce-motion-s5s7).)*
 
 Placement is this section's decision; the **contents** are not. Ranges, defaults, the settings file, persistence and the reveal/auto semantics are settled by [audio settings](#audio-settings) and [player comfort](#player-comfort), which inherit this surface rather than inventing a second one. Settings are pure `app/` presentation state (fullscreen is Bevy window config) — nothing crosses into `engine/`.
 
@@ -437,8 +437,9 @@ Settled 2026-09-28. **Built (2026-10-14)** — shipped. Inherits the settings-fi
 | **Auto mode** | in | a toggle; advances say-lines after a fixed dwell; **off by default** |
 | **Skip** | **in** *(amended 2026-10-08)* | two in-play controls, neither a preference: `Tab` toggles seen text, a held `Ctrl` forces — [Text skip](#text-skip) |
 | **Fullscreen** | in | a toggle, persisted; **windowed by default** |
+| **Reduce motion** | in *(added 2026-12-19)* | a toggle, persisted; **off by default**; holds every UI plugin loop at its first keyframe ([stage plugin spec §10](stage-plugin-spec.md#10-never-blocking-skip-and-reduce-motion-s5s7)) |
 
-**Non-goals, recorded so the surface cannot creep:** font-size / legibility controls, key rebinding, gamepad support (already map fog), authored per-line timing in the DSL, remembered window size/position, and text-box styling. These four rows are the whole comfort surface; the bar is *a friend can play the demo pack comfortably*, not a full player build.
+**Non-goals, recorded so the surface cannot creep:** font-size / legibility controls, key rebinding, gamepad support (already map fog), authored per-line timing in the DSL, remembered window size/position, and text-box styling. These five rows are the whole comfort surface; the bar is *a friend can play the demo pack comfortably*, not a full player build.
 
 ### 2. The `play` section
 
@@ -447,6 +448,7 @@ play: (
     text_speed: 0.0,   // seconds per character; 0.0 = Instant
     auto: false,
     fullscreen: false,
+    reduce_motion: false,
 )
 ```
 
@@ -454,6 +456,7 @@ play: (
 - Persistence follows [audio settings](#audio-settings) §6 exactly: applied live as a control moves, written once on leaving the Settings view, on overlay close, and on app exit if a change is still pending; merely reading a file never rewrites it.
 - Missing, malformed, out-of-range and unwritable behave as [audio settings](#audio-settings) §7: a missing key falls back to its default while its siblings keep their values; malformed RON or a wrong-typed value means **all** defaults plus a logged warning with the bytes untouched; out-of-range clamps; non-finite takes the default; an unwritable file keeps the in-session values and notices at the flush ([§ Runtime failure posture](#runtime-failure-posture) row 20) if it still cannot be written. Unreadable comfort values never block the pack load.
 - `text_speed` clamps to `0.0..=0.08` (the ladder's ends, §3). It is stored as `Option<f32>`: a key present means the player set a pace, Instant included, and a missing key means never set, so a plugin's suggested `text_speed` may fill it once ([UI sounds and speaker style spec §8](ui-sounds-speaker-style-spec.md#8-the-suggested-text-speed)). *(Amended 2026-12-17.)*
+- `reduce_motion` is a `bool`, default `false`, written only when `true`, so an older file without the key loads with Reduce motion off ([stage plugin spec §10](stage-plugin-spec.md#10-never-blocking-skip-and-reduce-motion-s5s7)). *(Added 2026-12-19.)*
 - Owned by `app/src/settings/`; the `audio` group in the same file is untouched by any comfort change and vice versa.
 - **Read once at startup, in `main.rs`, before `App::new()`** — the settings module still owns the types, the path and load/save; `main.rs` calls its load, uses `play.fullscreen` when constructing the `Window`, and hands the loaded `Settings` to the plugin (which applies the audio levels before the first scene, per [audio settings](#audio-settings) §1). Nothing is re-read later. A load that wants to warn (a malformed value, an unwritable file) happens before `DefaultPlugins` installs `LogPlugin`, so the warning rides on the loaded `Settings` and is emitted by the plugin's startup system — [audio settings](#audio-settings) §7's logging still happens, one system later.
 
@@ -498,10 +501,10 @@ play: (
 
 ### 6. Menu and input surface
 
-- The **Play group** lives in [Menu overlay](#menu-overlay) §5's Settings view, **after** the audio group, in the order **Text speed**, **Auto**, **Fullscreen**, plus its own **Reset**.
-- Text speed is a stepped control walking §3's ladder — one step per `←`/`→` press, click snapping to the same steps, the focused row showing the step name. Auto and Fullscreen are switches.
+- The **Play group** lives in [Menu overlay](#menu-overlay) §5's Settings view, **after** the audio group, in the order **Text speed**, **Auto**, **Fullscreen**, **Reduce motion**, plus its own **Reset**. *(Amended 2026-12-19: Reduce motion joins the group after Fullscreen.)*
+- Text speed is a stepped control walking §3's ladder — one step per `←`/`→` press, click snapping to the same steps, the focused row showing the step name. Auto, Fullscreen and Reduce motion are switches.
 - Keyboard follows [audio settings](#audio-settings) §5's in-Settings model (`↑`/`↓` between controls, `←`/`→` to adjust, `Tab` across the page's sections, `Enter`/`Space` to toggle, `Esc` back out) — the deliberate deviation from the retired card grid's `←`/`→` focus rule, inherited rather than re-decided.
-- **Reset** resets the `play` section only (`text_speed` back to never-set so a plugin's suggested text speed applies again, `auto` → `false`, `fullscreen` → `false`), confirms once, persists on leave, and never touches `audio` or deletes the file. *(Amended 2026-12-17: `text_speed` returns to never-set rather than `0.0`, [UI sounds and speaker style spec §8](ui-sounds-speaker-style-spec.md#8-the-suggested-text-speed).)*
+- **Reset** resets the `play` section only (`text_speed` back to never-set so a plugin's suggested text speed applies again, `auto` → `false`, `fullscreen` → `false`, `reduce_motion` → `false`), confirms once, persists on leave, and never touches `audio` or deletes the file. *(Amended 2026-12-17: `text_speed` returns to never-set rather than `0.0`, [UI sounds and speaker style spec §8](ui-sounds-speaker-style-spec.md#8-the-suggested-text-speed).)*
 - **In-play:** `A` toggles auto, `F11` toggles fullscreen. Both are ignored while the overlay is open **or Monitor owns the input/transition frame** ([Interaction](#interaction), amended 2026-10-11) — the overlay owns input there ([Menu overlay](#menu-overlay) §6) — and both show their state through the existing surfaces (the quick row's lit `Auto A` label; the Settings switch).
 - A hotkey toggle **marks the settings dirty and rides [audio settings](#audio-settings) §6's flush points**; there is no write on key press, and the app-exit flush keeps a toggle made just before quitting.
 - *(Amended 2026-11-14: the help line is retired; the quick row of [Default look](title-and-menu.md#default-look) §1 carries the keys.)* The always-visible in-play help line is updated to carry them and to drop the F5/F9 text the overlay replaces — e.g. `Space/Enter/click advance · Tab skip · Ctrl skip all · 1-9 choose · A auto · F11 fullscreen · Esc menu`. Exact punctuation is the build's; the skip tokens are [Text skip](#text-skip) §7's *(amended 2026-10-08)*. *(Amended 2026-10-11: F5/F9 remain developer-only under [Dev mode](#dev-mode); they stay absent from this player legend even when enabled.)*
@@ -518,9 +521,9 @@ The whole section is `app/` presentation state: the runner already hands the app
 
 ### 9. Validation rules (the build's test list)
 
-- Settings round trip: change all three controls, leave the Settings view → one file holding a `play` section with the three values and an untouched `audio` section; load it in a fresh app → the same values.
-- A file with no `play` key → all three defaults in memory; reading it (and merely opening the Settings view) creates no file; a pristine pack never gains one.
-- A `play` section holding only `auto: true` → the other two at their defaults, and the next write emits all three.
+- Settings round trip: change all four controls, leave the Settings view → one file holding a `play` section with the four values and an untouched `audio` section; load it in a fresh app → the same values.
+- A file with no `play` key → all the play defaults in memory; reading it (and merely opening the Settings view) creates no file; a pristine pack never gains one.
+- A `play` section holding only `auto: true` → the other three at their defaults, and the next write emits all four.
 - Out-of-range and non-finite: `text_speed: 3.5` → `0.08`; `-1.0` → `0.0`; `nan`/`inf` → `0.0`. A wrong-typed `auto` (e.g. a number) → all defaults plus a logged warning, bytes unmodified.
 - Fullscreen boot: `fullscreen: true` → the window exists as `BorderlessFullscreen(Primary)` on the first frame (no windowed frame); `false`, a missing key and an unreadable file → 1280×720 windowed.
 - `F11` flips the mode and the Settings switch reflects it without the overlay being reopened; `A` flips auto and the quick row's `Auto A` label lights or goes dark in the same frame.

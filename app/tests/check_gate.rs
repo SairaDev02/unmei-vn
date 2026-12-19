@@ -132,6 +132,10 @@ impl Expectation {
 /// tree's words over the demo pack's backdrop, which the reference plugin
 /// reports the same way.
 ///
+/// `ui-reduce-motion-missing` is stage plugin spec §16 rule 19's unconditional
+/// control: its Settings tree leaves out `settings.reduce-motion`, so the one
+/// finding is `ui.slot.missing` at `ui/surfaces/settings.ron`.
+///
 /// `layout-rules` is §9 at the binary, one acceptance case per node:
 /// `title.new-game` sits 1300 px in (rule 14's own case, through the title's row
 /// list), `title.gallery` has no area, `title.tagline` is 11 px,
@@ -484,6 +488,12 @@ const EXPECTATIONS: &[Expectation] = &[
             ("ui/surfaces/settings.ron", "ui.contrast.unknown"),
             ("ui/surfaces/settings.ron", "ui.contrast.unknown"),
         ],
+    },
+    Expectation {
+        pack: "ui-reduce-motion-missing",
+        errors: 1,
+        warnings: 0,
+        findings: &[("ui/surfaces/settings.ron", "ui.slot.missing")],
     },
     Expectation {
         pack: "layout-rules",
@@ -1007,6 +1017,7 @@ fn two_runs_over_the_same_pack_give_byte_identical_json() {
         "ui-speaker-size",
         "ui-voice-blips-missing",
         "ui-voice-blips-ok",
+        "ui-reduce-motion-missing",
         "ui-unloaded",
     ] {
         let pack = pack(name);

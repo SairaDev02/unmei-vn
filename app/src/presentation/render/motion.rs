@@ -15,6 +15,7 @@ use bevy::ui::BoxShadow;
 use unmei_engine::ui::{Easing, Motion, Transform};
 
 use super::paint;
+use crate::settings::SettingsState;
 
 /// One node's loop, the transform it is posed from, and the paint it scales
 /// every frame: the node's own tone and fills, kept so each frame dims the same
@@ -114,13 +115,16 @@ fn eased(t: f32, easing: Easing) -> f32 {
 }
 
 /// Play every loop: age it by the frame's real time and write the pose and
-/// opacity it is on, from the values it started with.
+/// opacity it is on, from the values it started with. With the player's Reduce
+/// motion setting on, a loop is held at its first keyframe (stage plugin spec
+/// §10).
 #[allow(
     clippy::type_complexity,
     reason = "a loop reads its transform and the four paint components it dims as they come, each paint one optional"
 )]
 pub(crate) fn sync_loops(
     time: Res<Time>,
+    settings: Option<Res<SettingsState>>,
     mut loops: Query<(
         &mut UiLoop,
         &mut UiTransform,
@@ -130,10 +134,17 @@ pub(crate) fn sync_loops(
         Option<&mut BoxShadow>,
     )>,
 ) {
+    let reduce_motion = settings.is_some_and(|state| state.reduce_motion());
     for (mut motion, mut transform, text, background, border, shadow) in &mut loops {
-        motion.elapsed_ms += time.delta_secs() * 1000.0;
+        if !reduce_motion {
+            motion.elapsed_ms += time.delta_secs() * 1000.0;
+        }
         let period = motion.motion.period_ms.max(1) as f32;
-        let progress = (motion.elapsed_ms % period) / period;
+        let progress = if reduce_motion {
+            0.0
+        } else {
+            (motion.elapsed_ms % period) / period
+        };
         let opacity = motion.opacity(progress);
         let pose = motion.pose(progress);
         transform.set_if_neq(paint::transform(pose));

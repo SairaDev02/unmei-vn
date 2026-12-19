@@ -79,6 +79,11 @@ impl SettingsState {
         self.settings.play.fullscreen
     }
 
+    /// Whether Reduce motion is on (stage plugin spec §10).
+    pub fn reduce_motion(&self) -> bool {
+        self.settings.play.reduce_motion
+    }
+
     /// The reveal pace in effect: the player's own choice, else the plugin's
     /// suggestion, else Instant.
     pub fn text_speed(&self) -> f32 {
@@ -161,6 +166,14 @@ impl SettingsState {
         self.dirty = true;
     }
 
+    /// Flip Reduce motion. The Settings switch writes `play.reduce_motion` and
+    /// the presentation reads it to hold UI plugin loops still (stage plugin
+    /// spec §10).
+    pub fn toggle_reduce_motion(&mut self) {
+        self.settings.play.reduce_motion = !self.settings.play.reduce_motion;
+        self.dirty = true;
+    }
+
     /// Flip the Voice blips switch. It silences voice blips alone; every other
     /// interface sound still plays (sounds and speaker style spec §6, §7).
     pub fn toggle_voice_blips(&mut self) {
@@ -178,8 +191,9 @@ impl SettingsState {
     }
 
     /// Reset the `play` section only: the pace back to never-set (so a plugin's
-    /// suggestion applies again), `auto` → `false`, `fullscreen` → `false`.
-    /// `audio` is untouched, and the file is never deleted.
+    /// suggestion applies again), `auto` → `false`, `fullscreen` → `false`,
+    /// `reduce_motion` → `false`. `audio` is untouched, and the file is never
+    /// deleted.
     pub fn reset_play(&mut self) {
         self.settings.play = PlaySettings::default();
         self.dirty = true;

@@ -1,0 +1,4 @@
+(
+    name: "check ui: reduce motion",
+    entry: "main",
+)

@@ -180,6 +180,21 @@
                     ],
                 ),
                 (kind: "box",
+                    component: "row",
+                    children: [
+                        // The control covers the row, so its ring frames the panel and the
+                        // label it draws sits on the row's line with the value beside it.
+                        (kind: "slot", slot: "settings.reduce-motion",
+                            position: "absolute",
+                            left: 0.0,
+                            top: 0.0,
+                            width: "fill",
+                            height: "fill",
+                            focused: (border: (width: 2.0, color: "{colors.focus}"))),
+                        (kind: "box", height: "{spacing.settings-row-line}"),
+                    ],
+                ),
+                (kind: "box",
                     direction: "row",
                     width: "fill",
                     children: [

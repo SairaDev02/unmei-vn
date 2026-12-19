@@ -484,6 +484,44 @@ fn a_blip_control_is_required_only_when_the_plugin_blips() {
     }
 }
 
+/// Stage plugin spec §10 and §16 rule 19: `settings.reduce-motion` is a
+/// required control of both Settings surfaces in every UI plugin, and a tree
+/// that leaves it out is `ui.slot.missing`.
+#[test]
+fn every_settings_tree_requires_the_reduce_motion_control() {
+    for id in ["settings", "title-settings"] {
+        let surface = spec(id);
+        let children: Vec<String> = spec_children(surface, false)
+            .into_iter()
+            .filter(|child| child != &slot("settings.reduce-motion"))
+            .collect();
+        let outcome = load_one(MANIFEST, id, &root(&children));
+        assert_eq!(
+            reported(&outcome),
+            [(
+                format!("ui/surfaces/{id}.ron"),
+                String::new(),
+                "ui.slot.missing".to_string()
+            )],
+            "{id}: {}",
+            messages(&outcome)
+        );
+        assert!(
+            messages(&outcome).contains("settings.reduce-motion"),
+            "{id}: the message names the control: {}",
+            messages(&outcome)
+        );
+
+        let drawn = load_one(MANIFEST, id, &spec_tree(surface, false, &[]));
+        assert_eq!(
+            reported(&drawn),
+            [],
+            "{id}: a tree that draws the control loads: {}",
+            messages(&drawn)
+        );
+    }
+}
+
 /// A required control is placed by the list that declares it as an item control,
 /// so its surface does not also place it at the top level.
 #[test]

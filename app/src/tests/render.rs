@@ -481,6 +481,46 @@ fn a_loop_at_a_quarter_period_draws_its_moved_scaled_and_rotated_pose() {
     );
 }
 
+/// Stage plugin spec §10 and §16 rule 19: with Reduce motion on, the UI
+/// plugin's loops are held at their first keyframe.
+#[test]
+fn reduce_motion_holds_a_loop_at_its_first_keyframe() {
+    let dir = temp_pack();
+    let pack = dir.path().join("pack");
+    write_loop_plugin(&pack);
+    let mut app = app_for_pack(pack);
+    render_dialogue(&mut app);
+    app.world_mut()
+        .resource_mut::<crate::settings::SettingsState>()
+        .toggle_reduce_motion();
+    *app.world_mut()
+        .resource_mut::<bevy::time::TimeUpdateStrategy>() =
+        bevy::time::TimeUpdateStrategy::ManualDuration(Duration::from_millis(250));
+    app.update();
+    app.update();
+
+    let glyph = text_entity(&app, "❧");
+    let drawn = *app
+        .world()
+        .get::<bevy::ui::UiTransform>(glyph)
+        .expect("the looped glyph carries the transform it is drawn at");
+    assert_eq!(
+        drawn.translation,
+        bevy::ui::Val2::px(5.0, 0.0),
+        "the first keyframe leaves the loop's y at 0"
+    );
+    assert!(
+        (drawn.scale - Vec2::splat(1.0)).length() < 1e-6,
+        "the first keyframe leaves the loop's scale at 1: {:?}",
+        drawn.scale
+    );
+    assert!(
+        (drawn.rotation.as_radians() - 2_f32.to_radians()).abs() < 1e-6,
+        "the first keyframe leaves the node's own 2°: {:?}",
+        drawn.rotation
+    );
+}
+
 /// The loop fixture: one `play` tree, because a plugin that restyles one
 /// surface draws the reference plugin's other nine (spec §13, rule 18).
 fn write_loop_plugin(pack: &Path) {

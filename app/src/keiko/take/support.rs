@@ -105,6 +105,9 @@ pub(super) fn apply_setting(
         "play.text_speed" => settings.play.text_speed = Some(value.parse().map_err(|_| invalid())?),
         "play.auto" => settings.play.auto = value.parse().map_err(|_| invalid())?,
         "play.fullscreen" => settings.play.fullscreen = value.parse().map_err(|_| invalid())?,
+        "play.reduce_motion" => {
+            settings.play.reduce_motion = value.parse().map_err(|_| invalid())?
+        }
         other => return Err(format!("unknown settings key `{other}`")),
     }
     Ok(())
