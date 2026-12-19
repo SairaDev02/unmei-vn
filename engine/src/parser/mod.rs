@@ -121,6 +121,20 @@ impl<'a> Parser<'a> {
                         Some(Line::Hide(rest.to_string()))
                     }
                 }
+                "fx" => {
+                    let mut tokens = rest.split_whitespace();
+                    let name = tokens.next().unwrap_or_default();
+                    check_id(name, "effect name").map_err(|m| self.err(line_no, m))?;
+                    let mut args = Vec::new();
+                    for token in tokens {
+                        check_id(token, "npc id").map_err(|m| self.err(line_no, m))?;
+                        args.push(token.to_string());
+                    }
+                    Some(Line::Fx {
+                        name: name.to_string(),
+                        args,
+                    })
+                }
                 "play" => {
                     check_id(rest, "sound id").map_err(|m| self.err(line_no, m))?;
                     Some(Line::Play(rest.to_string()))

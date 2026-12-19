@@ -18,8 +18,10 @@
 
 mod caps;
 mod description;
+mod effects;
 mod file;
 mod focus;
+mod fx;
 mod images;
 mod motion;
 mod npcs;
@@ -43,8 +45,10 @@ pub use self::description::{
     NpcEntry, Offset, Placement, Position, Positions, Stage, Track, Tracks, Transition,
     Transitions, Treatment, SPRITE_Z_BASE, STAGE_HEIGHT, STAGE_WIDTH,
 };
+pub use self::effects::{color_layer_alpha, Effect, EffectKind, Effects};
 pub use self::file::FORMAT_VERSION;
 pub use self::focus::Focus;
+pub use self::fx::fx_findings;
 pub use self::npcs::npc_findings;
 pub use self::positions::position_findings;
 pub use self::transitions::transition_findings;

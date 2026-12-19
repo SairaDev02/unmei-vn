@@ -24,6 +24,11 @@ pub enum Line {
     Hide(String),
     /// `hide all`
     HideAll,
+    /// `fx <name> [npc_id ...]` — a one-shot stage effect cue (stage plugin
+    /// spec §8). The arguments are kept as authored so the stage rules can
+    /// judge their count against the effect's kind rather than rejecting an
+    /// argument count as syntax.
+    Fx { name: String, args: Vec<String> },
     /// `play <sound_id>`
     Play(String),
     /// `stop <sound_id>`

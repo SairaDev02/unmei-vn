@@ -21,8 +21,8 @@ use crate::menu::MenuState;
 use crate::presentation::assets::AssetWatch;
 use crate::presentation::play::{
     AppliedAudio, AppliedUi, AppliedVisuals, AppliedVolume, BackgroundCue, Bgm,
-    InterfaceSoundRequests, InterfaceSounds, InterfaceVoices, PlayFrame, Sfx,
-    StagePositionsPreview, StageTrackRequests, TextReveal,
+    InterfaceSoundRequests, InterfaceSounds, InterfaceVoices, PlayFrame, Sfx, StageFxCues,
+    StageFxLayer, StagePositionsPreview, StageTrackRequests, TextReveal,
 };
 use crate::presentation::render::tree::SurfaceTrees;
 use crate::presentation::render::UiLook;
@@ -160,6 +160,7 @@ const RESOURCES: &[Rule] = &[
     Rule::remove::<StagePositionsPreview>(),
     Rule::reset::<StageTrackRequests>(),
     Rule::reset::<BackgroundCue>(),
+    Rule::reset::<StageFxCues>(),
     Rule::reset::<AppliedUi>(),
     Rule::reset::<PlayFrame>(),
     Rule::reset::<TextReveal>(),
@@ -347,6 +348,10 @@ const ENTITY_KINDS: &[EntityKind] = &[
     },
     EntityKind {
         matches: has::<crate::presentation::stage::BackgroundVignette>,
+        fate: EntityFate::Despawn,
+    },
+    EntityKind {
+        matches: has::<StageFxLayer>,
         fate: EntityFate::Despawn,
     },
     EntityKind {

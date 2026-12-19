@@ -97,6 +97,8 @@ pub const STAGE_POSITION_SHARED: &str = "stage.position.shared";
 pub const STAGE_MOTION_REST: &str = "stage.motion.rest";
 pub const STAGE_MOTION_FLASH: &str = "stage.motion.flash";
 pub const STAGE_TRANSITION_UNKNOWN: &str = "stage.transition.unknown";
+pub const STAGE_FX_UNKNOWN: &str = "stage.fx.unknown";
+pub const STAGE_FX_TARGET: &str = "stage.fx.target";
 
 /// The finding rule a failure row the pack causes is filed under.
 pub fn log_row(row: u32) -> String {

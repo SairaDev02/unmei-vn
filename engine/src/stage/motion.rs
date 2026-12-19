@@ -480,7 +480,13 @@ pub(super) fn kind(value: &ron::Value) -> &'static str {
     }
 }
 
-fn push(findings: &mut Vec<Finding>, file: &str, path: &str, rule: &str, message: String) {
+pub(super) fn push(
+    findings: &mut Vec<Finding>,
+    file: &str,
+    path: &str,
+    rule: &str,
+    message: String,
+) {
     findings.push(Finding::new(
         file,
         Location::Field(path.to_string()),

@@ -73,7 +73,8 @@ impl StagingState {
     /// `play` **replaces** the current track (music posture: one BGM at a time),
     /// `stop <id>` clears it only when the id matches what was played, and
     /// `hide` removes a sprite so a load can't resurrect it; `hide all`
-    /// removes every sprite and leaves the background and music.
+    /// removes every sprite and leaves the background and music; `fx` is a
+    /// one-shot cue and leaves nothing behind.
     pub fn apply(&mut self, command: &StageCommand) {
         match command {
             StageCommand::Bg { id, .. } => self.background = Some(id.clone()),
@@ -96,6 +97,7 @@ impl StagingState {
                 self.sprites.clear();
                 self.sprite_positions.clear();
             }
+            StageCommand::Fx { .. } => {}
             StageCommand::Play(id) => self.bgm = Some(id.clone()),
             StageCommand::Stop(id) => {
                 if self.bgm.as_deref() == Some(id.as_str()) {

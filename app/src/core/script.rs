@@ -7,22 +7,27 @@ use unmei_engine::runner::{StageCommand, Wait};
 use super::decision::{apply_resolution, start_decision, DecisionStart};
 use super::{DecisionChannel, HeldDecision, PendingDecision, SkipState};
 use crate::failure::{Failure, FailureRow, Failures};
-use crate::presentation::play::BackgroundCue;
+use crate::presentation::play::{BackgroundCue, StageFxCues};
 use crate::read_log::ReadLogState;
 use crate::session_lines;
 use crate::slots::PendingAutosave;
 use crate::{InterfaceEvent, Runtime};
 
 /// Apply one run's staging commands to the snapshot and hand the last `bg`
-/// line's transition request to the play surface. `park_at_entry` resets the
-/// snapshot instead, so a load never asks for a transition.
+/// line's transition request and every `fx` cue to the play surface.
+/// `park_at_entry` resets the snapshot instead, so a load never asks for a
+/// transition.
 pub(crate) fn apply_staged(
     runtime: &mut Runtime,
     cue: &mut BackgroundCue,
+    fx: Option<&mut StageFxCues>,
     staged: &[StageCommand],
 ) {
     runtime.staging.apply_all(staged);
     cue.record(staged);
+    if let Some(fx) = fx {
+        fx.enqueue(staged);
+    }
 }
 
 /// Step the runner until it parks, staging as it goes; if it parks on a decision,
@@ -37,6 +42,7 @@ pub(crate) fn drive_script(
     mut read_log: ResMut<ReadLogState>,
     mut skip: ResMut<SkipState>,
     mut cue: ResMut<BackgroundCue>,
+    mut fx: Option<ResMut<StageFxCues>>,
     mut interface: MessageWriter<InterfaceEvent>,
     mut failures: Failures,
 ) {
@@ -70,7 +76,7 @@ pub(crate) fn drive_script(
                 return;
             }
         };
-        apply_staged(&mut runtime, &mut cue, &outcome.staged);
+        apply_staged(&mut runtime, &mut cue, fx.as_deref_mut(), &outcome.staged);
         // A `jump` that landed in a different scene file is an autosave write
         // point; the app has applied the staged commands, so the snapshot it
         // captures matches the screen.
@@ -136,7 +142,7 @@ pub(crate) fn drive_script(
                         return;
                     }
                 };
-                apply_staged(&mut runtime, &mut cue, &outcome.staged);
+                apply_staged(&mut runtime, &mut cue, fx.as_deref_mut(), &outcome.staged);
                 // A fallback resolve writes no autosave of its own, but a
                 // scene crossing it lands on still does.
                 autosave.arm_if_crossed(&outcome);

@@ -8,7 +8,9 @@ use unmei_engine::runner::Wait;
 use crate::core::{ctrl_down, ctrl_just_pressed, SkipState};
 use crate::failure::{DefensiveHold, Failures};
 use crate::menu::{self, MenuAction, MenuFocus, MenuMode, MenuState};
-use crate::presentation::play::{line_speed, ChoiceButton, StageTrackRequests, TextReveal};
+use crate::presentation::play::{
+    line_speed, ChoiceButton, StageFxCues, StageTrackRequests, TextReveal,
+};
 use crate::presentation::render::UiLook;
 use crate::read_log::ReadLogState;
 use crate::settings::SettingsState;
@@ -30,6 +32,7 @@ pub(crate) fn advance_say_input(
     mut skip: ResMut<SkipState>,
     mut reveal: ResMut<TextReveal>,
     mut tracks: ResMut<StageTrackRequests>,
+    mut fx: ResMut<StageFxCues>,
     mut interface: MessageWriter<InterfaceEvent>,
     mut runtime: ResMut<Runtime>,
     mut read_log: ResMut<ReadLogState>,
@@ -51,6 +54,7 @@ pub(crate) fn advance_say_input(
         return;
     }
     tracks.finish_running();
+    fx.finish_running();
     // Cancelling input wins before a skip step: the toggle ends and the press
     // performs only its own action (complete a reveal, or advance once). The
     // rule holds under a force hold too — the press ends the seen toggle while
@@ -91,6 +95,7 @@ pub(crate) fn choice_input(
     mut menu: ResMut<MenuState>,
     mut skip: ResMut<SkipState>,
     mut tracks: ResMut<StageTrackRequests>,
+    mut fx: ResMut<StageFxCues>,
     mut runtime: ResMut<Runtime>,
     mut autosave: ResMut<PendingAutosave>,
     mut read_log: ResMut<ReadLogState>,
@@ -164,6 +169,7 @@ pub(crate) fn choice_input(
         return;
     };
     tracks.finish_running();
+    fx.finish_running();
     // A choice pick ends the seen toggle and does only its own action. Under a
     // force hold the hold continues and skip resumes after the park.
     skip.end();
@@ -306,9 +312,11 @@ pub(crate) fn skip_input(
     read_log: Res<ReadLogState>,
     mut skip: ResMut<SkipState>,
     mut tracks: ResMut<StageTrackRequests>,
+    mut fx: ResMut<StageFxCues>,
 ) {
     if keys.get_just_pressed().next().is_some() {
         tracks.finish_running();
+        fx.finish_running();
     }
     // `Esc` ends the seen toggle on the frame that opens the overlay, force
     // hold or not: the toggle is never left latched behind the pause

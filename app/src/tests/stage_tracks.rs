@@ -27,6 +27,7 @@ fn stage_with(tracks: Tracks) -> Stage {
         tracks,
         transitions: reference.transitions,
         focus: reference.focus,
+        effects: reference.effects,
     }
 }
 
@@ -989,7 +990,12 @@ fn change_background(app: &mut App, id: &str, transition: Option<&str>) {
         .run_system_once(
             move |mut runtime: ResMut<Runtime>,
                   mut cue: ResMut<crate::presentation::play::BackgroundCue>| {
-                crate::core::apply_staged(&mut runtime, &mut cue, std::slice::from_ref(&command));
+                crate::core::apply_staged(
+                    &mut runtime,
+                    &mut cue,
+                    None,
+                    std::slice::from_ref(&command),
+                );
             },
         )
         .expect("the staged background applies");

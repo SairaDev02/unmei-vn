@@ -236,6 +236,7 @@ fn a_plugins_placement_numbers_draw_the_sprite() {
         tracks: unmei_engine::stage::Tracks::NONE,
         transitions: unmei_engine::stage::Transitions::empty(),
         focus: None,
+        effects: unmei_engine::stage::Effects::empty(),
     };
     let staging = StagingState {
         background: None,

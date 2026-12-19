@@ -56,6 +56,12 @@ pub enum StageCommand {
     },
     Hide(String),
     HideAll,
+    /// A one-shot `fx` cue. It is never persistent staging: a save never
+    /// replays it.
+    Fx {
+        name: String,
+        args: Vec<String>,
+    },
     Play(String),
     Stop(String),
 }
@@ -327,6 +333,7 @@ impl ScriptRunner {
                 }),
                 Line::Hide(id) => staged.push(StageCommand::Hide(id)),
                 Line::HideAll => staged.push(StageCommand::HideAll),
+                Line::Fx { name, args } => staged.push(StageCommand::Fx { name, args }),
                 Line::Play(id) => staged.push(StageCommand::Play(id)),
                 Line::Stop(id) => staged.push(StageCommand::Stop(id)),
             }
