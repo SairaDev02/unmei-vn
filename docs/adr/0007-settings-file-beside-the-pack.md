@@ -52,3 +52,9 @@ Two additive fields follow [UI sounds and speaker style spec §7 and §8](ui-sou
 
 - **`audio.voice_blips`** is a `bool`, default `true`, written only when `false`. An older file without the key loads with Voice blips on, and a default mix still carries only the four values it always had.
 - **`play.text_speed`** is `Option<f32>`. It is written once the player sets a text speed, Instant included (`0.0`), and a missing key means the player has never set one, so a plugin's suggested `text_speed` may fill it once. A `play` section written before this amendment that holds `text_speed` counts as set.
+
+## Amendment (2026-12-19, Reduce motion)
+
+One additive field follows [stage plugin spec §10](stage-plugin-spec.md#10-never-blocking-skip-and-reduce-motion-s5s7); it changes neither the file's sectioning, its unversioned shape nor its lossy rewrite.
+
+- **`play.reduce_motion`** is a `bool`, default `false`, written only when `true`. An older file without the key loads with Reduce motion off.

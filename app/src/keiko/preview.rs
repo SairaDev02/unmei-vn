@@ -71,6 +71,7 @@ pub fn plan(
     speakers: &[String],
     stage_backgrounds: &[String],
     request: &PreviewRequest,
+    stage_positions: bool,
 ) -> Result<Plan, Finding> {
     if request.scene.is_none() && request.at.is_none() {
         return Ok(Plan::Slate(crate::states::slate(
@@ -80,6 +81,7 @@ pub fn plan(
                 picks: request.picks.clone(),
                 speakers: speakers.to_vec(),
                 stage_backgrounds: stage_backgrounds.to_vec(),
+                stage_positions,
             },
         )));
     }

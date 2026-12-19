@@ -334,6 +334,7 @@ fn execute(
         draw: branch.draws,
         sample: None,
         stage_background: None,
+        stage_positions: None,
     })
 }
 

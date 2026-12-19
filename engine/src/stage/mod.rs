@@ -20,6 +20,7 @@ mod caps;
 mod description;
 mod file;
 mod images;
+mod positions;
 
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -38,6 +39,7 @@ pub use self::description::{
     Position, Positions, Stage, Treatment, SPRITE_Z_BASE, STAGE_HEIGHT, STAGE_WIDTH,
 };
 pub use self::file::FORMAT_VERSION;
+pub use self::positions::position_findings;
 pub use crate::plugin_folder::{MemorySource, Source};
 
 /// The folder a stage plugin lives in, relative to the pack root: its name, the

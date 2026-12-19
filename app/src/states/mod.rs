@@ -30,7 +30,7 @@ mod trail;
 pub use model::{Fixture, Outcome, Plan};
 pub(crate) use names::frame_stems_for;
 pub use speaker::{frame_stems, SpeakerSample};
-pub use stage::{frame_stems as stage_frame_stems, StageBackgroundSample};
+pub use stage::{frame_stems as stage_frame_stems, StageBackgroundSample, StagePositionsSample};
 
 /// The speaker id a narration line carries; every other speaker is a character.
 const NARRATOR: &str = "Narrator";
@@ -203,6 +203,18 @@ pub fn slate(pack: &Pack, request: &Plan) -> Vec<Fixture> {
         ),
         fixture("confirm-timeline-jump", slate.confirm_timeline_jump()),
     ];
+    if request.stage_positions {
+        let mut builder = slate.play();
+        builder.step(Step::Expect(surface("play")));
+        builder.step(frame("stage-positions"));
+        fixtures.push(Fixture {
+            name: "stage-positions".to_string(),
+            outcome: Outcome::Case(builder.finish()),
+            speaker: None,
+            stage_background: None,
+            stage_positions: Some(StagePositionsSample::first(pack)),
+        });
+    }
     fixtures.extend(speaker::fixtures(pack, &request.speakers));
     fixtures.extend(stage::fixtures(&request.stage_backgrounds));
     fixtures
@@ -458,6 +470,7 @@ fn fixture(name: &str, outcome: Outcome) -> Fixture {
         outcome,
         speaker: None,
         stage_background: None,
+        stage_positions: None,
     }
 }
 

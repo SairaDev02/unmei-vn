@@ -192,6 +192,7 @@ fn view_ids(
                 "settings.text-speed",
                 "settings.auto",
                 "settings.fullscreen",
+                "settings.reduce-motion",
                 "settings.reset-play",
                 "settings.key",
                 "settings.copy-path",
@@ -321,6 +322,7 @@ pub(super) fn action_for_id(id: &str) -> Option<MenuAction> {
         "settings.text-speed" => MenuAction::TextSpeed,
         "settings.auto" => MenuAction::PlayAuto,
         "settings.fullscreen" => MenuAction::PlayFullscreen,
+        "settings.reduce-motion" => MenuAction::ReduceMotion,
         "settings.reset-play" => MenuAction::PlayReset,
         "settings.key" => MenuAction::KeyRow,
         "settings.copy-path" => MenuAction::CopyKeyPath,
@@ -392,4 +394,34 @@ fn labels_by_action(world: &mut World) -> Vec<(MenuAction, String)> {
         .map(|(action, entity)| (action, super::labels::node_label(world, entity)))
         .filter(|(_, label)| !label.is_empty())
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Stage plugin spec §14 and §16 rule 19: Keiko addresses
+    /// `settings.reduce-motion` through the Settings control list and its
+    /// action.
+    #[test]
+    fn keiko_addresses_the_reduce_motion_control() {
+        let mut menu = MenuState::default();
+        menu.open = true;
+        menu.view = MenuView::Settings;
+        let ids = surface_ids(&menu, 0, 0, 0);
+        let reduce = ids
+            .iter()
+            .position(|id| id == "settings.reduce-motion")
+            .unwrap_or_else(|| panic!("the control is on the Settings list: {ids:?}"));
+        assert_eq!(ids[reduce - 1], "settings.fullscreen");
+        assert_eq!(ids[reduce + 1], "settings.reset-play");
+        assert_eq!(
+            action_for_id("settings.reduce-motion"),
+            Some(MenuAction::ReduceMotion)
+        );
+        assert_eq!(
+            focus_for_id("settings.reduce-motion"),
+            Some(MenuFocus::ReduceMotion)
+        );
+    }
 }

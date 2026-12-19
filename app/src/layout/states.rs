@@ -36,6 +36,7 @@ pub(crate) fn judge_states(
             outcome,
             speaker,
             stage_background,
+            stage_positions: _,
         } = fixture;
         match outcome {
             Outcome::Unreachable(_) => {}
@@ -55,6 +56,7 @@ pub(crate) fn judge_states(
                     layout: true,
                     sample: speaker.clone(),
                     stage_background: stage_background.clone(),
+                    stage_positions: None,
                 });
                 match result.outcome {
                     Ok(()) => {

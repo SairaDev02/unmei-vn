@@ -137,6 +137,7 @@ Every finding the loader, the check and the preview produce carries one id from 
 | `stage.cap` | error | A §11 cap exceeded: the files in `stage/`, one file's size, the folder's total, or an image over 4096 px on a side ([stage plugin spec §11](stage-plugin-spec.md#11-confinement-and-caps)). |
 | `stage.image.format` | error | A file in `stage/` that is not a PNG: another extension, or a `.png` whose bytes are not PNG ([stage plugin spec §11](stage-plugin-spec.md#11-confinement-and-caps)). |
 | `stage.background.unknown` | warning | A `backgrounds` key no script's `bg <id>` uses ([stage plugin spec §5](stage-plugin-spec.md#5-backgrounds-s3), [§13](stage-plugin-spec.md#13-rule-ids)). |
+| `stage.position.shared` | warning | Two sprites placed at one position in a straight run (no label, jump, `if` or `choice` between them) ([stage plugin spec §2](stage-plugin-spec.md#2-positions-and-arrangement-s2), [§13](stage-plugin-spec.md#13-rule-ids)). |
 
 The `author.*` ids are the authoring profile's, and each profile ticket adds its family's ids here as it builds them ([authoring profile spec §8](authoring-profile-spec.md#8-rule-ids)). *(Amended 2026-12-13: every id in the group is built — the folder's, the voices' and the five lint kinds' — so this table is the set `--check` and the draft gate report ([authoring profile spec §10](authoring-profile-spec.md#10-amendments)).)*
 

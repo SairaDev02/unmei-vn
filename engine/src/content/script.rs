@@ -4,14 +4,19 @@
 use std::collections::HashMap;
 
 use super::state::{Condition, Literal};
+use crate::stage::Position;
 
 /// One command in a scene, in script order. Produced by the `.unmei` parser.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Line {
     /// `bg <id>`
     Bg(String),
-    /// `sprite <npc_id> <pose>`
-    Sprite { npc_id: String, pose: String },
+    /// `sprite <npc_id> <pose> [at <position>]`
+    Sprite {
+        npc_id: String,
+        pose: String,
+        position: Option<Position>,
+    },
     /// `hide <npc_id>`
     Hide(String),
     /// `hide all`

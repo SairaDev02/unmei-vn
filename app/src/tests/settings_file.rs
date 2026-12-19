@@ -461,11 +461,12 @@ fn play_reset_confirms_once_resets_only_play_and_persists_on_leave() {
     seeded.play.text_speed = Some(0.04);
     seeded.play.auto = true;
     seeded.play.fullscreen = true;
+    seeded.play.reduce_motion = true;
     settings::save(&pack_root, &seeded).unwrap();
     let mut app = app_for_pack(pack_root.clone());
 
     open_settings(&mut app);
-    focus_down(&mut app, 9);
+    focus_down(&mut app, 10);
     assert_eq!(menu(&app).focus, MenuFocus::PlayReset);
     press_and_update(&mut app, KeyCode::Enter);
     assert_eq!(menu(&app).confirm, Some(ConfirmKind::ResetPlay));
@@ -476,6 +477,7 @@ fn play_reset_confirms_once_resets_only_play_and_persists_on_leave() {
     let state = app.world().resource::<SettingsState>();
     assert!(state.auto());
     assert!(state.fullscreen());
+    assert!(state.reduce_motion());
     assert_eq!(state.settings.play.text_speed, Some(0.04));
 
     press_and_update(&mut app, KeyCode::Enter);
@@ -595,6 +597,7 @@ fn the_settings_keyboard_model_moves_controls_and_steps_sliders() {
         MenuFocus::TextSpeed,
         MenuFocus::PlayAuto,
         MenuFocus::PlayFullscreen,
+        MenuFocus::ReduceMotion,
         MenuFocus::PlayReset,
         MenuFocus::KeyRow,
         MenuFocus::CopyKeyPath,
@@ -886,4 +889,81 @@ fn reset_audio_returns_voice_blips_to_on() {
     assert_eq!(menu(&app).confirm, None);
     assert!(app.world().resource::<SettingsState>().voice_blips());
     assert_eq!(audio(&app), settings::AudioSettings::default());
+}
+
+/// Stage plugin spec §10 and §16 rule 19: Reduce motion is off by default, sits
+/// in the Play group after Fullscreen, and persists as `play.reduce_motion`
+/// written only when it is on.
+#[test]
+fn reduce_motion_toggles_and_persists_as_play_reduce_motion() {
+    let pack = temp_pack();
+    let pack_root = pack.path().join("pack");
+    let path = settings::settings_path_for(&pack_root);
+    let mut app = app_for_pack(pack_root.clone());
+    assert!(
+        !app.world().resource::<SettingsState>().reduce_motion(),
+        "a fresh install leaves Reduce motion off"
+    );
+    assert!(
+        !settings::save(&pack_root, &settings::Settings::default())
+            .map(|()| std::fs::read_to_string(&path).unwrap())
+            .unwrap()
+            .contains("reduce_motion"),
+        "the default file writes no reduce_motion key"
+    );
+    std::fs::remove_file(&path).unwrap();
+
+    open_settings(&mut app);
+    focus_down(&mut app, 9);
+    assert_eq!(menu(&app).focus, MenuFocus::ReduceMotion);
+    assert_eq!(
+        settings_switch_text(&mut app, SettingsLabelKind::ReduceMotion),
+        "Off"
+    );
+    press_and_update(&mut app, KeyCode::Enter);
+    assert!(app.world().resource::<SettingsState>().reduce_motion());
+    assert_eq!(
+        settings_switch_text(&mut app, SettingsLabelKind::ReduceMotion),
+        "On"
+    );
+    assert!(
+        app.world().resource::<SettingsState>().dirty,
+        "the toggle waits for a flush point"
+    );
+
+    press_and_update(&mut app, KeyCode::Escape);
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert!(
+        text.contains("reduce_motion: true"),
+        "leaving writes the switch on: {text}"
+    );
+    assert!(settings::load(&pack_root).settings.play.reduce_motion);
+
+    let fresh = app_for_pack(pack_root);
+    assert!(
+        fresh.world().resource::<SettingsState>().reduce_motion(),
+        "the next boot keeps Reduce motion on"
+    );
+}
+
+/// Stage plugin spec §16 rule 19: an older settings file with no
+/// `play.reduce_motion` key loads with Reduce motion off.
+#[test]
+fn an_older_settings_file_loads_with_reduce_motion_off() {
+    let pack = temp_pack();
+    let pack_root = pack.path().join("pack");
+    let path = settings::settings_path_for(&pack_root);
+    std::fs::write(
+        &path,
+        "(audio: (master: 0.5, music: 0.5, sfx: 0.5, muted: false), play: (auto: true))",
+    )
+    .unwrap();
+    let loaded = settings::load(&pack_root).settings;
+    assert!(loaded.play.auto, "the stored auto switch survives");
+    assert!(
+        !loaded.play.reduce_motion,
+        "a file written before the switch existed loads with Reduce motion off"
+    );
+    let app = app_for_pack(pack_root);
+    assert!(!app.world().resource::<SettingsState>().reduce_motion());
 }

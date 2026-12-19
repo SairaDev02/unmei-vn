@@ -23,6 +23,14 @@ pub(crate) struct NpcSprite {
     pub(super) npc_id: String,
 }
 
+/// The preview's `stage-positions` fixture: one repeated sprite drawn at each
+/// of the five named positions instead of the runtime staging's sprite set.
+#[derive(Resource, Clone, Debug, PartialEq, Eq)]
+pub(crate) struct StagePositionsPreview {
+    pub npc_id: String,
+    pub pose: String,
+}
+
 #[derive(Component)]
 pub(crate) struct ChoiceButton {
     pub(crate) index: usize,
@@ -76,6 +84,8 @@ impl FromWorld for AppliedVolume {
 pub(crate) struct AppliedVisuals {
     pub(super) bg: Option<String>,
     pub(super) sprites: BTreeMap<String, String>,
+    pub(super) sprite_positions: BTreeMap<String, String>,
+    pub(super) preview: Option<(String, String)>,
     pub(super) force: bool,
 }
 
@@ -84,6 +94,8 @@ impl FromWorld for AppliedVisuals {
         AppliedVisuals {
             bg: None,
             sprites: BTreeMap::new(),
+            sprite_positions: BTreeMap::new(),
+            preview: None,
             force: false,
         }
     }
@@ -156,6 +168,8 @@ pub(crate) fn request_replay(
     *visuals = AppliedVisuals {
         bg: None,
         sprites: BTreeMap::new(),
+        sprite_positions: BTreeMap::new(),
+        preview: None,
         force: true,
     };
     *ui = AppliedUi {

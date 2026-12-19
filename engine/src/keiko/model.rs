@@ -6,6 +6,7 @@
 use std::time::Duration;
 
 use crate::save::Slot;
+use crate::stage::Position;
 
 /// One parsed case: its headers in authored order, then its steps.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -266,6 +267,7 @@ pub enum Expect {
     Sprite {
         npc: String,
         pose: String,
+        position: Option<Position>,
     },
     SpriteNone {
         npc: String,

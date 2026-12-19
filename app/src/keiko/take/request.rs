@@ -45,6 +45,9 @@ pub struct TakeRequest<'a> {
     /// A background preview frame's entry, shown alone once the take is in
     /// play (stage plugin spec §12 rule 23).
     pub stage_background: Option<crate::states::StageBackgroundSample>,
+    /// The preview's `stage-positions` fixture: one repeated sprite at each of
+    /// the five named positions instead of the runtime staging's sprite set.
+    pub stage_positions: Option<crate::states::StagePositionsSample>,
 }
 
 /// What one take produced.

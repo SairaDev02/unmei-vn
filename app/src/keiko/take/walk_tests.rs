@@ -112,6 +112,7 @@ fn request<'a>(case: &'a Case, pack: &'a Pack, root: &'a Path) -> TakeRequest<'a
         layout: false,
         sample: None,
         stage_background: None,
+        stage_positions: None,
     }
 }
 
@@ -211,7 +212,7 @@ fn activate_on_a_pointer_only_control_names_the_search_and_presses_nothing() {
         .expect_err("no walk key reaches the back control");
     assert_eq!(finding.rule, crate::keiko::finding::rules::STEP_NO_TARGET);
     assert!(
-        finding.message.contains("from `settings.master`") && finding.message.contains("13 stops"),
+        finding.message.contains("from `settings.master`") && finding.message.contains("14 stops"),
         "the message names the start and the stops searched, got `{}`",
         finding.message
     );

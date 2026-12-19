@@ -284,19 +284,59 @@ pub(super) fn parse_expect(rest: &[Token], file: &str, line: usize) -> Result<Ex
         "bg" => Expect::Bg(optional_id(args, file, line, "expect bg <id>|none")?),
         "sprite" => match args {
             [npc, pose] => {
+                let npc = bare_at(npc, file, line)?.to_string();
                 let pose = bare_at(pose, file, line)?;
                 if pose == "none" {
-                    Expect::SpriteNone {
-                        npc: bare_at(npc, file, line)?.to_string(),
-                    }
+                    Expect::SpriteNone { npc }
                 } else {
                     Expect::Sprite {
-                        npc: bare_at(npc, file, line)?.to_string(),
+                        npc,
                         pose: pose.to_string(),
+                        position: None,
                     }
                 }
             }
-            _ => return Err(syntax(file, line, "expect sprite <npc> <pose>|none")),
+            [npc, pose, at, position] => {
+                if bare_at(at, file, line)? != "at" {
+                    return Err(syntax(
+                        file,
+                        line,
+                        "expect sprite <npc> <pose> [at <position>]",
+                    ));
+                }
+                let npc = bare_at(npc, file, line)?.to_string();
+                let pose = bare_at(pose, file, line)?;
+                if pose == "none" {
+                    return Err(syntax(
+                        file,
+                        line,
+                        "`expect sprite <npc> none` takes no `at` position",
+                    ));
+                }
+                let name = bare_at(position, file, line)?;
+                let position = crate::stage::Position::parse(name).ok_or_else(|| {
+                    syntax(
+                        file,
+                        line,
+                        format!(
+                            "unknown position `{name}`; the five positions are `{}`",
+                            crate::stage::Position::NAMES.join("`, `")
+                        ),
+                    )
+                })?;
+                Expect::Sprite {
+                    npc,
+                    pose: pose.to_string(),
+                    position: Some(position),
+                }
+            }
+            _ => {
+                return Err(syntax(
+                    file,
+                    line,
+                    "expect sprite <npc> <pose>|none [at <position>]",
+                ))
+            }
         },
         "music" => Expect::Music(optional_id(args, file, line, "expect music <id>|none")?),
         "auto" => Expect::Auto(on_off(args, file, line)?),

@@ -129,6 +129,14 @@ pub(in crate::presentation) fn settings_body(
         fullscreen(settings),
         faces,
     );
+    mount_switch(
+        parent,
+        &rendered,
+        "settings.reduce-motion",
+        SettingsLabelKind::ReduceMotion,
+        reduce_motion(settings),
+        faces,
+    );
     mount_text_speed(parent, look, &rendered, settings, faces);
     mount_decisions(parent, &rendered, faces, credentials);
     Some(rendered)
@@ -169,6 +177,10 @@ fn auto(settings: Option<&SettingsState>) -> bool {
 
 fn fullscreen(settings: Option<&SettingsState>) -> bool {
     settings.is_some_and(|state| state.fullscreen())
+}
+
+fn reduce_motion(settings: Option<&SettingsState>) -> bool {
+    settings.is_some_and(|state| state.reduce_motion())
 }
 
 /// Spawn the audio group's three items, one copy of the tree's template each,
@@ -235,6 +247,7 @@ impl Bind for Settings<'_> {
             "settings.text-speed" => Some(Words::new("settings.control.text-speed")),
             "settings.auto" => Some(Words::new("settings.control.auto")),
             "settings.fullscreen" => Some(Words::new("settings.control.fullscreen")),
+            "settings.reduce-motion" => Some(Words::new("settings.control.reduce-motion")),
             "settings.reset-play" => Some(Words::new("settings.control.reset-play")),
             "settings.key-state" => Some(Words::text(self.row().row_text())),
             "settings.key-placeholder" => Some(Words::new("settings.key.placeholder")),
@@ -266,6 +279,7 @@ impl Bind for Settings<'_> {
             "settings.text-speed" => Some(MenuAction::TextSpeed),
             "settings.auto" => Some(MenuAction::PlayAuto),
             "settings.fullscreen" => Some(MenuAction::PlayFullscreen),
+            "settings.reduce-motion" => Some(MenuAction::ReduceMotion),
             "settings.reset-play" => Some(MenuAction::PlayReset),
             "settings.key" => Some(MenuAction::KeyRow),
             "settings.copy-path" => Some(MenuAction::CopyKeyPath),
@@ -290,6 +304,10 @@ impl Bind for Settings<'_> {
             },
             "settings.fullscreen" => ControlState {
                 lit: fullscreen(self.settings),
+                ..default()
+            },
+            "settings.reduce-motion" => ControlState {
+                lit: reduce_motion(self.settings),
                 ..default()
             },
             "settings.clear-key" => ControlState {

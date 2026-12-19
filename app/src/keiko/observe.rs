@@ -35,11 +35,12 @@ pub struct Control {
     pub focused: bool,
 }
 
-/// The staged presentation: background, sprites and music.
+/// The staged presentation: background, sprites, their positions and music.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Staging {
     pub background: Option<String>,
     pub sprites: BTreeMap<String, String>,
+    pub sprite_positions: BTreeMap<String, String>,
     pub music: Option<String>,
 }
 
@@ -392,6 +393,7 @@ pub fn observe(app: &mut App, log: Vec<LogLine>, live: bool) -> Observation {
         .map(|runtime| Staging {
             background: runtime.staging.background.clone(),
             sprites: runtime.staging.sprites.clone(),
+            sprite_positions: runtime.staging.sprite_positions.clone(),
             music: runtime.staging.bgm.clone(),
         })
         .unwrap_or_default();

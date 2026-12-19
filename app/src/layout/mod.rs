@@ -67,6 +67,7 @@ pub fn boot_findings(pack_root: &Path) -> Vec<Finding> {
         &loaded.pack,
         &crate::states::Plan {
             stage_backgrounds,
+            stage_positions: loaded.stage.stage().is_some(),
             ..Default::default()
         },
     )

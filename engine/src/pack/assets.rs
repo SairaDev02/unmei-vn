@@ -62,7 +62,9 @@ impl Pack {
             for (index, line) in scene.lines.iter().enumerate() {
                 let (kind, path) = match line {
                     Line::Bg(id) => (AssetKind::Background, background_path(id)),
-                    Line::Sprite { npc_id, pose } => (AssetKind::Sprite, sprite_path(npc_id, pose)),
+                    Line::Sprite { npc_id, pose, .. } => {
+                        (AssetKind::Sprite, sprite_path(npc_id, pose))
+                    }
                     Line::Play(id) => (AssetKind::Sound, sound_path(id)),
                     // `hide` names no file, and every other line names none.
                     _ => continue,

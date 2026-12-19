@@ -18,6 +18,7 @@ mod tests;
 use std::collections::HashMap;
 
 use crate::content::{Line, Pack, StateValue};
+use crate::stage::Position;
 use state_values::{condition_holds, interpolate};
 
 /// Where the runner is parked, waiting for input or a decision answer.
@@ -45,7 +46,11 @@ pub enum Wait {
 #[derive(Debug, Clone, PartialEq)]
 pub enum StageCommand {
     Bg(String),
-    Sprite { npc_id: String, pose: String },
+    Sprite {
+        npc_id: String,
+        pose: String,
+        position: Option<Position>,
+    },
     Hide(String),
     HideAll,
     Play(String),
@@ -308,7 +313,15 @@ impl ScriptRunner {
                     seen.push(self.state.clone());
                 }
                 Line::Bg(id) => staged.push(StageCommand::Bg(id)),
-                Line::Sprite { npc_id, pose } => staged.push(StageCommand::Sprite { npc_id, pose }),
+                Line::Sprite {
+                    npc_id,
+                    pose,
+                    position,
+                } => staged.push(StageCommand::Sprite {
+                    npc_id,
+                    pose,
+                    position,
+                }),
                 Line::Hide(id) => staged.push(StageCommand::Hide(id)),
                 Line::HideAll => staged.push(StageCommand::HideAll),
                 Line::Play(id) => staged.push(StageCommand::Play(id)),

@@ -57,6 +57,7 @@ pub(super) fn fixtures(pack: &Pack, keys: &[String]) -> Vec<Fixture> {
                 outcome: Outcome::Case(builder.finish()),
                 speaker: Some(sample),
                 stage_background: None,
+                stage_positions: None,
             }
         })
         .collect()

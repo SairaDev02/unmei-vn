@@ -291,6 +291,7 @@ fn run_one(
         draw: false,
         sample: None,
         stage_background: None,
+        stage_positions: None,
     });
     output::CaseRun {
         case: id.to_string(),
@@ -492,6 +493,7 @@ fn append_step(
         draw: false,
         sample: None,
         stage_background: None,
+        stage_positions: None,
     });
     let run = output::CaseRun {
         case: id.to_string(),

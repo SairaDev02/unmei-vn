@@ -153,7 +153,7 @@ fn the_decisions_group_is_the_last_group_and_the_rail_control_follows_it() {
     let mut app = app_for_pack(pack.path().join("pack"));
     open_settings(&mut app);
 
-    focus_down(&mut app, 9); // Master -> PlayReset, the play group's last control
+    focus_down(&mut app, 10); // Master -> PlayReset, the play group's last control
     assert_eq!(menu(&app).focus, MenuFocus::PlayReset);
     press_and_update(&mut app, KeyCode::ArrowDown);
     assert_eq!(
@@ -195,7 +195,7 @@ fn the_decisions_group_is_the_last_walk_stop_from_the_title_door() {
     assert_eq!(menu(&app).view, MenuView::Settings);
     assert_eq!(menu(&app).settings_origin, menu::MenuOrigin::Title);
 
-    focus_down(&mut app, 12); // AudioMaster -> ClearKey
+    focus_down(&mut app, 13); // AudioMaster -> ClearKey
     assert_eq!(
         menu(&app).focus,
         MenuFocus::ClearKey,

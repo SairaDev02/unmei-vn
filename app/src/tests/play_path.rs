@@ -52,7 +52,7 @@ fn staged_asset_paths(action: &str) -> Vec<PathBuf> {
         for command in &outcome.staged {
             let relative = match command {
                 StageCommand::Bg(id) => Some(format!("backgrounds/{id}.png")),
-                StageCommand::Sprite { npc_id, pose } => {
+                StageCommand::Sprite { npc_id, pose, .. } => {
                     Some(crate::presentation::assets::sprite_asset_path(npc_id, pose))
                 }
                 StageCommand::Play(id) => Some(format!("audio/{id}.ogg")),

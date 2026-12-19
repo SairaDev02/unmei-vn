@@ -236,7 +236,7 @@ fn vignette_image() -> Image {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum QuadKind {
     Background { fit: Fit, frame: Vec2 },
-    Sprite { scale: f32 },
+    Sprite { scale: f32, flip: bool },
 }
 
 /// One stage image entity's geometry source, so the sprite's size and the
@@ -261,9 +261,9 @@ impl StageQuad {
         }
     }
 
-    pub(crate) fn sprite(image: Handle<Image>, scale: f32) -> StageQuad {
+    pub(crate) fn sprite(image: Handle<Image>, scale: f32, flip: bool) -> StageQuad {
         StageQuad {
-            kind: QuadKind::Sprite { scale },
+            kind: QuadKind::Sprite { scale, flip },
             image,
             applied: false,
             applied_size: None,
@@ -291,9 +291,14 @@ impl StageQuad {
                     Some((frame, Vec4::new(offset.x, offset.y, span.x, span.y)))
                 }
             },
-            QuadKind::Sprite { scale } => {
+            QuadKind::Sprite { scale, flip } => {
                 let size = image_size?;
-                Some((size * scale, Vec4::new(0.0, 0.0, 1.0, 1.0)))
+                let uv = if flip {
+                    Vec4::new(1.0, 0.0, -1.0, 1.0)
+                } else {
+                    Vec4::new(0.0, 0.0, 1.0, 1.0)
+                };
+                Some((size * scale, uv))
             }
         }
     }

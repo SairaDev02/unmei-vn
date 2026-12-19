@@ -1,9 +1,48 @@
-//! The background preview frames (stage plugin spec §12 rule 23): one frame per
-//! `backgrounds` entry, named by the speaker frames' file-name rule.
+//! The preview's stage frames (stage plugin spec §12): `stage-positions`, one
+//! sprite at each of the five named positions with today's play frame, and one
+//! `stage-bg-<id>` frame per `backgrounds` entry.
 
 use unmei_engine::keiko::{Expect, Step};
+use unmei_engine::{Line, Pack, Scene};
 
 use super::{frame, surface, text_speed, CaseBuilder, Fixture, Outcome};
+
+/// The pack's first available NPC and pose, repeated at each position.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StagePositionsSample {
+    pub npc_id: String,
+    pub pose: String,
+}
+
+impl StagePositionsSample {
+    /// The first `sprite <npc_id> <pose>` line in scene-id and line order,
+    /// falling back to the first NPC with the `neutral` pose when a pack
+    /// declares no sprite line.
+    pub fn first(pack: &Pack) -> Self {
+        let mut scenes: Vec<&Scene> = pack.scenes.values().collect();
+        scenes.sort_by(|left, right| left.id.cmp(&right.id));
+        for scene in scenes {
+            for line in &scene.lines {
+                if let Line::Sprite { npc_id, pose, .. } = line {
+                    return StagePositionsSample {
+                        npc_id: npc_id.clone(),
+                        pose: pose.clone(),
+                    };
+                }
+            }
+        }
+        let mut npcs: Vec<&String> = pack.npcs.keys().collect();
+        npcs.sort();
+        let npc_id = npcs
+            .first()
+            .map(|id| (*id).clone())
+            .unwrap_or_else(|| "actor".to_string());
+        StagePositionsSample {
+            npc_id,
+            pose: "neutral".to_string(),
+        }
+    }
+}
 
 /// One `backgrounds` entry's preview frame: the background id the frame shows.
 #[derive(Clone, Debug, PartialEq)]
@@ -33,6 +72,7 @@ pub(super) fn fixtures(ids: &[String]) -> Vec<Fixture> {
                 outcome: Outcome::Case(builder.finish()),
                 speaker: None,
                 stage_background: Some(StageBackgroundSample { id: id.clone() }),
+                stage_positions: None,
             }
         })
         .collect()

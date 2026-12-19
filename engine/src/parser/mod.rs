@@ -25,7 +25,7 @@ use std::collections::HashMap;
 use crate::content::{Line, Scene};
 use crate::finding::{rules, Finding};
 
-use self::commands::{parse_condition, parse_decide, parse_set, two_args};
+use self::commands::{parse_condition, parse_decide, parse_set, parse_sprite};
 use self::flow::FlowBlocks;
 use self::syntax::{check_label, validate_interpolation};
 
@@ -96,13 +96,14 @@ impl<'a> Parser<'a> {
                     Some(Line::Bg(rest.to_string()))
                 }
                 "sprite" => {
-                    let (npc_id, pose) =
-                        two_args(rest, "sprite").map_err(|m| self.err(line_no, m))?;
+                    let (npc_id, pose, position) =
+                        parse_sprite(rest).map_err(|m| self.err(line_no, m))?;
                     check_id(npc_id, "npc id").map_err(|m| self.err(line_no, m))?;
                     check_id(pose, "pose id").map_err(|m| self.err(line_no, m))?;
                     Some(Line::Sprite {
                         npc_id: npc_id.to_string(),
                         pose: pose.to_string(),
+                        position,
                     })
                 }
                 "hide" => {
@@ -256,13 +257,37 @@ mod tests {
             scene.lines[1],
             Line::Sprite {
                 npc_id: "ace".into(),
-                pose: "neutral".into()
+                pose: "neutral".into(),
+                position: None
             }
         );
         assert_eq!(scene.lines[2], Line::Hide("ace".into()));
         assert_eq!(scene.lines[3], Line::HideAll);
         assert_eq!(scene.lines[4], Line::Play("music_morning".into()));
         assert_eq!(scene.lines[5], Line::Stop("music_morning".into()));
+    }
+
+    #[test]
+    fn sprite_at_positions_parse() {
+        for position in crate::stage::Position::ALL {
+            let line = format!("sprite ace neutral at {}\n", position.name());
+            let scene = parse(&line).unwrap();
+            assert_eq!(
+                scene.lines[0],
+                Line::Sprite {
+                    npc_id: "ace".into(),
+                    pose: "neutral".into(),
+                    position: Some(position),
+                }
+            );
+        }
+    }
+
+    #[test]
+    fn an_unknown_sprite_position_is_pack_scene_syntax() {
+        let err = parse("sprite ace neutral at middle\n").unwrap_err();
+        assert_eq!(err.rule, rules::PACK_SCENE_SYNTAX, "{err}");
+        assert!(err.message.contains("middle"), "{err}");
     }
 
     #[test]

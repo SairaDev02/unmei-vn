@@ -10,6 +10,7 @@ fn staging_applies_bg_sprite_play() {
     staging.apply(&StageCommand::Sprite {
         npc_id: "ace".into(),
         pose: "neutral".into(),
+        position: None,
     });
     staging.apply(&StageCommand::Play("music_morning".into()));
 
@@ -47,9 +48,152 @@ fn staging_hide_removes_a_sprite() {
     staging.apply(&StageCommand::Sprite {
         npc_id: "ace".into(),
         pose: "neutral".into(),
+        position: None,
     });
     staging.apply(&StageCommand::Hide("ace".into()));
     assert!(staging.sprites.is_empty());
+}
+
+#[test]
+fn staging_positions_keep_through_pose_changes_and_leave_by_at_hide_or_hide_all() {
+    use crate::stage::Position;
+
+    let mut staging = StagingState::default();
+    staging.apply(&StageCommand::Sprite {
+        npc_id: "ace".into(),
+        pose: "neutral".into(),
+        position: Some(Position::Left),
+    });
+    staging.apply(&StageCommand::Sprite {
+        npc_id: "ace".into(),
+        pose: "happy".into(),
+        position: None,
+    });
+    assert_eq!(
+        staging.sprite_positions.get("ace").map(String::as_str),
+        Some("left"),
+        "a later sprite line without `at` keeps the position"
+    );
+    assert_eq!(
+        staging.sprites.get("ace").map(String::as_str),
+        Some("happy")
+    );
+
+    staging.apply(&StageCommand::Sprite {
+        npc_id: "mira".into(),
+        pose: "neutral".into(),
+        position: Some(Position::Left),
+    });
+    staging.apply(&StageCommand::Sprite {
+        npc_id: "ace".into(),
+        pose: "neutral".into(),
+        position: Some(Position::Right),
+    });
+    assert_eq!(
+        staging.sprite_positions.get("ace").map(String::as_str),
+        Some("right")
+    );
+    assert_eq!(
+        staging.sprite_positions.get("mira").map(String::as_str),
+        Some("left")
+    );
+
+    staging.apply(&StageCommand::Hide("ace".into()));
+    assert_eq!(staging.sprite_positions.get("ace"), None);
+    assert_eq!(staging.sprite_positions.len(), 1);
+    staging.apply(&StageCommand::HideAll);
+    assert!(staging.sprites.is_empty());
+    assert!(staging.sprite_positions.is_empty());
+
+    staging.apply(&StageCommand::Sprite {
+        npc_id: "ace".into(),
+        pose: "neutral".into(),
+        position: None,
+    });
+    assert!(
+        staging.sprite_positions.is_empty(),
+        "an unplaced sprite stays unplaced"
+    );
+    staging.apply(&StageCommand::Sprite {
+        npc_id: "ace".into(),
+        pose: "happy".into(),
+        position: None,
+    });
+    assert!(staging.sprite_positions.is_empty());
+}
+
+#[test]
+fn dropping_unknown_saved_positions_keeps_the_five_and_reports_what_left() {
+    let mut staging = StagingState {
+        sprite_positions: [
+            ("ace".to_string(), "left".to_string()),
+            ("mira".to_string(), "middle".to_string()),
+        ]
+        .into(),
+        ..Default::default()
+    };
+    assert_eq!(
+        staging.drop_unknown_positions(),
+        [("mira".to_string(), "middle".to_string())]
+    );
+    assert_eq!(
+        staging.sprite_positions.get("ace").map(String::as_str),
+        Some("left")
+    );
+    assert!(!staging.sprite_positions.contains_key("mira"));
+    assert!(staging.drop_unknown_positions().is_empty());
+}
+
+#[test]
+fn a_version_three_save_round_trips_sprite_positions() {
+    use crate::stage::Position;
+
+    let mut runner = ScriptRunner::new(demo_pack());
+    drive_to_say(&mut runner);
+    let mut staging = StagingState::default();
+    staging.apply_all(&[
+        StageCommand::Sprite {
+            npc_id: "ace".into(),
+            pose: "neutral".into(),
+            position: Some(Position::Center),
+        },
+        StageCommand::Sprite {
+            npc_id: "mira".into(),
+            pose: "happy".into(),
+            position: None,
+        },
+    ]);
+    let save = SaveFile::capture(&runner, &staging);
+    assert_eq!(save.version, 3);
+    let decoded = SaveFile::from_ron(&save.to_ron().unwrap()).unwrap();
+    assert_eq!(
+        decoded.staging.sprite_positions,
+        save.staging.sprite_positions
+    );
+    assert_eq!(
+        decoded
+            .staging
+            .sprite_positions
+            .get("ace")
+            .map(String::as_str),
+        Some("center")
+    );
+    let mut fresh = ScriptRunner::new(demo_pack());
+    let restored = decoded.restore(&mut fresh).unwrap();
+    assert_eq!(restored.sprite_positions, staging.sprite_positions);
+}
+
+#[test]
+fn a_version_four_save_is_refused() {
+    assert_eq!(SAVE_VERSION, 3);
+    let runner = ScriptRunner::new(demo_pack());
+    let mut save = SaveFile::capture(&runner, &StagingState::default());
+    save.version = 4;
+    let mut fresh = runner_in_reunion();
+    let before = position(&fresh);
+    let error = save.restore(&mut fresh).unwrap_err();
+    assert!(matches!(error, SaveError::Version { found: 4, .. }));
+    assert_eq!(position(&fresh), before);
 }
 
 #[test]
@@ -62,6 +206,7 @@ fn save_round_trips_through_ron() {
         StageCommand::Sprite {
             npc_id: "ace".into(),
             pose: "neutral".into(),
+            position: None,
         },
         StageCommand::Play("music_morning".into()),
     ]);
@@ -120,6 +265,7 @@ fn restore_returns_the_exact_saved_staging() {
         StageCommand::Sprite {
             npc_id: "ace".into(),
             pose: "neutral".into(),
+            position: None,
         },
         StageCommand::Play("music_morning".into()),
     ]);

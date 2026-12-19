@@ -5,7 +5,7 @@ use unmei_engine::keiko::Case;
 use unmei_engine::StateValue;
 
 use super::speaker::SpeakerSample;
-use super::stage::StageBackgroundSample;
+use super::stage::{StageBackgroundSample, StagePositionsSample};
 
 /// One fixture state and what the slate plans for it.
 #[derive(Clone, Debug)]
@@ -17,6 +17,9 @@ pub struct Fixture {
     pub speaker: Option<SpeakerSample>,
     /// The background a background-preview fixture shows.
     pub stage_background: Option<StageBackgroundSample>,
+    /// The repeated sprite a `stage-positions` fixture places at all five
+    /// positions.
+    pub stage_positions: Option<StagePositionsSample>,
 }
 
 /// A state's plan.
@@ -41,4 +44,6 @@ pub struct Plan {
     /// The stage plugin's background ids, in key order: one frame per entry
     /// (stage plugin spec §12 rule 23).
     pub stage_backgrounds: Vec<String>,
+    /// Add the `stage-positions` frame when the pack has a loaded stage plugin.
+    pub stage_positions: bool,
 }

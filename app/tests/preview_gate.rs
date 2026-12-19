@@ -1104,6 +1104,37 @@ fn a_rerun_overwrites_its_files_and_leaves_another_file_alone() {
     assert_eq!(written(&out), ["at-reunion-7.png"]);
 }
 
+/// Rule 23: `--preview` writes `stage-positions.png` for a pack with a
+/// loaded stage plugin, and a pack without one writes no stage frame.
+#[test]
+fn a_stage_plugin_preview_writes_the_positions_frame() {
+    let dir = tempfile::tempdir().expect("a temp dir");
+    let out = dir.path().join("out");
+    let pack = slate_pack("stage-positions");
+    let output = run(&[
+        pack.to_str().expect("a pack path"),
+        "--preview",
+        out.to_str().expect("a folder path"),
+    ]);
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "stdout:\n{}\nstderr:\n{}",
+        stdout(&output),
+        stderr(&output)
+    );
+    assert!(
+        written(&out).contains(&"stage-positions.png".to_string()),
+        "the stage frame is written: {:?}",
+        written(&out)
+    );
+    assert_eq!(size(&out.join("stage-positions.png")), (1280, 720));
+    assert!(
+        !written(&out).contains(&"stage-bg-school_gate.png".to_string()),
+        "background frames belong to the later look ticket"
+    );
+}
+
 /// Rule 26 for slice 3's moods: each mood's `ui/` folder draws every reachable
 /// state of §12, at the frame's size, with a legacy save beside the pack so the
 /// import dialog is one of them. The Timeline confirm stays unreachable, as it is
@@ -1193,12 +1224,14 @@ fn a_stage_plugin_previews_one_frame_per_background_entry() {
         .map(str::to_string)
         .collect();
     states.extend(stage_background_states(&pack_root));
+    states.push("stage-positions.png".to_string());
     states.sort();
     assert_eq!(
         written(&out),
         states,
-        "the slate plus one stage-bg frame per entry"
+        "the slate plus one stage-bg frame per entry and stage-positions"
     );
+    assert_eq!(size(&out.join("stage-positions.png")), (1280, 720));
 
     let background = |name: &str| {
         let path = out.join(format!("stage-bg-{name}.png"));
