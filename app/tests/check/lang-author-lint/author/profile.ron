@@ -1,0 +1,18 @@
+(
+    format_version: 1,
+    rules: [
+        (kind: "banned", words: ["okay", "オーケー"], whole_words: false),
+    ],
+    translations: {
+        "ja": (
+            text: "Use polite Japanese.",
+            glossary: {
+                "okay": "オーケー",
+            },
+            rules: [
+                (kind: "banned", words: ["オーケー"], whole_words: false),
+                (kind: "banned", words: ["雨"], whole_words: false, in_check: false),
+            ],
+        ),
+    },
+)

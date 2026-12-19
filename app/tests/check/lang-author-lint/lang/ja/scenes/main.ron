@@ -1,0 +1,6 @@
+(
+    say: {
+        ("Ace Tanaka", "Say okay to me."): "「オーケー」と言って。",
+        ("Narrator", "The rain stops."): "雨が止んだ。",
+    },
+)

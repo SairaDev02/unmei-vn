@@ -10,7 +10,7 @@ keywords:
 ---
 # Authoring profile — build-ready spec
 
-**Status (2026-12-12).** **Built** (2026-12-13): the engine module, the draft integration, the check's rules, the demo pack's profile and the amendments §10 lists all ship, and every §11 rule passes. This page turns the accepted [plugin family requirements](plugin-family.md#6-authoring-profile) A1–A6 into a build-ready spec. The decisions marked *decided 2026-12-12* come from the maintainer's requirements review on [issue #13](https://github.com/SairaDev02/unmei-vn/issues/13). *(Amended 2026-12-13: the maintainer's review of the spec, before the build, adds `whole_words`, `in_check` and the `apostrophe` setting, lets a key name an NPC by its display name, makes the speaker match its own engine piece and records the line-length limit; each change is marked in place.)* *(Amended 2026-12-13, with the build: every §11 rule passes, and the pages §10 names carry their amendments.)*
+**Status (2026-12-12).** **Built** (2026-12-13): the engine module, the draft integration, the check's rules, the demo pack's profile and the amendments §10 lists all ship, and every §11 rule passes. This page turns the accepted [plugin family requirements](plugin-family.md#6-authoring-profile) A1–A6 into a build-ready spec. The decisions marked *decided 2026-12-12* come from the maintainer's requirements review on [issue #13](https://github.com/SairaDev02/unmei-vn/issues/13). *(Amended 2026-12-13: the maintainer's review of the spec, before the build, adds `whole_words`, `in_check` and the `apostrophe` setting, lets a key name an NPC by its display name, makes the speaker match its own engine piece and records the line-length limit; each change is marked in place.)* *(Amended 2026-12-13, with the build: every §11 rule passes, and the pages §10 names carry their amendments.)* *(Amended 2026-12-19, with the translation profile build: the profile gains `translations` for per-language guidance, glossaries and lint rules, per [language-pack spec §11](language-pack-spec.md#11-translation-guidance-and-unmei-author-translate-a2-a4-l10-l11).)*
 
 **What this spec covers.** A pack's optional `author/` folder: the style guide and per-speaker voices sent to the authoring model on every draft, and the lint rules that reject a drafted line and warn about a hand-written one. Translation guidance (A2's last item) waits for the language-pack spec, which has a reader for it (*decided 2026-12-12*).
 
@@ -23,6 +23,7 @@ keywords:
 - **`author/` is optional.** A pack without it drafts exactly as today, glossary included, and the check reports nothing for it. `pack.ron` gains no field.
 - **`author/profile.ron`** is the profile's one manifest. A present `author/` folder without it is `author.file.read`.
 - **Format version 1.** The profile states `format_version: 1`, matched exactly. Any other value is `author.version`. Additive fields keep version 1, and removing or redefining one bumps it, as for the UI plugin ([UI plugin spec §2](ui-plugin-spec.md#2-the-plugin-folder-r11-r27-g1)).
+- **Translation guidance.** *(Amended 2026-12-19.)* The profile gains an optional `translations` map keyed by a canonical BCP 47 tag from [language-pack spec §1](language-pack-spec.md#1-source-language-tags-and-the-folder-f1-f2-f3-l3-l6). Each entry holds optional `file` (a Markdown file inside `author/`, confined like every path the profile names) or inline `text`, at most one, optional `glossary` (source term to target term) and optional `rules` using §3's rule kinds except `speakers`, which is `author.rule.invalid`. Top-level `rules` stay source-language-only. `translations.<tag>.rules` gate translation drafting and emit `author.lint.*` warnings over `lang/<tag>/scenes/*.ron` in `--check` ([language-pack spec §11](language-pack-spec.md#11-translation-guidance-and-unmei-author-translate-a2-a4-l10-l11)).
 - **Unchanged neighbours.** `pack.glossary.md` stays the home for terms and `unmei.author.ron` the home for the provider and model.
 
 ```ron
@@ -86,7 +87,7 @@ Each rule has a `kind`, its kind's fields, two optional filters and an optional 
 
 **Regex.** A `pattern` compiles with the `regex` crate, whose matching is linear in the text, so no pattern can hang the check (*decided 2026-12-12*). It is a direct engine dependency. A regex that fails to compile is `author.rule.invalid`; one over §7's regex caps is `author.cap`.
 
-**Invalid rules** are `author.rule.invalid`: an unknown `kind`, a field outside its kind, `max: 0`, an empty `words` or `allowed`, a `punctuation` with no setting, a `pattern` without `regex` or `message`, with an empty `regex` or a blank `message`, and a `scenes` entry that names no scene in the pack. A `speakers` filter or `allowed` key that matches no speaker is no finding. A profile whose rule is invalid fails to load, so no command drafts over it.
+**Invalid rules** are `author.rule.invalid`: an unknown `kind`, a field outside its kind, `max: 0`, an empty `words` or `allowed`, a `punctuation` with no setting, a `pattern` without `regex` or `message`, with an empty `regex` or a blank `message`, and a `scenes` entry that names no scene in the pack. A `speakers` filter or `allowed` key that matches no speaker is no finding. A profile whose rule is invalid fails to load, so no command drafts over it. Rules inside `translations.<tag>.rules` have the same fields, filters, validation and `in_check` scope, except the `speakers` kind, which is `author.rule.invalid` ([language-pack spec §11](language-pack-spec.md#11-translation-guidance-and-unmei-author-translate-a2-a4-l10-l11)).
 
 **No suppression.** No comment or syntax silences a rule for one line (*decided 2026-12-12*). In the check a break is a warning and never fails the pack. A rule meant only to shape drafts sets `in_check: false` (*amended 2026-12-13*).
 
@@ -130,6 +131,9 @@ This amends [drafting §3](author-cli-drafting.md#3-context-assembly-what-the-mo
   | Voices | 128 |
   | Samples in one voice | 16 |
   | Rules | 128 |
+  | Translations | 64 |
+  | Glossary entries in one translation | 512 |
+  | Rules in one translation | 128 |
   | Entries in one `words` or `allowed` list | 512 |
   | One `regex` | 256 characters, and a compiled size of at most 1 MiB |
 
@@ -156,6 +160,8 @@ The build adds these ids to the [rule-id table](check-preview-spec.md#4-rule-ids
 
 In the draft gate the lint ids name rejections, not findings (§5).
 
+For a `translations` entry, an invalid tag and an entry giving both `file` and `text` are `author.parse`; an escaping `file` is `author.path.escape`; a `speakers` rule is `author.rule.invalid`; and exceeding a translation cap is `author.cap` ([language-pack spec §11](language-pack-spec.md#11-translation-guidance-and-unmei-author-translate-a2-a4-l10-l11)).
+
 ## 9. Fixtures, the gate and the docs
 
 - **Fixture packs.** Small packs beside the check fixtures, each with an `author/` that breaks one family: version, parse, path escape, a cap, invalid rules, an unmatched voice and each lint kind.
@@ -168,6 +174,8 @@ In the draft gate the lint ids name rejections, not findings (§5).
 **On this page's merge**, each with a dated pointer here: [plugin family](plugin-family.md#6-authoring-profile) A2 (translation guidance moves to the language-pack spec) and §9's authoring-profile items (settled here). The [contract map](architecture.md#contract-map) gains this page's row, marked not built.
 
 **On the build's merge**, because they describe built behavior: [drafting §3 and §4](author-cli-drafting.md#3-context-assembly-what-the-model-sees) (§5); [Pack layout](content-format.md#2-pack-layout) (the optional `author/`); [check and preview §4](check-preview-spec.md#4-rule-ids-c3) (§8's ids); [Crate boundaries](architecture.md#crate-boundaries-and-invariants) (the engine module and its `regex` dependency); and the contract map's row, which drops "not built". *(Amended 2026-12-13: the build made each of these, and every page names the date it did.)*
+
+**On slice 4's merge** (2026-12-19): §1, §3, §7 and §8 describe the profile's built `translations` field, its per-language guidance, glossary and lint rules, and their caps; [language-pack spec §11](language-pack-spec.md#11-translation-guidance-and-unmei-author-translate-a2-a4-l10-l11) owns the translation feature and its command.
 
 ## 11. Validation rules (the build's test list)
 

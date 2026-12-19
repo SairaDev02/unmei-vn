@@ -38,6 +38,27 @@ pub struct Profile {
     /// The lint rules, in the order the profile lists them.
     #[serde(default)]
     pub rules: Vec<Rule>,
+    /// Per-language translation guidance, glossaries and lint rules.
+    #[serde(default)]
+    pub translations: BTreeMap<String, Translation>,
+}
+
+/// One translation entry in `author/profile.ron` (language-pack spec §11).
+#[derive(Clone, Debug, PartialEq, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Translation {
+    /// A Markdown file inside `author/` with the translation guidance.
+    #[serde(default, deserialize_with = "some")]
+    pub file: Option<String>,
+    /// The translation guidance written in the profile.
+    #[serde(default, deserialize_with = "some")]
+    pub text: Option<String>,
+    /// Source term to target term.
+    #[serde(default)]
+    pub glossary: BTreeMap<String, String>,
+    /// The translation's lint rules, in the order the profile lists them.
+    #[serde(default)]
+    pub rules: Vec<Rule>,
 }
 
 /// How one speaker talks (spec §2): exactly one of a Markdown file inside
@@ -176,12 +197,27 @@ pub(super) fn check(source: &dyn Source, findings: &mut Vec<Finding>) -> Option<
     if let Some(named) = profile.style_guide.as_deref() {
         if let Err(reason) = check_relative(named) {
             findings.push(Finding::new(
-                file,
+                file.clone(),
                 Location::Field("style_guide".to_string()),
                 rules::AUTHOR_PATH_ESCAPE,
                 reason,
             ));
         }
+    }
+    let mut tags_ok = true;
+    for tag in profile.translations.keys() {
+        if !crate::lang::is_valid_tag(tag) {
+            findings.push(Finding::new(
+                file.clone(),
+                Location::Field(format!("translations.{tag}")),
+                rules::AUTHOR_PARSE,
+                crate::lang::invalid_tag_message(tag),
+            ));
+            tags_ok = false;
+        }
+    }
+    if !tags_ok {
+        return None;
     }
     Some(profile)
 }

@@ -747,6 +747,15 @@ const EXPECTATIONS: &[Expectation] = &[
             ("lang/ja/scenes/main.ron", "lang.stale"),
         ],
     },
+    Expectation {
+        pack: "lang-author-lint",
+        errors: 0,
+        warnings: 2,
+        findings: &[
+            ("lang/ja/scenes/main.ron", "author.lint.banned"),
+            ("scenes/main.unmei", "author.lint.banned"),
+        ],
+    },
 ];
 
 #[test]
@@ -1256,6 +1265,7 @@ fn two_runs_over_the_same_pack_give_byte_identical_json() {
         "author-lint-pattern",
         "author-rule-invalid",
         "author-unloaded",
+        "lang-author-lint",
         "ui-no-manifest",
         "ui-version",
         "ui-parse",
@@ -1420,6 +1430,24 @@ fn a_speaker_style_failure_is_reported_at_its_tokens_entry() {
         assert_eq!(findings[0]["path"], "speakers.ace", "{name}: {text}");
         assert_eq!(findings[0]["rule"], rule, "{name}: {text}");
     }
+}
+
+#[test]
+fn translation_lint_warnings_point_at_the_translation_key() {
+    let output = check_json(&fixture_pack("lang-author-lint"));
+    assert_eq!(output.status.code(), Some(0), "{}", stdout(&output));
+    let text = stdout(&output);
+    let document: Value = serde_json::from_str(&text)
+        .unwrap_or_else(|error| panic!("one JSON document: {error}\n{text}"));
+    let warning = document["findings"]
+        .as_array()
+        .unwrap_or_else(|| panic!("a findings list: {text}"))
+        .iter()
+        .find(|finding| finding["file"] == "lang/ja/scenes/main.ron")
+        .unwrap_or_else(|| panic!("a translation lint finding: {text}"));
+    assert_eq!(warning["path"], "say[\"Ace Tanaka\", \"Say okay to me.\"]");
+    assert_eq!(warning["rule"], "author.lint.banned");
+    assert_eq!(warning["severity"], "warning");
 }
 
 fn symlink(target: &Path, link: &Path) -> std::io::Result<()> {

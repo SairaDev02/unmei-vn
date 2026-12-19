@@ -38,6 +38,7 @@ pub fn run(pack_root: &Path, format: Format) -> u8 {
     let mut findings = Vec::new();
     let mut plugin: Option<unmei_engine::ui::PluginOutcome> = None;
     let mut stage_plugin: Option<unmei_engine::stage::Stage> = None;
+    let mut languages: Option<unmei_engine::lang::LangOutcome> = None;
     let pack = match unmei_engine::load_pack(pack_root) {
         Ok(loaded) => {
             findings.extend(loaded.warnings);
@@ -45,6 +46,7 @@ pub fn run(pack_root: &Path, format: Format) -> u8 {
             findings.extend_from_slice(loaded.lang.findings());
             stage_plugin = loaded.stage.stage().cloned();
             plugin = Some(loaded.plugin);
+            languages = Some(loaded.lang);
             Some(loaded.pack)
         }
         Err(errors) => {
@@ -59,6 +61,13 @@ pub fn run(pack_root: &Path, format: Format) -> u8 {
     findings.extend_from_slice(profile.findings());
     if let (Some(profile), Some(pack)) = (profile.profile(), pack.as_ref()) {
         findings.extend(unmei_engine::author::findings(profile, pack));
+    }
+    if let (Some(profile), Some(pack), Some(languages)) =
+        (profile.profile(), pack.as_ref(), languages.as_ref())
+    {
+        findings.extend(unmei_engine::author::translation_findings(
+            profile, pack, languages,
+        ));
     }
     if let (Some(plugin), Some(pack)) = (
         plugin.as_ref().and_then(|outcome| outcome.plugin()),
