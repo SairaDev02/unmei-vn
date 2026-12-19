@@ -326,7 +326,7 @@ fn manual_save_succeeds_from_every_parked_state_including_in_flight() {
 /// The walk Default look §4 gives the ledger: `↑`/`↓` step the slots and stop at
 /// both ends, the legacy row joins them in save mode, the page's foot follows the
 /// last row, `←`/`→` never move, the digits focus a manual slot, and `Tab` cycles
-/// the five sections.
+/// the six sections.
 #[test]
 fn the_ledger_walk_steps_the_rows_the_foot_and_the_sections() {
     let pack = temp_pack();

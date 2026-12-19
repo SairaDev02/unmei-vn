@@ -7,10 +7,10 @@
 // 1600 ms or 2000 ms period, above the 400 ms floor, and a period holds one
 // fade out and back — well inside the three-flashes-a-second cap.
 //
-// The quick row places the five controls and no `Log`: the Backlog is not built
-// and `play.log` is reserved (format reference §9). The labels are the engine's;
-// this tree gives them their face and tone, and `lit` turns Auto and Skip to the
-// FOCUS tone.
+// The quick row places all six controls, `Log L` included: `play.log` opens
+// the Backlog (format reference §9). The labels are the engine's; this tree
+// gives them their face and tone, and `lit` turns Auto and Skip to the FOCUS
+// tone.
 (
     kind: "box",
     component: "page",

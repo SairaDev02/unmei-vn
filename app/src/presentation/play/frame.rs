@@ -37,7 +37,7 @@ use unmei_engine::Speakers;
 /// The surface's id, as the plugin folder names it.
 const SURFACE: &str = "play";
 
-/// The quick row's five controls, in Default look §1's order.
+/// The quick row's six controls, in Default look §1's order.
 const QUICK_ROW: [&str; 6] = [
     "play.save",
     "play.load",

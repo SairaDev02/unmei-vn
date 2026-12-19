@@ -108,7 +108,7 @@ fn entry_counts(world: &World) -> (usize, usize) {
 
 /// A surface's own list, before the sub-views' narrowed top bar is added. For
 /// the closed menu it is the play frame's list: the options while a choice is up,
-/// then the five quick-row ids (`docs/keiko-spec.md` §3.2).
+/// then the six quick-row ids (`docs/keiko-spec.md` §3.2).
 fn view_ids(
     menu: &MenuState,
     gallery_entries: usize,

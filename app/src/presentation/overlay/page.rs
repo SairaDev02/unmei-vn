@@ -35,7 +35,7 @@ use crate::Runtime;
 /// The surface's id, as the plugin folder names it.
 const SURFACE: &str = "contents";
 
-/// Default look §4's five section entries, top to bottom, with the control each
+/// Default look §4's six section entries, top to bottom, with the control each
 /// carries and the copy key its label draws.
 const SECTIONS: [(&str, MenuAction, &str); 6] = [
     (
@@ -443,7 +443,7 @@ fn ledger_control(slot: unmei_engine::save::Slot) -> &'static str {
 }
 
 /// The right column's body for the open section: §4's ledger rows fill it on Save
-/// and Load, and the other three sections render their own view in the same
+/// and Load, and the other four sections render their own view in the same
 /// place, each inside the height the heading leaves (`docs/title-and-menu.md`
 /// § Default look §4 — their interiors are their own until they are drawn from
 /// trees).
