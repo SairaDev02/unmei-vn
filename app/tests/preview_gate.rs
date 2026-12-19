@@ -1144,6 +1144,10 @@ fn each_mood_previews_every_reachable_state() {
     for mood in ["mood-gothic", "mood-cottagecore", "mood-aero"] {
         let (dir, pack) = copied_demo();
         copy_dir(&preview_fixture(&format!("{mood}/ui")), &pack.join("ui"));
+        let mood_stage = preview_fixture(&format!("{mood}/stage"));
+        if mood_stage.is_dir() {
+            copy_dir(&mood_stage, &pack.join("stage"));
+        }
         std::fs::write(dir.path().join("demo-pack.save.ron"), LEGACY_SAVE)
             .expect("the legacy save");
         let out = dir.path().join("out");
@@ -1175,8 +1179,22 @@ fn each_mood_previews_every_reachable_state() {
             .map(str::to_string)
             .collect();
         states.extend(speaker_states(&preview_fixture(mood)));
+        states.extend(stage_background_states(&pack));
+        if unmei_engine::stage::load(&pack).stage().is_some() {
+            states.push("stage-positions.png".to_string());
+        }
         states.sort();
         assert_eq!(written(&out), states, "{mood}");
+        if mood == "mood-gothic" {
+            assert!(
+                states.contains(&"stage-positions.png".to_string()),
+                "the Gothic mood renders its positions frame"
+            );
+            assert!(
+                states.contains(&"stage-bg-school-gate.png".to_string()),
+                "the Gothic mood renders its background frame"
+            );
+        }
         for name in &states {
             assert_eq!(size(&out.join(name)), (1280, 720), "{mood}: {name}");
         }

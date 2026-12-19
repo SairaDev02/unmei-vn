@@ -55,7 +55,7 @@ Four sibling files beside the pack directory, in `Slot::ALL` order:
 ### 2. Engine API (all in `engine/src/save.rs`, Bevy-free)
 
 ```rust
-pub const SAVE_VERSION: u32 = 2;
+pub const SAVE_VERSION: u32 = 3;
 
 /// Manual accepts 1..=3; `Slot::ALL` is the canonical list and menu order.
 pub enum Slot { Manual(u8), Autosave }
@@ -81,6 +81,8 @@ pub enum SlotStatus {
 - `SaveFile::capture` stays pure and leaves `saved_at: None`; the **app stamps** the current epoch on the captured value immediately before every `write_slot` (manual and autosave alike), so the engine's capture path stays deterministic under test.
 - `RunOutcome` gains `pub entered_scene: Option<String>`, set only when a `jump` lands in a **different** scene file. A local-label jump, a same-scene target, and a jump whose target is the current scene's own id all leave it `None`.
 - `write_slot` / `read_slot` delegate to the existing path-taking `write_save` / `read_save`; the slot functions only add naming and classification.
+
+*(Amended 2026-12-19, with the stage plugin build: `SAVE_VERSION` is 3. `StagingState` gains each placed sprite's optional named position, the toggled ambient names and the active look, each with `#[serde(default)]`, so version 1 and 2 saves load with every sprite unplaced, no ambient toggled and no look, and a version 4 save is refused. A saved position, ambient or look the current stage plugin lacks is dropped with one log line at load. [stage plugin spec §4](stage-plugin-spec.md#4-saves-adr-0006).)*
 
 ### 3. Version policy
 

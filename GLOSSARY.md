@@ -25,6 +25,10 @@ The scene the runtime loads first, named by the manifest.
 The manifest's optional ordered `scenes` list — the pack's declared play order and the only order any consumer reads. Absent or empty (`scenes: []`) means no declared order: the pack plays as today with no timeline, and no order is derived.
 _Avoid_: chapter list, scene index
 
+**Plugin kind**:
+A class of optional data folder a content pack may hold, each with its own manifest, format version and static rules: a UI plugin in `ui/`, a stage plugin in `stage/`, an authoring profile in `author/` and, in the accepted requirements, a language pack in `lang/<tag>/`. A pack names no kind in `pack.ron`; the folder's presence selects it, and a kind that fails falls back to its own default without failing the pack.
+_Avoid_: mod, addon, extension, theme
+
 ### Scripts
 
 **Scene**:
@@ -193,6 +197,24 @@ _Avoid_: character theme, voice style (that is the authoring profile's prose gui
 **Voice blip**:
 The short sound a speaker style names to play once per revealed character of a say-line, at most one every 50 ms, skipping whitespace and Unicode punctuation. It plays on the SFX channel while the Voice blips setting is on, and is silent at Instant, during text skip, and after a press completes the line.
 _Avoid_: typing sound, syllable blip, key click
+
+### Stage plugins
+
+**Stage plugin**:
+The optional `stage/` folder of a content pack: `stage/stage.ron` and the PNG images it names, defining the five positions, the `auto` arrangement, per-NPC offsets, mirroring and idle loops, background fit, image overrides and treatment, looks, speaker focus, tracks, transitions, `fx` effects and ambient loops. A pack with no folder draws the reference stage; a stage plugin with any error is dropped whole, so the reference stage draws while the pack still plays and the UI plugin still loads.
+_Avoid_: stage config, staging plugin, background plugin
+
+**Reference stage**:
+The built-in stage the player draws when a pack has no `stage/` folder or its stage plugin failed: a 1280×720 background stretched to the frame, the five positions at x = −480, −240, 0, 240 and 480 on y = −120 at scale 1 and layer 0 without mirroring, the `auto` arrangement of spacing 240, and instant changes with no looks, focus, effects, tracks or loops. The stage counterpart of the reference plugin.
+_Avoid_: default stage, fallback stage, default layout
+
+**Look**:
+A named stage-wide treatment in a stage plugin's `looks` map: a tint, brightness, saturation and vignette applied on top of the background's own treatment across the background, sprites and ambient overlays. One look is active at a time; a `look_on` effect replaces it, a `look_off` effect switches it off, and the active look survives background changes, scene jumps and saves.
+_Avoid_: filter, palette, color theme
+
+**Ambient loop**:
+A named looping PNG overlay in a stage plugin's `ambients` map, drawn above the sprites and below the text box on a period of at least 400 ms. It runs while a background that lists it shows or after an `ambient_on` effect until an `ambient_off`, runs on real time, and is held at its first keyframe while Reduce motion is on.
+_Avoid_: weather effect, particle layer, background animation
 
 ### Failures
 

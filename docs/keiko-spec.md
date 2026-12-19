@@ -181,7 +181,8 @@ An assertion compares against the current observation (§5). A failing assertion
 | `expect control <id> enabled\|disabled\|focused\|absent` | The control is in that condition on the current surface. |
 | `expect control <id> label "<text>"` | The control shows exactly this label. |
 | `expect control <id> rect <x> <y> <w> <h> [±<t>]` | The control's laid-out node has its top-left corner at (`x`, `y`) and the size `w`×`h`, each within `t` reference pixels. `t` defaults to `0.5`. The node is the one `click` targets (§13), at the 1280×720 reference size. A control with no visible node fails, and the observed value is `absent`. Before it measures, the step scrolls the control's nearest scroll container until the node is in view (§13). This step makes the take draw (§13). *(Added 2026-11-27. Amended 2026-11-28: the reveal.)* |
-| `expect bg <id>\|none`, `expect sprite <npc> <pose>\|none`, `expect music <id>\|none` | The staging matches. |
+| `expect bg <id>\|none`, `expect music <id>\|none` | The staging matches. |
+| `expect sprite <npc> <pose> [at <position>]\|none` | The staging matches, and `at <position>` also requires the sprite to be placed at that named position. `none` takes no `at`. *(Amended 2026-12-19, with [stage plugin spec §14](stage-plugin-spec.md#14-fixtures-keiko-the-showcase-and-the-docs).)* |
 | `expect auto on\|off`, `expect skip seen\|force\|off` | The player's auto or skip mode matches. |
 | `expect decision pending\|held\|none` | A decision is waiting for its answer, has an answer held by the paused overlay, or neither. |
 | `expect scene <id>`, `expect label <name>\|none` | The runner is in this scene, after this label. |
@@ -561,6 +562,7 @@ Each of these was amended in place on 2026-11-17, with a dated pointer to the se
 - **2026-11-29 (issue #234):** The maintainer decided that a `frame` readback that does not land within 120 s ends with `keiko.unsettled` and that a PNG write failure gets the new rule id `keiko.render.write`. A settle wait counts its limit from when it begins, `click` refuses a non-finite coordinate with `keiko.case.syntax`, and §15 gains rules 56–58. The id is additive, so the case version stays 1.
 - **2026-11-30 (issue #263):** The maintainer decided that the focus check also requires the focused control to be in view in every take that draws, that the menu walk draws on Settings, Gallery and Timeline, that the rule id stays `keiko.focus.hidden`, and that in view means wholly inside the nearest scroll container's visible box and the 1280×720 screen, within 1 pixel. §4.3, §9.5 and §13 are amended, and §15 gains rules 59–63. Because the drawn walk costs tens of minutes, the maintainer then decided that it runs in its own CI job and that the test step's walks stay undrawn, which §14 records. No rule id is added, so the case version stays 1.
 - **2026-12-01:** The sandbox also copies the pack's one-time legacy save, so a take can reach the import entry the player sees, and the preview can frame it (issue #118, §4.2). The original file is never touched.
+- **2026-12-19:** [Stage plugin spec §14 and §15](stage-plugin-spec.md#14-fixtures-keiko-the-showcase-and-the-docs) add `settings.reduce-motion` to the Settings control ids (§3.2), `play.reduce_motion` to the `setting` keys (§2.2), and `expect sprite <npc> <pose> at <position>` to the assertions (§3.5). The case grammar stays at version 1.
 
 The requirements' list also names `check.yml`. It needs no change, because the gate is an integration test (§14).
 

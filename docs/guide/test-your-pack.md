@@ -323,7 +323,9 @@ frames to a folder outside the pack.
    for the play frame; one `preview/contents-<section>.png` per section of the contents page
    (`save`, `load`, `timeline`, `gallery`, `settings`); `preview/still.png` for the still a gallery
    card opens; `preview/legacy-picker.png` for the one-time import dialog; and one
-   `preview/confirm-<kind>.png` for each confirmation dialog. A state this pack cannot reach writes no
+   `preview/confirm-<kind>.png` for each confirmation dialog. A pack with a loaded stage plugin also
+   writes `preview/stage-positions.png` and one `preview/stage-bg-<id>.png` per `backgrounds` entry
+   ([`docs/stage-plugin-spec.md` § 12](../stage-plugin-spec.md#12-the-preview)). A state this pack cannot reach writes no
    file and is reported as a `preview.state.unreachable` warning naming the state. A pack that declares
    no scene order in `pack.ron` reports the Timeline's one confirm, and a pack whose legacy save
    (`<pack-dir>.save.ron` beside the pack) is missing, unreadable or names a scene it lacks reports the

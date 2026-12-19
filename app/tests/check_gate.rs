@@ -933,6 +933,38 @@ fn the_gothic_mood_styles_ace_and_narrator_with_a_blip() {
     );
 }
 
+/// The Gothic mood's stage plugin loads with its mirroring, focus, blurred
+/// background, rain ambient, sepia look, crossfade, idle loop and two effects.
+#[test]
+fn the_gothic_mood_ships_a_stage_plugin() {
+    let dir = tempfile::tempdir().unwrap();
+    copy_dir(
+        &mood_ui("mood-gothic").with_file_name("stage"),
+        &dir.path().join("stage"),
+    );
+    let outcome = unmei_engine::stage::load(dir.path());
+    let stage = outcome
+        .stage()
+        .unwrap_or_else(|| panic!("mood-gothic stage: {:?}", outcome.findings()));
+    assert!(stage.positions.of(unmei_engine::stage::Position::Left).flip);
+    assert!(
+        !stage
+            .positions
+            .of(unmei_engine::stage::Position::Center)
+            .flip
+    );
+    assert!(stage.focus.is_some());
+    assert!(stage
+        .backgrounds
+        .get("school_gate")
+        .is_some_and(|background| background.ambient == ["rain"]));
+    assert!(stage.ambients.get("rain").is_some());
+    assert!(stage.looks.get("sepia").is_some());
+    assert!(stage.transitions.default_entry().is_some());
+    assert!(stage.idle("ace").is_some());
+    assert_eq!(stage.effects.len(), 2);
+}
+
 fn gothic_plugin(ui: &Path) -> unmei_engine::ui::UiPlugin {
     let source = unmei_engine::ui::DirSource::open(ui)
         .unwrap_or_else(|findings| panic!("mood-gothic: the folder opens: {findings:?}"));
@@ -969,6 +1001,11 @@ fn check_with_ui(ui: &Path) -> Report {
     let pack = dir.path().join("demo-pack");
     copy_dir(&demo_pack(), &pack);
     copy_dir(ui, &pack.join("ui"));
+    if let Some(stage) = ui.parent().map(|folder| folder.join("stage")) {
+        if stage.is_dir() {
+            copy_dir(&stage, &pack.join("stage"));
+        }
+    }
     let output = check_json(&pack);
     let text = stdout(&output);
     let document: Value = serde_json::from_str(&text)

@@ -1,0 +1,96 @@
+(
+    format_version: 1,
+    positions: {
+        "far_left": (x: -480.0, y: -120.0, scale: 1.0, layer: 0, flip: true),
+        "left": (x: -240.0, y: -120.0, scale: 1.0, layer: 0, flip: true),
+        "center": (x: 0.0, y: -120.0, scale: 1.0, layer: 0),
+        "right": (x: 240.0, y: -120.0, scale: 1.0, layer: 0, flip: true),
+        "far_right": (x: 480.0, y: -120.0, scale: 1.0, layer: 0, flip: true),
+    },
+    auto: (spacing: 240.0, y: -120.0, scale: 1.0, layer: 0),
+    npcs: {
+        "ace": (
+            idle: (
+                period_ms: 2400,
+                easing: "ease-in-out",
+                keyframes: [
+                    (y: 0.0),
+                    (y: -4.0),
+                    (y: 0.0),
+                ],
+            ),
+        ),
+    },
+    backgrounds: {
+        "school_gate": (
+            fit: "cover",
+            image: "school_gate-blur.png",
+            vignette: 0.35,
+            ambient: ["rain"],
+        ),
+    },
+    ambients: {
+        "rain": (
+            image: "rain.png",
+            period_ms: 1200,
+            easing: "linear",
+            keyframes: [
+                (opacity: 0.25),
+                (opacity: 0.55),
+                (opacity: 0.25),
+            ],
+        ),
+    },
+    looks: {
+        "sepia": (
+            tint: (r: 1.0, g: 0.92, b: 0.78, a: 1.0),
+            brightness: 0.95,
+            saturation: 0.35,
+            vignette: 0.25,
+        ),
+    },
+    transitions: {
+        "crossfade": (
+            from: (
+                duration_ms: 480,
+                easing: "ease-in-out",
+                keyframes: [
+                    (opacity: 1.0),
+                    (opacity: 0.0),
+                ],
+            ),
+            to: (
+                duration_ms: 480,
+                easing: "ease-in-out",
+                keyframes: [
+                    (opacity: 0.0),
+                    (opacity: 1.0),
+                ],
+            ),
+        ),
+    },
+    default_transition: "crossfade",
+    focus: (brightness: 0.72, saturation: 0.55),
+    effects: {
+        "flash": (
+            kind: "stage",
+            color: (r: 1.0, g: 0.95, b: 0.82, a: 0.65),
+            duration_ms: 360,
+            easing: "ease-in-out",
+            keyframes: [
+                (opacity: 0.0),
+                (opacity: 1.0),
+                (),
+            ],
+        ),
+        "bump": (
+            kind: "sprite",
+            duration_ms: 320,
+            easing: "ease-in-out",
+            keyframes: [
+                (scale: 1.06),
+                (),
+            ],
+        ),
+    },
+)
