@@ -21,9 +21,11 @@ mod description;
 mod file;
 mod images;
 
+use std::collections::BTreeSet;
 use std::path::Path;
 
-use crate::finding::{rules, sort_findings, Finding, Severity};
+use crate::content::{Line, Pack};
+use crate::finding::{rules, sort_findings, Finding, Location, Severity};
 use crate::plugin_folder::{FileCaps, Folder, Rules};
 
 pub use self::caps::{
@@ -32,8 +34,8 @@ pub use self::caps::{
     MAX_TRACK_MS, MAX_TRANSITION_ENTRIES,
 };
 pub use self::description::{
-    AutoArrangement, BackgroundFrame, Placement, Position, Positions, Stage, SPRITE_Z_BASE,
-    STAGE_HEIGHT, STAGE_WIDTH,
+    AutoArrangement, BackgroundFrame, BackgroundStyle, Backgrounds, Color, Fit, Placement,
+    Position, Positions, Stage, Treatment, SPRITE_Z_BASE, STAGE_HEIGHT, STAGE_WIDTH,
 };
 pub use self::file::FORMAT_VERSION;
 pub use crate::plugin_folder::{MemorySource, Source};
@@ -129,6 +131,35 @@ pub fn load_from(source: &dyn Source) -> StageOutcome {
         return StageOutcome::failed(findings);
     };
     StageOutcome::Loaded(stage)
+}
+
+/// The findings the pack gives a loaded stage plugin (stage plugin spec §5,
+/// §13): a `backgrounds` key no script's `bg <id>` uses is
+/// `stage.background.unknown`, a warning that never fails the plugin.
+pub fn background_findings(stage: &Stage, pack: &Pack) -> Vec<Finding> {
+    let used: BTreeSet<&str> = pack
+        .scenes
+        .values()
+        .flat_map(|scene| scene.lines.iter())
+        .filter_map(|line| match line {
+            Line::Bg(id) => Some(id.as_str()),
+            _ => None,
+        })
+        .collect();
+    let file = FOLDER.display(file::FILE);
+    stage
+        .backgrounds
+        .iter()
+        .filter(|(id, _)| !used.contains(id.as_str()))
+        .map(|(id, _)| {
+            Finding::warning(
+                file.clone(),
+                Location::Field(format!("backgrounds.{id}")),
+                rules::STAGE_BACKGROUND_UNKNOWN,
+                format!("no script's `bg` uses `{id}`"),
+            )
+        })
+        .collect()
 }
 
 /// Whether a pass found an error. A stage plugin has no warning rule yet, so a

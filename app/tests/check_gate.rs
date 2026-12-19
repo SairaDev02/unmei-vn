@@ -571,6 +571,12 @@ const EXPECTATIONS: &[Expectation] = &[
         warnings: 0,
         findings: &[],
     },
+    Expectation {
+        pack: "stage-background-unknown",
+        errors: 0,
+        warnings: 1,
+        findings: &[("stage/stage.ron", "stage.background.unknown")],
+    },
 ];
 
 #[test]
@@ -1068,6 +1074,7 @@ fn two_runs_over_the_same_pack_give_byte_identical_json() {
         "stage-cap",
         "stage-image-format",
         "stage-path-escape",
+        "stage-background-unknown",
     ] {
         let pack = pack(name);
         let first = check_json(&pack);

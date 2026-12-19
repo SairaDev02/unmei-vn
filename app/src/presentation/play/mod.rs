@@ -27,6 +27,7 @@ use bevy::prelude::*;
 use crate::PresentationSet;
 use crate::Runtime;
 
+pub(crate) use crate::presentation::stage::sync_stage_quads;
 pub(crate) use blips::BlipClock;
 pub(crate) use chrome::{setup_ui, sync_notice};
 pub(crate) use error_screen::draw_error_screen;
@@ -88,6 +89,7 @@ pub(crate) fn register(app: &mut App) {
             Update,
             (
                 sync_staging_visuals,
+                sync_stage_quads,
                 sync_audio_volume,
                 sync_audio,
                 play_interface_sound,

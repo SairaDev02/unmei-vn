@@ -1,0 +1,6 @@
+# A clean line and two declared backgrounds, so the gallery draws the pack's
+# own art for `override` while the stage plugin swaps in its `stage/` image.
+bg plain
+bg override
+bg plain
+Narrator: A clean line.

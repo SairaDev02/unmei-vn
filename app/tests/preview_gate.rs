@@ -773,6 +773,31 @@ fn speaker_states(pack_root: &Path) -> Vec<String> {
         .collect()
 }
 
+/// The `stage-bg-<id>.png` frames a pack's stage plugin `backgrounds` entries
+/// add to the slate (stage plugin spec §12 rule 23).
+fn stage_background_states(pack_root: &Path) -> Vec<String> {
+    let outcome = unmei_engine::stage::load(pack_root);
+    let Some(stage) = outcome.stage() else {
+        return Vec::new();
+    };
+    let ids: Vec<String> = stage.backgrounds.ids().cloned().collect();
+    unmei_app::states::stage_frame_stems(&ids)
+        .into_iter()
+        .map(|stem| format!("{stem}.png"))
+        .collect()
+}
+
+fn pixel(image: &image::RgbaImage, x: u32, y: u32) -> [u8; 3] {
+    let [r, g, b, _] = image.get_pixel(x, y).0;
+    [r, g, b]
+}
+
+fn frame_image(path: &Path) -> image::RgbaImage {
+    image::open(path)
+        .unwrap_or_else(|error| panic!("{} decodes: {error}", path.display()))
+        .to_rgba8()
+}
+
 // Rule 21: `--at` writes the one frame its line's park shows
 
 /// `reunion:19` is the say-line the authored fallback lands on, so the frame
@@ -1130,6 +1155,130 @@ fn each_mood_previews_every_reachable_state() {
             "{mood}: {text}"
         );
     }
+}
+
+/// Stage plugin spec §12 rule 23 and rule 9: a pack with a stage plugin writes
+/// one `stage-bg-<id>.png` per `backgrounds` entry, at 1280×720, rendered
+/// through the real play renderer. Each entry's fit, image override, tint,
+/// brightness, saturation and vignette changes the background, while the
+/// gallery still draws the pack's own image for the overridden id.
+#[test]
+fn a_stage_plugin_previews_one_frame_per_background_entry() {
+    let pack_root = slate_pack("stage");
+    let dir = tempfile::tempdir().expect("a temp dir");
+    let out = dir.path().join("out");
+    let output = run(&[
+        pack_root.to_str().expect("a pack path"),
+        "--preview",
+        out.to_str().expect("a folder path"),
+    ]);
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "stdout:\n{}\nstderr:\n{}",
+        stdout(&output),
+        stderr(&output)
+    );
+    const UNREACHABLE_FOR_STAGE: [&str; 5] = [
+        "say.png",
+        "choice.png",
+        "decision.png",
+        "legacy-picker.png",
+        "confirm-timeline-jump.png",
+    ];
+    let mut states: Vec<String> = SLATE_STATES
+        .iter()
+        .copied()
+        .filter(|name| !UNREACHABLE_FOR_STAGE.contains(name))
+        .map(str::to_string)
+        .collect();
+    states.extend(stage_background_states(&pack_root));
+    states.sort();
+    assert_eq!(
+        written(&out),
+        states,
+        "the slate plus one stage-bg frame per entry"
+    );
+
+    let background = |name: &str| {
+        let path = out.join(format!("stage-bg-{name}.png"));
+        assert_eq!(size(&path), (1280, 720), "{name}");
+        frame_image(&path)
+    };
+
+    let plain = background("plain");
+    let top = pixel(&plain, 640, 100);
+    assert!(
+        top[2] > 160 && top[0] < 100 && top[1] < 120,
+        "neutral stretch draws the pack's blue background: {top:?}"
+    );
+
+    let overridden = background("override");
+    let top = pixel(&overridden, 640, 100);
+    assert!(
+        top[1] > 160 && top[0] < 80 && top[2] < 80,
+        "the stage/ image draws instead of the pack's red asset: {top:?}"
+    );
+
+    let cover = background("cover");
+    let edge = pixel(&cover, 20, 100);
+    assert!(
+        edge[1] > 160 && edge[0] < 80 && edge[2] < 80,
+        "cover fills the stage edge with the tall green image: {edge:?}"
+    );
+
+    let contain = background("contain");
+    let clear = pixel(&contain, 20, 100);
+    let centre = pixel(&contain, 640, 100);
+    assert!(
+        clear.iter().all(|channel| *channel < 90),
+        "contain letterboxes on the stage's clear colour: {clear:?}"
+    );
+    assert!(
+        centre[1] > 150 && centre[2] > 150 && centre[0] < 80,
+        "contain draws the square cyan image in the centre: {centre:?}"
+    );
+
+    let tinted = background("tint");
+    let top = pixel(&tinted, 640, 100);
+    assert!(
+        top[0] > 180 && top[1] < 170 && top[2] < 170 && top[0] > top[1] + 30,
+        "the red tint lowers green and blue: {top:?}"
+    );
+
+    let bright = background("bright");
+    let top = pixel(&bright, 640, 100);
+    assert!(
+        top.iter().all(|channel| (95..=140).contains(channel)),
+        "brightness 0.5 darkens the mid-grey asset from 160: {top:?}"
+    );
+
+    let grey = background("grey");
+    let top = pixel(&grey, 640, 100);
+    let spread = *top.iter().max().unwrap() - *top.iter().min().unwrap();
+    assert!(
+        spread <= 2,
+        "saturation 0 draws the orange asset greyscale: {top:?}"
+    );
+
+    let vignette = background("vignette");
+    let centre = pixel(&vignette, 640, 300);
+    let corner = pixel(&vignette, 20, 20);
+    let luma = |pixel: [u8; 3]| -> i32 { pixel.iter().map(|channel| i32::from(*channel)).sum() };
+    assert!(
+        luma(centre) > luma(corner) + 60,
+        "the vignette darkens the corners: centre {centre:?}, corner {corner:?}"
+    );
+
+    let gallery = frame_image(&out.join("contents-gallery.png"));
+    let red_pixels = gallery
+        .pixels()
+        .filter(|pixel| pixel.0[0] > 150 && pixel.0[1] < 100 && pixel.0[2] < 100)
+        .count();
+    assert!(
+        red_pixels > 200,
+        "the gallery still draws the pack's red image for the overridden id: {red_pixels} red pixels"
+    );
 }
 
 /// Rule 16: `--preview` writes one `play-speaker-<key>.png` per `speakers`

@@ -8,6 +8,7 @@ use bevy_kira_audio::{AudioChannel, AudioControl as AudioPlaybackControl};
 use super::super::assets::{
     audio_asset_path, background_asset_path, sprite_asset_path, AssetWatch,
 };
+use super::super::stage::{BackgroundVignette, StageImages, StageMaterial, StageQuad};
 use super::blips::{self, BlipClock};
 use super::reveal::{line_speed, TextReveal};
 use super::state::{
@@ -19,7 +20,20 @@ use crate::menu::MenuState;
 use crate::presentation::render::UiLook;
 use crate::settings::{self, SettingsState};
 use crate::{Runtime, VoiceBlip};
-use unmei_engine::stage::Stage;
+use unmei_engine::stage::{BackgroundFrame, BackgroundStyle, Placement, Stage, Treatment};
+
+/// The z the vignette overlay draws at: above the background's z = 0 and below
+/// every sprite layer's z = 1.
+const VIGNETTE_Z: f32 = 0.5;
+
+/// The stage's shared assets, present in the player and absent in the
+/// renderer-free test apps that drive the staging sync alone.
+struct StageDraw<'a> {
+    meshes: &'a mut Assets<Mesh>,
+    materials: &'a mut Assets<StageMaterial>,
+    images: &'a mut Assets<Image>,
+    cache: &'a mut StageImages,
+}
 
 /// Rebuild background + NPC sprite entities whenever the staging snapshot changes.
 #[allow(clippy::too_many_arguments)]
@@ -31,58 +45,91 @@ pub(crate) fn sync_staging_visuals(
     mut applied: ResMut<AppliedVisuals>,
     mut watch: ResMut<AssetWatch>,
     asset_server: Res<AssetServer>,
-    backgrounds: Query<Entity, With<BackgroundSprite>>,
-    npcs: Query<Entity, With<NpcSprite>>,
+    mut meshes: Option<ResMut<Assets<Mesh>>>,
+    mut materials: Option<ResMut<Assets<StageMaterial>>>,
+    mut images: Option<ResMut<Assets<Image>>>,
+    mut stage_images: Option<ResMut<StageImages>>,
+    backgrounds: Query<(Entity, Option<&MeshMaterial2d<StageMaterial>>), With<BackgroundSprite>>,
+    npcs: Query<(Entity, Option<&MeshMaterial2d<StageMaterial>>), With<NpcSprite>>,
+    vignettes: Query<&MeshMaterial2d<StageMaterial>, With<BackgroundVignette>>,
 ) {
+    let mut draw = match (
+        meshes.as_deref_mut(),
+        materials.as_deref_mut(),
+        images.as_deref_mut(),
+        stage_images.as_deref_mut(),
+    ) {
+        (Some(meshes), Some(materials), Some(images), Some(cache)) => Some(StageDraw {
+            meshes,
+            materials,
+            images,
+            cache,
+        }),
+        _ => None,
+    };
+
     // The title's surfaces draw a neutral backdrop and nothing of the play
     // frame: the world sprites are removed while one is up, and the applied
     // bookkeeping is reset so entering play rebuilds them.
     if menu.as_deref().is_some_and(MenuState::title_surface_up) {
-        for entity in &backgrounds {
-            commands.entity(entity).despawn();
-        }
-        for entity in &npcs {
-            commands.entity(entity).despawn();
-        }
+        despawn_backgrounds(&mut commands, &mut draw, &backgrounds, &vignettes);
+        despawn_sprites(&mut commands, &mut draw, &npcs);
         applied.bg = None;
         applied.sprites.clear();
         applied.force = false;
         return;
     }
 
-    let stage = stage.map_or(Stage::reference(), |look| look.0);
+    let reference;
+    let stage = match stage.as_deref() {
+        Some(look) => &look.0,
+        None => {
+            reference = Stage::reference();
+            &reference
+        }
+    };
     let want_bg = runtime.staging.background.clone();
     if applied.force || applied.bg != want_bg {
-        for entity in &backgrounds {
-            commands.entity(entity).despawn();
-        }
+        despawn_backgrounds(&mut commands, &mut draw, &backgrounds, &vignettes);
         if let Some(id) = &want_bg {
+            let style = stage.backgrounds.style(id);
+            let frame = stage.background;
             // Row 3: a missing or undecodable background leaves nothing drawn
             // and logs once; the next `bg` replaces it.
-            if let Some(image) = watch.watch_image(
-                &asset_server,
-                FailureRow::BackgroundAsset,
-                background_asset_path(id),
-            ) {
-                let frame = stage.background;
-                commands.spawn((
-                    BackgroundSprite,
-                    Sprite {
-                        image,
-                        custom_size: Some(Vec2::new(frame.width, frame.height)),
-                        ..default()
-                    },
-                    Transform::from_xyz(frame.x, frame.y, frame.z()),
-                ));
+            let texture = match (&style.image, draw.as_mut()) {
+                (Some(path), Some(draw)) => {
+                    draw.cache.stage_file(&runtime.pack_root, path, draw.images)
+                }
+                _ => watch.watch_image(
+                    &asset_server,
+                    FailureRow::BackgroundAsset,
+                    background_asset_path(id),
+                ),
+            };
+            if let Some(texture) = texture {
+                match draw.as_mut() {
+                    Some(draw) => {
+                        spawn_background(&mut commands, draw, frame, &style, texture);
+                    }
+                    None => {
+                        commands.spawn((
+                            BackgroundSprite,
+                            Sprite {
+                                image: texture,
+                                custom_size: Some(Vec2::new(frame.width, frame.height)),
+                                ..default()
+                            },
+                            Transform::from_xyz(frame.x, frame.y, frame.z()),
+                        ));
+                    }
+                }
             }
         }
         applied.bg = want_bg;
     }
 
     if applied.force || applied.sprites != runtime.staging.sprites {
-        for entity in &npcs {
-            commands.entity(entity).despawn();
-        }
+        despawn_sprites(&mut commands, &mut draw, &npcs);
         let count = runtime.staging.sprites.len();
         for (index, (npc_id, pose)) in runtime.staging.sprites.iter().enumerate() {
             let placement = stage.arranged(index, count);
@@ -92,20 +139,126 @@ pub(crate) fn sync_staging_visuals(
                 FailureRow::SpriteAsset,
                 sprite_asset_path(npc_id, pose),
             ) {
-                commands.spawn((
-                    NpcSprite {
-                        npc_id: npc_id.clone(),
-                    },
-                    Sprite::from_image(image),
-                    Transform::from_xyz(placement.x, placement.y, placement.z())
-                        .with_scale(Vec3::splat(placement.scale)),
-                ));
+                match draw.as_mut() {
+                    Some(draw) => spawn_sprite(&mut commands, draw, npc_id, placement, image),
+                    None => {
+                        commands.spawn((
+                            NpcSprite {
+                                npc_id: npc_id.clone(),
+                            },
+                            Sprite::from_image(image),
+                            Transform::from_xyz(placement.x, placement.y, placement.z())
+                                .with_scale(Vec3::splat(placement.scale)),
+                        ));
+                    }
+                }
             }
         }
         applied.sprites = runtime.staging.sprites.clone();
     }
 
     applied.force = false;
+}
+
+fn remove_material(draw: &mut Option<StageDraw>, material: Option<&MeshMaterial2d<StageMaterial>>) {
+    if let (Some(draw), Some(material)) = (draw.as_mut(), material) {
+        draw.materials.remove(material.0.id());
+    }
+}
+
+fn despawn_backgrounds(
+    commands: &mut Commands,
+    draw: &mut Option<StageDraw>,
+    backgrounds: &Query<(Entity, Option<&MeshMaterial2d<StageMaterial>>), With<BackgroundSprite>>,
+    vignettes: &Query<&MeshMaterial2d<StageMaterial>, With<BackgroundVignette>>,
+) {
+    for (entity, material) in backgrounds {
+        remove_material(draw, material);
+        commands.entity(entity).despawn();
+    }
+    for material in vignettes {
+        remove_material(draw, Some(material));
+    }
+}
+
+fn despawn_sprites(
+    commands: &mut Commands,
+    draw: &mut Option<StageDraw>,
+    npcs: &Query<(Entity, Option<&MeshMaterial2d<StageMaterial>>), With<NpcSprite>>,
+) {
+    for (entity, material) in npcs {
+        remove_material(draw, material);
+        commands.entity(entity).despawn();
+    }
+}
+
+fn spawn_background(
+    commands: &mut Commands,
+    draw: &mut StageDraw,
+    frame: BackgroundFrame,
+    style: &BackgroundStyle,
+    texture: Handle<Image>,
+) {
+    let quad_mesh = draw.cache.quad(draw.meshes);
+    let mut material = StageMaterial::new(texture.clone(), style.treatment);
+    let mut quad = StageQuad::background(
+        texture.clone(),
+        style.fit,
+        Vec2::new(frame.width, frame.height),
+    );
+    let mut transform = Transform::from_xyz(frame.x, frame.y, frame.z());
+    let size = draw.images.get(&texture).map(|image| image.size_f32());
+    quad.apply(size, &mut transform, Some(&mut material));
+    let material = draw.materials.add(material);
+    let background = commands
+        .spawn((
+            BackgroundSprite,
+            Mesh2d(quad_mesh.clone()),
+            MeshMaterial2d(material),
+            transform,
+            quad,
+        ))
+        .id();
+    if style.treatment.vignette > 0.0 {
+        let vignette_texture = draw.cache.vignette(draw.images);
+        let material = draw.materials.add(StageMaterial::vignette(
+            vignette_texture,
+            style.treatment.vignette,
+        ));
+        commands.entity(background).with_children(|parent| {
+            parent.spawn((
+                BackgroundVignette,
+                Mesh2d(quad_mesh),
+                MeshMaterial2d(material),
+                Transform::from_xyz(0.0, 0.0, VIGNETTE_Z),
+            ));
+        });
+    }
+}
+
+fn spawn_sprite(
+    commands: &mut Commands,
+    draw: &mut StageDraw,
+    npc_id: &str,
+    placement: Placement,
+    image: Handle<Image>,
+) {
+    let quad_mesh = draw.cache.quad(draw.meshes);
+    let mut material = StageMaterial::new(image.clone(), Treatment::NEUTRAL);
+    let mut quad = StageQuad::sprite(image.clone(), placement.scale);
+    let mut transform = Transform::from_xyz(placement.x, placement.y, placement.z());
+    let size = draw.images.get(&image).map(|image| image.size_f32());
+    quad.apply(size, &mut transform, Some(&mut material));
+    let material = draw.materials.add(material);
+    commands.spawn((
+        NpcSprite {
+            npc_id: npc_id.to_string(),
+        },
+        Mesh2d(quad_mesh),
+        MeshMaterial2d(material),
+        transform,
+        quad,
+    ));
 }
 
 /// Apply the stored mix to the two app channels. Master scales each channel

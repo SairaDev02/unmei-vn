@@ -163,6 +163,9 @@ const RESOURCES: &[Rule] = &[
     Rule::reset::<SettingsDrag>(),
     Rule::reset::<SurfaceTrees>(),
     Rule::reset::<AssetWatch>(),
+    Rule::keep::<crate::presentation::stage::StageImages>(
+        "the stage image handles and the one vignette, the same for every case of one pack",
+    ),
     Rule::reset::<AudioChannel<Bgm>>(),
     Rule::reset::<AudioChannel<Sfx>>(),
     Rule::reset::<Time>(),
@@ -248,6 +251,17 @@ const RESOURCES: &[Rule] = &[
         &["bevy_asset::"],
         "the asset server and stores; `reset_app` reloads each asset whose fault changed, and the rest belong to the same pack",
     ),
+    Rule::keep_path(
+        &[
+            "bevy_asset::asset_changed::AssetChanges<unmei_app::presentation::stage::StageMaterial>",
+            "bevy_asset::assets::Assets<unmei_app::presentation::stage::StageMaterial>",
+            "bevy_ecs::message::messages::Messages<bevy_asset::event::AssetEvent<unmei_app::presentation::stage::StageMaterial>>",
+            "bevy_ecs::message::messages::Messages<bevy_asset::event::AssetLoadFailedEvent<unmei_app::presentation::stage::StageMaterial>>",
+            "bevy_render::render_asset::CachedExtractRenderAssetSystemState<bevy_sprite_render::mesh2d::material::PreparedMaterial2d<unmei_app::presentation::stage::StageMaterial>>",
+            "bevy_sprite_render::mesh2d::material::EntitiesNeedingSpecialization<unmei_app::presentation::stage::StageMaterial>",
+        ],
+        "the stage material's Bevy asset store, event queues and render caches, kept for the same pack",
+    ),
     Rule::keep_under(
         &["bevy_text::"],
         "text shaping caches and the rem size, which the player never changes",
@@ -321,6 +335,14 @@ const ENTITY_KINDS: &[EntityKind] = &[
     },
     EntityKind {
         matches: has::<Camera>,
+        fate: EntityFate::Despawn,
+    },
+    EntityKind {
+        matches: has::<crate::presentation::stage::StageQuad>,
+        fate: EntityFate::Despawn,
+    },
+    EntityKind {
+        matches: has::<crate::presentation::stage::BackgroundVignette>,
         fate: EntityFate::Despawn,
     },
     EntityKind {

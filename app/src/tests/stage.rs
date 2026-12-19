@@ -156,3 +156,109 @@ fn a_broken_stage_plugin_falls_back_to_the_reference_stage_while_the_ui_plugin_l
         "the pack's own UI plugin draws the play surface"
     );
 }
+
+/// Rule 10: the stage shader with neutral values draws pixel-identical to a
+/// plain sprite, rendered on the software rasterizer.
+#[test]
+fn the_stage_shader_with_neutral_values_draws_pixel_identical_to_a_plain_sprite() {
+    use bevy::asset::RenderAssetUsages;
+    use bevy::image::ImageSampler;
+    use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
+    use unmei_engine::stage::Treatment;
+
+    if !crate::keiko::render::available() {
+        eprintln!("skipped: no wgpu fallback adapter");
+        return;
+    }
+    let dir = tempfile::tempdir().expect("a temp dir");
+    let mut app = crate::composition::stage_render_app(dir.path());
+
+    let width = 16u32;
+    let height = 16u32;
+    let mut pixels = Vec::with_capacity((width * height * 4) as usize);
+    for y in 0..height {
+        for x in 0..width {
+            let r = (x * 16) as u8;
+            let g = (y * 16) as u8;
+            let b = 200u8;
+            let a = if x + y > 20 { 200 } else { 255 };
+            pixels.extend_from_slice(&[r, g, b, a]);
+        }
+    }
+    let mut image = Image::new(
+        Extent3d {
+            width,
+            height,
+            depth_or_array_layers: 1,
+        },
+        TextureDimension::D2,
+        pixels,
+        TextureFormat::Rgba8UnormSrgb,
+        RenderAssetUsages::default(),
+    );
+    image.sampler = ImageSampler::Default;
+    let image = app.world_mut().resource_mut::<Assets<Image>>().add(image);
+
+    app.world_mut().spawn((Camera2d, Msaa::Off));
+    let sprite = app
+        .world_mut()
+        .spawn((
+            Sprite {
+                image: image.clone(),
+                custom_size: Some(Vec2::new(64.0, 64.0)),
+                ..default()
+            },
+            Transform::default(),
+        ))
+        .id();
+    let frames = dir.path().join("frames");
+    let mut rendered = crate::keiko::render::Rendered::new(
+        &mut app,
+        frames.clone(),
+        crate::keiko::render::Naming::Exact,
+    );
+    let mut run = |app: &mut App| {
+        app.update();
+        app.update();
+    };
+    rendered
+        .capture(&mut app, &mut run, Some("plain-sprite"))
+        .expect("the plain sprite frame captures");
+
+    app.world_mut().despawn(sprite);
+    let mesh = app
+        .world_mut()
+        .resource_mut::<Assets<Mesh>>()
+        .add(Rectangle::new(64.0, 64.0));
+    let material = app
+        .world_mut()
+        .resource_mut::<Assets<crate::presentation::stage::StageMaterial>>()
+        .add(crate::presentation::stage::StageMaterial::new(
+            image,
+            Treatment::NEUTRAL,
+        ));
+    app.world_mut()
+        .spawn((Mesh2d(mesh), MeshMaterial2d(material), Transform::default()));
+    rendered
+        .capture(&mut app, &mut run, Some("stage-shader"))
+        .expect("the stage shader frame captures");
+
+    let plain = image_decode(&frames.join("plain-sprite.png"));
+    let shader = image_decode(&frames.join("stage-shader.png"));
+    assert_eq!(plain.dimensions(), shader.dimensions());
+    let differing = plain
+        .pixels()
+        .zip(shader.pixels())
+        .filter(|(left, right)| left != right)
+        .count();
+    assert_eq!(
+        differing, 0,
+        "neutral stage material and plain sprite must be pixel-identical"
+    );
+}
+
+fn image_decode(path: &std::path::Path) -> image::RgbaImage {
+    image::open(path)
+        .unwrap_or_else(|error| panic!("{} decodes: {error}", path.display()))
+        .to_rgba8()
+}

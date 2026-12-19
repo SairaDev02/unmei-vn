@@ -490,5 +490,6 @@ mod tests {
         assert_eq!(rules::STAGE_PATH_ESCAPE, "stage.path.escape");
         assert_eq!(rules::STAGE_CAP, "stage.cap");
         assert_eq!(rules::STAGE_IMAGE_FORMAT, "stage.image.format");
+        assert_eq!(rules::STAGE_BACKGROUND_UNKNOWN, "stage.background.unknown");
     }
 }

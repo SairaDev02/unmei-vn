@@ -2,8 +2,6 @@
 //! spec §10, §14 rules 13 and 16): one sample say-line per `speakers` entry,
 //! named for the entry's key.
 
-use std::collections::BTreeSet;
-
 use unmei_engine::keiko::{Expect, Step};
 use unmei_engine::{Pack, Speakers};
 
@@ -25,29 +23,7 @@ pub struct SpeakerSample {
 /// lowercased with every character outside `a`–`z` and `0`–`9` becoming `-`,
 /// and a repeated name taking `-2`, `-3` and so on until it is free.
 pub fn frame_stems(keys: &[String]) -> Vec<String> {
-    let mut used = BTreeSet::new();
-    keys.iter()
-        .map(|key| {
-            let base = format!("play-speaker-{}", slug(key));
-            let mut name = base.clone();
-            let mut suffix = 2;
-            while !used.insert(name.clone()) {
-                name = format!("{base}-{suffix}");
-                suffix += 1;
-            }
-            name
-        })
-        .collect()
-}
-
-fn slug(key: &str) -> String {
-    key.to_lowercase()
-        .chars()
-        .map(|character| match character {
-            'a'..='z' | '0'..='9' => character,
-            _ => '-',
-        })
-        .collect()
+    super::frame_stems_for("play-speaker", keys)
 }
 
 /// The speaker text a key's sample line carries: the NPC's display name when
@@ -80,6 +56,7 @@ pub(super) fn fixtures(pack: &Pack, keys: &[String]) -> Vec<Fixture> {
                 name,
                 outcome: Outcome::Case(builder.finish()),
                 speaker: Some(sample),
+                stage_background: None,
             }
         })
         .collect()

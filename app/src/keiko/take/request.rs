@@ -42,6 +42,9 @@ pub struct TakeRequest<'a> {
     /// parked line once the take enters play (sounds and speaker style spec
     /// §10).
     pub sample: Option<crate::states::SpeakerSample>,
+    /// A background preview frame's entry, shown alone once the take is in
+    /// play (stage plugin spec §12 rule 23).
+    pub stage_background: Option<crate::states::StageBackgroundSample>,
 }
 
 /// What one take produced.
