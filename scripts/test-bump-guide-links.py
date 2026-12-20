@@ -10,9 +10,13 @@ import contextlib
 import importlib.util
 import io
 import re
+import sys
 import tempfile
 import unittest
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from package_lib import workspace_version  # noqa: E402
 
 SCRIPT = Path(__file__).with_name("bump-guide-links.py")
 ROOT = SCRIPT.resolve().parent.parent
@@ -192,13 +196,7 @@ class BumpGuideLinks(unittest.TestCase):
 
 class RepositoryLinks(unittest.TestCase):
     def test_agent_guide_uses_workspace_version_for_every_repo_docs_link(self):
-        manifest = (ROOT / "Cargo.toml").read_text(encoding="utf-8")
-        match = re.search(
-            r'(?ms)^\[workspace\.package\].*?^version\s*=\s*"([^"]+)"',
-            manifest,
-        )
-        self.assertIsNotNone(match)
-        version = match.group(1)
+        version = workspace_version((ROOT / "Cargo.toml").read_text(encoding="utf-8"))
         text = (ROOT / "examples/demo-pack/AGENT-GUIDE.md").read_text(encoding="utf-8")
         self.assertNotIn("@@VERSION@@", text)
         versions = REPO_DOCS_LINK.findall(text)
