@@ -9,6 +9,7 @@ use std::collections::{BTreeMap, VecDeque};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, TryLockError};
 
+use bevy::log::tracing_subscriber::layer::Layer;
 use bevy::log::BoxedLayer;
 use bevy::prelude::*;
 
@@ -369,7 +370,10 @@ impl MonitorCapture {
 /// queue. Composed through `LogPlugin::custom_layer` alongside the session-file
 /// layer and the kira observer; it never installs another global logger.
 pub fn capture_layer(capture: &MonitorCapture) -> BoxedLayer {
-    Box::new(CaptureLayer {
-        shared: Arc::clone(&capture.shared),
-    })
+    Box::new(
+        CaptureLayer {
+            shared: Arc::clone(&capture.shared),
+        }
+        .with_filter(crate::failure::DropIcuSegmentationWarning),
+    )
 }

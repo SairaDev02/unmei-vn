@@ -9,7 +9,9 @@ use bevy::app::App;
 use bevy::input::InputPlugin;
 use bevy::log::LogPlugin;
 use bevy::prelude::*;
-use unmei_app::failure::{app_log_layer, SessionLog};
+use unmei_app::failure::{
+    app_fmt_layer, app_log_layer, SessionLog, ICU_SEGMENTATION_MESSAGE, ICU_SEGMENTATION_TARGET,
+};
 use unmei_app::monitor::MonitorHistory;
 use unmei_app::{RuntimeConfig, RuntimeCorePlugin};
 
@@ -52,9 +54,17 @@ fn a_broken_pack_run_writes_every_error_to_the_session_log() {
         .add_plugins(InputPlugin)
         .add_plugins(LogPlugin {
             custom_layer: app_log_layer,
+            fmt_layer: app_fmt_layer,
             ..Default::default()
         })
         .add_plugins(RuntimeCorePlugin);
+
+    let segmentation = format!("{ICU_SEGMENTATION_MESSAGE}: Chinese/Japanese");
+    let other_icu = "ICU4X data error: Missing data for marker";
+    let player = "decision `greet` fell back to `cold`";
+    log::warn!(target: ICU_SEGMENTATION_TARGET, "{segmentation}");
+    log::warn!(target: ICU_SEGMENTATION_TARGET, "{other_icu}");
+    log::warn!(target: "unmei::failure", "{player}");
     app.update(); // Startup: the failed load is funneled, not exited
 
     let bytes = std::fs::read_to_string(&log_path).expect("read the log");
@@ -72,6 +82,18 @@ fn a_broken_pack_run_writes_every_error_to_the_session_log() {
             "every finding must reach the session log; missing npc{i}: {bytes:?}"
         );
     }
+    assert!(
+        !bytes.contains(ICU_SEGMENTATION_MESSAGE),
+        "the ICU segmentation warning is not logged: {bytes:?}"
+    );
+    assert!(
+        bytes.contains(other_icu),
+        "other ICU4X errors survive: {bytes:?}"
+    );
+    assert!(
+        bytes.contains(player),
+        "the player's warnings survive: {bytes:?}"
+    );
 
     // The hidden capture shares the same subscriber and filter: the row-1
     // failure lands in the retained Monitor history too, escaped and bounded,
@@ -91,6 +113,18 @@ fn a_broken_pack_run_writes_every_error_to_the_session_log() {
             "every finding must reach Monitor history; missing npc{i}: {captured:?}"
         );
     }
+    assert!(
+        !captured.contains(ICU_SEGMENTATION_MESSAGE),
+        "the ICU segmentation warning is not captured: {captured:?}"
+    );
+    assert!(
+        captured.contains(other_icu),
+        "other ICU4X errors are captured: {captured:?}"
+    );
+    assert!(
+        captured.contains(player),
+        "the player's warnings are captured: {captured:?}"
+    );
     assert!(
         history.lines().iter().all(|line| !line.text.contains('\n')),
         "every stored line is one escaped logical line"

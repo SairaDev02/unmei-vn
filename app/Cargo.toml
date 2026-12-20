@@ -26,6 +26,7 @@ unmei-engine = { workspace = true, features = ["network"] }
 # Noto faces (`docs/title-and-menu.md` § Type system §1).
 bevy = { version = "0.19", features = ["system_clipboard", "system_font_discovery"] }
 parley = { version = "0.9", default-features = false, features = ["std"] }
+icu_provider = { version = "2.3", default-features = false, features = ["logging"] }
 bevy_kira_audio = "0.26"
 log = "0.4"
 # The Monitor capture layer recovers a genuine `log`-bridge record's original

@@ -1589,6 +1589,11 @@ fn preview_language_renders_cjk_and_latin_deterministically_headlessly() {
         );
         assert_eq!(written(&out), [frame], "{name}");
         assert_eq!(size(&out.join(frame)), (1280, 720), "{name}");
+        assert!(
+            !stderr(&output).contains("No segmentation model for complex script"),
+            "{name}: ICU segmentation warning reached stderr:\n{}",
+            stderr(&output)
+        );
         outputs.push(out);
     }
     assert_same_frames("preview_language_cjk", &outputs[0], &outputs[1], &[frame]);
@@ -1626,6 +1631,11 @@ fn the_showcase_pack_previews_every_reachable_state_in_cjk() {
         Some(0),
         "stdout:\n{}\nstderr:\n{}",
         stdout(&output),
+        stderr(&output)
+    );
+    assert!(
+        !stderr(&output).contains("No segmentation model for complex script"),
+        "ICU segmentation warning reached stderr:\n{}",
         stderr(&output)
     );
     let states: Vec<&str> = SLATE_STATES

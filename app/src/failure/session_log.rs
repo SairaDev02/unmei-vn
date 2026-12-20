@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex};
 
 use bevy::log::tracing_subscriber;
 use bevy::log::tracing_subscriber::fmt::MakeWriter;
+use bevy::log::tracing_subscriber::layer::Layer;
 use bevy::log::BoxedLayer;
 use bevy::prelude::*;
 
@@ -139,7 +140,8 @@ pub fn file_layer(file: Arc<Mutex<File>>) -> BoxedLayer {
     Box::new(
         tracing_subscriber::fmt::layer()
             .with_ansi(false)
-            .with_writer(LineFlushedFile(file)),
+            .with_writer(LineFlushedFile(file))
+            .with_filter(super::DropIcuSegmentationWarning),
     )
 }
 

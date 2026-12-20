@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 use bevy::app::App;
 use bevy::log::LogPlugin;
 use bevy::prelude::*;
-use unmei_app::failure::{app_log_layer, session_log_path_for, SessionLog};
+use unmei_app::failure::{app_fmt_layer, app_log_layer, session_log_path_for, SessionLog};
 use unmei_app::menu::MenuState;
 use unmei_app::{Runtime, RuntimeConfig, RuntimeCorePlugin};
 use unmei_engine::save::{save_path_for, Slot};
@@ -43,6 +43,7 @@ fn a_normal_mode_walk_writes_the_three_progress_lines() {
         .init_resource::<ButtonInput<MouseButton>>()
         .add_plugins(LogPlugin {
             custom_layer: app_log_layer,
+            fmt_layer: app_fmt_layer,
             ..Default::default()
         })
         .add_plugins(RuntimeCorePlugin);

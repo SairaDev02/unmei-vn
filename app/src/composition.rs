@@ -15,7 +15,7 @@ use bevy::prelude::*;
 use bevy::ui::IsDefaultUiCamera;
 use bevy::window::WindowPlugin;
 
-use crate::failure::{app_log_layer, SessionLogResult};
+use crate::failure::{app_fmt_layer, app_log_layer, SessionLogResult};
 use crate::{RuntimeConfig, UnmeiPlugin};
 
 struct Selection {
@@ -35,6 +35,7 @@ impl Selection {
                 .group
                 .set(LogPlugin {
                     custom_layer: app_log_layer,
+                    fmt_layer: app_fmt_layer,
                     ..default()
                 })
                 .set(AssetPlugin {
