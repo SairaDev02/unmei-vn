@@ -132,7 +132,7 @@ GitHub disables a schedule after 60 days without repository activity. Until the 
 
 ## 2. Tag the frozen candidate
 
-Tag before any human run (§ 3 to § 5). The Guide links shipped in the archives are `blob/v<version>/docs/guide/…`, and a reader who follows a link to an untagged branch reads a moving target.
+Tag before any human run (§ 3 to § 5). The documentation links shipped in the archives are `blob/v<version>/docs/…`, and a reader who follows a link to an untagged branch reads a moving target.
 
 This step pushes a tag to the public repository. Create the annotated tag at `$SHA` and push it:
 
@@ -538,7 +538,7 @@ Open one issue per release attempt in the public tracker. Record each step's tim
 
 0.1.0 is published by hand, as § 6 and § 7 describe. A later version publishes through `publish.yml`, one crate per run, under the `crates-io` environment that `publish.yml` declares. A Free-plan repository cannot have required reviewers on an environment, so the approval gate and the real OIDC exchange stay open items: the `publish-environment-oidc` residual confirms the gate before the first real run, and a rehearsal records what GitHub does with a declared environment and no reviewer.
 
-1. Merge the release pull request. The `release` workflow opens it and updates it after each merge to `main`. It holds three changes for the proposed version: the version in the root `Cargo.toml`, the tag-pinned Guide links (`<repository URL>/blob/v<version>/docs/guide`) moved to that version, and the version's section in `CHANGELOG.md`. Check the proposed version and the section before you merge. [ADR 0017](adr/0017-release-pr-bot-and-conventional-commits.md) records this flow, and [the version rules](release-automation-spec.md#6-version-rules-r6) say how the version is chosen. The archive `README`s need no edit: their links use `blob/v@@VERSION@@/`, which `scripts/package.py` fills with the version.
+1. Merge the release pull request. The `release` workflow opens it and updates it after each merge to `main`. It holds three changes for the proposed version: the version in the root `Cargo.toml`, the tag-pinned documentation links (`<repository URL>/blob/v<version>/docs/`) moved to that version, and the version's section in `CHANGELOG.md`. Check the proposed version and the section before you merge. [ADR 0017](adr/0017-release-pr-bot-and-conventional-commits.md) records this flow, and [the version rules](release-automation-spec.md#6-version-rules-r6) say how the version is chosen. The archive `README`s need no edit: their links use `blob/v@@VERSION@@/`, which `scripts/package.py` fills with the version.
 
    The merge creates the annotated tag `v<version>` on the merge commit and dispatches `candidate.yml` on that commit, so § 1's dispatch and § 2's tag need no manual step. If changes merged since the last tag and no release pull request is open, read the `release pr` job of the `release` run for the latest merge.
 

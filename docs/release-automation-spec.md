@@ -11,7 +11,7 @@ keywords:
 
 **Status (2026-12-17).** Accepted; tracked in #333. The decisions marked *decided 2026-12-17* come from the maintainer's requirements review held that day. [ADR 0017](adr/0017-release-pr-bot-and-conventional-commits.md) records the design and its rejected options. The [release runbook](release-runbook.md) stays the release procedure; §8 lists what this spec changes there.
 
-**The problem.** Releasing takes long enough that 0.2.0 (2026-11-16) is still the latest release. Choosing the version, bumping it, moving the tag-pinned Guide links, writing notes and tagging are all manual. The repository has no changelog.
+**The problem.** Releasing takes long enough that 0.2.0 (2026-11-16) is still the latest release. Choosing the version, bumping it, moving the tag-pinned documentation links, writing notes and tagging are all manual. The repository has no changelog.
 
 **Targets** (*decided 2026-12-17*):
 
@@ -63,7 +63,7 @@ The App gets no bypass in any ruleset. The release workflow mints a token with `
 
 *Decided 2026-12-17.* A new workflow, `.github/workflows/release.yml`, runs on every push to `main`, with `concurrency` that never cancels a run in progress.
 
-- **Job `release-pr`:** mints the App token and runs `release-plz release-pr`. The release branch starts with `release-plz-`. The workflow then runs `scripts/bump-guide-links.py` (new), which moves every `/blob/v<old>/docs/guide` link to the proposed version, and git-cliff, which adds the version's section to `CHANGELOG.md` (§5). It pushes both changes as one commit to the release branch with the App token. This keeps the runbook rule that the bump and the links ship together. cargo-semver-checks is installed in this job so the semver check runs.
+- **Job `release-pr`:** mints the App token and runs `release-plz release-pr`. The release branch starts with `release-plz-`. The workflow then runs `scripts/bump-guide-links.py` (new), which moves every tag-pinned `/blob/v<old>/docs/` link to the proposed version, and git-cliff, which adds the version's section to `CHANGELOG.md` (§5). It pushes both changes as one commit to the release branch with the App token. This keeps the runbook rule that the bump and the links ship together. cargo-semver-checks is installed in this job so the semver check runs.
 - **Job `release`:** mints the App token and runs `release-plz release`. On the merge of a release pull request this creates the annotated tag `v<version>` on the merge commit. A following step dispatches `candidate.yml` with `sha` set to that commit, using the workflow's `GITHUB_TOKEN` with `actions: write` ([GitHub: `workflow_dispatch` events always create workflow runs](https://docs.github.com/en/actions/using-workflows/triggering-a-workflow)). On any other push, the job does nothing.
 - Each job's `permissions` holds only what that job uses.
 
@@ -113,7 +113,7 @@ Results from #336 (release-plz 0.5.0, 2026-12-17): fact 1 holds with no `custom_
 ## 9. Done rules
 
 1. A pull request titled `Update stuff` fails the title check, and the same pull request retitled `docs: update stuff` passes it. The ruleset lists the check as required.
-2. After the build merges to `main`, the release pull request opens with the bumped version, the moved Guide links and a changelog section, and the required checks run on it.
+2. After the build merges to `main`, the release pull request opens with the bumped version, the moved documentation links and a changelog section, and the required checks run on it.
 3. *Decided 2026-12-17: the first real release is the rehearsal; no copy repository is used.* Merging that release pull request creates `v<version>` on the merge commit and starts one `candidate.yml` run for that commit, and nothing is published until the maintainer approves `publish.yml`. If the run fails before publication, the version is used up (ADR 0017) and the fix ships as the next patch. #333 closes after this rule passes.
 4. `CHANGELOG.md` holds 0.1.0 and 0.2.0, and `python3 scripts/docs.py check` passes.
 5. §7's facts are each confirmed or resolved.

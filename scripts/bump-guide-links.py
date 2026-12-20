@@ -1,15 +1,14 @@
 #!/usr/bin/env python3
-"""Move every tag-pinned Guide link to the new release version.
+"""Move every tag-pinned documentation link to the new release version.
 
 Usage: bump-guide-links.py MAJOR.MINOR.PATCH [--root DIR]
 
-Rewrites `/blob/v<old>/docs/guide` to `/blob/v<new>/docs/guide` in the files
-that `docs/release-runbook.md` (Later versions, step 1) names. Archive
-READMEs use `blob/v@@VERSION@@/` and are not in the set.
+Rewrites `/blob/v<old>/docs/` to `/blob/v<new>/docs/` in the files it lists.
+Archive READMEs use `blob/v@@VERSION@@/` and are not in the set.
 
 Exit status: 0 when links moved, or when every link is already at the new
 version (a re-run); non-zero for a bad version, a missing listed file, or a
-tree with no tag-pinned Guide link at all.
+tree with no tag-pinned documentation link at all.
 """
 
 import argparse
@@ -26,7 +25,7 @@ FILES = (
 )
 
 VERSION = re.compile(r"\d+\.\d+\.\d+")
-LINK = re.compile(rb"(/SairaDev02/unmei-vn/blob/v)(\d+\.\d+\.\d+)(?=/docs/guide)")
+LINK = re.compile(rb"(/SairaDev02/unmei-vn/blob/v)(\d+\.\d+\.\d+)(?=/docs/)")
 
 
 def main(argv=None):
@@ -60,10 +59,10 @@ def main(argv=None):
             print(f"updated {name}")
 
     if found == 0:
-        print("error: no tag-pinned Guide link found in the listed files", file=sys.stderr)
+        print("error: no tag-pinned documentation link found in the listed files", file=sys.stderr)
         return 1
     if current == found:
-        print(f"every tag-pinned Guide link is already at {args.version}; nothing to change")
+        print(f"every tag-pinned documentation link is already at {args.version}; nothing to change")
     return 0
 
 

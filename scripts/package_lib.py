@@ -235,7 +235,7 @@ def staged_crates(package_dir, version):
 
 
 def placeholder_sources(demo_files):
-    paths = ["packaging/player-README.md", "packaging/author-README.md",
+    paths = [*BINARY_README.values(),
              "engine/README.md", "cli/README.md", "engine/Cargo.toml",
              "cli/Cargo.toml", "engine/src/lib.rs", "cli/src/lib.rs", "LICENSE"]
     paths += [f"app/assets/fonts/{font}" for font in FONT_LICENSES]
@@ -243,12 +243,15 @@ def placeholder_sources(demo_files):
 
 
 def placeholder_findings(texts):
-    """`@@TOKEN@@` occurrences other than `@@VERSION@@`, in file then token order."""
+    """`@@TOKEN@@` findings in file then token order; `@@VERSION@@` only in archive READMEs."""
+    archive_readmes = frozenset(BINARY_README.values())
     findings = []
     for path, text in texts.items():
         seen = []
         for token in PLACEHOLDER.findall(text):
-            if token != "@@VERSION@@" and token not in seen:
+            if token == "@@VERSION@@" and path in archive_readmes:
+                continue
+            if token not in seen:
                 seen.append(token)
         findings.extend(f"{path}: {token}" for token in seen)
     return findings
