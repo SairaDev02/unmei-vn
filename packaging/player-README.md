@@ -11,7 +11,13 @@ written in advance. This folder holds the player, `unmei-play`, and a three-scen
 
 ## Start
 
-You need Windows x64 or Linux x64. There is no macOS player archive and no installer.
+You need Windows x64 or Linux x64. No macOS archive and no installer are offered, and `unmei-play`
+is not tested on macOS. On Windows x64, releases boot the extracted player archive on real desktop
+hardware and run automated functional checks. On Linux x64, automated Linux checks test headless
+modes, while desktop play is unverified on desktop hardware. Releases test desktop play on Linux
+only in automated checks with a software renderer, not on real Linux graphics, display, audio or
+input hardware
+([`docs/release-certification.md` § Platform support](https://github.com/SairaDev02/unmei-vn/blob/v@@VERSION@@/docs/release-certification.md#platform-support)).
 
 1. Extract the whole archive into its own folder where your user account can write, such as Desktop
    or Documents. The folder must be outside the archive and not under `Program Files`. The player
@@ -76,16 +82,18 @@ GPU, install NVIDIA's driver instead.
 | Tab | Skip lines you have already read |
 | Hold Ctrl | Skip every line, read or not |
 | A | Auto mode on or off |
+| L or scroll up | Open the Backlog |
 | F11 | Fullscreen |
-| Esc | Menu overlay: Save, Load, Timeline, Gallery, Settings |
+| Esc | Menu overlay: Save, Load, Backlog, Timeline, Gallery, Settings |
 
 The keys in this table are fixed by
 [`docs/runtime-hardening.md` § Player comfort](https://github.com/SairaDev02/unmei-vn/blob/v@@VERSION@@/docs/runtime-hardening.md#player-comfort),
-[`docs/runtime-hardening.md` § Text skip](https://github.com/SairaDev02/unmei-vn/blob/v@@VERSION@@/docs/runtime-hardening.md#text-skip) and
-[`docs/runtime-hardening.md` § Menu overlay](https://github.com/SairaDev02/unmei-vn/blob/v@@VERSION@@/docs/runtime-hardening.md#menu-overlay).
+[`docs/runtime-hardening.md` § Text skip](https://github.com/SairaDev02/unmei-vn/blob/v@@VERSION@@/docs/runtime-hardening.md#text-skip),
+[`docs/runtime-hardening.md` § Menu overlay](https://github.com/SairaDev02/unmei-vn/blob/v@@VERSION@@/docs/runtime-hardening.md#menu-overlay) and
+[`docs/title-and-menu.md` § Backlog](https://github.com/SairaDev02/unmei-vn/blob/v@@VERSION@@/docs/title-and-menu.md#backlog).
 
 The menu overlay works with the mouse or the keyboard. It opens on the contents page: its left column
-lists Save, Load, Timeline, Gallery and Settings, with Resume reading and Exit to title at the foot.
+lists Save, Load, Backlog, Timeline, Gallery and Settings, with Resume reading and Exit to title at the foot.
 These keys work in the overlay:
 
 - `↑` and `↓` move focus; `←` and `→` adjust a slider, and in the Gallery and the Timeline they step
@@ -181,7 +189,12 @@ Report bugs at https://github.com/SairaDev02/unmei-vn/issues and include:
 - which archive you downloaded;
 - what you were doing;
 - what `unmei-play --version` prints. To print it, open a terminal in the folder and run
-  `.\unmei-play --version` in PowerShell or `./unmei-play --version` on Linux.
+  `.\unmei-play --version` in PowerShell or `./unmei-play --version` on Linux;
+- for desktop play on Linux, your GPU, Vulkan driver and X11 or Wayland session type.
+
+We welcome bug reports for desktop play on Linux. Because desktop play on Linux is unverified on
+desktop hardware, hardware-specific Linux reports carry no guarantee of local reproduction or a fix
+([`docs/release-certification.md` § Platform support](https://github.com/SairaDev02/unmei-vn/blob/v@@VERSION@@/docs/release-certification.md#platform-support)).
 
 ## Licenses
 

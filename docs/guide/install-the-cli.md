@@ -28,7 +28,9 @@ Do the sections that follow in order.
 
 Choose one route.
 
-- **The CLI archive**: a Windows x64 or Linux x64 download.
+- **The CLI archive**: a Windows x64 or Linux x64 download. The authoring CLI (`unmei`) is tested on
+  both platforms, while desktop play on Linux is unverified on desktop hardware
+  ([`docs/release-certification.md` § Platform support](../release-certification.md#platform-support)).
   1. Download the archive for your platform from [releases](https://github.com/SairaDev02/unmei-vn/releases), for the
      release you are using.
   2. Extract it. There is nothing to install: you run `unmei` from the extracted folder.
@@ -38,7 +40,8 @@ Choose one route.
   [Smart App Control section](troubleshooting.md#smart-app-control) covers the case where Windows
   refuses to start an unsigned program without a prompt.
 - **`cargo install --locked unmei`**: needs a Rust toolchain and works on any platform Cargo
-  supports. This is the route for macOS, which has no archive.
+  supports. This is the route for macOS, which has no archive. `unmei-play` is not tested on macOS
+  ([`docs/release-certification.md` § Platform support](../release-certification.md#platform-support)).
   Cargo installs no demo pack. To follow the Guide's authoring pages, take `demo-pack/` from either
   CLI archive: the pack is the same in both.
 

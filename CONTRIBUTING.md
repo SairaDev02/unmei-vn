@@ -5,6 +5,11 @@ This page explains how to report an issue and how an accepted issue becomes a ch
 ## How to report an issue
 
 - **Bugs:** open a [bug report](.github/ISSUE_TEMPLATE/bug_report.yml) with steps to reproduce.
+  We welcome bug reports for desktop play on Linux under the same triage rules. Ubuntu 24.04 CI
+  tests the authoring CLI and headless modes, and boots desktop play only under `Xvfb` and Mesa
+  `llvmpipe`. Because desktop play on Linux is unverified on desktop hardware, hardware-specific
+  reports carry no guarantee of local reproduction or a fix
+  ([`docs/release-certification.md` § Platform support](docs/release-certification.md#platform-support)).
 - **Features and ideas:** open a [feature request](.github/ISSUE_TEMPLATE/feature_request.yml).
 - **Questions and open-ended ideas:** open a [question](.github/ISSUE_TEMPLATE/question.yml).
 - **Security vulnerabilities:** do not open a public issue. Follow [SECURITY.md](SECURITY.md) and use GitHub's private vulnerability reporting.
