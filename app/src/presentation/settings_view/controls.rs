@@ -13,7 +13,7 @@ use bevy::prelude::*;
 use unmei_engine::copy;
 use unmei_engine::ui::{Node as PluginNode, NodeKind};
 
-use super::super::render::tree::{slot_holder, slot_style, Rendered, SlotHolder};
+use super::super::render::tree::{slot_holder, slot_style, DrawnName, Rendered, SlotHolder};
 use super::super::render::UiLook;
 use super::super::style::{TextFaces, TEXT};
 use crate::language::PackLanguages;
@@ -271,6 +271,12 @@ pub(super) fn mount_language(
 /// Mount the stepped text-speed row's fill and current step beside the tree's
 /// own label. The row's track box is the tree's, so its paint and size are the
 /// plugin's; the fill is the app's, because the format has no fill property.
+///
+/// The control's words move into the row's label column, the box the tree
+/// leaves for them, so a longer translation wraps inside the column and the row
+/// grows to hold it, as an audio row's label does; the column keeps the width
+/// the tree gave it and the track gives way instead. The words carry the
+/// control's name, so the layout rules still judge the words the control draws.
 pub(super) fn mount_text_speed(
     parent: &mut ChildSpawnerCommands,
     look: &UiLook,
@@ -284,9 +290,27 @@ pub(super) fn mount_text_speed(
     if let Some(control) = spawned.controls.get("settings.text-speed").copied() {
         shape_row_control(&mut parent.commands(), control);
     }
-    let [.., track, value] = boxes[..] else {
-        return;
+    let (label_column, track, value) = match boxes[..] {
+        [label, track, value] => (Some(label), track, value),
+        [.., track, value] => (None, track, value),
+        _ => return,
     };
+    if let Some(label_column) = label_column {
+        if let Some(words) = spawned.slots.get("settings.text-speed").copied() {
+            parent.commands().entity(words).insert((
+                ChildOf(label_column),
+                DrawnName {
+                    name: "settings.text-speed".to_string(),
+                    control: false,
+                },
+            ));
+        }
+        parent
+            .commands()
+            .entity(label_column)
+            .entry::<Node>()
+            .and_modify(|mut node| node.flex_shrink = 0.0);
+    }
     let percent = settings
         .map(|state| state.text_speed_percent())
         .unwrap_or(0);
