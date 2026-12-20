@@ -285,6 +285,28 @@ class PackageTests(unittest.TestCase):
             self.pkg.placeholder_findings({"README": "mail me @ someone.example\n"})
         )
 
+    def test_version_placeholder_is_allowed_only_in_the_archive_readmes(self) -> None:
+        sources = self.pkg.placeholder_sources(["AGENT-GUIDE.md"])
+        texts = {path: "Unmei @@VERSION@@\n" for path in sources}
+        self.assertEqual(
+            self.pkg.placeholder_findings(texts),
+            [
+                f"{path}: @@VERSION@@"
+                for path in sources
+                if path not in {"packaging/player-README.md", "packaging/author-README.md"}
+            ],
+        )
+        self.assertEqual(
+            self.pkg.placeholder_findings(
+                {
+                    "packaging/player-README.md": "@@VERSION@@\n",
+                    "packaging/author-README.md": "@@VERSION@@\n",
+                    "vendor/packaging/player-README.md": "@@VERSION@@\n",
+                }
+            ),
+            ["vendor/packaging/player-README.md: @@VERSION@@"],
+        )
+
     def test_the_placeholder_scan_covers_both_crate_roots(self) -> None:
         # The crate roots' rustdoc ships as published crate docs, so a scan
         # that skips them cannot refuse a release whose docs still name a token.

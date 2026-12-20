@@ -1,18 +1,23 @@
 #!/usr/bin/env python3
 """Logic tests for `scripts/bump-guide-links.py`.
 
-Every case runs against a temporary tree, never the real one.
+The script cases run against a temporary tree. `RepositoryLinks` reads the
+tracked guide to keep its repository docs links aligned with the workspace
+version.
 """
 
 import contextlib
 import importlib.util
 import io
+import re
 import tempfile
 import unittest
 from pathlib import Path
 
 SCRIPT = Path(__file__).with_name("bump-guide-links.py")
+ROOT = SCRIPT.resolve().parent.parent
 REPO = "https://github.com/SairaDev02/unmei-vn"
+REPO_DOCS_LINK = re.compile(rf"{re.escape(REPO)}/blob/v([^/\s)#]+)/docs/")
 
 
 def load_module():
@@ -95,15 +100,54 @@ class BumpGuideLinks(unittest.TestCase):
         text = (self.root / "README.md").read_text(encoding="utf-8")
         self.assertEqual(text, f"a {link('0.2.1')}\nb {link('0.2.1')}\n")
 
-    def test_placeholder_links_and_other_paths_are_left_alone(self):
+    def test_bumps_top_level_docs_and_guide_links_in_the_agent_guide(self):
+        guide = f"{REPO}/blob/v0.2.0/docs/guide/write-your-first-pack.md#write"
+        spec = f"{REPO}/blob/v0.2.0/docs/authoring-profile-spec.md"
+        fmt = f"{REPO}/blob/v0.2.0/docs/language-pack-format.md#placeholders"
+        placeholder = f"{REPO}/blob/v@@VERSION@@/docs/ui-plugin-format.md"
+        other_repo = "https://github.com/bevyengine/bevy/blob/v0.19.1/docs/guide/x.md"
+        non_docs = f"{REPO}/blob/v0.2.0/examples/demo-pack/pack.ron"
+        self.write(
+            "examples/demo-pack/AGENT-GUIDE.md",
+            f"{guide}\n{spec}\n{fmt}\n{placeholder}\n{other_repo}\n{non_docs}\n",
+        )
+        self.seed_others("examples/demo-pack/AGENT-GUIDE.md")
+        code, _, _ = self.run_main("0.3.0")
+        self.assertEqual(code, 0)
+        expected = "\n".join([
+            f"{REPO}/blob/v0.3.0/docs/guide/write-your-first-pack.md#write",
+            f"{REPO}/blob/v0.3.0/docs/authoring-profile-spec.md",
+            f"{REPO}/blob/v0.3.0/docs/language-pack-format.md#placeholders",
+            placeholder,
+            other_repo,
+            non_docs,
+            "",
+        ])
+        self.assertEqual(
+            (self.root / "examples/demo-pack/AGENT-GUIDE.md").read_text(encoding="utf-8"),
+            expected,
+        )
+
+    def test_placeholder_links_other_repos_and_non_docs_paths_are_left_alone(self):
         placeholder = f"{REPO}/blob/v@@VERSION@@/docs/guide/troubleshooting.md"
         other = "https://github.com/bevyengine/bevy/blob/v0.19.1/docs/guide/x.md"
-        text = f"{placeholder}\n{other}\n{REPO}/blob/v0.2.0/docs/keiko-spec.md\n{link('0.2.0')}\n"
+        non_docs = f"{REPO}/blob/v0.2.0/examples/demo-pack/pack.ron"
+        spec = f"{REPO}/blob/v0.2.0/docs/keiko-spec.md"
+        text = f"{placeholder}\n{other}\n{non_docs}\n{spec}\n{link('0.2.0')}\n"
         self.write("README.md", text)
         self.seed_others("README.md")
         self.run_main("0.2.1")
-        after = (self.root / "README.md").read_text(encoding="utf-8")
-        self.assertEqual(after, text.replace(link("0.2.0"), link("0.2.1")))
+        expected = "\n".join([
+            placeholder,
+            other,
+            non_docs,
+            f"{REPO}/blob/v0.2.1/docs/keiko-spec.md",
+            link("0.2.1"),
+            "",
+        ])
+        self.assertEqual(
+            (self.root / "README.md").read_text(encoding="utf-8"), expected
+        )
 
     def test_no_tag_pinned_link_exits_non_zero(self):
         for name in self.module.FILES:
@@ -144,6 +188,22 @@ class BumpGuideLinks(unittest.TestCase):
             self.assertIn("MAJOR.MINOR.PATCH", err)
         for name in self.module.FILES:
             self.assertEqual((self.root / name).read_bytes(), before[name])
+
+
+class RepositoryLinks(unittest.TestCase):
+    def test_agent_guide_uses_workspace_version_for_every_repo_docs_link(self):
+        manifest = (ROOT / "Cargo.toml").read_text(encoding="utf-8")
+        match = re.search(
+            r'(?ms)^\[workspace\.package\].*?^version\s*=\s*"([^"]+)"',
+            manifest,
+        )
+        self.assertIsNotNone(match)
+        version = match.group(1)
+        text = (ROOT / "examples/demo-pack/AGENT-GUIDE.md").read_text(encoding="utf-8")
+        self.assertNotIn("@@VERSION@@", text)
+        versions = REPO_DOCS_LINK.findall(text)
+        self.assertTrue(versions)
+        self.assertEqual(set(versions), {version})
 
 
 if __name__ == "__main__":
