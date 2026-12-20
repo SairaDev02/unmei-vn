@@ -250,7 +250,7 @@ class Player:
         if key == "Escape":
             self.surface = "play"
         elif key == "Tab":
-            order = ["Save", "Load", "Timeline", "Gallery", "Settings"]
+            order = ["Save", "Load", "Backlog", "Timeline", "Gallery", "Settings"]
             self.focus = (order[(order.index(self.focus) + 1) % len(order)]
                           if self.focus in order else "Save")
         elif key == "1":
