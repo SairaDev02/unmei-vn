@@ -144,8 +144,9 @@ row 22). Quitting drops the play since your last save. Your slots and the last a
 these:
 
 - On the title, choose **Quit**. It asks you to confirm when a live session is in progress.
-- From play, go back to the title first: press **Esc**, choose **Settings**, choose **Exit to title**
-  and confirm.
+- From play, go back to the title first: press **Esc**, choose **Exit to title** at the foot of the
+  page's left column, and confirm. With the keyboard, **↓** walks past the slot rows and **Resume
+  reading** to it.
 - Close the window.
 
 ## 6. Everything else

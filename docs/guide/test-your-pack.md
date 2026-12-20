@@ -137,6 +137,17 @@ and the held-key rules hold inside a take. `activate` names a control by its rol
 control by the shortest route of arrow and `Tab` presses, as a player would, then presses `Enter`.
 A control no key reaches, such as the Settings back control, fails the step with
 `keiko.step.no-target`, so a case uses `click` or `menu` there.
+`save` and `load` open the overlay and activate the slot's row, and a confirmation that the row asks
+for stays open. A load always asks, and so does a save over an occupied slot. Answer it with
+`activate confirm.yes` or `activate confirm.no`:
+
+```text
+save 1
+load 1
+activate confirm.yes
+expect surface play
+```
+
 Every take also checks the focus after each step: when the focus lands on a control the current
 surface does not draw, the take fails with `keiko.focus.hidden` at that step.
 [`docs/keiko-spec.md` § 3](../keiko-spec.md#3-steps-k9k12) lists every step with its exact input, and
