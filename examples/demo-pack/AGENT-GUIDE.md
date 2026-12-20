@@ -2,8 +2,8 @@
 
 This file is for an AI coding agent helping an author edit this pack. It points at the files that
 matter and the ways to check a change. It does not replace the format documentation: the Guide
-carries [Write your first pack](https://github.com/SairaDev02/unmei-vn/blob/v0.3.0/docs/guide/write-your-first-pack.md) and the content format
-overview, which [the Guide's home page](https://github.com/SairaDev02/unmei-vn/blob/v0.3.0/docs/guide/README.md) links.
+carries [Write your first pack](https://github.com/SairaDev02/unmei-vn/blob/v0.3.1/docs/guide/write-your-first-pack.md) and the content format
+overview, which [the Guide's home page](https://github.com/SairaDev02/unmei-vn/blob/v0.3.1/docs/guide/README.md) links.
 
 ## Pack layout
 
@@ -28,7 +28,7 @@ overview, which [the Guide's home page](https://github.com/SairaDev02/unmei-vn/b
 `author/` is optional. It holds the guidance a draft sends to the model and the rules that lint a
 say-line. A pack without it drafts and checks with no profile at all, and `pack.ron` gains no field.
 The format is in
-[the authoring profile spec](https://github.com/SairaDev02/unmei-vn/blob/v0.3.0/docs/authoring-profile-spec.md).
+[the authoring profile spec](https://github.com/SairaDev02/unmei-vn/blob/v0.3.1/docs/authoring-profile-spec.md).
 
 - **One manifest.** `author/profile.ron` states `format_version: 1`, names the style guide, keys
 each voice and lists the rules. Every field but the format version is optional, and a field the
@@ -109,8 +109,8 @@ assertion. The player ignores `tests/` during play.
   NanoGPT and needs `NANOGPT_API_KEY`.
 
 The worked case in this pack is `tests/opening.keiko`, and the Guide page is
-[Test your pack with Keiko](https://github.com/SairaDev02/unmei-vn/blob/v0.3.0/docs/guide/test-your-pack.md).
-The rules are in [the Keiko spec](https://github.com/SairaDev02/unmei-vn/blob/v0.3.0/docs/keiko-spec.md).
+[Test your pack with Keiko](https://github.com/SairaDev02/unmei-vn/blob/v0.3.1/docs/guide/test-your-pack.md).
+The rules are in [the Keiko spec](https://github.com/SairaDev02/unmei-vn/blob/v0.3.1/docs/keiko-spec.md).
 
 ## Preview the pack
 
@@ -176,8 +176,8 @@ A pack may ship its own look as a UI plugin: a `ui/` folder of RON trees and tok
 the default look, surface by surface. A pack without `ui/` draws the reference plugin, so adding the
 folder is the only step a restyle needs. The format, its rules and the table of what each surface
 may place are in
-[the UI plugin format](https://github.com/SairaDev02/unmei-vn/blob/v0.3.0/docs/ui-plugin-format.md)
-and [its spec](https://github.com/SairaDev02/unmei-vn/blob/v0.3.0/docs/ui-plugin-spec.md).
+[the UI plugin format](https://github.com/SairaDev02/unmei-vn/blob/v0.3.1/docs/ui-plugin-format.md)
+and [its spec](https://github.com/SairaDev02/unmei-vn/blob/v0.3.1/docs/ui-plugin-spec.md).
 
 - **Start from the reference.** `unmei-play <pack-dir> --export-ui` writes the embedded reference
   plugin into `<pack-dir>/ui/` and exits `0`. It writes nothing when `ui/` already holds files and
@@ -229,15 +229,15 @@ it names. It defines the five sprite positions and the `auto` arrangement, per-N
 idle loops, background fit and treatment, looks, speaker focus, sprite tracks, transitions, `fx`
 effects and ambient loops. A pack without `stage/` draws the reference stage, and a stage plugin
 with an error is dropped whole while the pack still plays. The format is in
-[the stage plugin format](https://github.com/SairaDev02/unmei-vn/blob/v0.3.0/docs/stage-plugin-format.md)
-and [its spec](https://github.com/SairaDev02/unmei-vn/blob/v0.3.0/docs/stage-plugin-spec.md).
+[the stage plugin format](https://github.com/SairaDev02/unmei-vn/blob/v0.3.1/docs/stage-plugin-format.md)
+and [its spec](https://github.com/SairaDev02/unmei-vn/blob/v0.3.1/docs/stage-plugin-spec.md).
 
 ## Translate the pack
 
 A pack translates its interface and its content with an optional `lang/` folder beside `pack.ron`, one
 `lang/<tag>/` folder per language. This demo pack ships no `lang/` folder, so it stays in its source
 language; add the folder only to your own copy. The author reference is
-[the language pack format](https://github.com/SairaDev02/unmei-vn/blob/v0.3.0/docs/language-pack-format.md).
+[the language pack format](https://github.com/SairaDev02/unmei-vn/blob/v0.3.1/docs/language-pack-format.md).
 
 - **Source language.** `pack.ron` takes an optional `language` tag and defaults to `en-US`. A
 translation folder must use a canonical tag: `ll` (`ja`, `es`), `ll-RR` (`en-US`), `ll-Ssss`
