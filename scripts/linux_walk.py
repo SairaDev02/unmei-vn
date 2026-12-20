@@ -326,8 +326,8 @@ class Walk:
         if overlay_open:
             self.press("Escape")  # close the overlay (Resume)
         self.press("Escape")      # reopen it fresh: grid, save mode, slot 1 focused
-        for _ in range(5):
-            self.press("Tab")     # Save, Load, Timeline, Gallery, Settings
+        for _ in range(6):
+            self.press("Tab")     # Save, Load, Backlog, Timeline, Gallery, Settings
         self.press("Return")      # open the Settings view
         self.press("Up")          # the rail's `Exit to title`
         self.press("Return")      # its confirmation, Yes focused
