@@ -96,9 +96,9 @@ that NanoGPT bills to your account
 ## 4. Save and load in the app
 
 **Esc** opens the menu overlay over a frozen frame: the contents page. Its left column lists what the
-page holds — Save, Load, Timeline, Gallery and Settings — with the open one marked, and `Resume
+page holds — Save, Load, Backlog, Timeline, Gallery and Settings — with the open one marked, and `Resume
 reading` and `Exit to title` at the foot. The right column shows the open section: the save and load
-ledger, or the Timeline, Gallery or Settings view. The overlay works from the mouse or the keyboard,
+ledger, or the Backlog, Timeline, Gallery or Settings view. The overlay works from the mouse or the keyboard,
 and its keys are in
 [`docs/runtime-hardening.md` § Menu overlay § 6](../runtime-hardening.md#6-interaction-model). A
 gamepad and key rebinding are not supported.

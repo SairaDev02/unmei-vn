@@ -10,7 +10,7 @@ keywords:
 ---
 # Pre-beta release certification
 
-**Status: human-confirmed design, not implemented.** Interview Q1–Q15, with the final Linux-executor clarification Q16. This document is the portable release-certification contract for 0.1.0; it does not certify a candidate or authorize a release. Implementation belongs to existing pre-beta **CI/CD and beta releases (item eleven)**, after the existing packaging and documentation slices. No earlier dependency has been demonstrated. There is no new milestone, release-infrastructure track or dependency on the production composition extraction.
+**Status: implemented and active for public beta releases** *(updated 2026-12-20: the original 0.1.0 design was human-confirmed in Interview Q1–Q16 as a pre-implementation contract; its workflows, packaging scripts, Keiko release takes and platform-support boundary are built and active, and the dated amendments in this document own each change since 0.1.0)*. This document is the portable release-certification contract; it does not certify a candidate or authorize a release.
 
 ## Current boundary and evidence
 

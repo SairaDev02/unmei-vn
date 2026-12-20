@@ -225,28 +225,22 @@ The rendered `monitor_smoke` walk is deliberately not part of `boot.yml`: it sta
 
 **Platform verification boundary.** [`docs/release-certification.md` § Platform support](release-certification.md#platform-support) owns what each release verifies per platform. Ubuntu 24.04 CI tests the authoring CLI and headless modes, and boots desktop play only under `Xvfb` and Mesa `llvmpipe`. Releases boot the Windows player archive on real desktop hardware and run Keiko on both OSes. `unmei-play` is not tested on macOS.
 
-## Release certification (planned)
+## Release certification
 
-The human-confirmed [pre-beta release-certification contract](release-certification.md)
-composes this policy's existing evidence; it adds no second test-selection policy.
-Its implementation belongs to the release work, not to this page. The
-current workflows above are unchanged: normal release boot, archive provenance and
-candidate coordination are **future requirements**, not checks already performed.
+The [release-certification contract](release-certification.md) composes this policy's existing
+evidence and adds no second test-selection policy. It binds an explicit published-`main` SHA to
+integration checks, extracted-archive boots, Keiko release takes, the four Windows and Linux x64
+archives, crate package evidence and manual maintainer authorization.
 
-The plan binds an explicit published-main SHA to applicable integration results,
-real shipping boots, the exact Windows/Linux player and CLI archives, crate
-package evidence and manual maintainer authorization. Full real-GPU/rendered/input
-acceptance is required on **Windows**; Linux's missing full rendered walk is an
-explicitly accepted residual, not a pass. Both platforms still require actual
-extracted-archive boot and functional acceptance. Linux functional evidence may be
-manual or automated, but must prove the required operations, not just process
-survival. The completed human rendered walk is historical feature acceptance, not
-an open dependency or proof for different release artifacts. Missing or
-unsuccessful required evidence blocks certification. A successful agent report,
-headless schedule or machine-only candidate run cannot replace artifact-bound
-acceptance or authorize publication. See the contract for staged crate publication
-and its partial-release boundary, durable records, freshness, recovery and focused
-future verification.
+Under [Keiko replaces the human walks](release-certification.md#keiko-replaces-the-human-walks-decided-2026-11-17)
+and [Platform support](release-certification.md#platform-support), Keiko takes on the extracted
+archives supply functional evidence on both Windows x64 and Linux x64. Releases boot the extracted
+Windows player archive on real desktop hardware and boot the Linux player archive in Ubuntu 24.04 CI
+under `Xvfb` and Mesa `llvmpipe`. Full real-GPU walkthroughs, heard audio and physical input are
+accepted unverified residuals on both OSes, never passes. Missing or unsuccessful required evidence
+blocks certification. A successful agent report, headless schedule or machine-only candidate run
+cannot replace artifact-bound acceptance or authorize publication. See the contract for staged crate
+publication, partial-release handling, durable records, freshness and recovery.
 
 ## Acceptance Rule
 

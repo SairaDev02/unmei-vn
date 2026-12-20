@@ -114,13 +114,15 @@ In play, the controls are:
 | Tab | Skip lines you have already read |
 | Hold Ctrl | Skip every line, read or not |
 | A | Auto mode on or off |
+| L or scroll up | Open the Backlog |
 | F11 | Fullscreen |
-| Esc | Menu overlay: Save, Load, Timeline, Gallery, Settings |
+| Esc | Menu overlay: Save, Load, Backlog, Timeline, Gallery, Settings |
 
 These keys are the player control contract, fixed by
 [`docs/runtime-hardening.md` § Player comfort](docs/runtime-hardening.md#player-comfort),
-[§ Text skip](docs/runtime-hardening.md#text-skip) and
-[§ Menu overlay](docs/runtime-hardening.md#menu-overlay).
+[§ Text skip](docs/runtime-hardening.md#text-skip),
+[§ Menu overlay](docs/runtime-hardening.md#menu-overlay) and
+[`docs/title-and-menu.md` § Backlog](docs/title-and-menu.md#backlog).
 
 ## Write by hand
 

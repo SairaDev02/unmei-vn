@@ -82,16 +82,18 @@ GPU, install NVIDIA's driver instead.
 | Tab | Skip lines you have already read |
 | Hold Ctrl | Skip every line, read or not |
 | A | Auto mode on or off |
+| L or scroll up | Open the Backlog |
 | F11 | Fullscreen |
-| Esc | Menu overlay: Save, Load, Timeline, Gallery, Settings |
+| Esc | Menu overlay: Save, Load, Backlog, Timeline, Gallery, Settings |
 
 The keys in this table are fixed by
 [`docs/runtime-hardening.md` § Player comfort](https://github.com/SairaDev02/unmei-vn/blob/v@@VERSION@@/docs/runtime-hardening.md#player-comfort),
-[`docs/runtime-hardening.md` § Text skip](https://github.com/SairaDev02/unmei-vn/blob/v@@VERSION@@/docs/runtime-hardening.md#text-skip) and
-[`docs/runtime-hardening.md` § Menu overlay](https://github.com/SairaDev02/unmei-vn/blob/v@@VERSION@@/docs/runtime-hardening.md#menu-overlay).
+[`docs/runtime-hardening.md` § Text skip](https://github.com/SairaDev02/unmei-vn/blob/v@@VERSION@@/docs/runtime-hardening.md#text-skip),
+[`docs/runtime-hardening.md` § Menu overlay](https://github.com/SairaDev02/unmei-vn/blob/v@@VERSION@@/docs/runtime-hardening.md#menu-overlay) and
+[`docs/title-and-menu.md` § Backlog](https://github.com/SairaDev02/unmei-vn/blob/v@@VERSION@@/docs/title-and-menu.md#backlog).
 
 The menu overlay works with the mouse or the keyboard. It opens on the contents page: its left column
-lists Save, Load, Timeline, Gallery and Settings, with Resume reading and Exit to title at the foot.
+lists Save, Load, Backlog, Timeline, Gallery and Settings, with Resume reading and Exit to title at the foot.
 These keys work in the overlay:
 
 - `↑` and `↓` move focus; `←` and `→` adjust a slider, and in the Gallery and the Timeline they step
