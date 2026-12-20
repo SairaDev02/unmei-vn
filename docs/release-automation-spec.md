@@ -103,6 +103,8 @@ Facts 1–4 are confirmed in the build with a local `release-plz update` run tha
 
 Results from #336 (release-plz 0.5.0, 2026-12-17): fact 1 holds with no `custom_minor_increment_regex` (`feat!:` gave 0.2.0 to 0.3.0); fact 2 holds; fact 3 no longer applies, because git-cliff writes the changelog (§5); fact 4 holds.
 
+Results from the 0.3.0 and 0.3.1 releases (2026-12-20): fact 5 holds, because the App created the annotated tags `v0.3.0` and `v0.3.1` under the tag ruleset. Fact 6 stays open: no release period so far had only commits outside `engine/` and `cli/`. A further finding: release-plz reads the released version from crates.io, so a version that was tagged but never published blocks the bot. It treats that version as still unreleased and opens no release pull request. 0.3.1 was cut by hand for this reason ([release runbook § Failure paths](release-runbook.md#failure-paths)).
+
 ## 8. Changes to existing pages
 
 - **[Release runbook](release-runbook.md) § Later versions:** step 1 becomes "merge the release pull request"; § 2 (tagging) and the version bump move to the bot. § Failure paths: the tag ruleset blocks moving a tag, so a candidate that fails before publication is fixed on `main` and released as the next patch.

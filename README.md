@@ -58,7 +58,7 @@ the folder you start it in.
 
 ## Beta limits
 
-**0.2.0 is a beta.** Three limits apply:
+**Unmei is in beta while its version is 0.x.** Three limits apply:
 
 - Formats can change in any 0.x release
   ([`docs/release-certification.md` § Compatibility during 0.x](docs/release-certification.md#compatibility-during-0x-decided-2026-11-10)).

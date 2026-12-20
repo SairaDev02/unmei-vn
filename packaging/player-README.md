@@ -178,6 +178,19 @@ To move to a newer release:
 3. Keep the old folder until the new release works. If the newer release changes the save format,
    the older release cannot read the save slots that the newer release wrote.
 
+## Checking a pack without a window
+
+`unmei-play` also runs without opening a window, for authors and for automated tests:
+
+- `unmei-play <pack> --check` reports every problem it finds in the pack and exits.
+- `unmei-play <pack> --preview <folder>` draws the pack's surfaces as PNG files.
+- `unmei-play <pack> --take` runs the pack's play-test cases, and `--explore` walks every choice.
+  This is Keiko, the agent test harness.
+
+`unmei-play --help` lists every mode. The Guide's
+[Test your pack with Keiko](https://github.com/SairaDev02/unmei-vn/blob/v@@VERSION@@/docs/guide/test-your-pack.md)
+shows how to write a case.
+
 ## Reporting a problem
 
 A bug report is public. Do not attach anything from `%APPDATA%\unmei\`, `~/.config/unmei/` or
