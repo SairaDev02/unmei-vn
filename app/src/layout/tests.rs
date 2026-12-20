@@ -3,6 +3,8 @@
 
 use std::path::{Path, PathBuf};
 
+use super::snapshot::Named;
+
 fn demo_pack() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../examples/demo-pack")
@@ -59,6 +61,117 @@ const LEGACY_SAVE: &str = "(
     wait: None,
     staging: (background: None, sprites: {}, bgm: None),
 )";
+
+/// The Text speed row keeps its label clear of its track in both Settings
+/// doors under every built-in copy table: the label column holds its width and
+/// the label wraps inside it, so a longer translation reaches no column after
+/// its own (issue #370).
+#[test]
+fn the_text_speed_label_clears_the_track_in_every_built_in_copy_table() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("demo-pack");
+    copy_dir(&demo_pack(), &root);
+    copy_dir(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("reference-plugin"),
+        &root.join("ui"),
+    );
+    for (tag, name) in [("ja", "日本語"), ("zh-Hans", "简体中文"), ("es", "Español")] {
+        let lang = root.join("lang").join(tag);
+        std::fs::create_dir_all(&lang).unwrap();
+        std::fs::write(
+            lang.join("lang.ron"),
+            format!("(format_version: 1, name: \"{name}\")\n"),
+        )
+        .unwrap();
+    }
+    let loaded = unmei_engine::load_pack(&root).expect("the demo pack loads");
+    let catalog = std::sync::Arc::new(crate::language::LanguageCatalog {
+        source: loaded.pack.manifest.language.clone(),
+        languages: loaded.lang.languages().cloned().unwrap_or_default(),
+        plugin_copy: loaded
+            .plugin
+            .plugin()
+            .map(|plugin| plugin.manifest.copy.clone())
+            .unwrap_or_default(),
+    });
+    for tag in [None, Some("ja"), Some("zh-Hans"), Some("es")] {
+        let builtin = tag.unwrap_or("en-US");
+        let wanted = unmei_engine::copy::builtin_text(builtin, "settings.control.text-speed")
+            .expect("the copy table names the Text speed label");
+        let fixtures: Vec<_> = crate::states::slate(
+            &loaded.pack,
+            &crate::states::Plan {
+                language: tag.map(str::to_string),
+                catalog: Some(catalog.clone()),
+                ..Default::default()
+            },
+        )
+        .into_iter()
+        .filter(|fixture| {
+            matches!(
+                fixture.name.as_str(),
+                "title-settings" | "contents-settings"
+            )
+        })
+        .collect();
+        assert_eq!(
+            fixtures.len(),
+            2,
+            "{builtin}: both Settings doors are planned"
+        );
+        let (_, surfaces) = super::states::judge_states(&root, &loaded.pack, fixtures);
+        let doors: Vec<&super::snapshot::LaidOut> = surfaces
+            .iter()
+            .filter(|surface| surface.surface == "settings")
+            .collect();
+        assert_eq!(
+            doors.len(),
+            2,
+            "{builtin}: both Settings doors are laid out"
+        );
+        for door in doors {
+            let control = door
+                .named
+                .iter()
+                .find(|(id, _, kind)| id == "settings.text-speed" && *kind == Named::Control)
+                .map(|(_, at, _)| *at)
+                .unwrap_or_else(|| panic!("{builtin}: the Text speed control is drawn"));
+            let row = door.nodes[control]
+                .parent
+                .expect("the control sits in its row");
+            let mut columns: Vec<usize> = door
+                .nodes
+                .iter()
+                .enumerate()
+                .filter(|(_, node)| node.parent == Some(row))
+                .map(|(at, _)| at)
+                .collect();
+            columns.sort_unstable();
+            assert!(columns.len() >= 3, "{builtin}: the row holds its columns");
+            let track = &door.nodes[columns[columns.len() - 2]];
+            let (_, label) = door
+                .nodes
+                .iter()
+                .enumerate()
+                .find(|(_, node)| node.text.as_ref().is_some_and(|text| text.words == wanted))
+                .unwrap_or_else(|| panic!("{builtin}: the row draws `{wanted}`"));
+            let overlap = label.rect.intersect(track.rect);
+            assert!(
+                overlap.width() <= 0.0 || overlap.height() <= 0.0,
+                "{builtin}: the label {:?} runs under the track {:?}",
+                label.rect,
+                track.rect
+            );
+            assert!(
+                door.nodes[row].rect.contains(label.rect.min)
+                    && door.nodes[row].rect.contains(label.rect.max),
+                "{builtin}: the label {:?} leaves its row {:?}",
+                label.rect,
+                door.nodes[row].rect
+            );
+        }
+    }
+}
 
 /// Every tree the player draws is judged, and passes: §12's whole slate laid out
 /// with the reference `ui/` lent to a demo pack, and with a one-time legacy save
