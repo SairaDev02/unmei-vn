@@ -223,6 +223,8 @@ The rendered `monitor_smoke` walk is deliberately not part of `boot.yml`: it sta
 
 **Manual residual.** That boot renders on the software rasterizer. The human Monitor rendered walk over every surface (real GPU, screenshots) remains the manual rendered gate. When a change touches UI, layout or rendering and you want evidence the CI job cannot produce, run the affected example locally (`cargo run -p unmei-app --example monitor_smoke`) and record the command and its observed result in the report.
 
+**Platform verification boundary.** [`docs/release-certification.md` § Platform support](release-certification.md#platform-support) owns what each release verifies per platform. Ubuntu 24.04 CI tests the authoring CLI and headless modes, and boots desktop play only under `Xvfb` and Mesa `llvmpipe`. Releases boot the Windows player archive on real desktop hardware and run Keiko on both OSes. `unmei-play` is not tested on macOS.
+
 ## Release certification (planned)
 
 The human-confirmed [pre-beta release-certification contract](release-certification.md)

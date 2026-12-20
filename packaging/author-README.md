@@ -13,7 +13,10 @@ You do not need Rust or Cargo.
 
 ## Before you start
 
-- A Windows x64 or Linux x64 machine. For macOS, see [Other ways to install](#other-ways-to-install).
+- A Windows x64 or Linux x64 machine. Automated checks test the authoring CLI (`unmei`) on Windows
+  x64 and Linux x64. Desktop play on Linux is unverified on desktop hardware
+  ([`docs/release-certification.md` § Platform support](https://github.com/SairaDev02/unmei-vn/blob/v@@VERSION@@/docs/release-certification.md#platform-support)).
+  For macOS, see [Other ways to install](#other-ways-to-install).
 - For a command that calls the model only: an API key for your endpoint ([step 4 of Set up](#set-up)) and a
   model ID from its provider.
 
@@ -149,8 +152,11 @@ If an AI coding agent edits your pack, point it at `demo-pack/AGENT-GUIDE.md`.
 
 ## Other ways to install
 
-If you have a Rust toolchain, `cargo install --locked unmei` installs the CLI on any platform Cargo
-supports. macOS has no archive, so this is its only route. There is no installer.
+If you have a Rust toolchain, `cargo install --locked unmei` installs the authoring CLI on any
+platform Cargo supports. macOS has no archive, so this is its only route, and `unmei-play` is not
+tested on macOS
+([`docs/release-certification.md` § Platform support](https://github.com/SairaDev02/unmei-vn/blob/v@@VERSION@@/docs/release-certification.md#platform-support)).
+No installer is offered.
 
 ## Reporting a problem
 

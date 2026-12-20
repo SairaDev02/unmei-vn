@@ -136,6 +136,7 @@ In the Presented in column, each name is a file path in a code span, not a link.
 | [`title-and-menu.md`](title-and-menu.md) | the title's states, layout and type system, the Gallery and the Timeline | `docs/guide/play-the-demo.md`, `packaging/player-README.md` |
 | [`decisions-scale.md`](decisions-scale.md) | why batching and prefetch wait, the flip trigger, the rejected cache | — |
 | [`release-certification.md`](release-certification.md) | candidate identity, the release set and its blocking evidence, artifact custody, staged publication | — |
+| [`release-certification.md` § Platform support](release-certification.md#platform-support) | Windows x64, Linux x64 (authoring CLI and headless modes vs. desktop play), macOS, what is not offered and Linux desktop bug triage | `README.md`, `packaging/player-README.md`, `packaging/author-README.md`, `docs/guide/play-the-demo.md`, `docs/guide/troubleshooting.md`, `docs/guide/install-the-cli.md`, `docs/guide/test-your-pack.md`, `CONTRIBUTING.md`, `docs/testing.md` |
 | [`slice-save-audio.md`](slice-save-audio.md) | the slice's persisted payload, exact-resume semantics, the audio posture | — |
 | [`testing.md`](testing.md) | the test-selection policy: what each crate tests, replacing an external dependency, the validation gates and the shipped-path evidence | — |
 | [`test-time-spec.md`](test-time-spec.md) | test time: the targets, the measurement protocol, the nextest runner and its `quick` profile, the dependency profile, the harness changes and agent test selection | — |

@@ -157,6 +157,17 @@ Keiko's takes replace every human walk in this contract. Slice 1 is built, and t
 
 During 0.x, Unmei makes no format-stability promise. The pack format, the save format, the settings file and the authoring config (`unmei.author.ron`) can change in any 0.x release. Two refusals hold in every release: a build refuses a save slot whose format version is newer than it supports ([`runtime-hardening.md` § Save slots, 3. Version policy](runtime-hardening.md#3-version-policy)), and the pack loader refuses a pack that declares a field it does not know ([`content-format.md` § 6 Manifest and state](content-format.md#6-manifest-and-state)). A reader follows the docs of the release they use.
 
+## Platform support
+
+This section owns Unmei's platform verification boundary, what each platform ships and how Linux desktop bug reports are triaged (decided 2026-12-20). Across reader-facing docs, **desktop play** means windowed `unmei-play`, **headless modes** means `--check`, `--preview`, `--export-ui` and Keiko (`--take`, `--step`, `--observe`, `--explore`), and **the authoring CLI** means `unmei`.
+
+- **Windows x64:** Each release publishes a player archive (`unmei-play`) and a CLI archive (`unmei`). At release, the maintainer boots the extracted player archive on real desktop hardware (normal release and `--dev`), and Keiko covers functional behavior on the extracted archive. Full real-GPU walkthroughs, heard audio and physical input remain accepted unverified residuals ([Keiko replaces the human walks](#keiko-replaces-the-human-walks-decided-2026-11-17)).
+- **Linux x64:** Each release publishes a player archive and a CLI archive built for glibc 2.39 or newer (Ubuntu 24.04). Ubuntu 24.04 CI tests the authoring CLI and headless modes. Desktop play on Linux is **unverified on desktop hardware**. Releases boot `unmei-play` only in Ubuntu 24.04 CI under a virtual display (`Xvfb`) and software Vulkan (Mesa `llvmpipe`), never on real Linux graphics, display, audio or input hardware.
+- **Cargo install:** `cargo install --locked unmei` installs the authoring CLI on any platform Cargo supports.
+- **macOS:** No player archive and no CLI archive are offered. On macOS, install the authoring CLI with `cargo install --locked unmei`. `unmei-play` is not tested on macOS.
+- **Not offered:** An installer, signed Windows executables or macOS archives.
+- **Linux desktop bug reports:** The maintainer welcomes bug reports for desktop play on Linux. Include your GPU, Vulkan driver, X11 or Wayland session type and `<pack-dir>.log`. The maintainer investigates from logs and upstream Bevy or `wgpu` findings where possible, with no guarantee of local reproduction or a hardware-specific fix. Pull requests follow the existing contribution rules and invited-collaborator process in [`CONTRIBUTING.md` § Contribution paths](../CONTRIBUTING.md#contribution-paths) with no separate exception.
+
 ## Release set and blocking evidence (Q4, Q6–Q7, Q10)
 
 One release-level record covers **four x64 archives** (Windows player, Windows CLI, Linux player, Linux CLI) and **two crates.io packages** (`unmei-engine`, then `unmei`). macOS is outside 0.1.0. These are the already-planned release products, not implemented distributions or an expansion of feature scope.

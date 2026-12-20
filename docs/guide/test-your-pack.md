@@ -29,7 +29,10 @@ the commands and every rule on this page; when the two disagree, the spec is rig
 Where a command on this page shows `unmei-play`, type `.\unmei-play` in PowerShell or `./unmei-play`
 in `sh`, in the folder that holds the executable. A Keiko mode opens no window, and it reads and
 writes none of your saves, settings, read log, session log or API key: every take runs on a throwaway
-copy of the pack ([`docs/keiko-spec.md` § 4.2](../keiko-spec.md#42-the-sandbox-k17)).
+copy of the pack ([`docs/keiko-spec.md` § 4.2](../keiko-spec.md#42-the-sandbox-k17)). Automated
+Windows and Linux checks test Keiko and the other headless modes. Desktop play on Linux is
+unverified on desktop hardware
+([`docs/release-certification.md` § Platform support](../release-certification.md#platform-support)).
 
 ## 1. Write a case
 

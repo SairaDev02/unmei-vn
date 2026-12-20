@@ -30,6 +30,9 @@ for your release, with the one-line install command that supplies what a minimal
 system is missing:
 [`packaging/player-README.md` § Linux requirements](../../packaging/player-README.md#linux-requirements).
 
+Desktop play on Linux is unverified on desktop hardware and tested only with a software renderer
+([`docs/release-certification.md` § Platform support](../release-certification.md#platform-support)).
+
 ## Windows — the player will not start
 
 The Windows executables are not code-signed, so Windows treats them as untrusted. Two screens can
@@ -120,7 +123,12 @@ Report bugs at https://github.com/SairaDev02/unmei-vn/issues. Attach or quote:
 
 - the session log from beside your pack folder ([Where the log is](#where-the-log-is));
 - which archive you downloaded, and what `unmei-play --version` prints;
-- what you were doing when it went wrong, and what you expected instead.
+- what you were doing when it went wrong, and what you expected instead;
+- for desktop play on Linux, your GPU, Vulkan driver and X11 or Wayland session type.
+
+We welcome bug reports for desktop play on Linux. Hardware-specific Linux reports carry no guarantee
+of local reproduction or a fix
+([`docs/release-certification.md` § Platform support](../release-certification.md#platform-support)).
 
 Paste the version exactly as printed, because it says which version wrote the log. In PowerShell:
 

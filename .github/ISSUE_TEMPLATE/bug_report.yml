@@ -39,7 +39,7 @@ body:
     id: environment
     attributes:
       label: Environment
-      description: OS and runtime version — whatever else is relevant.
+      description: OS and runtime version. For desktop play on Linux, include your GPU, Vulkan driver and X11 or Wayland session type.
     validations:
       required: true
   - type: textarea

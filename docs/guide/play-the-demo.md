@@ -14,7 +14,10 @@ extract it, launch it, then save, load and quit. There is no installer. One arch
 
 ## Before you start
 
-- A Windows x64 or Linux x64 machine. There is no macOS player archive.
+- A Windows x64 or Linux x64 machine. No macOS player archive is offered, and `unmei-play` is not
+  tested on macOS. Releases boot the Windows player archive on real desktop hardware. Desktop play
+  on Linux is unverified on desktop hardware and tested only with a software renderer
+  ([`docs/release-certification.md` § Platform support](../release-certification.md#platform-support)).
 - A folder that your own account can write to.
 - On Linux, a working Vulkan driver and a few system libraries. The archive `README` lists them for
   your release, with a one-line install command:

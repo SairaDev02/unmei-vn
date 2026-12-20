@@ -4,7 +4,6 @@
 [![CI](https://shieldcn.dev/github/SairaDev02/unmei-vn/ci.svg)](https://github.com/SairaDev02/unmei-vn/actions)
 [![License](https://shieldcn.dev/github/SairaDev02/unmei-vn/license.svg)](LICENSE)
 [![Rust 1.98](https://shieldcn.dev/badge/rust-1.98-orange.svg?logo=rust)](rust-toolchain.toml)
-[![Platforms: Windows and Linux](https://shieldcn.dev/badge/platform-Windows_%7C_Linux-blue.svg)](https://github.com/SairaDev02/unmei-vn/releases)
 
 Unmei is a Rust visual-novel engine. In Unmei, the response of a non-player character (NPC) can
 be decided at play time.
@@ -70,11 +69,19 @@ the folder you start it in.
 
 ## Platforms
 
-- **Windows x64 and Linux x64:** each release publishes a player archive and a CLI archive for
-  each of them on [releases](https://github.com/SairaDev02/unmei-vn/releases).
-- **macOS:** there is no macOS archive.
-  [Write by hand](#write-by-hand) covers the CLI on macOS.
-- **Not offered:** an installer or signed Windows executables.
+[`docs/release-certification.md` § Platform support](docs/release-certification.md#platform-support)
+owns the platform verification boundary and what each platform ships:
+
+- **Windows x64:** each release publishes a player archive and a CLI archive on
+  [releases](https://github.com/SairaDev02/unmei-vn/releases). Releases boot the player archive on
+  real desktop hardware and run automated functional checks.
+- **Linux x64:** each release publishes a player archive and a CLI archive on
+  [releases](https://github.com/SairaDev02/unmei-vn/releases). Automated Linux checks test the
+  authoring CLI and headless modes. Desktop play on Linux is unverified on desktop hardware and
+  tested only with a software renderer.
+- **macOS:** no archives are offered. [Write by hand](#write-by-hand) covers installing the
+  authoring CLI with Cargo. `unmei-play` is not tested on macOS.
+- **Not offered:** an installer, signed Windows executables or macOS archives.
 
 ## Play
 
