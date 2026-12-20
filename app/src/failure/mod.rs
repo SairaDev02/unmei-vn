@@ -28,6 +28,7 @@
 mod audio_setup;
 mod error_screen;
 mod funnel;
+mod icu;
 mod notice;
 mod plugin;
 mod rows;
@@ -45,6 +46,8 @@ pub use audio_setup::report_audio_setup_failure;
 pub use audio_setup::{AudioSetupFailure, KIRA_SETUP_MESSAGE, KIRA_SETUP_TARGET};
 pub use error_screen::{default_pack_hint, error_screen_input, StartupFailure, MAX_SCREEN_LINES};
 pub use funnel::{report, DefensiveHold, Failure, FailureOutlets, Failures};
+pub(crate) use icu::DropIcuSegmentationWarning;
+pub use icu::{app_fmt_layer, ICU_SEGMENTATION_MESSAGE, ICU_SEGMENTATION_TARGET};
 pub use notice::{tick_notice, Notice, NOTICE_SECONDS};
 pub(crate) use plugin::report_plugin_failure;
 pub use plugin::PluginFailure;

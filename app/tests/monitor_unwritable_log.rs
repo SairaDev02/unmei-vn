@@ -17,7 +17,8 @@ use bevy::input::InputPlugin;
 use bevy::log::LogPlugin;
 use bevy::prelude::*;
 use unmei_app::failure::{
-    app_log_layer, session_log_path_for, AudioSetupFailure, LogOpenError, Notice, SessionLog,
+    app_fmt_layer, app_log_layer, session_log_path_for, AudioSetupFailure, LogOpenError, Notice,
+    SessionLog,
 };
 use unmei_app::monitor::MonitorHistory;
 use unmei_app::{Runtime, RuntimeConfig, RuntimeCorePlugin};
@@ -63,6 +64,7 @@ fn a_real_failed_open_keeps_capture_and_kira_independent_without_a_notice() {
     .add_plugins(InputPlugin)
     .add_plugins(LogPlugin {
         custom_layer: app_log_layer,
+        fmt_layer: app_fmt_layer,
         ..Default::default()
     })
     .add_plugins(RuntimeCorePlugin);

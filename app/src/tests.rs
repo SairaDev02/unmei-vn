@@ -89,6 +89,7 @@ mod stage_layering;
 mod stage_loops;
 mod stage_tracks;
 mod support;
+mod thai_wrap;
 mod timeline;
 mod timeline_tree;
 mod title;

@@ -17,7 +17,7 @@ use bevy::log::tracing;
 use bevy::log::LogPlugin;
 use bevy::prelude::*;
 use unmei_app::failure::{
-    app_log_layer, AudioSetupFailure, Notice, KIRA_SETUP_MESSAGE, KIRA_SETUP_TARGET,
+    app_fmt_layer, app_log_layer, AudioSetupFailure, Notice, KIRA_SETUP_MESSAGE, KIRA_SETUP_TARGET,
 };
 use unmei_app::monitor::MonitorHistory;
 use unmei_app::{RuntimeConfig, RuntimeCorePlugin};
@@ -52,6 +52,7 @@ fn the_kira_upstream_warning_reaches_the_funnel_once_through_the_real_layer() {
         .add_plugins(InputPlugin)
         .add_plugins(LogPlugin {
             custom_layer: app_log_layer,
+            fmt_layer: app_fmt_layer,
             ..Default::default()
         })
         .add_plugins(RuntimeCorePlugin);
