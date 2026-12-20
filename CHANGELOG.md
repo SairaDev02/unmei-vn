@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.1 - 2026-12-20
+
+### Fixes
+
+- **release:** Tab past the Backlog section in the Linux walk's quit (#380) ([#381](https://github.com/SairaDev02/unmei-vn/pull/381))
+
 ## 0.3.0 - 2026-12-20
 
 ### Features
@@ -167,6 +173,7 @@
 - Drop the 94 banner rule lines the sweep kept (#136) ([#137](https://github.com/SairaDev02/unmei-vn/pull/137))
 - Gate comments by digest and give the gate a logic suite (#133) ([#135](https://github.com/SairaDev02/unmei-vn/pull/135))
 - Cut narration comments and gate new ones behind a baseline ([#134](https://github.com/SairaDev02/unmei-vn/pull/134))
+
 ## 0.2.0 - 2026-11-16
 
 ### Features
