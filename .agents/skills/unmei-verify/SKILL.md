@@ -5,7 +5,7 @@ description: Choose and run the smallest meaningful verification for an Unmei ch
 
 # Verify an Unmei change
 
-[`docs/testing.md`](../../../docs/testing.md) is the authority for what to test, how to write it and the CI gate. This skill only routes you to the smallest existing check that can prove the change. It adds no policy, no test suite and no CI step.
+[`docs/testing.md`](../../../docs/testing.md) is the authority for what to test, how to write it and the CI gate, and [`docs/agents/harness.md`](../../../docs/agents/harness.md) lists all four sensor tiers. This skill pairs with `saira-verify` and routes you to the smallest existing Unmei check that can prove the change. It adds no policy, no test suite and no CI step.
 
 ## 1. Name the behavior and the plausible regression
 
@@ -56,6 +56,7 @@ cargo clippy --locked --workspace --all-targets -- -D warnings
 cargo nextest run --workspace --locked
 python3 scripts/check-invariants.py
 python3 scripts/no-new-comments.py
+ael check  # fail-closed when touching .ael/-governed files (engine/)
 ```
 
 [`docs/testing.md` § Validation](../../../docs/testing.md#validation) and [CONTRIBUTING.md § Local repository invariant checks](../../../CONTRIBUTING.md#local-repository-invariant-checks) own the gate's full wording, including the nextest profile, the invariant self-test and the rule groups. [`.github/workflows/check.yml`](../../../.github/workflows/check.yml) runs it on every push.

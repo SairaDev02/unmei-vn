@@ -41,6 +41,7 @@ coverage/
 
 # Caches
 .cache/
+.codegraph/
 __pycache__/
 .eslintcache
 *.tsbuildinfo

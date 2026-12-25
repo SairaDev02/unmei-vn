@@ -24,8 +24,8 @@ A changed error with a narrower cause is progress. Rerunning an unchanged comman
 ## Recovery procedure
 
 1. **Reproduce:** record the smallest failing command, the diagnostics, the environment, the expected behavior and the actual behavior.
-2. **Locate:** search the source for the failing symbol, message or task, then read the code the search finds. Name any limit of a search you could not confirm.
-3. **Check Unmei contracts:** read `GLOSSARY.md`, the relevant ADRs in `docs/adr/` and the spec for the feature. Treat settled decisions as constraints, not as hypotheses to reverse silently.
+2. **Locate:** inspect callers and blast radius with `codegraph explore`, `codegraph callers <symbol>`, or `codegraph impact <symbol>` when `.codegraph/` is indexed (fall back to `rg`/code search otherwise), then read the code the search finds. Name any limit of a search you could not confirm.
+3. **Check Unmei contracts:** run `ael contract <file>` for `.ael/`-governed files (`engine/src/**`), and read `GLOSSARY.md`, the relevant ADRs in `docs/adr/` and the spec for the feature. Treat settled decisions as constraints, not as hypotheses to reverse silently.
 4. **Check versions and features:** read `rust-toolchain.toml`, `Cargo.lock`, the package manifests and the relevant Cargo features. Separate a local defect from a mismatch with a third-party API.
 5. **Consult the authority:** use [documentation.md](documentation.md) to find version-matched official docs. Inspect the cached upstream crate source and release notes when needed. If an external contract may have drifted, check its current upstream documentation instead of assuming an old finding still holds.
 6. **Revise the hypothesis:** name the assumption the evidence disproved, cite the evidence and choose the smallest correcting change. If the evidence is inconclusive, design an experiment that tells the causes apart instead of editing by intuition.
@@ -70,6 +70,7 @@ Before you report completion, run the workspace checks that apply:
 cargo fmt --check
 cargo clippy --locked --workspace --all-targets -- -D warnings
 cargo nextest run --workspace --locked
+ael check  # required when touching .ael/-governed files (engine/)
 ```
 
 For a scheduling failure, read `app/tests/shipping_schedule.rs`. For a boot or rendering regression, read [`docs/testing.md` § Shipped Path](../testing.md#shipped-path). Live external API tests depend on credentials and stay ignored by default.
