@@ -165,7 +165,7 @@ The `actionlint` job also runs the comment budget gate, `python3 scripts/no-new-
 suite, `python3 scripts/test-comments.py`
 ([`docs/agents/comments.md` § Budget gate](agents/comments.md#budget-gate)).
 
-For files governed by the local AEL pilot in [`.ael/`](../.ael/kcl.mod) (currently `engine/src/**`), run `ael check` locally alongside the repository invariants (`docs/agents/harness.md` owns the fail-closed check rule).
+The standalone [`ael` workflow](../.github/workflows/ael.yml) runs the pinned AEL compliance gate (`ael --no-daemon check --allow-spec-edit --strict`, plus `ael diff --fail-on-breaking` against the base revision when `.ael/kcl.mod` exists there) over files governed by [`.ael/`](../.ael/kcl.mod) (currently `engine/src/**`). Run `ael check` locally alongside the repository invariants (`docs/agents/harness.md` owns the fail-closed check rule).
 
 The `boot` workflow (below) additionally exercises the shipped path; it runs on
 demand, not on every push.
