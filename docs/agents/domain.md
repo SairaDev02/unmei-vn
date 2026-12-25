@@ -12,6 +12,7 @@ This page says how to use the repository's domain documentation while you explor
 ## Before exploring, read these
 
 - [`GLOSSARY.md`](../../GLOSSARY.md) at the repository root.
+- Run `ael contract <file>` for files governed by [`.ael/`](../../.ael/kcl.mod) (currently `engine/src/**`) to inspect owned boundaries, obligations, bound tests, and decisions before editing.
 - The records in [`docs/adr/`](../adr/) that touch the area you are about to work in.
 
 The repository has one context, so it has one glossary.
@@ -20,6 +21,7 @@ The repository has one context, so it has one glossary.
 
 ```
 /
+├── .ael/       typed KCL architecture contracts and pinned verifiers (engine/ pilot)
 ├── GLOSSARY.md
 ├── docs/adr/   numbered architecture decision records
 ├── engine/     the unmei-engine crate: parser, pack loader, decision layer, headless runner
@@ -37,8 +39,10 @@ If the concept you need is not in the glossary, either you are inventing languag
 
 When your change adds a term to the model, add it to `GLOSSARY.md` in the same change.
 
-## Flag ADR conflicts
+## Flag ADR and AEL conflicts
 
-If your output contradicts an existing ADR, say so explicitly instead of silently overriding it:
+Where `.ael/` governs a component, `.ael/` is the machine-checked source of truth for its active boundaries, invariants, and new architectural decisions (`ael.Decision`). Do not duplicate newly authored `.ael/` decisions in prose `docs/adr/` files; keep existing historical ADRs intact unless a maintainer explicitly retires them.
+
+If your output contradicts an existing ADR or `.ael/` contract, say so explicitly instead of silently overriding it:
 
 > _Contradicts ADR 0008 (player-first failure posture), but worth reopening because…_

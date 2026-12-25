@@ -18,9 +18,11 @@ Testing, comment, domain and recovery rules live on their own pages. This page d
 | A round of questions the person answers | a structured question tool | Ask the same questions in conversation, with your recommendation for each. |
 | A task list for multi-step work | the runtime's task tracker | Keep the same items and status changes in your replies. |
 | Delegating an independent part of the work | a subagent tool | Do the work yourself. Say which you did. |
+| Codebase topology, callers, and blast-radius lookup | CodeGraph (`codegraph` CLI or `codegraph_explore` MCP) | Fall back gracefully to standard code search (`rg`/grep) in CI and unindexed worktrees. Skip competing knowledge-graph skills (`understand*`) while CodeGraph is active. |
+| Checking `.ael/` architectural contracts and pins | `ael` CLI (`ael contract <file>`, `ael check`) | **No fallback (fail-closed):** when `.ael/kcl.mod` governs the edited files and `ael` is missing, report `BLOCKED` instead of skipping the check. |
 | Evidence that the player renders or responds correctly | the player itself | [`docs/testing.md` § Shipped Path](../testing.md#shipped-path) owns this evidence. |
 
-A missing tool never relaxes a validation or safety requirement. Missing rendered, interaction or external-API evidence stays a named blocker. The `gh` CLI has no supported substitute: without it, report the blocker instead of improvising another route.
+A missing tool never relaxes a validation or safety requirement. Missing rendered, interaction or external-API evidence stays a named blocker. The `gh` CLI and `ael` (on `.ael/`-governed files) have no supported substitute: without them, report the blocker instead of improvising another route.
 
 Unmei ships a native Bevy player, so a browser driver proves nothing about it.
 

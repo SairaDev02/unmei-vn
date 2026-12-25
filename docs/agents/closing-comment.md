@@ -32,7 +32,7 @@ Write it after the work is committed. When a pull request closes the issue, post
 
    *Done when* the number of lines equals the number of criteria, with no paraphrase and no omission.
 
-5. **Record the validation.** List the exact commands and the result you observed, including new test counts.
+5. **Record the validation.** List the exact commands and the result you observed, including new test counts, `oracle-sha` (when Medium or High risk `saira-verify` froze an oracle commit), and `ael check` when `.ael/`-governed files changed.
 
    *Done when* every command can be copied and run, and its result is the one you saw.
 
@@ -63,6 +63,8 @@ Implemented in `<sha>` on `<branch>`.
 - `cargo nextest run --workspace --locked`: …
 - `cargo clippy --locked --workspace --all-targets -- -D warnings`: clean.
 - `cargo fmt --all -- --check`: clean.
+- `ael check`: clean (when touching `.ael/`-governed files; otherwise omit).
+- `oracle-sha`: `<sha>` verified immutable (Medium/High risk only; `N/A (non-code change)` for docs/workflows).
 
 ## Deferrals and residuals
 

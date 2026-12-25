@@ -117,7 +117,9 @@ Use deterministic fakes and loopback HTTP servers for provider responses, timeou
 - Update assertions when requirements legitimately change; never weaken them solely to make tests pass.
 - Remove redundant tests only when their distinct regression protection is demonstrably covered elsewhere.
 - For important behavior, prefer independently expected regression cases and focused, bounded fault injection when safe. Mutation testing is not part of this policy: no campaign tooling is maintained, so demonstrate sensitivity with those cases rather than with a mutation score.
-- Use a property test (`proptest`, a dev-dependency) only for a guarantee that must hold across a large input space whose risky combinations hand-picked cases cannot list, such as the CLI credential mask under any split of its output into writes. It adds to example tests and does not replace them: exact expected outputs stay in examples. Fix its seed and persist no regressions file, so the gate stays deterministic, and turn a failure it finds into a named example test.
+- Use a property test (`proptest`, a dev-dependency) for guarantees that must hold across a large input space whose risky combinations hand-picked cases cannot list, such as the CLI credential mask under any split of its output into writes. It adds to example tests and does not replace them: exact expected outputs stay in examples. Fix its seed and persist no regressions file, so the gate stays deterministic, and turn a failure it finds into a named example test.
+- Where code shape warrants deeper probing on Medium or High risk work, apply the matching technique from [`docs/agents/harness.md`](agents/harness.md#2-hand-off-sensors-run-before-review--pr-ready--closure): state-machine/model-based `proptest` command sequences for stateful lifecycles, metamorphic properties where no single exact oracle exists, or seeded deterministic simulation testing (DST) for async timeout, retry, or recovery schedules, always pinning failing seeds as named regression cases.
+- For High-risk core state machines and protocols (~5% to 15% of the codebase, such as save durability, decision lifecycle, or transition ownership), selective formal verification via TLA+ (`tlc`) is supported locally alongside example and property tests.
 
 ## Validation
 
@@ -162,6 +164,8 @@ instead of being rewritten.
 The `actionlint` job also runs the comment budget gate, `python3 scripts/no-new-comments.py`, and its logic
 suite, `python3 scripts/test-comments.py`
 ([`docs/agents/comments.md` § Budget gate](agents/comments.md#budget-gate)).
+
+For files governed by the local AEL pilot in [`.ael/`](../.ael/kcl.mod) (currently `engine/src/**`), run `ael check` locally alongside the repository invariants (`docs/agents/harness.md` owns the fail-closed check rule).
 
 The `boot` workflow (below) additionally exercises the shipped path; it runs on
 demand, not on every push.
