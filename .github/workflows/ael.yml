@@ -1,0 +1,61 @@
+name: ael
+
+on:
+  push:
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      sha:
+        description: Commit SHA to check; empty checks out the triggering commit
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ inputs.sha || github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ael:
+    name: ael
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      AEL_VERSION: 0.3.0
+      AEL_SHA256: 77fb50379f891f3ae3923cd16dbd9d64b5da8dfcbc3b19fc58583ac9240c4b4c
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.sha || github.sha }}
+          fetch-depth: 0
+
+      - name: Install AEL
+        run: |
+          set -euo pipefail
+
+          ael_archive="ael-x86_64-unknown-linux-gnu.tar.gz"
+          curl -fsSLo "$RUNNER_TEMP/$ael_archive" \
+            "https://github.com/0xff-ai/ael/releases/download/v${AEL_VERSION}/$ael_archive"
+          echo "${AEL_SHA256}  $RUNNER_TEMP/$ael_archive" | sha256sum --check --strict
+          tar -xzf "$RUNNER_TEMP/$ael_archive" -C "$RUNNER_TEMP"
+          rm "$RUNNER_TEMP/$ael_archive"
+          "$RUNNER_TEMP/ael" --version
+
+      - name: Check AEL architecture contracts
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          set -euo pipefail
+
+          "$RUNNER_TEMP/ael" --no-daemon check --allow-spec-edit --strict
+          if [ -n "${BASE}" ] && \
+             [ "${BASE}" != "0000000000000000000000000000000000000000" ] && \
+             git cat-file -e "${BASE}:.ael/kcl.mod" 2>/dev/null; then
+            "$RUNNER_TEMP/ael" --no-daemon diff --base "${BASE}" --fail-on-breaking HEAD
+          fi

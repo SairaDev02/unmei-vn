@@ -82,6 +82,7 @@ Top-level entry index for Unmei's pre-action Guides, post-action Sensors, worktr
 
 - **Workflows:**
   - [`.github/workflows/check.yml`](../../.github/workflows/check.yml): `actionlint` (`actionlint` + `ruff` + `shellcheck` + Python gate logic suites + docs + invariants + comment budget + source size) and `check` (`fmt`, `clippy`, `cargo nextest run --workspace --locked`)
+  - [`.github/workflows/ael.yml`](../../.github/workflows/ael.yml): pinned `ael` v0.3.0 (`ael --no-daemon check --allow-spec-edit --strict` plus `ael diff --fail-on-breaking` against base when `.ael/kcl.mod` exists there)
   - [`.github/workflows/pr-title.yml`](../../.github/workflows/pr-title.yml): Conventional Commit PR title check
   - [`.github/workflows/deny.yml`](../../.github/workflows/deny.yml): `cargo-deny` license, advisory, and ban checks
   - [`.github/workflows/drawn-menu-walk.yml`](../../.github/workflows/drawn-menu-walk.yml): 90-minute drawn focus walk across Settings, Gallery, and Timeline
@@ -114,7 +115,7 @@ Authoritative worktree and build rules live in [tooling.md](tooling.md) and [bra
 
 ## Known Gaps (Backlog for `saira-retro`)
 
-- `.ael/` currently covers the `engine/` pilot (`app/**`, `cli/**`, `packaging/**`, `scripts/**` ignored in `.ael/kcl.mod`), and `ael check` is not yet wired into [`.github/workflows/check.yml`](../../.github/workflows/check.yml).
+- `.ael/` currently covers the `engine/` pilot (`app/**`, `cli/**`, `packaging/**`, `scripts/**` ignored in `.ael/kcl.mod`).
 - CodeGraph CLI is active (`codegraph`), while optional `codegraph_explore` MCP registration in editor settings is not yet configured.
 - Grandfathered source-size exceptions in [`scripts/source-size-exceptions.json`](../../scripts/source-size-exceptions.json): `app/src/credentials.rs` (29,583 B / 53,974 B ceiling) and `.comment-baseline.json` (45,103 B / 47,000 B ceiling).
 - TLA+ (`tlc`) runtime is installed, with no `.tla` formal models committed yet, and no seeded DST harness implemented yet beyond `proptest` and Keiko headless replay.
