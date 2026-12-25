@@ -115,7 +115,6 @@ Authoritative worktree and build rules live in [tooling.md](tooling.md) and [bra
 
 ## Known Gaps (Backlog for `saira-retro`)
 
-- `.ael/` currently covers the `engine/` pilot (`app/**`, `cli/**`, `packaging/**`, `scripts/**` ignored in `.ael/kcl.mod`).
-- CodeGraph CLI is active (`codegraph`), while optional `codegraph_explore` MCP registration in editor settings is not yet configured.
-- Grandfathered source-size exceptions in [`scripts/source-size-exceptions.json`](../../scripts/source-size-exceptions.json): `app/src/credentials.rs` (29,583 B / 53,974 B ceiling) and `.comment-baseline.json` (45,103 B / 47,000 B ceiling).
-- TLA+ (`tlc`) runtime is installed, with no `.tla` formal models committed yet, and no seeded DST harness implemented yet beyond `proptest` and Keiko headless replay.
+- `.ael/` currently covers the `engine/` pilot (`app/**`, `cli/**`, `packaging/**`, `scripts/**` ignored in `.ael/kcl.mod`; expansion deferred until dedicated work is initiated).
+- Grandfathered source-size exception in [`scripts/source-size-exceptions.json`](../../scripts/source-size-exceptions.json): `.comment-baseline.json` (45,103 B / 47,000 B ceiling; accepted policy exception per issue #133).
+- TLA+ (`tlc`) runtime is installed and kept on demand (no `.tla` formal models or seeded DST harness committed yet beyond `proptest` and Keiko headless replay).
