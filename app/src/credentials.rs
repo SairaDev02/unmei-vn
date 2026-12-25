@@ -35,15 +35,25 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use bevy::clipboard::Clipboard;
-use bevy::prelude::*;
-use bevy::text::TextEdit;
-use unmei_engine::copy;
+use bevy::prelude::{Res, ResMut};
 use unmei_engine::decision::client::API_KEY_ENV;
 pub use unmei_engine::decision::is_openrouter_key;
 use unmei_engine::DecisionResolver;
 
 use crate::failure::{Failure, FailureOutlets, FailureRow, Failures};
+
+mod clipboard;
+mod row;
+
+pub use clipboard::{
+    clipboard_read, clipboard_write, substitute_paste_edits, trim_ascii_whitespace, ClipboardPort,
+    CopyPathLabel, KeyField, COPIED_LABEL_SECONDS,
+};
+pub use row::{
+    fingerprint, path_line, path_line_in, shape_ok, CredentialsState, KeyRow, StartupCredentials,
+    ENV_NOTE, FINGERPRINT_ENDS, FINGERPRINT_SUFFIX, KEY_PLACEHOLDER, MIN_KEY_LENGTH,
+    NANOGPT_KEY_PREFIX,
+};
 
 /// The environment override for the key. A non-empty value wins over the stored
 /// file (ADR 0010); the `unmei` CLI keeps the env-only contract for 0.1.0.
@@ -51,116 +61,6 @@ pub const ENV_KEY: &str = API_KEY_ENV;
 
 /// The file's name is the helper's, never a caller's.
 const CREDENTIALS_FILE: &str = "credentials";
-
-/// The env note the key row shows while `NANOGPT_API_KEY` is set
-/// (`docs/title-and-menu.md` § Decisions settings §4.1).
-pub const ENV_NOTE: &str = copy::text("settings.key.env-note");
-
-/// The shortest value the local shape check accepts; the ping, not this check,
-/// decides whether a key works.
-pub const MIN_KEY_LENGTH: usize = 16;
-
-/// How many trailing characters a NanoGPT key's fingerprint shows.
-pub const FINGERPRINT_SUFFIX: usize = 4;
-/// How many characters any other key's fingerprint shows at each end.
-pub const FINGERPRINT_ENDS: usize = 2;
-
-/// The placeholder the empty Not-set field shows
-/// (`docs/title-and-menu.md` § Decisions settings §4.1).
-pub const KEY_PLACEHOLDER: &str = copy::text("settings.key.placeholder");
-
-/// How long `Copy path` reads `Copied` after an activation.
-pub const COPIED_LABEL_SECONDS: f32 = 1.5;
-
-/// Marks the built-in `EditableText` field the Decisions key row owns. There is
-/// at most one, and only the Settings view builds it.
-#[derive(Component)]
-pub struct KeyField;
-
-/// The key row's `Copy path` label countdown. `remaining > 0.0` renders
-/// `Copied`; the presentation ticks it back to zero.
-#[derive(Resource, Debug, Default)]
-pub struct CopyPathLabel {
-    pub remaining: f32,
-}
-
-/// The clipboard backend the key row uses. Production installs [`System`] so
-/// `Copy path` and paste reach the real OS clipboard through the existing
-/// `bevy_clipboard::Clipboard` resource; every test world keeps the default
-/// [`Memory`] buffer, so no test ever reads or writes the developer's OS
-/// clipboard.
-///
-/// [`System`]: ClipboardPort::System
-/// [`Memory`]: ClipboardPort::Memory
-#[derive(Resource, Debug, PartialEq, Eq)]
-pub enum ClipboardPort {
-    /// An in-process buffer. The default, so a world that never opts in cannot
-    /// reach the OS clipboard.
-    Memory(Option<String>),
-    /// The real system clipboard, through the `Clipboard` resource.
-    System,
-}
-
-impl Default for ClipboardPort {
-    fn default() -> Self {
-        ClipboardPort::Memory(None)
-    }
-}
-
-/// Read text through the port: the memory buffer in tests, `fetch_text` on the
-/// OS clipboard in production.
-pub fn clipboard_read(port: &ClipboardPort, clipboard: Option<&mut Clipboard>) -> Option<String> {
-    match port {
-        ClipboardPort::Memory(buffer) => buffer.clone(),
-        ClipboardPort::System => clipboard
-            .and_then(|clipboard| clipboard.fetch_text().poll_result())
-            .and_then(Result::ok),
-    }
-}
-
-/// Write text through the port: the memory buffer in tests, `set_text` on the
-/// OS clipboard in production. A failed write is silent — `Copy path` is a
-/// convenience, and no key value is ever involved.
-pub fn clipboard_write(port: &mut ClipboardPort, clipboard: Option<&mut Clipboard>, text: &str) {
-    match port {
-        ClipboardPort::Memory(buffer) => *buffer = Some(text.to_string()),
-        ClipboardPort::System => {
-            if let Some(clipboard) = clipboard {
-                let _ = clipboard.set_text(text);
-            }
-        }
-    }
-}
-
-/// Surrounding **ASCII** whitespace, and only that — a trailing newline a key
-/// paste carries is removed before the widget's all-or-nothing filter sees it
-/// (`docs/title-and-menu.md` § Decisions settings §4.2).
-pub fn trim_ascii_whitespace(text: &str) -> &str {
-    text.trim_matches(|character: char| character.is_ascii_whitespace())
-}
-
-/// Replace every queued [`TextEdit::Paste`] with an `Insert` of the clipboard
-/// text trimmed of surrounding ASCII whitespace. The widget's filter would drop
-/// a whole paste for one rejected newline; trimming first means a `…\n` paste
-/// survives. An empty result inserts nothing.
-pub fn substitute_paste_edits(edits: &mut Vec<TextEdit>, clipboard: Option<&str>) {
-    if !edits.iter().any(|edit| matches!(edit, TextEdit::Paste)) {
-        return;
-    }
-    let trimmed = clipboard.map(trim_ascii_whitespace).unwrap_or("");
-    let mut replaced = Vec::with_capacity(edits.len());
-    for edit in edits.drain(..) {
-        match edit {
-            TextEdit::Paste => {
-                if !trimmed.is_empty() {
-                    replaced.push(TextEdit::Insert(trimmed.to_string().into()));
-                }
-            }
-            other => replaced.push(other),
-        }
-    }
-    *edits = replaced;
-}
 
 /// The credential file inside an explicit config directory. The file name is
 /// added here, so no caller ever spells it.
@@ -240,188 +140,6 @@ pub fn default_config_dir() -> Option<PathBuf> {
 
 fn non_empty(value: Option<OsString>) -> Option<OsString> {
     value.filter(|value| !value.is_empty())
-}
-
-/// The local, free shape check: after trimming, a key must be non-empty,
-/// at least [`MIN_KEY_LENGTH`] characters, and every character ASCII graphic —
-/// so no space, newline, control character or non-ASCII byte can hide in it.
-/// This rejects obvious non-secrets without a network round-trip; it never
-/// claims a key works.
-pub fn shape_ok(key: &str) -> bool {
-    key.len() >= MIN_KEY_LENGTH && key.bytes().all(|byte| byte.is_ascii_graphic())
-}
-
-/// The prefix a NanoGPT key (`sk-nano-<uuid>`) shows in full: the provider's
-/// fixed marker, never any of the random part.
-pub const NANOGPT_KEY_PREFIX: &str = "sk-nano-";
-
-/// The only rendering of a key anywhere: `sk-nano-`, `…` and the last 4 for a
-/// NanoGPT key, else the first ≤2 characters, `…` and the last 2. The slices
-/// are disjoint, so a short value is truncated rather than repeated and
-/// nothing beyond those bounds is ever produced.
-pub fn fingerprint(key: &str) -> String {
-    let characters: Vec<char> = key.chars().collect();
-    let (prefix_len, suffix_max) = if key.starts_with(NANOGPT_KEY_PREFIX) {
-        (NANOGPT_KEY_PREFIX.len(), FINGERPRINT_SUFFIX)
-    } else {
-        (characters.len().min(FINGERPRINT_ENDS), FINGERPRINT_ENDS)
-    };
-    let suffix_len = (characters.len() - prefix_len).min(suffix_max);
-    let prefix: String = characters[..prefix_len].iter().collect();
-    let suffix: String = characters[characters.len() - suffix_len..].iter().collect();
-    format!("{prefix}\u{2026}{suffix}")
-}
-
-/// What the key row shows. This is the whole surface: a fingerprint at most,
-/// never the key. `Invalid` covers a stored value that fails the shape check and
-/// a commit that fails it; `Rejected` is the live ping verdict for a stored key
-/// NanoGPT refused (`docs/title-and-menu.md` § Decisions settings §4.1).
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub enum KeyRow {
-    /// No file, a whitespace-only one, or an unreadable one.
-    #[default]
-    NotSet,
-    /// A shape-valid stored value.
-    Set { fingerprint: String },
-    /// A shape-valid key whose ping could not reach NanoGPT, so it is shown
-    /// `not checked`; the verdict is live, not persisted.
-    SetUnchecked { fingerprint: String },
-    /// A shape-valid key whose ping is in flight (`Checking…`); the field is
-    /// disabled until the verdict lands.
-    Checking,
-    /// Stored content that fails the shape check; the bytes stay on disk.
-    Invalid,
-    /// A stored, shape-valid key that NanoGPT rejected (`401`/`403`); the
-    /// bytes stay on disk and the resolver is left alone.
-    Rejected { fingerprint: String },
-    /// A stored or typed key in OpenRouter's `sk-or-` format. Never sent: no
-    /// resolver is built, the bytes stay on disk, and the row carries no
-    /// fingerprint (not even part of the key is shown).
-    OpenRouterKey,
-    /// A non-empty `NANOGPT_API_KEY`, which wins over the stored value.
-    FromEnvironment { fingerprint: String },
-    /// `NANOGPT_API_KEY` holds an OpenRouter-format key: it wins over the
-    /// stored value, is never sent and is read-only like any env state.
-    FromEnvironmentOpenRouter,
-}
-
-impl KeyRow {
-    /// Whether the environment variable wins over the stored file, so the row is
-    /// read-only and `Clear key` is disabled (`docs/title-and-menu.md`
-    /// § Decisions settings §4.1).
-    pub fn is_from_environment(&self) -> bool {
-        matches!(
-            self,
-            KeyRow::FromEnvironment { .. } | KeyRow::FromEnvironmentOpenRouter
-        )
-    }
-
-    /// Whether a ping is in flight, so the field must not enter edit mode
-    /// (`docs/title-and-menu.md` § Decisions settings §4.1).
-    pub fn is_checking(&self) -> bool {
-        matches!(self, KeyRow::Checking)
-    }
-
-    /// The fingerprint a Set-like row carries, if any. Used to keep a live
-    /// verdict across a Settings re-open when the stored value has not changed.
-    pub fn fingerprint(&self) -> Option<&str> {
-        match self {
-            KeyRow::Set { fingerprint }
-            | KeyRow::SetUnchecked { fingerprint }
-            | KeyRow::Rejected { fingerprint }
-            | KeyRow::FromEnvironment { fingerprint } => Some(fingerprint),
-            KeyRow::NotSet
-            | KeyRow::Checking
-            | KeyRow::Invalid
-            | KeyRow::OpenRouterKey
-            | KeyRow::FromEnvironmentOpenRouter => None,
-        }
-    }
-
-    /// The state line `docs/title-and-menu.md` § Decisions settings §4.1 fixes.
-    pub fn state_line(&self) -> String {
-        self.state_line_in(&|id| copy::text(id).to_string())
-    }
-
-    pub fn state_line_in(&self, copy: &dyn Fn(&str) -> String) -> String {
-        match self {
-            KeyRow::NotSet => copy("settings.key.not-set"),
-            KeyRow::Set { fingerprint } => {
-                render_fingerprint_in(copy, "settings.key.set", fingerprint)
-            }
-            KeyRow::SetUnchecked { fingerprint } => {
-                render_fingerprint_in(copy, "settings.key.set-unchecked", fingerprint)
-            }
-            KeyRow::Checking => copy("settings.key.checking"),
-            KeyRow::Invalid => copy("settings.key.invalid-shape"),
-            KeyRow::Rejected { .. } => copy("settings.key.invalid-rejected"),
-            KeyRow::OpenRouterKey => copy("settings.key.invalid-openrouter"),
-            KeyRow::FromEnvironmentOpenRouter => copy("settings.key.from-environment-openrouter"),
-            KeyRow::FromEnvironment { fingerprint } => {
-                render_fingerprint_in(copy, "settings.key.from-environment", fingerprint)
-            }
-        }
-    }
-
-    /// The row's full text: the state line, plus the env note on a second line
-    /// while the variable wins (`docs/title-and-menu.md` § Decisions settings
-    /// §4.1).
-    pub fn row_text(&self) -> String {
-        self.row_text_in(&|id| copy::text(id).to_string())
-    }
-
-    pub fn row_text_in(&self, copy: &dyn Fn(&str) -> String) -> String {
-        match self {
-            KeyRow::FromEnvironment { .. } | KeyRow::FromEnvironmentOpenRouter => {
-                format!(
-                    "{}\n{}",
-                    self.state_line_in(copy),
-                    copy("settings.key.env-note")
-                )
-            }
-            _ => self.state_line_in(copy),
-        }
-    }
-}
-
-/// The read credential state the presentation renders. It never holds the raw
-/// key: `path` and `row` are everything a row or a path line needs.
-#[derive(Resource, Debug, Clone, Default, PartialEq, Eq)]
-pub struct CredentialsState {
-    /// The config directory the path was derived from, kept so a later write or
-    /// re-read needs no second derivation.
-    pub config_dir: Option<PathBuf>,
-    /// `config_dir/credentials`, or `None` when the directory could not be
-    /// derived.
-    pub path: Option<PathBuf>,
-    pub row: KeyRow,
-}
-
-/// The `Stored in <path>` line, or `Stored in —` when no directory could be
-/// derived.
-pub fn path_line(path: Option<&Path>) -> String {
-    path_line_in(path, &|id| copy::text(id).to_string())
-}
-
-pub fn path_line_in(path: Option<&Path>, copy: &dyn Fn(&str) -> String) -> String {
-    let text = copy("settings.key.path");
-    match path {
-        Some(path) => copy::fill(&text, &[("path", &path.display().to_string())]),
-        None => copy::fill(&text, &[("path", "\u{2014}")]),
-    }
-}
-
-fn render_fingerprint_in(copy: &dyn Fn(&str) -> String, id: &str, fingerprint: &str) -> String {
-    copy::fill(&copy(id), &[("fingerprint", fingerprint)])
-}
-
-/// The launch read, preloaded by `main` before the app exists so the warning can
-/// be emitted by a startup system (after `LogPlugin` installs) rather than
-/// before the sinks exist.
-#[derive(Resource, Debug, Clone)]
-pub struct StartupCredentials {
-    pub state: CredentialsState,
-    pub warning: Option<String>,
 }
 
 /// Read the credential file and apply the environment precedence. Never writes.
