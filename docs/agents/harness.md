@@ -16,7 +16,7 @@ Top-level entry index for Unmei's pre-action Guides, post-action Sensors, worktr
 - **Canonical instructions:** [`AGENTS.md`](../../AGENTS.md) ([`CLAUDE.md`](../../CLAUDE.md) points to `@AGENTS.md`). Contribution rules live in [`CONTRIBUTING.md`](../../CONTRIBUTING.md).
 - **Domain & decisions:**
   - Glossary (shared domain terms only): [`GLOSSARY.md`](../../GLOSSARY.md) via [domain.md](domain.md)
-  - Decisions & boundaries: [`.ael/`](../../.ael/engine.k) (`engine/` pilot), [`docs/adr/`](../adr/INDEX.md), and [`docs/architecture.md`](../architecture.md) (`engine/`, `cli/`, `app/` crate contracts)
+  - Decisions & boundaries: [`.ael/`](../../.ael/kcl.mod) (`engine/`, `cli/`, and `app/` contracts), [`docs/adr/`](../adr/INDEX.md), and [`docs/architecture.md`](../architecture.md) (`engine/`, `cli/`, `app/` crate contracts)
 - **Operating guides:**
   - Dependency docs: [documentation.md](documentation.md) (resolve exact versions and features from `Cargo.lock` and crate `Cargo.toml` before `docs.rs`)
   - Comment policy & budget: [comments.md](comments.md)
@@ -27,9 +27,9 @@ Top-level entry index for Unmei's pre-action Guides, post-action Sensors, worktr
   - Status: `enabled` (`codegraph` v1.6.7; local `.codegraph/` index gitignored via [`.gitignore`](../../.gitignore))
   - Usage: Prefer `codegraph_explore` MCP (when registered) or CLI (`codegraph explore`, `codegraph callers <symbol>`, `codegraph callees <symbol>`, `codegraph impact <symbol>`, `codegraph affected`, `codegraph query "<search>"`, `codegraph status`, `codegraph sync`). Fall back gracefully to standard code search (`rg`/grep) in CI and unindexed worktrees. Skip competing knowledge-graph skills (`understand`, `understand-chat`, `understand-dashboard`) while CodeGraph is active.
 - **AEL (architectural contract Guide):**
-  - Status: `enabled (.ael/kcl.mod)` (`ael` v0.3.0; schema and CLI layer only, omitting bundled AEL skills so they do not compete with `saira-*`; pilot currently scopes `engine/src/**`)
+  - Status: `enabled (.ael/kcl.mod)` (`ael` v0.3.0; schema and CLI layer only, omitting bundled AEL skills so they do not compete with `saira-*`; contracts cover `engine/src/**`, `cli/src/**`, and `app/src/**`; `packaging/**` and `scripts/**` stay ignored)
   - Usage: Run `ael contract <file>` before editing governed files, `ael map` / `ael inspect <id>` / `ael history <id>` to inspect contracts and decisions, `ael doc` for offline KCL schema reference, and `ael scan` when expanding coverage to new crates.
-  - Caveats: Prefer `impl.file` and `impl.symbol` bindings (avoid inline `// @ael-label` comments unless [`scripts/no-new-comments.py`](../../scripts/no-new-comments.py) exempts them). Keep [`scripts/check-invariants.py`](../../scripts/check-invariants.py) (`--rules engine`) active alongside `ael check` because Tree-sitter does not verify transitive `Cargo.toml` feature graphs.
+  - Caveats: Prefer `impl.file` and concrete non-macro `impl.symbol` bindings (avoid inline `// @ael-label` comments unless [`scripts/no-new-comments.py`](../../scripts/no-new-comments.py) exempts them); component `owns` globs carry the rest of the public symbol coverage. Keep [`scripts/check-invariants.py`](../../scripts/check-invariants.py) (`--rules engine`) active alongside `ael check` because Tree-sitter does not verify transitive `Cargo.toml` feature graphs.
 
 ## Sensors (Post-Action Verification)
 
@@ -49,7 +49,7 @@ Top-level entry index for Unmei's pre-action Guides, post-action Sensors, worktr
 - **Pre-commit generators / ratchets:**
   - Local Git hook enabled via `git config core.hooksPath .githooks`
   - Docs structure & index: `python3 scripts/docs.py generate`, `python3 scripts/docs.py check` (or `--staged`), `python3 scripts/check-docs.py structure`
-  - Comment budget gate (ADR 0016): `python3 scripts/no-new-comments.py` against `.comment-baseline.json`
+  - Comment budget gate (ADR 0016): `python3 scripts/no-new-comments.py` against the sharded `.comment-baseline/` baseline
   - Repository invariants: `python3 scripts/check-invariants.py` (`engine`, `eol`, `licenses`, `paths`) and `python3 scripts/check-invariants.py --self-test`
   - Environment doctor: `python3 scripts/doctor.py`
 - **Quick tests:**
@@ -63,7 +63,7 @@ Top-level entry index for Unmei's pre-action Guides, post-action Sensors, worktr
   - *Standard PBT:* `proptest` (`1.12.0` dev-dependency in `engine` and `cli`) with fixed deterministic seeds and no persisted regressions file ([`docs/testing.md` § Test Design and Maintenance](../testing.md#test-design-and-maintenance)) for parsers, codecs, and masks.
   - *State-Machine / Model-Based PBT:* `proptest` random command sequences checked against a simple reference model for stateful lifecycles (`ScriptRunner`, save slots, settings, read log).
   - *Metamorphic Testing:* Input-perturbation relations where no exact oracle exists (scoring, filtering, layout invariance).
-  - *Seeded DST:* Deterministic clock, seeded RNG, and fault schedules for async Decisions timeouts, retries, and persistence recovery; always pin failing seeds as named regression cases.
+  - *Seeded DST:* Deterministic clock, seeded RNG, and fault schedules for async Decisions timeouts, retries, and persistence recovery; always pin failing seeds as named regression cases. Committed suites: [`engine/tests/dst_save_and_decision.rs`](../../engine/tests/dst_save_and_decision.rs) and [`app/tests/dst_session_decisions.rs`](../../app/tests/dst_session_decisions.rs) (details in [`docs/testing.md` § Test Design and Maintenance](../testing.md#test-design-and-maintenance)).
 - **Schedule / E2E / software-rasterizer gates:**
   - Production schedule ambiguity gate: `cargo test --locked -p unmei-app --test shipping_schedule`
   - Headless player E2E & check gates: `app/tests/keiko_gate.rs`, `app/tests/keiko_fixtures.rs`, `app/tests/check_gate.rs` (included in full nextest run)
@@ -74,9 +74,10 @@ Top-level entry index for Unmei's pre-action Guides, post-action Sensors, worktr
   - Policy: `sensitivity-self-test` (mutation testing is explicitly excluded per [`docs/testing.md` § Test Design and Maintenance](../testing.md#test-design-and-maintenance); sensitivity is proven via fault injection, strict schedule-ambiguity checks, and `--self-test` suites)
   - Command: `python3 scripts/check-invariants.py --self-test`, `python3 scripts/doctor.py --self-test`, `python3 scripts/test-staged-token-limit.py`, `python3 scripts/test-audit-source-size.py`, `python3 scripts/test-comments.py`, `python3 scripts/test-check-docs.py`
 - **Layer 4 (Selective formal verification, High-risk core only):**
-  - Tooling: TLA+ (`tlc` shim invoking `tla2tools.jar` v1.8.0 on local Java 25 JRE; native on Windows without WSL2)
+  - Tooling: TLA+ (`tlc` shim invoking `tla2tools.jar` v1.8.0 on local Java 25 JRE; native on Windows without WSL2). Kept as a local Hand-Off sensor; there is no CI workflow for it.
   - Scope: High-risk core state machines and protocols (~5% to 15% of repo: save-slot durability/recovery, decision lifecycle, menu/live-session ownership transitions), paired with black-box holdout scenarios in `saira-close-spec`.
-  - Command: `tlc <spec>.tla` (or `java -XX:+UseParallelGC -cp "%USERPROFILE%\.local\bin\tla2tools.jar" tlc2.TLC <spec>.tla`)
+  - Committed bounded models: [`formal/SaveSlotRecovery.tla`](../../formal/SaveSlotRecovery.tla), [`formal/DecisionLifecycle.tla`](../../formal/DecisionLifecycle.tla), and [`formal/SessionTransitionOwnership.tla`](../../formal/SessionTransitionOwnership.tla), each with a `.cfg` invariant list.
+  - Command: from `formal/`, run `tlc SaveSlotRecovery.tla`, `tlc DecisionLifecycle.tla`, and `tlc SessionTransitionOwnership.tla` (path and `states/` notes in [`docs/testing.md` § Test Design and Maintenance](../testing.md#test-design-and-maintenance)).
 
 ### 3. CI-Only Sensors
 
@@ -115,6 +116,4 @@ Authoritative worktree and build rules live in [tooling.md](tooling.md) and [bra
 
 ## Known Gaps (Backlog for `saira-retro`)
 
-- `.ael/` currently covers the `engine/` pilot (`app/**`, `cli/**`, `packaging/**`, `scripts/**` ignored in `.ael/kcl.mod`; expansion deferred until dedicated work is initiated).
-- Grandfathered source-size exception in [`scripts/source-size-exceptions.json`](../../scripts/source-size-exceptions.json): `.comment-baseline.json` (45,103 B / 47,000 B ceiling; accepted policy exception per issue #133).
-- TLA+ (`tlc`) runtime is installed and kept on demand (no `.tla` formal models or seeded DST harness committed yet beyond `proptest` and Keiko headless replay).
+None open. The harness backlog closed: `.ael/` covers `engine/`, `cli/`, and `app/`; `.comment-baseline/` is sharded with no source-size exception; `formal/` holds the Layer 4 models and the seeded DST suites are committed. Add future retro items here.

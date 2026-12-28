@@ -9,4 +9,4 @@ packs = { path = ".gen/packs" }
 
 [ael]
 # Repository-relative globs excluded from source indexing.
-ignore = ["app/**", "cli/**", "packaging/**", "scripts/**"]
+ignore = ["packaging/**", "scripts/**"]

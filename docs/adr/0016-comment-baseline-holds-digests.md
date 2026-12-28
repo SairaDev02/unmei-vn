@@ -17,6 +17,8 @@ The comment gate, [`scripts/no-new-comments.py`](../../scripts/no-new-comments.p
 
 **Amended 2026-11-23 (#151).** A trailing YAML comment whose whole body is a version tag, such as `# v2.9.3`, is out of scope. Dependabot reads that tag and rewrites it when it bumps the SHA on a pinned `uses:` line, so the comment is tool-maintained in the way a directive is. Counting it made every Dependabot pull request fail the required `fmt, clippy, test` job until a person ran `--reword`, and a push to Dependabot's branch stops Dependabot from rebasing that pull request. The exemption covers YAML files only, and only a comment that trails other text and holds nothing but the tag: an own-line `# v2.9.3`, a tag with any other text and a tag in another file type all still count.
 
+**Amended 2026-12-28.** The baseline now lives in `.comment-baseline/*.json` rather than `.comment-baseline.json`. A pure `shard_for(path)` function routes each tracked path to one deterministic shard (`app-src.json`, `app-tests.json`, `engine.json`, `cli.json`, `scripts.json`, `github.json`, `other.json`), splitting `app/` production from `app/` tests so every shard stays well below the 20,000-byte size budget. Reading merges all shards and fails loudly if one path appears in two; writing emits only non-empty shards and removes a shard whose last entry drops out during `--tighten`. The digest, tighten, reword and admit semantics are unchanged. `.comment-baseline.json` is retired and [`scripts/source-size-exceptions.json`](../../scripts/source-size-exceptions.json) records no exceptions.
+
 ## Considered options
 
 - **Keep counts and rely on review for swaps.** Rejected: a swap changes nothing in the baseline, so review has nothing to notice.
@@ -26,5 +28,5 @@ The comment gate, [`scripts/no-new-comments.py`](../../scripts/no-new-comments.p
 ## Consequences
 
 - **Rewording a comment now takes a deliberate step.** A `SHORTEN` under [comments.md](../agents/comments.md) needs `--tighten --reword PATH`. That step is the point of this design.
-- **The baseline is about 47 KB**, above the 20,000-byte size budget for authored files. It has a recorded exception in [`scripts/source-size-exceptions.json`](../../scripts/source-size-exceptions.json). That entry's ceiling must be raised whenever a file admitted with `--admit` makes the baseline grow past it.
+- **The baseline is sharded under `.comment-baseline/`**, so every shard stays well below the 20,000-byte size budget for authored files and [`scripts/source-size-exceptions.json`](../../scripts/source-size-exceptions.json) records no exceptions. `--tighten` rewrites only non-empty shards and removes a shard once its last entry drops out.
 - **A collision of 8-hex digests within one file would hide a swap.** With a few dozen comments per file, the chance is negligible.
