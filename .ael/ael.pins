@@ -7,10 +7,67 @@
         }
       }
     },
+    "invariant.cli_categorical_diagnostics_credential_mask": {
+      "verifier_files": {
+        "cli/src/mask/tests.rs": {
+          "content_hash": "a7ae93ff8cda69911e9bb8f2bcaea8b487c593d69e143279110ebb94c140b5eb"
+        },
+        "cli/tests/cli_test.rs": {
+          "content_hash": "5ae5a2e8d2d54352d5160d004383b7c0a376c61927c6b5029dc7204006fcea4f"
+        }
+      }
+    },
+    "invariant.cli_nanogpt_single_provider": {
+      "verifier_files": {
+        "cli/tests/provider_test.rs": {
+          "content_hash": "5a9a7ef62cd2bec442a8e6ab5637554e2aee8c6648943491ba1637809126ad74"
+        }
+      }
+    },
+    "invariant.cli_ron_pack_json_boundary": {
+      "verifier_files": {
+        "cli/tests/gen_test.rs": {
+          "content_hash": "7040248cfba1312002a1fe9fba3dd2beb31e84d49c2db4fc5391b702941f7060"
+        },
+        "cli/tests/splice_test.rs": {
+          "content_hash": "7fdd5cbcc00db615b0e052d70df9f0f322e1814b8bc0bbea194e74068562e86b"
+        }
+      }
+    },
+    "invariant.confined_authoring_target": {
+      "verifier_files": {
+        "cli/tests/runner_test.rs": {
+          "content_hash": "922937fcef944bfb905ae65263632bded1c6d49edc031e45c7b54f2ba6ddfbe5"
+        },
+        "cli/tests/splice_test.rs": {
+          "content_hash": "7fdd5cbcc00db615b0e052d70df9f0f322e1814b8bc0bbea194e74068562e86b"
+        }
+      }
+    },
+    "invariant.credentials_never_in_pack": {
+      "verifier_files": {
+        "app/src/tests/key_row.rs": {
+          "content_hash": "0c029162a2d620c01355d420c66b003a31d36e56176ba5e5cd2212c59240575f"
+        },
+        "app/tests/credential_safety.rs": {
+          "content_hash": "de8eb4bb5648b4332c86b9fbe53bf979b99d619fcdf3e371621c8a6079ff48a5"
+        }
+      }
+    },
     "invariant.decision_fallback_posture": {
       "verifier_files": {
         "engine/tests/decision_matrix.rs": {
           "content_hash": "da32ada205418d1bb51615e28b0ea53d49b35f9df3e2c5db0243aba54a1c26bb"
+        }
+      }
+    },
+    "invariant.keiko_reset_completeness": {
+      "verifier_files": {
+        "app/src/keiko/take/session/reset/tests.rs": {
+          "content_hash": "943846f8c222d4ffaec34ff76df1d2bf96b55ecc56420639fd36b1aacd38cf6f"
+        },
+        "app/tests/keiko_gate.rs": {
+          "content_hash": "4684e3b913249442e3b8c4d6d6b11b230b02b26685ab325d4aab09a9cf30cd9f"
         }
       }
     },
@@ -24,6 +81,19 @@
         }
       }
     },
+    "invariant.presentation_surface_owners": {
+      "verifier_files": {
+        "app/src/tests/gallery_tree.rs": {
+          "content_hash": "d35cb33ea7c167f0969f3c9a725d2471487a8669b2ae9b09efd08d938d7c88ef"
+        },
+        "app/src/tests/overlay.rs": {
+          "content_hash": "32e26b738ae4d453e980099025468539626a559e37f30b192327cccda2554734"
+        },
+        "app/src/tests/title.rs": {
+          "content_hash": "44e6fb6877e0600c0528a96905b2bdfa73df9b27aea5e25898136379dadee4dc"
+        }
+      }
+    },
     "invariant.save_version_floor": {
       "verifier_files": {
         "engine/src/save/tests/resume.rs": {
@@ -31,6 +101,59 @@
         },
         "engine/src/save/tests/slots.rs": {
           "content_hash": "044ab5fa11948418cfc18bf3a3aaca1ee2c4e8d3c35858e58709bdb9550372e4"
+        }
+      }
+    },
+    "invariant.session_transition_ownership": {
+      "verifier_files": {
+        "app/src/tests/decisions.rs": {
+          "content_hash": "0d93482ae21f9c40e687ede3091766d70196bd94a79e917ed20f7539819f3859"
+        },
+        "app/src/tests/save_slots.rs": {
+          "content_hash": "1949a0948aa22a8288f45e0c611b34025cc1e361fd0ab123d76993c0ea2269f1"
+        }
+      }
+    },
+    "invariant.shipping_composition_shared_owner": {
+      "verifier_files": {
+        "app/tests/shipping_schedule.rs": {
+          "content_hash": "fd43db8a8c3df726ab81b52e3c3d07bdabc30ca97b36e18f3d9b3e564cee922f"
+        }
+      }
+    },
+    "invariant.single_decision_apply_path": {
+      "verifier_files": {
+        "app/tests/live_decision.rs": {
+          "content_hash": "12195e542512cc54a49581daac6292f6c277c8da5a0958666a46d0e5b2bc4837"
+        },
+        "app/tests/real_fallback.rs": {
+          "content_hash": "8cac7f179686e35984df1755f432b0401405b54b431df26edcd795df0a2c1837"
+        }
+      }
+    },
+    "invariant.staged_validation_atomic_write": {
+      "verifier_files": {
+        "cli/tests/cli_test.rs": {
+          "content_hash": "5ae5a2e8d2d54352d5160d004383b7c0a376c61927c6b5029dc7204006fcea4f"
+        },
+        "cli/tests/splice_test.rs": {
+          "content_hash": "7fdd5cbcc00db615b0e052d70df9f0f322e1814b8bc0bbea194e74068562e86b"
+        }
+      }
+    },
+    "component.unmei_cli": {
+      "signatures": {
+        "cli::src::draft::runs": {
+          "file": "cli/src/draft.rs",
+          "signature_hash": "df4e5714fef8f8e387d94bdc83583ee208528e5d88f0305f7e7a1bd22c30fcd1"
+        },
+        "cli::src::splice::apply_candidate": {
+          "file": "cli/src/splice.rs",
+          "signature_hash": "a107227a425ea9406ca795df0e4ba411c808cb816846e9ad557515e24dae5806"
+        },
+        "cli::src::splice::write_atomic": {
+          "file": "cli/src/splice.rs",
+          "signature_hash": "ca7f89e5ff40a7c8c935e92313d84770544db17670e8923c12f53656841569fd"
         }
       }
     },

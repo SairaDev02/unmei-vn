@@ -16,7 +16,7 @@ Top-level entry index for Unmei's pre-action Guides, post-action Sensors, worktr
 - **Canonical instructions:** [`AGENTS.md`](../../AGENTS.md) ([`CLAUDE.md`](../../CLAUDE.md) points to `@AGENTS.md`). Contribution rules live in [`CONTRIBUTING.md`](../../CONTRIBUTING.md).
 - **Domain & decisions:**
   - Glossary (shared domain terms only): [`GLOSSARY.md`](../../GLOSSARY.md) via [domain.md](domain.md)
-  - Decisions & boundaries: [`.ael/`](../../.ael/engine.k) (`engine/` pilot), [`docs/adr/`](../adr/INDEX.md), and [`docs/architecture.md`](../architecture.md) (`engine/`, `cli/`, `app/` crate contracts)
+  - Decisions & boundaries: [`.ael/`](../../.ael/kcl.mod) (`engine/`, `cli/`, and `app/` contracts), [`docs/adr/`](../adr/INDEX.md), and [`docs/architecture.md`](../architecture.md) (`engine/`, `cli/`, `app/` crate contracts)
 - **Operating guides:**
   - Dependency docs: [documentation.md](documentation.md) (resolve exact versions and features from `Cargo.lock` and crate `Cargo.toml` before `docs.rs`)
   - Comment policy & budget: [comments.md](comments.md)
@@ -27,9 +27,9 @@ Top-level entry index for Unmei's pre-action Guides, post-action Sensors, worktr
   - Status: `enabled` (`codegraph` v1.6.7; local `.codegraph/` index gitignored via [`.gitignore`](../../.gitignore))
   - Usage: Prefer `codegraph_explore` MCP (when registered) or CLI (`codegraph explore`, `codegraph callers <symbol>`, `codegraph callees <symbol>`, `codegraph impact <symbol>`, `codegraph affected`, `codegraph query "<search>"`, `codegraph status`, `codegraph sync`). Fall back gracefully to standard code search (`rg`/grep) in CI and unindexed worktrees. Skip competing knowledge-graph skills (`understand`, `understand-chat`, `understand-dashboard`) while CodeGraph is active.
 - **AEL (architectural contract Guide):**
-  - Status: `enabled (.ael/kcl.mod)` (`ael` v0.3.0; schema and CLI layer only, omitting bundled AEL skills so they do not compete with `saira-*`; pilot currently scopes `engine/src/**`)
+  - Status: `enabled (.ael/kcl.mod)` (`ael` v0.3.0; schema and CLI layer only, omitting bundled AEL skills so they do not compete with `saira-*`; contracts cover `engine/src/**`, `cli/src/**`, and `app/src/**`; `packaging/**` and `scripts/**` stay ignored)
   - Usage: Run `ael contract <file>` before editing governed files, `ael map` / `ael inspect <id>` / `ael history <id>` to inspect contracts and decisions, `ael doc` for offline KCL schema reference, and `ael scan` when expanding coverage to new crates.
-  - Caveats: Prefer `impl.file` and `impl.symbol` bindings (avoid inline `// @ael-label` comments unless [`scripts/no-new-comments.py`](../../scripts/no-new-comments.py) exempts them). Keep [`scripts/check-invariants.py`](../../scripts/check-invariants.py) (`--rules engine`) active alongside `ael check` because Tree-sitter does not verify transitive `Cargo.toml` feature graphs.
+  - Caveats: Prefer `impl.file` and concrete non-macro `impl.symbol` bindings (avoid inline `// @ael-label` comments unless [`scripts/no-new-comments.py`](../../scripts/no-new-comments.py) exempts them); component `owns` globs carry the rest of the public symbol coverage. Keep [`scripts/check-invariants.py`](../../scripts/check-invariants.py) (`--rules engine`) active alongside `ael check` because Tree-sitter does not verify transitive `Cargo.toml` feature graphs.
 
 ## Sensors (Post-Action Verification)
 
@@ -115,6 +115,5 @@ Authoritative worktree and build rules live in [tooling.md](tooling.md) and [bra
 
 ## Known Gaps (Backlog for `saira-retro`)
 
-- `.ael/` currently covers the `engine/` pilot (`app/**`, `cli/**`, `packaging/**`, `scripts/**` ignored in `.ael/kcl.mod`; expansion deferred until dedicated work is initiated).
 - Grandfathered source-size exception in [`scripts/source-size-exceptions.json`](../../scripts/source-size-exceptions.json): `.comment-baseline.json` (45,103 B / 47,000 B ceiling; accepted policy exception per issue #133).
 - TLA+ (`tlc`) runtime is installed and kept on demand (no `.tla` formal models or seeded DST harness committed yet beyond `proptest` and Keiko headless replay).
