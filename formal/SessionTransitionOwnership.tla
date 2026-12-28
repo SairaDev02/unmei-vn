@@ -132,7 +132,8 @@ LoadRefused(origin) ==
 RestartAccepted ==
     /\ ~justReplaced /\ ~justResumed
     /\ RecordReplacement("Restarted")
-    /\ UNCHANGED <<menuOpen, notice, slot, justResumed, before, resumed>>
+    /\ notice' = "None"
+    /\ UNCHANGED <<menuOpen, slot, justResumed, before, resumed>>
 
 RestartRefused ==
     /\ ~justReplaced /\ ~justResumed

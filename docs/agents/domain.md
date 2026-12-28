@@ -12,7 +12,7 @@ This page says how to use the repository's domain documentation while you explor
 ## Before exploring, read these
 
 - [`GLOSSARY.md`](../../GLOSSARY.md) at the repository root.
-- Run `ael contract <file>` for files governed by [`.ael/`](../../.ael/kcl.mod) (currently `engine/src/**`) to inspect owned boundaries, obligations, bound tests, and decisions before editing.
+- Run `ael contract <file>` for files governed by [`.ael/`](../../.ael/kcl.mod) (`engine/src/**`, `cli/src/**` and `app/src/**`) to inspect owned boundaries, obligations, bound tests and decisions before editing.
 - The records in [`docs/adr/`](../adr/) that touch the area you are about to work in.
 
 The repository has one context, so it has one glossary.
@@ -21,7 +21,7 @@ The repository has one context, so it has one glossary.
 
 ```
 /
-├── .ael/       typed KCL architecture contracts and pinned verifiers (engine/ pilot)
+├── .ael/       typed KCL architecture contracts and pinned verifiers (engine/, cli/, app/)
 ├── GLOSSARY.md
 ├── docs/adr/   numbered architecture decision records
 ├── engine/     the unmei-engine crate: parser, pack loader, decision layer, headless runner

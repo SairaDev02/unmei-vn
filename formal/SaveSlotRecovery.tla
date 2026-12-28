@@ -98,6 +98,7 @@ StageWrite(u, p) ==
     /\ Stage(u, p)
 
 StageImport(u) ==
+    /\ u \in ManualSlots
     /\ legacy # Empty
     /\ Stage(u, legacy)
 
@@ -132,7 +133,7 @@ Crash ==
 RetireLegacy ==
     /\ legacy # Empty
     /\ stagedSlot = "none"
-    /\ \E u \in Slots : slots[u] = legacy
+    /\ \E u \in ManualSlots : slots[u] = legacy
     /\ legacy' = Empty
     /\ recovered' = FALSE
     /\ committed' = FALSE
@@ -169,7 +170,7 @@ Read(u) ==
 
 Next ==
     \/ \E u \in Slots, p \in Fresh : StageWrite(u, p)
-    \/ \E u \in Slots : StageImport(u)
+    \/ \E u \in ManualSlots : StageImport(u)
     \/ Commit
     \/ Crash
     \/ RetireLegacy

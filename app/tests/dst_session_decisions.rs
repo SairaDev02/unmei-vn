@@ -219,7 +219,6 @@ struct FakeState {
     answer: Mutex<Option<ResolvedDecision>>,
     waker: Mutex<Option<Waker>>,
     calls: AtomicUsize,
-    dropped: AtomicUsize,
 }
 
 /// A jointly-controllable, network-free [`DecisionResolver`]: the app spawns it
@@ -255,15 +254,13 @@ impl FakeResolver {
 
 struct FakeFuture {
     state: Arc<FakeState>,
-    answered: bool,
 }
 
 impl Future for FakeFuture {
     type Output = ResolvedDecision;
 
-    fn poll(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<ResolvedDecision> {
+    fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<ResolvedDecision> {
         if self.state.released.load(Ordering::SeqCst) {
-            self.answered = true;
             let answer = self
                 .state
                 .answer
@@ -275,7 +272,6 @@ impl Future for FakeFuture {
         }
         *self.state.waker.lock().expect("the fake waker lock") = Some(cx.waker().clone());
         if self.state.released.load(Ordering::SeqCst) {
-            self.answered = true;
             let answer = self
                 .state
                 .answer
@@ -286,14 +282,6 @@ impl Future for FakeFuture {
             return Poll::Ready(answer);
         }
         Poll::Pending
-    }
-}
-
-impl Drop for FakeFuture {
-    fn drop(&mut self) {
-        if !self.answered {
-            self.state.dropped.fetch_add(1, Ordering::SeqCst);
-        }
     }
 }
 
@@ -308,7 +296,6 @@ impl DecisionResolver for FakeResolver {
         self.state.calls.fetch_add(1, Ordering::SeqCst);
         Box::pin(FakeFuture {
             state: self.state.clone(),
-            answered: false,
         })
     }
 }

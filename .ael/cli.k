@@ -112,6 +112,8 @@ impl.Bind(ref.invariant("staged_validation_atomic_write")) {
     verified_by = [
         impl.file("cli/tests/cli_test.rs", purpose = "Rejected, failed, and dry-run commands leave protected files unchanged"),
         impl.file("cli/tests/splice_test.rs", purpose = "Atomic write cleanup and temp-path uniqueness"),
+        impl.file("cli/tests/draft_test.rs", purpose = "Addressable say-line run boundaries for scene drafting"),
+        impl.file("cli/tests/translate_gate_test.rs", purpose = "Translation validation gate before writing language files"),
     ]
 }
 

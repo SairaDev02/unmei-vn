@@ -83,15 +83,14 @@ Complete(ans) ==
        THEN
            /\ held' = ans
            /\ parked' = "Decision"
-           /\ UNCHANGED <<autosaveArmed, autosaveSource, lastAutosave>>
+           /\ UNCHANGED <<autosaveArmed, autosaveSource>>
        ELSE
            /\ held' = "None"
            /\ parked' = "Say"
-           /\ lastAutosave' = lastAutosave
            /\ IF ans = "Model"
               THEN autosaveArmed' = TRUE /\ autosaveSource' = "Model"
               ELSE UNCHANGED <<autosaveArmed, autosaveSource>>
-    /\ UNCHANGED <<menuOpen, requests, phase>>
+    /\ UNCHANGED <<menuOpen, requests, lastAutosave, phase>>
 
 OpenMenu ==
     /\ phase = "Live"

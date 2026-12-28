@@ -136,8 +136,14 @@
         "cli/tests/cli_test.rs": {
           "content_hash": "5ae5a2e8d2d54352d5160d004383b7c0a376c61927c6b5029dc7204006fcea4f"
         },
+        "cli/tests/draft_test.rs": {
+          "content_hash": "c5a961e29ce996892c221ccdff7dc2330845b77baa4963ff8ab603112ca9b5e6"
+        },
         "cli/tests/splice_test.rs": {
           "content_hash": "7fdd5cbcc00db615b0e052d70df9f0f322e1814b8bc0bbea194e74068562e86b"
+        },
+        "cli/tests/translate_gate_test.rs": {
+          "content_hash": "97062c5cc8ec780ed06fe3329bcbaf36a9d01880c2df2c6883b5cb2e72d248c2"
         }
       }
     },
