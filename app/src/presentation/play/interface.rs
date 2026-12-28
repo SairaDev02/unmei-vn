@@ -129,7 +129,7 @@ pub(crate) fn play_interface_sound(
     runtime: Res<Runtime>,
     sounds: Option<Res<InterfaceSounds>>,
     mut voices: ResMut<InterfaceVoices>,
-    mut requests: ResMut<InterfaceSoundRequests>,
+    mut requests: Option<ResMut<InterfaceSoundRequests>>,
     mut output: SoundOutput,
 ) {
     for event in events.read().copied() {
@@ -142,7 +142,14 @@ pub(crate) fn play_interface_sound(
             }
             None => continue,
         };
-        request(&mut voices, &mut requests, &mut output, event, file, source);
+        request(
+            &mut voices,
+            requests.as_deref_mut(),
+            &mut output,
+            event,
+            file,
+            source,
+        );
     }
     for blip in blips.read() {
         let Some(plugin) = sounds.as_deref().and_then(|sounds| sounds.blip(&blip.file)) else {
@@ -150,7 +157,7 @@ pub(crate) fn play_interface_sound(
         };
         request(
             &mut voices,
-            &mut requests,
+            requests.as_deref_mut(),
             &mut output,
             InterfaceEvent::VoiceBlip,
             plugin.file.clone(),
@@ -160,10 +167,10 @@ pub(crate) fn play_interface_sound(
 }
 
 /// Start one event's sound over the instance that event already had, and log
-/// the request the tests read.
+/// the request when a test installed [`InterfaceSoundRequests`].
 fn request(
     voices: &mut InterfaceVoices,
-    requests: &mut InterfaceSoundRequests,
+    requests: Option<&mut InterfaceSoundRequests>,
     output: &mut SoundOutput,
     event: InterfaceEvent,
     file: String,
@@ -173,9 +180,11 @@ fn request(
     let replaced = previous.is_some();
     let instance = output.start(previous.flatten(), source);
     voices.0.insert(event, instance);
-    requests.0.push(SoundRequest {
-        event,
-        file,
-        replaced,
-    });
+    if let Some(requests) = requests {
+        requests.0.push(SoundRequest {
+            event,
+            file,
+            replaced,
+        });
+    }
 }

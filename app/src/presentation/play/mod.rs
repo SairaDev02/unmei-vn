@@ -83,7 +83,6 @@ pub(crate) fn init(app: &mut App) {
         .init_resource::<BlipClock>()
         .init_resource::<StageTrackRequests>()
         .init_resource::<StageFxCues>()
-        .init_resource::<interface::InterfaceSoundRequests>()
         .init_resource::<interface::InterfaceVoices>();
 }
 

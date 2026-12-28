@@ -87,7 +87,8 @@ platform/tool/scope policies are not equivalent comparison baselines.
 | Report allowlist `engine/src/**` and `cli/src/**`, checked against actual report paths | Default tool source-path exclusions retain separate test/example/bench contributions to production-file hits but omit those files from the denominator. Exclude app, dependency/toolchain/vendor, generated/build and scratch source. |
 | Inline test modules as emitted inside allowed production files | No new source-range analyzer, manual count editing or blanket exclusion of low/credential-adjacent production source. |
 
-The CLI dependency already enables engine `network`; name it explicitly anyway.
+Pass `--features unmei-engine/network` explicitly, because neither
+`unmei-engine`'s defaults nor the CLI enable it.
 An engine-only default-feature report omits network-gated code entirely and is
 not interchangeable with this baseline. `engine/tests/decision_resolver.rs` is
 network-gated but non-ignored and uses loopback, not a live provider.

@@ -130,7 +130,7 @@ const RESOURCES: &[Rule] = &[
     Rule::reset::<crate::interface::InterfaceFrame>(),
     Rule::reset::<Messages<crate::InterfaceEvent>>(),
     Rule::reset::<Messages<crate::VoiceBlip>>(),
-    Rule::reset::<InterfaceSoundRequests>(),
+    Rule::reset_if_present::<InterfaceSoundRequests>(),
     Rule::reset::<InterfaceVoices>(),
     Rule::reset::<ReadLogState>(),
     Rule::reset::<crate::backlog::BacklogState>(),

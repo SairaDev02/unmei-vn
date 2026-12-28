@@ -72,7 +72,7 @@ trait InterfaceSoundsApp {
 
 impl InterfaceSoundsApp for App {
     fn with_interface_sounds(mut self) -> App {
-        self.add_systems(
+        self.init_resource::<InterfaceSoundRequests>().add_systems(
             Update,
             (
                 resolve_interface_sounds
@@ -370,5 +370,34 @@ fn an_unreadable_plugin_sound_reports_row_6_once() {
             replaced: false,
         }],
         "the event still asks for its sound"
+    );
+}
+
+#[test]
+fn default_play_app_does_not_buffer_interface_sound_requests() {
+    let pack = pack_with_choice();
+    let root = pack_with_plugin(&pack, &[("choice.pick", "sfx/pick.ogg")]);
+    let mut app = app_for_pack(root);
+    app.add_systems(
+        Update,
+        (
+            resolve_interface_sounds
+                .run_if(resource_exists::<Runtime>)
+                .run_if(not(resource_exists::<InterfaceSounds>)),
+            play_interface_sound,
+        )
+            .chain()
+            .after(crate::RuntimeCoreSet),
+    );
+    app.update();
+    app.update();
+    press_and_update(&mut app, KeyCode::Space);
+    press_and_update(&mut app, KeyCode::Space);
+
+    assert!(
+        app.world()
+            .get_resource::<InterfaceSoundRequests>()
+            .is_none(),
+        "default play composition must not install or accumulate test-only sound request records"
     );
 }
