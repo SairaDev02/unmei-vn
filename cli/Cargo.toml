@@ -19,7 +19,7 @@ name = "unmei"
 path = "src/main.rs"
 
 [dependencies]
-unmei-engine = { workspace = true, features = ["network"] }
+unmei-engine = { workspace = true }
 clap = { version = "4", features = ["derive"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 # The provider's HTTP client (`cli/src/provider/`); rustls avoids an OpenSSL

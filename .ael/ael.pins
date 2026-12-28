@@ -117,7 +117,7 @@
     "invariant.shipping_composition_shared_owner": {
       "verifier_files": {
         "app/tests/shipping_schedule.rs": {
-          "content_hash": "fd43db8a8c3df726ab81b52e3c3d07bdabc30ca97b36e18f3d9b3e564cee922f"
+          "content_hash": "9f7c184114c30ea41d12ac4d7f45a03be7edb92b90e4b1ed44ce0606ccf58662"
         }
       }
     },

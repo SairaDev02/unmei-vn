@@ -97,7 +97,7 @@ fn line_pack(
 /// `Update` runs them, with the boot's own requests drained.
 fn blip_app(pack: &tempfile::TempDir) -> App {
     let mut app = app_for_pack(pack.path().join("pack"));
-    app.add_systems(
+    app.init_resource::<InterfaceSoundRequests>().add_systems(
         Update,
         (
             resolve_interface_sounds
