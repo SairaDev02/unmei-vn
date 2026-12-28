@@ -63,7 +63,7 @@ Top-level entry index for Unmei's pre-action Guides, post-action Sensors, worktr
   - *Standard PBT:* `proptest` (`1.12.0` dev-dependency in `engine` and `cli`) with fixed deterministic seeds and no persisted regressions file ([`docs/testing.md` § Test Design and Maintenance](../testing.md#test-design-and-maintenance)) for parsers, codecs, and masks.
   - *State-Machine / Model-Based PBT:* `proptest` random command sequences checked against a simple reference model for stateful lifecycles (`ScriptRunner`, save slots, settings, read log).
   - *Metamorphic Testing:* Input-perturbation relations where no exact oracle exists (scoring, filtering, layout invariance).
-  - *Seeded DST:* Deterministic clock, seeded RNG, and fault schedules for async Decisions timeouts, retries, and persistence recovery; always pin failing seeds as named regression cases.
+  - *Seeded DST:* Deterministic clock, seeded RNG, and fault schedules for async Decisions timeouts, retries, and persistence recovery; always pin failing seeds as named regression cases. Committed fixed-seed suites: [`engine/tests/dst_save_and_decision.rs`](../../engine/tests/dst_save_and_decision.rs) (four save slots plus injected disk faults, `ScriptRunner` steps, and `resolve_or_fallback` faults checked against a reference model) and [`app/tests/dst_session_decisions.rs`](../../app/tests/dst_session_decisions.rs) (headless app interleavings of decision resolution, overlay open/close, Menu and DevShortcut loads, scene restarts, and autosave-on-model-answer-only). Both use fixed seeds, no wall-clock sleeps, and create no `proptest-regressions/` files.
 - **Schedule / E2E / software-rasterizer gates:**
   - Production schedule ambiguity gate: `cargo test --locked -p unmei-app --test shipping_schedule`
   - Headless player E2E & check gates: `app/tests/keiko_gate.rs`, `app/tests/keiko_fixtures.rs`, `app/tests/check_gate.rs` (included in full nextest run)
@@ -74,9 +74,10 @@ Top-level entry index for Unmei's pre-action Guides, post-action Sensors, worktr
   - Policy: `sensitivity-self-test` (mutation testing is explicitly excluded per [`docs/testing.md` § Test Design and Maintenance](../testing.md#test-design-and-maintenance); sensitivity is proven via fault injection, strict schedule-ambiguity checks, and `--self-test` suites)
   - Command: `python3 scripts/check-invariants.py --self-test`, `python3 scripts/doctor.py --self-test`, `python3 scripts/test-staged-token-limit.py`, `python3 scripts/test-audit-source-size.py`, `python3 scripts/test-comments.py`, `python3 scripts/test-check-docs.py`
 - **Layer 4 (Selective formal verification, High-risk core only):**
-  - Tooling: TLA+ (`tlc` shim invoking `tla2tools.jar` v1.8.0 on local Java 25 JRE; native on Windows without WSL2)
+  - Tooling: TLA+ (`tlc` shim invoking `tla2tools.jar` v1.8.0 on local Java 25 JRE; native on Windows without WSL2). Kept as a local Hand-Off sensor; there is no CI workflow for it.
   - Scope: High-risk core state machines and protocols (~5% to 15% of repo: save-slot durability/recovery, decision lifecycle, menu/live-session ownership transitions), paired with black-box holdout scenarios in `saira-close-spec`.
-  - Command: `tlc <spec>.tla` (or `java -XX:+UseParallelGC -cp "%USERPROFILE%\.local\bin\tla2tools.jar" tlc2.TLC <spec>.tla`)
+  - Committed bounded models: [`formal/SaveSlotRecovery.tla`](../../formal/SaveSlotRecovery.tla), [`formal/DecisionLifecycle.tla`](../../formal/DecisionLifecycle.tla), and [`formal/SessionTransitionOwnership.tla`](../../formal/SessionTransitionOwnership.tla), each with a `.cfg` invariant list.
+  - Command: from `formal/`, run `tlc SaveSlotRecovery.tla`, `tlc DecisionLifecycle.tla`, and `tlc SessionTransitionOwnership.tla` (each finishes with 0 errors, 0 invariant violations, and 0 deadlocks, about 4 s total). TLC requires the file's base name to match the module name, so on Windows a root-relative forward-slash path (`tlc formal/<Spec>.tla`) fails its path check; run from `formal/`, pass an absolute path, or use a backslash relative path from the root. TLC writes its `states/` working directory in the current directory; remove it after a local run.
 
 ### 3. CI-Only Sensors
 
@@ -115,4 +116,4 @@ Authoritative worktree and build rules live in [tooling.md](tooling.md) and [bra
 
 ## Known Gaps (Backlog for `saira-retro`)
 
-- TLA+ (`tlc`) runtime is installed and kept on demand (no `.tla` formal models or seeded DST harness committed yet beyond `proptest` and Keiko headless replay).
+None open. The harness backlog closed: `.ael/` covers `engine/`, `cli/`, and `app/`; `.comment-baseline/` is sharded with no source-size exception; `formal/` holds the Layer 4 models and the seeded DST suites are committed. Add future retro items here.
