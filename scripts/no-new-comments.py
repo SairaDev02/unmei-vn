@@ -2,8 +2,9 @@
 
 `docs/agents/comments.md` owns what a comment is for. This gate enforces the
 budget, not the judgement: it compares each file's comments against a checked-in
-baseline of per-comment digests and reports where a new comment should live
-instead. ADR 0016 records why the baseline holds digests rather than counts.
+baseline of per-comment digests, sharded under `.comment-baseline/`, and reports
+where a new comment should live instead. ADR 0016 records why the baseline holds
+digests rather than counts and why it is sharded.
 
     python3 scripts/no-new-comments.py                          # check (the CI gate)
     python3 scripts/no-new-comments.py --tighten                # shrink the baseline
@@ -31,7 +32,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from comment_scan import Comment, in_scope, scan_tracked  # noqa: E402
 
-BASELINE = Path(".comment-baseline.json")
+BASELINE_DIR = Path(".comment-baseline")
 
 WHERE_IT_GOES = (
     "A comment is not the place for it:\n"
@@ -62,16 +63,55 @@ def digests(comments: list[Comment]) -> dict[str, list[str]]:
     return {path: sorted(found) for path, found in per.items()}
 
 
+def shard_for(path: str) -> str:
+    """Deterministic shard file name for one tracked path.
+
+    `app/` splits into production and test shards so each stays well below the
+    repository source-size ceiling; the other shards follow the top-level tree.
+    """
+    if path.startswith("app/"):
+        if "/tests" in path or path.endswith("tests.rs"):
+            return "app-tests.json"
+        return "app-src.json"
+    if path.startswith("engine/"):
+        return "engine.json"
+    if path.startswith("cli/"):
+        return "cli.json"
+    if path.startswith("scripts/"):
+        return "scripts.json"
+    if path.startswith(".github/"):
+        return "github.json"
+    return "other.json"
+
+
 def load() -> dict[str, list[str]]:
-    if not BASELINE.exists():
+    if not BASELINE_DIR.is_dir():
         return {}
-    raw = json.loads(BASELINE.read_text(encoding="utf-8"))
-    return {path: found.split() for path, found in raw.items()}
+    merged: dict[str, list[str]] = {}
+    owners: dict[str, str] = {}
+    for shard in sorted(BASELINE_DIR.glob("*.json")):
+        raw = json.loads(shard.read_text(encoding="utf-8"))
+        for path, found in raw.items():
+            if path in owners:
+                raise SystemExit(
+                    f"error: {path} appears in both {owners[path]} and {shard.name}"
+                )
+            owners[path] = shard.name
+            merged[path] = found.split()
+    return merged
 
 
 def write(baseline: dict[str, list[str]]) -> None:
-    flat = {path: " ".join(sorted(found)) for path, found in sorted(baseline.items())}
-    BASELINE.write_bytes((json.dumps(flat, indent=2) + "\n").encode("utf-8"))
+    BASELINE_DIR.mkdir(parents=True, exist_ok=True)
+    shards: dict[str, dict[str, str]] = defaultdict(dict)
+    for path, found in sorted(baseline.items()):
+        shards[shard_for(path)][path] = " ".join(sorted(found))
+    for name in sorted(shards):
+        flat = {path: shards[name][path] for path in sorted(shards[name])}
+        (BASELINE_DIR / name).write_bytes((json.dumps(flat, indent=2) + "\n").encode("utf-8"))
+    for stale in BASELINE_DIR.glob("*.json"):
+        if stale.name not in shards:
+            stale.unlink()
 
 
 def new_in(current: list[str], allowed: list[str]) -> Counter[str]:
@@ -104,7 +144,7 @@ def report(over: list[Comment], baseline: dict[str, list[str]]) -> None:
 
 
 def tighten(current: dict[str, list[str]], reword: set[str], admit: set[str]) -> int:
-    if not BASELINE.exists():
+    if not any(BASELINE_DIR.glob("*.json")):
         write(current)
         print(f"baseline created: {sum(map(len, current.values()))} comments in {len(current)} file(s)")
         return 0

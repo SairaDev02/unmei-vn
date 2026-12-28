@@ -143,7 +143,7 @@ In the Presented in column, each name is a file path in a code span, not a link.
 | [`testing-behavioral-protection.md`](testing-behavioral-protection.md) | the required behavioral protections and the evidence for each | — |
 | [`testing-coverage-evidence.md`](testing-coverage-evidence.md) | what a coverage claim must measure, report and retain | — |
 | [`testing-human-smoke.md`](testing-human-smoke.md) | the retired human smoke checklist, where its cases went and the residuals it leaves | — |
-| [`agents/comments.md` § Budget gate](agents/comments.md#budget-gate) | the comment budget: `scripts/no-new-comments.py`, the `.comment-baseline.json` digests, the exempt forms and the `--tighten`, `--admit` and `--reword` routes | — |
+| [`agents/comments.md` § Budget gate](agents/comments.md#budget-gate) | the comment budget: `scripts/no-new-comments.py`, the sharded `.comment-baseline/` digests, the exempt forms and the `--tighten`, `--admit` and `--reword` routes | — |
 | [`keiko-spec.md`](keiko-spec.md) | the Keiko modes, the case format and steps, takes, observations, decisions, fixtures and faults, stepping, exploration, output and the release run | `docs/guide/test-your-pack.md` |
 | [`check-preview-spec.md`](check-preview-spec.md) | `--check` and `--preview`: the finding and its rule ids, all-at-once loading, the asset and flow rules, the case rules, the output and exit codes, and the preview's frames | `docs/guide/write-your-first-pack.md`, `docs/guide/test-your-pack.md` |
 | [`ui-plugin-spec.md`](ui-plugin-spec.md) | UI plugins: the `ui/` folder, tokens, node kinds, surfaces and copy keys, motion, caps, the `ui.*` rules, the plugin outcome, the boot fallback, `--export-ui` and variant E as the reference plugin | — |

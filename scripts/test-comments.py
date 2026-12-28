@@ -55,8 +55,22 @@ class Repo:
         )
 
     def baseline(self) -> dict[str, list[str]]:
-        raw = json.loads((self.root / ".comment-baseline.json").read_text(encoding="utf-8"))
-        return {path: digests.split() for path, digests in raw.items()}
+        merged: dict[str, list[str]] = {}
+        directory = self.root / ".comment-baseline"
+        if not directory.is_dir():
+            return merged
+        for shard in sorted(directory.glob("*.json")):
+            raw = json.loads(shard.read_text(encoding="utf-8"))
+            for path, digests in raw.items():
+                merged[path] = digests.split()
+        return merged
+
+    def shard(self, name: str) -> dict[str, list[str]] | None:
+        path = self.root / ".comment-baseline" / name
+        if not path.exists():
+            return None
+        raw = json.loads(path.read_text(encoding="utf-8"))
+        return {entry: digests.split() for entry, digests in raw.items()}
 
 
 class GateTest(unittest.TestCase):
@@ -240,6 +254,53 @@ class GateTest(unittest.TestCase):
         self.repo.write("run.sh", SHELL + "true  # v2.9.3\n")
         self.repo.write("pyproject.toml", 'name = "x"  # v2.9.3\n')
         self.assert_red("tool.py:3", "run.sh:4", "pyproject.toml:1")
+
+    def test_baseline_routes_paths_to_deterministic_shards(self) -> None:
+        routes = {
+            "app/src/lib.rs": "app-src.json",
+            "app/tests/scenario.rs": "app-tests.json",
+            "app/src/keiko/take/session/reset/tests.rs": "app-tests.json",
+            "engine/src/lib.rs": "engine.json",
+            "cli/src/lib.rs": "cli.json",
+            "scripts/tool.py": "scripts.json",
+            ".github/actions/probe.yml": "github.json",
+            "docs/tool.py": "other.json",
+        }
+        for path in routes:
+            body = "// route contract\nfn f() {}\n" if path.endswith(".rs") else "# route contract\n"
+            self.repo.write(path, body)
+        admits = [arg for path in routes for arg in ("--admit", path)]
+        run = self.repo.gate("--tighten", *admits)
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+        for path, expected in routes.items():
+            self.assertIn(path, self.repo.shard(expected) or {}, path)
+            for other in set(routes.values()) - {expected}:
+                self.assertNotIn(path, self.repo.shard(other) or {}, path)
+
+    def test_a_path_in_two_shards_is_rejected(self) -> None:
+        directory = self.repo.root / ".comment-baseline"
+        duplicate = {"app/src/lib.rs": "deadbeef"}
+        for name in ("app-src.json", "app-tests.json"):
+            (directory / name).write_bytes((json.dumps(duplicate) + "\n").encode("utf-8"))
+        run = self.repo.gate()
+        self.assertEqual(run.returncode, 1, run.stdout + run.stderr)
+        message = run.stdout + run.stderr
+        self.assertIn("app/src/lib.rs", message)
+        self.assertIn("app-src.json", message)
+        self.assertIn("app-tests.json", message)
+
+    def test_tighten_removes_a_shard_whose_last_commented_file_drops_out(self) -> None:
+        self.repo.write("engine/src/lib.rs", "// keep: engine contract\nfn f() {}\n")
+        admitted = self.repo.gate("--tighten", "--admit", "engine/src/lib.rs")
+        self.assertEqual(admitted.returncode, 0, admitted.stdout + admitted.stderr)
+        shard = self.repo.root / ".comment-baseline" / "engine.json"
+        self.assertTrue(shard.exists())
+        self.repo.write("engine/src/lib.rs", "fn f() {}\n")
+        run = self.repo.gate("--tighten")
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+        self.assertFalse(shard.exists())
+        self.assertNotIn("engine/src/lib.rs", self.repo.baseline())
+        self.assert_green()
 
 
 class YamlVersionPinTest(unittest.TestCase):

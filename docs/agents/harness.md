@@ -49,7 +49,7 @@ Top-level entry index for Unmei's pre-action Guides, post-action Sensors, worktr
 - **Pre-commit generators / ratchets:**
   - Local Git hook enabled via `git config core.hooksPath .githooks`
   - Docs structure & index: `python3 scripts/docs.py generate`, `python3 scripts/docs.py check` (or `--staged`), `python3 scripts/check-docs.py structure`
-  - Comment budget gate (ADR 0016): `python3 scripts/no-new-comments.py` against `.comment-baseline.json`
+  - Comment budget gate (ADR 0016): `python3 scripts/no-new-comments.py` against the sharded `.comment-baseline/` baseline
   - Repository invariants: `python3 scripts/check-invariants.py` (`engine`, `eol`, `licenses`, `paths`) and `python3 scripts/check-invariants.py --self-test`
   - Environment doctor: `python3 scripts/doctor.py`
 - **Quick tests:**
@@ -115,5 +115,4 @@ Authoritative worktree and build rules live in [tooling.md](tooling.md) and [bra
 
 ## Known Gaps (Backlog for `saira-retro`)
 
-- Grandfathered source-size exception in [`scripts/source-size-exceptions.json`](../../scripts/source-size-exceptions.json): `.comment-baseline.json` (45,103 B / 47,000 B ceiling; accepted policy exception per issue #133).
 - TLA+ (`tlc`) runtime is installed and kept on demand (no `.tla` formal models or seeded DST harness committed yet beyond `proptest` and Keiko headless replay).
