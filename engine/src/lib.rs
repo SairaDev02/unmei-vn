@@ -86,3 +86,24 @@ pub use save::{
 
 #[cfg(feature = "network")]
 pub use decision::{DecisionsClient, HttpKeyCheck};
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn assert_send_sync<T: Send + Sync>() {}
+
+    /// Core engine types shared into Bevy `Resource`s must remain `Send + Sync`.
+    #[test]
+    fn core_engine_types_are_send_and_sync() {
+        assert_send_sync::<Pack>();
+        assert_send_sync::<LoadedPack>();
+        assert_send_sync::<ScriptRunner>();
+        assert_send_sync::<Speakers<'static>>();
+        assert_send_sync::<SpeakerIndex>();
+        assert_send_sync::<ui::UiPlugin>();
+        assert_send_sync::<stage::Stage>();
+        assert_send_sync::<lang::LanguagePack>();
+        assert_send_sync::<lang::Languages>();
+    }
+}

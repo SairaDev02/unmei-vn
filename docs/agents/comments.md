@@ -53,17 +53,9 @@ Edit comments only after the requester authorizes the change. Deleting an ambigu
 
 ## Budget gate
 
-[`scripts/no-new-comments.py`](../../scripts/no-new-comments.py) runs in the per-push gate. It fails when a change adds a comment or swaps one comment for another. It compares each file against the per-comment digests sharded under `.comment-baseline/`, and it names where the content belongs instead: an ADR, an issue, or nowhere. [ADR 0016](../adr/0016-comment-baseline-holds-digests.md) records why the baseline holds digests rather than counts. Rustdoc, Python docstrings and tool directives are exempt, because they carry the API contract, the reading, or an instruction a tool obeys. So is a trailing YAML comment whose whole body is a version tag, such as `# v2.9.3` on a pinned `uses:` line. Dependabot rewrites the tag when it bumps the pin, so the comment is tool-maintained: counting it would fail every Dependabot pull request.
+[`scripts/no-new-comments.py`](../../scripts/no-new-comments.py) runs in the per-push gate against the sharded `.comment-baseline/` digests ([ADR 0016](../adr/0016-comment-baseline-holds-digests.md)). Rustdoc, Python docstrings, tool directives, and trailing version-tag YAML comments (such as `# v2.9.3` on a pinned `uses:` line) are exempt.
 
-The baseline only shrinks. `--tighten` drops the comments the tree no longer holds and refuses a new one, so a sweep lands as a smaller budget rather than a looser one. A file new to the baseline takes `--tighten --admit PATH`. A deliberate `SHORTEN` takes `--tighten --reword PATH`, which accepts the new wording only while that file's count does not rise. The reworded entry then shows in the baseline diff for review. This gate enforces the budget, not the judgement above: a comment the policy protects still belongs in the code.
-
-Run `python3 scripts/no-new-comments.py` before you push any change to a file the gate covers. What you do next depends on the change:
-
-- **The gate fails:** it lists each comment it does not recognize. Move the reason into a name, a type, a test, an ADR or an issue, then delete the comment. If the comment is a `SHORTEN` of an existing one, use `--reword` as above.
-- **You deleted comments:** run `--tighten` and commit `.comment-baseline/` in the same change. Until then, the deleted text is still in the baseline, and it can come back.
-- **You added or renamed a file with comments:** the gate fails on it, and `--tighten` refuses it, until you run `--tighten --admit PATH`. Check each comment against the [policy](#policy) first, because `--admit` takes in all of them. For a rename, the old path's entry drops out in the same run. The new baseline entry is where review sees them.
-
-The gate covers `.rs`, `.py`, `.toml`, `.yml`, `.yaml` and `.sh` files, plus the scripts in `.githooks/`. Markdown is out of scope on purpose: an HTML comment in a doc is prose, and [`LANGUAGE.md`](../../LANGUAGE.md) and the docs checks govern prose. [`scripts/test-comments.py`](../../scripts/test-comments.py) proves the gate's behaviour, including the Rust `/* */` path, which no file in the tree currently uses.
+The baseline only shrinks; run `python3 scripts/no-new-comments.py` before pushing, and follow the exact `--tighten`, `--reword`, or `--admit` commands the script prints when comments are removed, shortened, or added in a new file. This gate enforces the budget, not the judgement above: a comment the policy protects still belongs in the code. Markdown prose is governed by [`LANGUAGE.md`](../../LANGUAGE.md) and the docs checks; [`scripts/test-comments.py`](../../scripts/test-comments.py) verifies the gate's behavior.
 
 ## References
 

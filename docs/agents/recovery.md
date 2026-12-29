@@ -24,8 +24,8 @@ A changed error with a narrower cause is progress. Rerunning an unchanged comman
 ## Recovery procedure
 
 1. **Reproduce:** record the smallest failing command, the diagnostics, the environment, the expected behavior and the actual behavior.
-2. **Locate:** inspect callers and blast radius with `codegraph explore`, `codegraph callers <symbol>`, or `codegraph impact <symbol>` when `.codegraph/` is indexed (fall back to `rg`/code search otherwise), then read the code the search finds. Name any limit of a search you could not confirm.
-3. **Check Unmei contracts:** run `ael contract <file>` for `.ael/`-governed files (`engine/src/**`, `cli/src/**` and `app/src/**`), and read `GLOSSARY.md`, the relevant ADRs in `docs/adr/` and the spec for the feature. Treat settled decisions as constraints, not as hypotheses to reverse silently.
+2. **Locate:** inspect callers and blast radius using CodeGraph (see [tooling.md](tooling.md) for the fallback), then read the code the search finds. Name any limit of a search you could not confirm.
+3. **Check Unmei contracts:** check `.ael/` contracts, `GLOSSARY.md`, the relevant ADRs in `docs/adr/`, and the spec for the feature (see [domain.md](domain.md)). Treat settled decisions as constraints, not as hypotheses to reverse silently.
 4. **Check versions and features:** read `rust-toolchain.toml`, `Cargo.lock`, the package manifests and the relevant Cargo features. Separate a local defect from a mismatch with a third-party API.
 5. **Consult the authority:** use [documentation.md](documentation.md) to find version-matched official docs. Inspect the cached upstream crate source and release notes when needed. If an external contract may have drifted, check its current upstream documentation instead of assuming an old finding still holds.
 6. **Revise the hypothesis:** name the assumption the evidence disproved, cite the evidence and choose the smallest correcting change. If the evidence is inconclusive, design an experiment that tells the causes apart instead of editing by intuition.
@@ -39,8 +39,6 @@ A changed error with a narrower cause is progress. Rerunning an unchanged comman
 Start with [`docs/content-format.md`](../content-format.md), the relevant ADRs and the engine module the failure points at: the parser, the pack loader, the runner, saves or `engine/src/decision/`. Verify observable execution, content validation, serialization compatibility and the authored fallback with focused engine tests.
 
 For RON or Serde problems, inspect the locked crate versions and their source. For a Decisions wire problem, compare `engine/src/decision/client.rs` with [`docs/nanogpt.md`](../nanogpt.md) and the current official NanoGPT reference it links.
-
-**Do not import Bevy into the engine.** Its runtime-independent boundary is intentional. **Do not add runtime Decisions retries:** [ADR 0008](../adr/0008-player-first-failure-posture.md) requires one call, a 30-second timeout and the authored fallback on failure.
 
 ### CLI (`cli/`)
 
@@ -56,22 +54,7 @@ For persistence and failure posture, read [ADR 0006](../adr/0006-save-slots-on-d
 
 ## Verification
 
-Start with a focused test for the target or feature configuration the failure involves:
-
-```sh
-cargo test --locked -p unmei-engine
-cargo test --locked -p unmei
-cargo test --locked -p unmei-app
-```
-
-Before you report completion, run the workspace checks that apply:
-
-```sh
-cargo fmt --check
-cargo clippy --locked --workspace --all-targets -- -D warnings
-cargo nextest run --workspace --locked
-ael check  # required when touching .ael/-governed files (engine/, cli/, app/)
-```
+Route focused crate tests and the full workspace gate through the `unmei-verify` skill ([`.agents/skills/unmei-verify/SKILL.md`](../../.agents/skills/unmei-verify/SKILL.md)) and [`docs/testing.md`](../testing.md).
 
 For a scheduling failure, read `app/tests/shipping_schedule.rs`. For a boot or rendering regression, read [`docs/testing.md` § Shipped Path](../testing.md#shipped-path). Live external API tests depend on credentials and stay ignored by default.
 

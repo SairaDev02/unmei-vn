@@ -23,25 +23,15 @@ Top-level entry index for Unmei's pre-action Guides, post-action Sensors, worktr
   - Failure recovery: [recovery.md](recovery.md)
   - Branches, scratch & closing: [branching.md](branching.md), [temp-files.md](temp-files.md), [closing-comment.md](closing-comment.md)
   - Tracker & labels: [issue-tracker.md](issue-tracker.md), [github.md](github.md), [triage-labels.md](triage-labels.md)
-- **CodeGraph (local topology Guide):**
-  - Status: `enabled` (`codegraph` v1.6.7; local `.codegraph/` index gitignored via [`.gitignore`](../../.gitignore))
-  - Usage: Prefer `codegraph_explore` MCP (when registered) or CLI (`codegraph explore`, `codegraph callers <symbol>`, `codegraph callees <symbol>`, `codegraph impact <symbol>`, `codegraph affected`, `codegraph query "<search>"`, `codegraph status`, `codegraph sync`). Fall back gracefully to standard code search (`rg`/grep) in CI and unindexed worktrees. Skip competing knowledge-graph skills (`understand`, `understand-chat`, `understand-dashboard`) while CodeGraph is active.
-- **AEL (architectural contract Guide):**
-  - Status: `enabled (.ael/kcl.mod)` (`ael` v0.3.0; schema and CLI layer only, omitting bundled AEL skills so they do not compete with `saira-*`; contracts cover `engine/src/**`, `cli/src/**`, and `app/src/**`; `packaging/**` and `scripts/**` stay ignored)
-  - Usage: Run `ael contract <file>` before editing governed files, `ael map` / `ael inspect <id>` / `ael history <id>` to inspect contracts and decisions, `ael doc` for offline KCL schema reference, and `ael scan` when expanding coverage to new crates.
-  - Caveats: Prefer `impl.file` and concrete non-macro `impl.symbol` bindings (avoid inline `// @ael-label` comments unless [`scripts/no-new-comments.py`](../../scripts/no-new-comments.py) exempts them); component `owns` globs carry the rest of the public symbol coverage. Keep [`scripts/check-invariants.py`](../../scripts/check-invariants.py) (`--rules engine`) active alongside `ael check` because Tree-sitter does not verify transitive `Cargo.toml` feature graphs.
+- **CodeGraph (local topology Guide):** `enabled` (`codegraph` v1.6.7; `.codegraph/` gitignored). Tooling obligations and fallback rules live in [tooling.md](tooling.md).
+- **AEL (architectural contract Guide):** `enabled (.ael/kcl.mod)` (`ael` v0.3.0; covers `engine/src/**`, `cli/src/**`, `app/src/**`; `packaging/**` and `scripts/**` ignored). Tooling obligations live in [tooling.md](tooling.md) and conflict rules in [domain.md](domain.md). Prefer `impl.file` and concrete non-macro `impl.symbol` bindings (avoid inline `// @ael-label` comments), and keep [`scripts/check-invariants.py`](../../scripts/check-invariants.py) (`--rules engine`) active alongside `ael check` because Tree-sitter does not verify transitive `Cargo.toml` feature graphs.
 
 ## Sensors (Post-Action Verification)
 
 ### 1. Inner-Loop Sensors (Run While Iterating)
 
 - **Formatter:** `cargo fmt --all -- --check` (run before the file-size gate when Rust files change).
-- **Structural file-size gate (runs after formatter):**
-  - Limit: `<= 20,000` LF-normalized UTF-8 bytes (`5,000` tokens; stricter existing repo cap adopted verbatim)
-  - Mode: baseline-ratchet ceiling via [`scripts/source-size-exceptions.json`](../../scripts/source-size-exceptions.json) (maintainer-authorized ceiling per exception; no duplicate `.harness/file-size-baseline.json`)
-  - Included source globs: staged or changed authored production files across `engine/src/**/*.rs`, `cli/src/**/*.rs`, `app/src/**/*.rs`, `scripts/*.py`, and other non-exempt tracked files
-  - Excluded globs: tests (`tests/`, `test/`, `__tests__/`, `testing/`, `tests.rs`, `test_*.py`, `*_test.rs`, `*_tests.rs`, `*.test.*`, `*.spec.*`), docs (`doc/`, `docs/`, `documentation/`, `.md`/`.mdx`/`.rst`/`.adoc`/`.asciidoc`/`.txt`, root docs), lockfiles (`Cargo.lock`, `*.lock`), generated/vendored trees (`generated/`, `__generated__/`, `vendor/`, `third_party/`, `snapshots/`), `cli/tests/fixtures/**`, generated source suffixes, and binary assets (exact rules in [`scripts/check-staged-token-limit.py`](../../scripts/check-staged-token-limit.py))
-  - Command: `python3 scripts/check-staged-token-limit.py` (staged) or `python3 scripts/check-staged-token-limit.py --base origin/main` (branch range); whole-tree audit: `python3 scripts/audit-source-size.py`
+- **Structural file-size gate (runs after formatter):** `<= 20,000` LF-normalized UTF-8 bytes (`scripts/check-staged-token-limit.py` and [`CONTRIBUTING.md`](../../CONTRIBUTING.md) own exact globs and exclusions; baseline-ratchet exceptions in [`scripts/source-size-exceptions.json`](../../scripts/source-size-exceptions.json)). Run `python3 scripts/check-staged-token-limit.py` (or `--base origin/main`) and `python3 scripts/audit-source-size.py`.
 - **Lint & typecheck:**
   - `cargo clippy --locked --workspace --all-targets -- -D warnings`
   - `cargo clippy --locked -p unmei-engine --all-targets -- -D warnings` (engine default-feature check)
@@ -70,6 +60,7 @@ Top-level entry index for Unmei's pre-action Guides, post-action Sensors, worktr
   - Software-rasterizer preview gate: `app/tests/preview_gate.rs` (pixel tolerance: up to 16 pixels may differ by up to 2 levels per channel across software-rasterizer runs; see [`docs/testing.md`](../testing.md))
 - **AEL compliance check (fail-closed):** `ael check` (and `ael check --strict` when verifying clean pins). Because `.ael/kcl.mod` is committed, downstream `saira-*` skills report `BLOCKED` if the `ael` binary is missing rather than skipping the check.
 - **Dependency policy parity (local & CI):** `cargo-deny --locked check advisories licenses sources` (pinned v0.20.2 matching [`.github/workflows/deny.yml`](../../.github/workflows/deny.yml))
+- **Cross-target `cargo tree` & numeric spec gates:** Any `cargo tree` dependency test or gate must pass explicit `--target` triples for both supported targets (`x86_64-pc-windows-msvc` and `x86_64-unknown-linux-gnu`) instead of testing only the host target. Before locking a hard numeric performance, size, crate-count, or LOC gate in a spec, verify a baseline and feasibility ceiling first; otherwise pair deterministic invariants with a measured receipt and non-regression rule.
 - **Layer 3 (Diff-scoped mutation OR sensitivity `--self-test` opt-out):**
   - Policy: `sensitivity-self-test` (mutation testing is explicitly excluded per [`docs/testing.md` § Test Design and Maintenance](../testing.md#test-design-and-maintenance); sensitivity is proven via fault injection, strict schedule-ambiguity checks, and `--self-test` suites)
   - Command: `python3 scripts/check-invariants.py --self-test`, `python3 scripts/doctor.py --self-test`, `python3 scripts/test-staged-token-limit.py`, `python3 scripts/test-audit-source-size.py`, `python3 scripts/test-comments.py`, `python3 scripts/test-check-docs.py`
@@ -90,7 +81,7 @@ Top-level entry index for Unmei's pre-action Guides, post-action Sensors, worktr
   - [`.github/workflows/mood-previews.yml`](../../.github/workflows/mood-previews.yml): `each_mood_previews_every_reachable_state` across all three mood plugins
   - [`.github/workflows/boot.yml`](../../.github/workflows/boot.yml): on-demand real-binary boot under `xvfb-run` and Mesa `llvmpipe`
   - [`.github/workflows/coverage.yml`](../../.github/workflows/coverage.yml): candidate `cargo-llvm-cov` slot (plus `candidate.yml`, `publish.yml`, `release.yml`)
-- **Non-code PR skips:** `check.yml`'s `changes` job skips the Rust `fmt, clippy, test` job when no Rust input changes; `actionlint`, docs, comment, size, and invariant checks still run. Mark code test counts and `oracle-sha` as `N/A (non-code change)` on doc-only or non-`check.yml` workflow changes.
+- **Non-code PR skips:** Owned by [`docs/testing.md`](../testing.md) and `.github/workflows/check.yml`'s `changes` job; mark code test counts and `oracle-sha` as `N/A (non-code change)` on doc-only or non-`check.yml` workflow changes.
 
 ### 4. Manual / Accepted Unverified Residuals
 
@@ -103,16 +94,14 @@ Top-level entry index for Unmei's pre-action Guides, post-action Sensors, worktr
 
 ## Worktree Bootstrap and Resource Constraints
 
-Authoritative worktree and build rules live in [tooling.md](tooling.md) and [branching.md](branching.md):
+Authoritative worktree and build rules live in [tooling.md](tooling.md) and [branching.md](branching.md). Structured constraints for multi-worktree orchestrators:
 
 - **Bootstrap command:** `none` (Rust toolchain pinned in `rust-toolchain.toml`; verify with `python3 scripts/doctor.py`)
 - **`parallel_worktrees`:** `true`
-- **`max_parallel_worktrees`:** `2` (heavy Bevy workspace; ~15 GB cold `target/` per worktree)
-- **`serialize_cold_builds`:** `true` (run new worktree cold builds one at a time to avoid Windows CPU/disk contention)
-- **`never_share_build_dir`:** `true` (never share `CARGO_TARGET_DIR` across worktrees; shared layouts risk linking another worktree's crate)
-- **Local-only excluded toolchain files (`.git/info/exclude`):** `.cargo/` (local `.cargo/config.toml` sets `jobs = 8`, `.cargo/ecore-rustc.exe`, `RUST_TEST_THREADS = "8"`, `rust-lld.exe`), `.scratch/`, `.claude/`, `.claude/worktrees/`, `.evidence/`, plus optional local `sccache` configuration documented in [tooling.md](tooling.md)
-- **Worktree `.codegraph/` handling:** Run `codegraph sync` when fast, or fall back gracefully to standard code search (`rg`/grep) in unindexed worktrees and CI
-- **Protected retained paths (never delete during cleanup):** `.evidence/` ([temp-files.md § Cited evidence](temp-files.md#cited-evidence))
+- **`max_parallel_worktrees`:** `2`
+- **`serialize_cold_builds`:** `true`
+- **`never_share_build_dir`:** `true`
+- **Local-only excluded paths (`.git/info/exclude`):** `.cargo/`, `.scratch/`, `.claude/`, `.claude/worktrees/`, `.evidence/` (never delete `.evidence/`; see [temp-files.md § Cited evidence](temp-files.md#cited-evidence))
 
 ## Known Gaps (Backlog for `saira-retro`)
 

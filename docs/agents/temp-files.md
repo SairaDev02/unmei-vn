@@ -48,5 +48,4 @@ A **prototype** is a throwaway artifact made to answer a design question, such a
 
 - This task's scratch is removed. Any scratch you left for someone else to decide on is named in your report.
 - Evidence that a comment cites sits under `.evidence/unmei-<issue>-notes/`.
-- `git ls-tree -r main -- app/prototype/` prints nothing.
-- Prototype commits sit on their pushed `prototype/<issue>-<name>` branch.
+- Prototype commits sit on their pushed `prototype/<issue>-<name>` branch (CI's `scripts/check-invariants.py --rules paths` enforces that `app/prototype/` stays off `main`).
