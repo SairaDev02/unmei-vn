@@ -2,7 +2,7 @@
 //! I/O over the real sessions, driver, complete attempts, staging, loader and
 //! atomic writer — no attempt or driver fakes.
 
-use std::collections::{HashSet, VecDeque};
+use std::collections::{BTreeMap, HashSet, VecDeque};
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -12,6 +12,7 @@ use unmei::provider::{
     AuthorChat, Message, ProviderError, ShapeProblem, StructuredOutput, TransportFailure,
 };
 use unmei::runner::{self, DraftCommand, NpcCommand, RunnerError, RunnerOutcome, Terminal};
+use unmei::target::CheckedPack;
 #[cfg(windows)]
 use unmei::target::{FileKind, FilenameFault, TargetError};
 use unmei_engine::{Pack, QuestionType};
@@ -103,6 +104,9 @@ impl AuthorChat for Chat {
             .unwrap_or(Err(ProviderError::Shape(ShapeProblem::NotJson)))
     }
 }
+
+/// The fixture pack has no `ui/` plugin, so its copy table is empty.
+static NO_COPIES: BTreeMap<String, String> = BTreeMap::new();
 
 /// The demo pack's scenes; a test's extra id reuses `first_meeting`'s text.
 const DEMO_SCENES: [&str; 3] = ["first_meeting", "reunion", "epilogue"];
@@ -235,6 +239,7 @@ fn bad_draft_reply() -> String {
 fn npc_command<'a>(fx: &'a Fixture, chat: &'a Chat) -> NpcCommand<'a, Chat> {
     NpcCommand {
         pack: &fx.pack,
+        checked: CheckedPack::new(&fx.pack).unwrap(),
         pack_root: &fx.root,
         npc_id: "ace",
         question: "greet",
@@ -252,6 +257,7 @@ fn npc_command<'a>(fx: &'a Fixture, chat: &'a Chat) -> NpcCommand<'a, Chat> {
 fn draft_command<'a>(fx: &'a Fixture, chat: &'a Chat, dry_run: bool) -> DraftCommand<'a, Chat> {
     DraftCommand {
         pack: &fx.pack,
+        checked: CheckedPack::new(&fx.pack).unwrap(),
         pack_root: &fx.root,
         scene_id: &fx.scene_id,
         run: &fx.run,
@@ -1518,6 +1524,7 @@ fn translate_scene_command<'a>(
 ) -> runner::TranslateCommand<'a, Chat> {
     runner::TranslateCommand {
         pack: &fx.pack,
+        copies: &NO_COPIES,
         pack_root: &fx.root,
         profile,
         tag,
@@ -1542,6 +1549,7 @@ fn translate_meta_command<'a>(
 ) -> runner::TranslateCommand<'a, Chat> {
     runner::TranslateCommand {
         pack: &fx.pack,
+        copies: &NO_COPIES,
         pack_root: &fx.root,
         profile,
         tag,

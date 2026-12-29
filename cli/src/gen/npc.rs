@@ -8,7 +8,9 @@ use crate::provider::{AuthorChat, Message, ProviderError};
 use crate::retry::{self, Attempt, AttemptReport, ReportOutcome, RetryState, RETRY_LIMIT};
 use crate::target::{CheckedPack, NpcTarget, TargetError};
 
-use super::npc_prompt::{assemble_prompt, type_spec, GenEnvelope, PromptData, SampleConfig};
+use super::npc_prompt::{
+    assemble_prompt, type_spec, GenEnvelope, PromptContext, PromptData, SampleConfig,
+};
 use super::{json_object_slice, FAILED_REPLY_MARKER};
 
 /// Everything one generation needs. Corrections and author feedback live in
@@ -35,17 +37,6 @@ pub struct NpcIdentity {
     pub name: String,
 }
 
-/// One generation run's result.
-#[derive(Debug)]
-pub enum AttemptOutcome {
-    Accepted {
-        config: DecisionConfig,
-        /// Present when the model returned an `NPC` object (create mode).
-        identity: Option<NpcIdentity>,
-    },
-    Rejected(Vec<String>),
-}
-
 #[derive(Debug, thiserror::Error)]
 pub enum GenerationError {
     #[error("provider error: {0}")]
@@ -61,33 +52,45 @@ pub enum GenerationError {
     Preparation(String),
 }
 
-/// The NPC payload one complete attempt produces from the command's current
-/// extraction and pack-validation gates.
+/// One generation run's accepted result: the config and the identity a
+/// `--create` reply named.
 ///
-/// An accepted payload now implies the candidate was installed in a real
-/// staged pack and validated by the real engine loader; a staged
-/// preparation failure is terminal and never reaches this type.
+/// An accepted outcome implies the candidate was installed in a real staged
+/// pack and validated by the real engine loader; a staged preparation failure
+/// is terminal and never reaches this type.
 #[derive(Debug)]
-pub(crate) struct NpcPayload {
+pub struct AttemptOutcome {
     pub config: DecisionConfig,
     /// Present when the model returned an `NPC` object (create mode).
     pub identity: Option<NpcIdentity>,
 }
 
-/// The NPC command's private session: the one corrections owner plus the
-/// author's latest free-text feedback. A one-shot invocation uses a fresh
-/// session too, so both paths share exactly one generation core.
-#[derive(Debug, Default)]
-pub(crate) struct GenerationSession {
+/// The NPC command's session: the one corrections owner, the author's latest
+/// free-text feedback and the prompt context the command read once. A one-shot
+/// invocation uses a fresh session too, so both paths share exactly one
+/// generation core.
+#[derive(Debug)]
+pub struct GenerationSession<'a> {
     retry: RetryState,
     /// Free-text author feedback (interactive `-i`): rides along with the next
     /// generation turn.
     feedback: Option<String>,
+    prompt: PromptContext,
+    checked: CheckedPack<'a>,
 }
 
-impl GenerationSession {
-    pub fn new() -> Self {
-        Self::default()
+impl<'a> GenerationSession<'a> {
+    /// A session bound to one command's checked pack: the state vocabulary and
+    /// the glossary are read here, once, before the retry loop, and the staged
+    /// validation consumes the inventory the command already checked.
+    pub fn with_checked(checked: CheckedPack<'a>) -> Self {
+        let prompt = PromptContext::from_pack(checked.pack());
+        GenerationSession {
+            retry: RetryState::default(),
+            feedback: None,
+            prompt,
+            checked,
+        }
     }
 
     /// Set (or clear) the author's free-text feedback for the next regeneration.
@@ -98,37 +101,37 @@ impl GenerationSession {
 
 /// One complete NPC attempt (§3/§5): assemble the prompt, ask the provider for
 /// the GEN JSON, extract + convert it to a `DecisionConfig`, and run the
-/// command's current pack-validation gates (see [`NpcPayload`]). A staged
+/// command's current pack-validation gates (see [`AttemptOutcome`]). A staged
 /// preparation failure ends the attempt terminally. It never writes an author's
 /// file.
 struct NpcAttempt<'a, C: AuthorChat> {
     input: &'a GenerateInput<'a, C>,
     /// The checked NPC target (`npcs/<id>.ron`); joined, never re-derived.
     target: NpcTarget,
-    /// The checked inventory of every Pack key the staging copy consumes.
-    checked: CheckedPack<'a>,
+    prompt: &'a PromptContext,
+    checked: &'a CheckedPack<'a>,
     /// The author's feedback for this regeneration, borrowed read-only.
     feedback: Option<&'a str>,
 }
 
 impl<C: AuthorChat> Attempt for NpcAttempt<'_, C> {
-    type Payload = NpcPayload;
+    type Payload = AttemptOutcome;
 
     async fn run(
         &mut self,
         corrections: &[String],
-    ) -> Result<AttemptReport<NpcPayload>, ProviderError> {
-        let prompt = prompt_messages(self.input, corrections, self.feedback);
+    ) -> Result<AttemptReport<AttemptOutcome>, ProviderError> {
+        let prompt = prompt_messages(self.input, self.prompt, corrections, self.feedback);
         let raw = self
             .input
             .client
             .complete(self.input.model, &prompt)
             .await?;
         Ok(
-            match extract_config(self.input, &self.target, &self.checked, &raw) {
+            match extract_config(self.input, &self.target, self.checked, &raw) {
                 Ok((config, identity)) => AttemptReport {
                     raw,
-                    outcome: ReportOutcome::Accepted(NpcPayload { config, identity }),
+                    outcome: ReportOutcome::Accepted(AttemptOutcome { config, identity }),
                 },
                 Err(ExtractFailure::Content(errors)) => AttemptReport {
                     raw,
@@ -143,25 +146,32 @@ impl<C: AuthorChat> Attempt for NpcAttempt<'_, C> {
     }
 }
 
-/// Run one NPC regeneration over the shared three-attempt driver. Provider
-/// errors surface immediately (an unreachable endpoint is not a content
-/// problem retrying can fix); exhaustion returns every raw reply and error.
-pub(crate) async fn generate_with_session<C: AuthorChat>(
+/// Run one NPC regeneration over the shared three-attempt driver — the live
+/// generation seam. Provider errors surface immediately (an unreachable endpoint
+/// is not a content problem retrying can fix); exhaustion returns every raw
+/// reply and error.
+pub async fn generate_with_session<C: AuthorChat>(
     input: &GenerateInput<'_, C>,
-    session: &mut GenerationSession,
-) -> Result<retry::RetryOutcome<NpcPayload>, GenerationError> {
-    // Terminal preflight (contract §10): the raw target and every Pack key are
-    // checked before the driver, so no prompt, provider call or staging can
-    // happen for a refusal. Direct supplied-Pack callers never reload.
+    session: &mut GenerationSession<'_>,
+) -> Result<retry::RetryOutcome<AttemptOutcome>, GenerationError> {
+    // Terminal preflight (contract §10): the raw target is checked before the
+    // driver, so no prompt, provider call or staging can happen for a refusal.
+    // Direct supplied-Pack callers never reload the pack.
     let target = NpcTarget::new(input.npc_id)?;
-    let checked = CheckedPack::new(input.pack)?;
+    let GenerationSession {
+        retry,
+        feedback,
+        prompt,
+        checked,
+    } = session;
     let mut attempt = NpcAttempt {
         input,
         target,
+        prompt,
         checked,
-        feedback: session.feedback.as_deref(),
+        feedback: feedback.as_deref(),
     };
-    match retry::drive(&mut attempt, &mut session.retry).await {
+    match retry::drive(&mut attempt, retry).await {
         Ok(outcome) => Ok(outcome),
         Err(retry::RetryFailure::Provider(e)) => Err(GenerationError::Provider(e)),
         Err(retry::RetryFailure::Preparation(message)) => {
@@ -177,28 +187,15 @@ pub(crate) async fn generate_with_session<C: AuthorChat>(
     }
 }
 
-/// One-shot generation in a fresh session, for callers that want the legacy
-/// wrapper shape. The `Rejected` variant is never constructed: content
-/// rejection lives inside the completed attempt and the driver.
-pub async fn generate_once<C: AuthorChat>(
-    input: &GenerateInput<'_, C>,
-) -> Result<AttemptOutcome, GenerationError> {
-    let mut session = GenerationSession::new();
-    let outcome = generate_with_session(input, &mut session).await?;
-    Ok(AttemptOutcome::Accepted {
-        config: outcome.payload.config,
-        identity: outcome.payload.identity,
-    })
-}
-
 /// The prompt for one attempt: base context, then corrections and/or the
 /// author's feedback from the session.
 fn prompt_messages<C: AuthorChat>(
     input: &GenerateInput<'_, C>,
+    prompt: &PromptContext,
     corrections: &[String],
     feedback: Option<&str>,
 ) -> Vec<Message> {
-    let mut data = PromptData::from_pack(input.pack, input.npc_id, input.question);
+    let mut data = PromptData::from_context(prompt, input.npc_id, input.question);
     data.question_type = input.question_type;
     data.brief = input.brief.map(str::to_string);
     data.creating = !input.pack.npcs.contains_key(input.npc_id);

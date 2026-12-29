@@ -1,12 +1,12 @@
 use unmei_engine::author::{AuthorProfile, Linter};
-use unmei_engine::read_pack_text;
 
 use crate::provider::{AuthorChat, Message};
 
-use super::translate::TranslateInput;
+use super::translate::{TranslateInput, TranslatePromptData};
 
 pub(super) fn translate_prompt<C: AuthorChat>(
     input: &TranslateInput<'_, C>,
+    prompt: &TranslatePromptData,
     corrections: &[String],
     feedback: Option<&str>,
 ) -> Vec<Message> {
@@ -18,20 +18,16 @@ pub(super) fn translate_prompt<C: AuthorChat>(
         None => user.push_str("Target: pack metadata (lang.ron)\n\n"),
     }
 
-    if let Some(scene_id) = input.scene_id {
-        let path = input
-            .pack_root
-            .join("scenes")
-            .join(format!("{scene_id}.unmei"));
-        if let Ok(scene_text) = read_pack_text(&path) {
-            user.push_str("The whole target scene (source language; translate only the listed entries):\n```\n");
-            user.push_str(&scene_text);
-            if !scene_text.ends_with('\n') {
-                user.push('\n');
-            }
-            user.push_str("```\n\n");
+    if let Some(scene_text) = &prompt.scene_text {
+        user.push_str(
+            "The whole target scene (source language; translate only the listed entries):\n```\n",
+        );
+        user.push_str(scene_text);
+        if !scene_text.ends_with('\n') {
+            user.push('\n');
         }
-    } else {
+        user.push_str("```\n\n");
+    } else if input.scene_id.is_none() {
         user.push_str("Source pack metadata:\n");
         user.push_str(&format!("- pack_name: {:?}\n", input.pack.manifest.name));
         if let Some(tagline) = &input.pack.manifest.tagline {
@@ -51,36 +47,19 @@ pub(super) fn translate_prompt<C: AuthorChat>(
     }
     user.push('\n');
 
-    if let Ok(glossary) = read_pack_text(&input.pack_root.join("pack.glossary.md")) {
+    if let Some(glossary) = &prompt.glossary {
         user.push_str("Pack glossary (pack.glossary.md):\n");
-        user.push_str(&glossary);
+        user.push_str(glossary);
         user.push_str("\n\n");
     }
 
     if let Some(profile) = profile {
-        if let Some(style_guide) = &profile.style_guide {
-            user.push_str(
-                "Style guide (the author's prose rules for this pack; follow them in every line):\n",
-            );
-            user.push_str(style_guide.text.trim_end());
-            user.push_str("\n\n");
-        }
-        if !profile.voices.is_empty() {
-            user.push_str("Speaker voices — how each speaker talks:\n");
-            for (key, voice) in &profile.voices {
-                user.push_str(&format!(
-                    "--- voice `{key}` ---\n{}\n",
-                    voice.text.trim_end()
-                ));
-                if !voice.samples.is_empty() {
-                    user.push_str("Samples:\n");
-                    for sample in &voice.samples {
-                        user.push_str(&format!("- {sample}\n"));
-                    }
-                }
-            }
-            user.push('\n');
-        }
+        super::push_profile_prose(
+            &mut user,
+            profile.style_guide.as_ref(),
+            &profile.voices,
+            "Speaker voices — how each speaker talks:\n",
+        );
         push_translation_context(&mut user, profile, input.tag, input.scene_id, input.pack);
     }
 

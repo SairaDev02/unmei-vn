@@ -5,13 +5,23 @@ use std::path::Path;
 use std::sync::Mutex;
 
 use unmei::gen::{
-    assemble_prompt, AttemptOutcome, GenerateInput, GenerationError, PromptData, PUBLIC_API_SHAPE,
-    RETRY_LIMIT,
+    assemble_prompt, generate_with_session, AttemptOutcome, GenerateInput, GenerationError,
+    GenerationSession, PromptData, PUBLIC_API_SHAPE, RETRY_LIMIT,
 };
 use unmei::provider::{
     AuthorChat, Message, ProviderError, ShapeProblem, StructuredOutput, StructuredUnsupported,
     TransportFailure,
 };
+
+/// The live generation seam in one-shot form: a fresh session over `input`'s
+/// checked pack, returning the accepted outcome.
+async fn generate_once<C: AuthorChat>(
+    input: &GenerateInput<'_, C>,
+) -> Result<AttemptOutcome, GenerationError> {
+    let checked = unmei::target::CheckedPack::new(input.pack)?;
+    let mut session = GenerationSession::with_checked(checked);
+    Ok(generate_with_session(input, &mut session).await?.payload)
+}
 
 fn demo_pack() -> std::path::PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../examples/demo-pack")
@@ -175,8 +185,7 @@ async fn valid_response_is_accepted() {
         model: "author/m1",
         decision_pin: None,
     };
-    let attempt = unmei::gen::generate_once(&input).await.unwrap();
-    assert!(matches!(attempt, AttemptOutcome::Accepted { .. }));
+    generate_once(&input).await.unwrap();
     assert_eq!(
         chat.structured_calls(),
         0,
@@ -202,8 +211,7 @@ async fn invalid_json_retries_with_correction() {
         model: "author/m1",
         decision_pin: None,
     };
-    let attempt = unmei::gen::generate_once(&input).await.unwrap();
-    assert!(matches!(attempt, AttemptOutcome::Accepted { .. }));
+    generate_once(&input).await.unwrap();
     let calls = chat.calls();
     let retry_correction = calls[1].last().unwrap();
     assert_eq!(
@@ -246,7 +254,7 @@ async fn three_failures_reports_attempts_exhausted() {
         model: "author/m1",
         decision_pin: None,
     };
-    let err = unmei::gen::generate_once(&input).await.unwrap_err();
+    let err = generate_once(&input).await.unwrap_err();
     match err {
         GenerationError::AttemptsExhausted {
             raw_outputs,
@@ -286,7 +294,7 @@ async fn provider_error_surfaces_immediately() {
         model: "author/m1",
         decision_pin: None,
     };
-    let err = unmei::gen::generate_once(&input).await.unwrap_err();
+    let err = generate_once(&input).await.unwrap_err();
     assert!(matches!(err, GenerationError::Provider(_)), "{err:?}");
 }
 
@@ -322,7 +330,7 @@ async fn npc_provider_error_after_rejection_never_reaches_the_later_success() {
         decision_pin: None,
     };
 
-    let err = unmei::gen::generate_once(&input).await.unwrap_err();
+    let err = generate_once(&input).await.unwrap_err();
 
     assert!(matches!(err, GenerationError::Provider(_)), "{err:?}");
     assert_eq!(
@@ -350,20 +358,13 @@ async fn schema_fixups_strip_npid_and_trim() {
         model: "author/m1",
         decision_pin: None,
     };
-    let attempt = unmei::gen::generate_once(&input).await.unwrap();
-    match attempt {
-        AttemptOutcome::Accepted {
-            config,
-            identity: _,
-        } => {
-            assert_eq!(config.instructions, "How does Ace greet, given trust?");
-            assert_eq!(
-                config.fallback,
-                unmei_engine::Fallback::Action("cold".into())
-            );
-        }
-        other => panic!("expected Accepted, got {other:?}"),
-    }
+    let attempt = generate_once(&input).await.unwrap();
+    let config = attempt.config;
+    assert_eq!(config.instructions, "How does Ace greet, given trust?");
+    assert_eq!(
+        config.fallback,
+        unmei_engine::Fallback::Action("cold".into())
+    );
 }
 
 /// RED: the prompt asks for the `noul` shape — boolean fallback, both
@@ -420,18 +421,14 @@ async fn noul_type_generates_typed_config() {
         model: "author/m1",
         decision_pin: None,
     };
-    let attempt = unmei::gen::generate_once(&input).await.unwrap();
-    match attempt {
-        AttemptOutcome::Accepted { config, .. } => {
-            assert_eq!(config.question_type, unmei_engine::QuestionType::Noul);
-            assert_eq!(config.fallback, unmei_engine::Fallback::Bool(false));
-            assert!(matches!(
-                config.criteria,
-                unmei_engine::Criteria::Noul(Some(_))
-            ));
-        }
-        other => panic!("expected Accepted, got {other:?}"),
-    }
+    let attempt = generate_once(&input).await.unwrap();
+    let config = attempt.config;
+    assert_eq!(config.question_type, unmei_engine::QuestionType::Noul);
+    assert_eq!(config.fallback, unmei_engine::Fallback::Bool(false));
+    assert!(matches!(
+        config.criteria,
+        unmei_engine::Criteria::Noul(Some(_))
+    ));
     assert_eq!(chat.calls().len(), 1);
 }
 
@@ -453,15 +450,11 @@ async fn score_type_generates_typed_config() {
         model: "author/m1",
         decision_pin: None,
     };
-    let attempt = unmei::gen::generate_once(&input).await.unwrap();
-    match attempt {
-        AttemptOutcome::Accepted { config, .. } => {
-            assert_eq!(config.question_type, unmei_engine::QuestionType::Score);
-            assert_eq!(config.fallback, unmei_engine::Fallback::Index(0));
-            assert_eq!(config.score_criteria().unwrap().len(), 3);
-        }
-        other => panic!("expected Accepted, got {other:?}"),
-    }
+    let attempt = generate_once(&input).await.unwrap();
+    let config = attempt.config;
+    assert_eq!(config.question_type, unmei_engine::QuestionType::Score);
+    assert_eq!(config.fallback, unmei_engine::Fallback::Index(0));
+    assert_eq!(config.score_criteria().unwrap().len(), 3);
     assert_eq!(chat.calls().len(), 1);
 }
 
@@ -484,8 +477,7 @@ async fn wrong_typed_shape_is_a_correction() {
         model: "author/m1",
         decision_pin: None,
     };
-    let attempt = unmei::gen::generate_once(&input).await.unwrap();
-    assert!(matches!(attempt, AttemptOutcome::Accepted { .. }));
+    generate_once(&input).await.unwrap();
     let calls = chat.calls();
     assert_eq!(calls.len(), 2, "wrong shape triggers a correction retry");
     let correction = calls[1].last().unwrap();
@@ -516,8 +508,7 @@ async fn typed_loader_rejection_is_a_correction() {
         model: "author/m1",
         decision_pin: None,
     };
-    let attempt = unmei::gen::generate_once(&input).await.unwrap();
-    assert!(matches!(attempt, AttemptOutcome::Accepted { .. }));
+    generate_once(&input).await.unwrap();
     let calls = chat.calls();
     assert_eq!(
         calls.len(),
@@ -639,7 +630,7 @@ async fn deleted_source_file_is_a_terminal_preparation_failure() {
     let before = snapshot(&root);
     let chat = FakeChat::always(INVALID_STATE_KEY_GEN);
 
-    let err = unmei::gen::generate_once(&greet_input(&loaded.pack, &chat))
+    let err = generate_once(&greet_input(&loaded.pack, &chat))
         .await
         .unwrap_err();
 
@@ -686,7 +677,7 @@ async fn deleted_scene_source_never_accepts_a_valid_candidate_unvalidated() {
     let before = snapshot(&root);
     let chat = FakeChat::always(VALID_GREET);
 
-    let err = unmei::gen::generate_once(&greet_input(&loaded.pack, &chat))
+    let err = generate_once(&greet_input(&loaded.pack, &chat))
         .await
         .unwrap_err();
 
@@ -709,7 +700,7 @@ async fn unparseable_staged_npc_file_is_a_terminal_preparation_failure() {
     let before = snapshot(&root);
     let chat = FakeChat::always(VALID_GREET);
 
-    let err = unmei::gen::generate_once(&greet_input(&loaded.pack, &chat))
+    let err = generate_once(&greet_input(&loaded.pack, &chat))
         .await
         .unwrap_err();
 
@@ -731,7 +722,7 @@ async fn loader_content_rejection_still_exhausts_the_retry_budget() {
     let before = snapshot(&root);
     let chat = FakeChat::always(INVALID_STATE_KEY_GEN);
 
-    let err = unmei::gen::generate_once(&greet_input(&loaded.pack, &chat))
+    let err = generate_once(&greet_input(&loaded.pack, &chat))
         .await
         .unwrap_err();
 
@@ -759,14 +750,9 @@ async fn unrelated_pack_error_is_dropped_and_a_valid_candidate_is_accepted() {
     let pack = load_pack_with_unrelated_npc_error(&root);
     let chat = FakeChat::always(VALID_GREET);
 
-    let attempt = unmei::gen::generate_once(&greet_input(&pack, &chat))
+    generate_once(&greet_input(&pack, &chat))
         .await
-        .unwrap();
-
-    assert!(
-        matches!(attempt, AttemptOutcome::Accepted { .. }),
-        "the unrelated diagnostic does not block a valid candidate"
-    );
+        .expect("the unrelated diagnostic does not block a valid candidate");
     assert_eq!(chat.calls().len(), 1);
 }
 
@@ -779,9 +765,7 @@ async fn unrelated_pack_error_never_reaches_the_candidate_corrections() {
     let pack = load_pack_with_unrelated_npc_error(&root);
     let chat = FakeChat::always(INVALID_STATE_KEY_GEN);
 
-    let err = unmei::gen::generate_once(&greet_input(&pack, &chat))
-        .await
-        .unwrap_err();
+    let err = generate_once(&greet_input(&pack, &chat)).await.unwrap_err();
 
     match err {
         GenerationError::AttemptsExhausted { errors, .. } => {
@@ -833,8 +817,7 @@ async fn non_snake_case_criterion_id_is_a_correction() {
         model: "author/m1",
         decision_pin: None,
     };
-    let attempt = unmei::gen::generate_once(&input).await.unwrap();
-    assert!(matches!(attempt, AttemptOutcome::Accepted { .. }));
+    generate_once(&input).await.unwrap();
     let calls = chat.calls();
     assert_eq!(calls.len(), 2, "a malformed id triggers a correction retry");
     let correction = calls[1].last().unwrap();
@@ -869,8 +852,7 @@ async fn empty_criterion_id_is_a_correction() {
         model: "author/m1",
         decision_pin: None,
     };
-    let attempt = unmei::gen::generate_once(&input).await.unwrap();
-    assert!(matches!(attempt, AttemptOutcome::Accepted { .. }));
+    generate_once(&input).await.unwrap();
     let calls = chat.calls();
     assert_eq!(calls.len(), 2, "an empty id triggers a correction retry");
     let correction = calls[1].last().unwrap();
@@ -899,8 +881,7 @@ async fn non_snake_case_fallback_is_a_correction() {
         model: "author/m1",
         decision_pin: None,
     };
-    let attempt = unmei::gen::generate_once(&input).await.unwrap();
-    assert!(matches!(attempt, AttemptOutcome::Accepted { .. }));
+    generate_once(&input).await.unwrap();
     let calls = chat.calls();
     assert_eq!(
         calls.len(),
@@ -1343,7 +1324,10 @@ async fn draft_capability_mode_and_reason_survive_a_terminal_plain_failure() {
     chat.push_plain(Ok("Ace: Fine.".to_string()));
     let run = demo_run(&scene, "start#2");
     let input = draft_input(&pack, &run, &text, &allowed, &chat);
-    let mut session = unmei::gen::DraftSession::new();
+    let mut session = unmei::gen::DraftSession::for_input(
+        &input,
+        unmei::target::CheckedPack::new(&pack).unwrap(),
+    );
 
     let first = unmei::gen::draft_with_session(&input, &mut session).await;
     assert!(
@@ -1543,7 +1527,10 @@ async fn draft_session_carries_feedback_into_the_next_round() {
     let chat = StructuredFake::new(vec![Ok(first.to_string()), Ok(second.to_string())], &[]);
     let run = demo_run(&scene, "start#2");
     let input = draft_input(&pack, &run, &text, &allowed, &chat);
-    let mut session = unmei::gen::DraftSession::new();
+    let mut session = unmei::gen::DraftSession::for_input(
+        &input,
+        unmei::target::CheckedPack::new(&pack).unwrap(),
+    );
 
     let landed = unmei::gen::draft_with_session(&input, &mut session)
         .await
@@ -1600,7 +1587,10 @@ async fn draft_session_carries_corrections_across_rounds_and_clears_on_success()
     );
     let run = demo_run(&scene, "start#2");
     let input = draft_input(&pack, &run, &text, &allowed, &chat);
-    let mut session = unmei::gen::DraftSession::new();
+    let mut session = unmei::gen::DraftSession::for_input(
+        &input,
+        unmei::target::CheckedPack::new(&pack).unwrap(),
+    );
 
     let err = unmei::gen::draft_with_session(&input, &mut session)
         .await
@@ -1649,7 +1639,10 @@ async fn draft_session_keeps_free_text_mode_across_rounds() {
     );
     let run = demo_run(&scene, "start#2");
     let input = draft_input(&pack, &run, &text, &allowed, &chat);
-    let mut session = unmei::gen::DraftSession::new();
+    let mut session = unmei::gen::DraftSession::for_input(
+        &input,
+        unmei::target::CheckedPack::new(&pack).unwrap(),
+    );
 
     let first = unmei::gen::draft_with_session(&input, &mut session)
         .await
@@ -1692,7 +1685,10 @@ async fn draft_session_updates_the_feedback_referent_each_regeneration() {
     let chat = StructuredFake::new(replies.iter().map(|r| Ok(r.to_string())).collect(), &[]);
     let run = demo_run(&scene, "start#2");
     let input = draft_input(&pack, &run, &text, &allowed, &chat);
-    let mut session = unmei::gen::DraftSession::new();
+    let mut session = unmei::gen::DraftSession::for_input(
+        &input,
+        unmei::target::CheckedPack::new(&pack).unwrap(),
+    );
 
     unmei::gen::draft_with_session(&input, &mut session)
         .await
@@ -1740,7 +1736,7 @@ async fn generate_once_refuses_an_unsafe_npc_target_before_provider() {
         decision_pin: None,
     };
 
-    let err = unmei::gen::generate_once(&input).await.unwrap_err();
+    let err = generate_once(&input).await.unwrap_err();
     assert!(matches!(err, GenerationError::Target(_)), "{err:?}");
     assert!(err.to_string().contains("\"../evil\""), "escaped id: {err}");
     assert!(
@@ -1771,7 +1767,7 @@ async fn generate_once_refuses_an_unsafe_copied_pack_key_before_provider() {
         decision_pin: None,
     };
 
-    let err = unmei::gen::generate_once(&input).await.unwrap_err();
+    let err = generate_once(&input).await.unwrap_err();
     assert!(matches!(err, GenerationError::Target(_)), "{err:?}");
     let text = err.to_string();
     assert!(text.contains("\"bad/id\""), "offending key named: {text}");
@@ -1844,7 +1840,10 @@ async fn draft_session_refusal_preserves_corrections_feedback_and_structured_pro
     );
     let run = demo_run(&scene, "start#2");
     let input = draft_input(&pack, &run, &text, &allowed, &chat);
-    let mut session = unmei::gen::DraftSession::new();
+    let mut session = unmei::gen::DraftSession::for_input(
+        &input,
+        unmei::target::CheckedPack::new(&pack).unwrap(),
+    );
 
     let exhausted = unmei::gen::draft_with_session(&input, &mut session)
         .await
@@ -1964,7 +1963,10 @@ async fn draft_session_refusal_preserves_the_plain_capability_and_remembered_dra
     );
     let run = demo_run(&scene, "start#2");
     let input = draft_input(&pack, &run, &text, &allowed, &chat);
-    let mut session = unmei::gen::DraftSession::new();
+    let mut session = unmei::gen::DraftSession::for_input(
+        &input,
+        unmei::target::CheckedPack::new(&pack).unwrap(),
+    );
 
     let first = unmei::gen::draft_with_session(&input, &mut session)
         .await

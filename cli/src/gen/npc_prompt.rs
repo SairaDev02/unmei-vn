@@ -22,15 +22,34 @@ pub struct PromptData {
     pub glossary: Option<String>,
 }
 
-impl PromptData {
-    pub fn from_pack(pack: &Pack, npc_id: &str, question: &str) -> Self {
+/// The prompt inputs one NPC command reads from disk: the sorted state
+/// vocabulary and the pack glossary.
+#[derive(Clone, Debug, Default)]
+pub struct PromptContext {
+    pub state: Vec<(String, String)>,
+    pub glossary: Option<String>,
+}
+
+impl PromptContext {
+    pub fn from_pack(pack: &Pack) -> Self {
         let mut state: Vec<(String, String)> = pack
             .state
             .iter()
-            .map(|(k, v)| (k.clone(), v.display()))
+            .map(|(key, value)| (key.clone(), value.display()))
             .collect();
         state.sort();
         let glossary = read_pack_text(&pack.root.join("pack.glossary.md")).ok();
+        PromptContext { state, glossary }
+    }
+}
+
+impl PromptData {
+    pub fn from_pack(pack: &Pack, npc_id: &str, question: &str) -> Self {
+        Self::from_context(&PromptContext::from_pack(pack), npc_id, question)
+    }
+
+    /// A request's data over a prompt context the command already read.
+    pub(crate) fn from_context(context: &PromptContext, npc_id: &str, question: &str) -> Self {
         PromptData {
             npc_id: npc_id.to_string(),
             question: question.to_string(),
@@ -38,8 +57,8 @@ impl PromptData {
             brief: None,
             existing: None,
             creating: false,
-            state,
-            glossary,
+            state: context.state.clone(),
+            glossary: context.glossary.clone(),
         }
     }
 }

@@ -83,6 +83,7 @@ impl SceneTarget {
 /// keys for both its source reads and its staged writes, so loader provenance
 /// is never treated as permission for an unchecked key. Manually constructed
 /// or mutated Packs are checked the same way.
+#[derive(Clone, Debug)]
 pub struct CheckedPack<'a> {
     pack: &'a Pack,
     scenes: Vec<SceneTarget>,
@@ -111,7 +112,7 @@ impl<'a> CheckedPack<'a> {
     }
 
     /// The borrowed Pack the checked keys came from.
-    pub(crate) fn pack(&self) -> &'a Pack {
+    pub fn pack(&self) -> &'a Pack {
         self.pack
     }
 

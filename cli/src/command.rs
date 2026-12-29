@@ -4,8 +4,9 @@
 
 use std::path::{Path, PathBuf};
 
-use unmei_engine::{read_pack_text, LoadedPack, QuestionType};
+use unmei_engine::{read_pack_text, LoadedPack};
 
+pub use crate::args::{DraftArgs, NpcArgs, TranslateArgs};
 use crate::draft;
 use crate::loads;
 use crate::provider::{
@@ -100,52 +101,6 @@ fn connect<C: AuthorChat>(
     Ok((provider, client))
 }
 
-/// `unmei author npc`'s parsed flags.
-pub struct NpcArgs {
-    pub npc_id: String,
-    pub question: String,
-    pub question_type: Option<QuestionType>,
-    pub create: bool,
-    pub brief: Option<String>,
-    pub brief_file: Option<PathBuf>,
-    pub interactive: bool,
-    pub pack: Option<PathBuf>,
-    pub model: Option<String>,
-    pub decision_model: Option<String>,
-    pub base_url: Option<String>,
-    pub dry_run: bool,
-}
-
-/// `unmei author draft`'s parsed flags.
-pub struct DraftArgs {
-    pub scene_id: String,
-    pub from: Option<String>,
-    pub list: bool,
-    pub brief: Option<String>,
-    pub brief_file: Option<PathBuf>,
-    pub interactive: bool,
-    pub pack: Option<PathBuf>,
-    pub model: Option<String>,
-    pub base_url: Option<String>,
-    pub dry_run: bool,
-}
-
-/// `unmei author translate`'s parsed flags.
-pub struct TranslateArgs {
-    pub scene_id: Option<String>,
-    pub lang: Option<String>,
-    pub meta: bool,
-    pub status: bool,
-    pub all: bool,
-    pub interactive: bool,
-    pub brief: Option<String>,
-    pub brief_file: Option<PathBuf>,
-    pub pack: Option<PathBuf>,
-    pub model: Option<String>,
-    pub base_url: Option<String>,
-    pub dry_run: bool,
-}
-
 /// `unmei author npc` — one-shot and interactive `-i` generation (author-cli
 /// contract §1–§6).
 pub fn npc<C: AuthorChat>(
@@ -159,7 +114,7 @@ pub fn npc<C: AuthorChat>(
     let _target = NpcTarget::new(&args.npc_id)?;
     let pack_root = resolve_pack_root(args.pack)?;
     let loaded = load_pack_or_report(&pack_root)?;
-    let _checked = CheckedPack::new(&loaded.pack)?;
+    let checked = CheckedPack::new(&loaded.pack)?;
 
     let brief = resolve_brief(args.brief, args.brief_file)?;
     let (provider, client) = connect(
@@ -176,7 +131,7 @@ pub fn npc<C: AuthorChat>(
 
     // §1: --type wins; on replace, inherit unless overridden.
     let question_type = match args.question_type {
-        Some(flag) => flag,
+        Some(flag) => unmei_engine::QuestionType::from(flag),
         None => loaded
             .pack
             .npcs
@@ -188,6 +143,7 @@ pub fn npc<C: AuthorChat>(
 
     let command = NpcCommand {
         pack: &loaded.pack,
+        checked,
         pack_root: &pack_root,
         npc_id: &args.npc_id,
         question: &args.question,
@@ -278,6 +234,7 @@ pub fn draft<C: AuthorChat>(
 
     let command = DraftCommand {
         pack: &loaded.pack,
+        checked,
         pack_root: &pack_root,
         scene_id: &args.scene_id,
         run: &run,
@@ -370,6 +327,11 @@ pub fn translate<C: AuthorChat>(
         chat,
         terminal,
     )?;
+    let copies = loaded
+        .plugin
+        .plugin()
+        .map(|plugin| plugin.manifest.copy.clone())
+        .unwrap_or_default();
     let command = TranslateCommand {
         pack: &loaded.pack,
         pack_root: &pack_root,
@@ -382,6 +344,7 @@ pub fn translate<C: AuthorChat>(
         dry_run: args.dry_run,
         client: &client,
         model: &provider.model,
+        copies: &copies,
     };
     runtime().block_on(runner::run_translate(command, terminal))?;
     Ok(())

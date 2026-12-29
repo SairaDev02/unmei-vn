@@ -4,10 +4,11 @@
 //! Nothing here is a supported API. The crate makes no stability promise: a
 //! patch release can rename, change or remove any item.
 
+pub mod args;
 pub mod command;
 pub mod draft;
 pub mod gen;
-mod loads;
+pub mod loads;
 pub mod provider;
 mod retry;
 pub mod runner;
