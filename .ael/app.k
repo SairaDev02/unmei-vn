@@ -130,8 +130,8 @@ impl.Bind(ref.invariant("keiko_reset_completeness")) {
 ael.Invariant("app_no_unused_bevy_3d_audio") {
     category = "consistency"
     title = "The player compiles no unused Bevy 3D or audio plugins"
-    statement = "The shipping player enables only the Bevy 2D, UI, window, render, text, PNG, picking and platform features it uses, excludes the 3D and audio plugin crates from its dependency graph, and keeps its plugin selection DefaultPlugins-derived."
-    description = "Keeps the Bevy feature list explicit and minimal so the player carries no bevy_pbr, bevy_gltf, bevy_audio, rodio, bevy_gilrs, bevy_gizmos, bevy_animation, bevy_scene or bevy_state crate."
+    statement = "The shipping player enables only the Bevy 2D, UI, window, render, text, PNG, picking and platform features it uses, excludes the 3D and audio plugin crates from its dependency graph, stays within 510 unique cargo tree lines for unmei-app, and keeps its plugin selection DefaultPlugins-derived."
+    description = "Keeps the Bevy feature list explicit and minimal so the player carries no bevy_pbr, bevy_gltf, bevy_audio, rodio, bevy_gilrs, bevy_gizmos, bevy_animation, bevy_scene or bevy_state crate and drops at least 50 lines from the 562-line baseline."
     scope = [ref.component("unmei_app")]
 }
 

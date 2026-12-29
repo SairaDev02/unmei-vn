@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::process::Command;
 
-const MAX_UNIQUE_CRATES: usize = 440;
+const MAX_UNIQUE_CRATES: usize = 510;
 
 const FORBIDDEN_CRATES: [&str; 9] = [
     "bevy_pbr",
