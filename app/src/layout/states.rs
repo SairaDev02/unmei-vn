@@ -16,14 +16,24 @@ use crate::states::{Fixture, Outcome};
 /// The rule findings of every state, with the surfaces those states laid out:
 /// the reference look's test reads the second half to prove every one of its
 /// trees was judged, not only the nine a demo playthrough reaches.
+#[cfg(test)]
 pub(crate) fn judge_states(
+    pack_root: &Path,
+    pack: &Pack,
+    fixtures: Vec<Fixture>,
+) -> (Vec<Finding>, Vec<crate::layout::snapshot::LaidOut>) {
+    let mut session = take::Session::new();
+    judge_states_in(&mut session, pack_root, pack, fixtures)
+}
+
+pub(crate) fn judge_states_in(
+    session: &mut take::Session,
     pack_root: &Path,
     pack: &Pack,
     fixtures: Vec<Fixture>,
 ) -> (Vec<Finding>, Vec<crate::layout::snapshot::LaidOut>) {
     let mut out = Vec::new();
     let mut laid = Vec::new();
-    let mut session = take::Session::new();
     for (index, fixture) in fixtures.into_iter().enumerate() {
         let Fixture {
             name,
