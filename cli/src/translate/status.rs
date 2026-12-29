@@ -4,8 +4,9 @@ use std::path::Path;
 use unmei_engine::content::{Pack, Speakers};
 use unmei_engine::finding::{rules, Finding, Severity};
 use unmei_engine::lang::{
-    self, invalid_tag_message, Completeness, LangOutcome, LanguagePack, LanguageTag,
+    invalid_tag_message, Completeness, LangOutcome, LanguagePack, LanguageTag,
 };
+use unmei_engine::LoadedPack;
 
 use super::files::{MetaFile, SceneFile};
 use super::plan::{
@@ -116,6 +117,11 @@ fn error_findings(outcome: &LangOutcome, only: Option<&str>) -> Vec<Finding> {
         .collect()
 }
 
+/// The `--status` report from an already-loaded pack.
+pub fn status_report(loaded: &LoadedPack, only: Option<&str>) -> Result<String, String> {
+    render_status(&loaded.pack, &loaded.pack.root, only)
+}
+
 pub fn render_status(pack: &Pack, root: &Path, only: Option<&str>) -> Result<String, String> {
     if let Some(tag) = only {
         if LanguageTag::parse(tag).is_none() {
@@ -127,7 +133,7 @@ pub fn render_status(pack: &Pack, root: &Path, only: Option<&str>) -> Result<Str
             ));
         }
     }
-    let outcome = lang::load(root, Some(pack));
+    let outcome = crate::loads::languages(root, Some(pack));
     let mut out = String::new();
     let errors = error_findings(&outcome, only);
     if let Some(tag) = only {

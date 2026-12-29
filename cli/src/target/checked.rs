@@ -92,6 +92,7 @@ pub struct CheckedPack<'a> {
 impl<'a> CheckedPack<'a> {
     /// Check every Scene and NPC key in `pack`.
     pub fn new(pack: &'a Pack) -> Result<Self, TargetError> {
+        crate::loads::inventory();
         let mut scene_ids: Vec<&String> = pack.scenes.keys().collect();
         scene_ids.sort();
         let scenes = scene_ids

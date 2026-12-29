@@ -3,7 +3,6 @@ use std::path::Path;
 
 use unmei_engine::content::{Line, Literal, Pack, Scene, Speakers, StateValue};
 use unmei_engine::copy;
-use unmei_engine::ui;
 
 use super::files::{self, lang_ron_path, scene_translation_path, MetaFile, SceneFile};
 
@@ -299,7 +298,7 @@ fn state_values(pack: &Pack, declared: &BTreeSet<String>) -> Vec<(String, String
 }
 
 fn copy_entries(pack: &Pack, existing: Option<&MetaFile>, all: bool) -> Vec<(String, String)> {
-    let mut copy = ui::load(&pack.root)
+    let mut copy = crate::loads::plugin(&pack.root)
         .plugin()
         .map(|plugin| plugin.manifest.copy.clone())
         .unwrap_or_default();
