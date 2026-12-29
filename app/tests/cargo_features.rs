@@ -6,7 +6,10 @@ use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::process::Command;
 
-const MAX_UNIQUE_CRATES: usize = 510;
+const TARGET_BUDGETS: [(&str, usize); 2] = [
+    ("x86_64-pc-windows-msvc", 510),
+    ("x86_64-unknown-linux-gnu", 555),
+];
 
 const FORBIDDEN_CRATES: [&str; 9] = [
     "bevy_pbr",
@@ -27,15 +30,24 @@ fn workspace_root() -> PathBuf {
         .to_path_buf()
 }
 
-fn cargo_tree() -> String {
+fn cargo_tree(target: &str) -> String {
     let output = Command::new(env!("CARGO"))
         .current_dir(workspace_root())
-        .args(["tree", "--locked", "-p", "unmei-app", "--prefix", "none"])
+        .args([
+            "tree",
+            "--locked",
+            "-p",
+            "unmei-app",
+            "--prefix",
+            "none",
+            "--target",
+            target,
+        ])
         .output()
         .expect("cargo tree runs");
     assert!(
         output.status.success(),
-        "cargo tree exited with {}\nstdout:\n{}\nstderr:\n{}",
+        "cargo tree (--target {target}) exited with {}\nstdout:\n{}\nstderr:\n{}",
         output.status,
         String::from_utf8_lossy(&output.stdout),
         String::from_utf8_lossy(&output.stderr),
@@ -54,26 +66,29 @@ fn is_forbidden(name: &str) -> bool {
 
 #[test]
 fn unmei_app_tree_stays_within_the_unique_crate_budget() {
-    let tree = cargo_tree();
-    let unique = tree.lines().collect::<BTreeSet<_>>();
-    assert!(
-        unique.len() <= MAX_UNIQUE_CRATES,
-        "cargo tree --locked -p unmei-app holds {} unique lines, budget is {}",
-        unique.len(),
-        MAX_UNIQUE_CRATES,
-    );
+    for (target, budget) in TARGET_BUDGETS {
+        let tree = cargo_tree(target);
+        let unique = tree.lines().collect::<BTreeSet<_>>();
+        assert!(
+            unique.len() <= budget,
+            "cargo tree --locked -p unmei-app --target {target} holds {} unique lines, budget is {budget}",
+            unique.len(),
+        );
+    }
 }
 
 #[test]
 fn unmei_app_tree_excludes_forbidden_crates() {
-    let tree = cargo_tree();
-    let offending = tree
-        .lines()
-        .filter(|line| line.split_whitespace().next().is_some_and(is_forbidden))
-        .collect::<BTreeSet<_>>();
-    assert!(
-        offending.is_empty(),
-        "forbidden crates in `cargo tree --locked -p unmei-app`:\n{}",
-        offending.into_iter().collect::<Vec<_>>().join("\n"),
-    );
+    for (target, _) in TARGET_BUDGETS {
+        let tree = cargo_tree(target);
+        let offending = tree
+            .lines()
+            .filter(|line| line.split_whitespace().next().is_some_and(is_forbidden))
+            .collect::<BTreeSet<_>>();
+        assert!(
+            offending.is_empty(),
+            "forbidden crates in `cargo tree --locked -p unmei-app --target {target}`:\n{}",
+            offending.into_iter().collect::<Vec<_>>().join("\n"),
+        );
+    }
 }

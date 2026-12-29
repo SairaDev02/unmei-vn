@@ -3,7 +3,7 @@
     "invariant.app_no_unused_bevy_3d_audio": {
       "verifier_files": {
         "app/tests/cargo_features.rs": {
-          "content_hash": "dd8401a74bcdc19dcd37d6ab51012cdb7e9ff2f4371ee06e6cd4d786fa5d20de"
+          "content_hash": "4e48307a2cf114e97b6b2637b6cd5e191c7823bfef8009da3c918199f3e06019"
         }
       }
     },
