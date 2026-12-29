@@ -39,6 +39,10 @@ impl StageTrackRequests {
     pub(super) fn take_finish_running(&mut self) -> bool {
         std::mem::take(&mut self.finish_running)
     }
+
+    pub(super) fn is_pending(&self) -> bool {
+        self.finish_running
+    }
 }
 
 type HidingSprites = BTreeMap<String, Vec<(Entity, Option<Handle<StageMaterial>>)>>;
@@ -228,6 +232,15 @@ pub(super) fn sync_npc_visuals(
         return;
     }
 
+    let staging_same = applied.sprites == runtime.staging.sprites
+        && applied.sprite_positions == runtime.staging.sprite_positions;
+    let animating = finish_running
+        || npcs
+            .iter_mut()
+            .any(|(_, npc, _, _, _, _)| npc.animation.is_some() || npc.hiding);
+    if staging_same && !animating {
+        return;
+    }
     let cut_all = skip_on || reduce_motion;
     let delta_ms = time.map_or(0.0, |time| time.delta_secs() * 1000.0);
     let mut despawn = HashSet::new();
@@ -251,7 +264,7 @@ pub(super) fn sync_npc_visuals(
         }
     }
 
-    let old_sprites = applied.sprites.clone();
+    let old_sprites = &applied.sprites;
     for (npc_id, new_pose) in &runtime.staging.sprites {
         let Some(placement) = placements.get(npc_id).copied() else {
             continue;
@@ -430,11 +443,21 @@ pub(super) fn sync_npc_visuals(
         }
     }
 
-    applied.sprites = runtime.staging.sprites.clone();
-    applied.sprite_positions = runtime.staging.sprite_positions.clone();
-    applied.preview = None;
-    applied.force = false;
-    applied.initialized = true;
+    if applied.sprites != runtime.staging.sprites {
+        applied.sprites = runtime.staging.sprites.clone();
+    }
+    if applied.sprite_positions != runtime.staging.sprite_positions {
+        applied.sprite_positions = runtime.staging.sprite_positions.clone();
+    }
+    if applied.preview.is_some() {
+        applied.preview = None;
+    }
+    if applied.force {
+        applied.force = false;
+    }
+    if !applied.initialized {
+        applied.initialized = true;
+    }
     for entity in despawn {
         commands.entity(entity).despawn();
     }

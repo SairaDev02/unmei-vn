@@ -34,10 +34,10 @@ pub(crate) fn setup_ui(mut commands: Commands, faces: Res<TextFaces>) {
 
 /// Mirror the [`Notice`] resource onto its one text node.
 pub(crate) fn sync_notice(notice: Res<Notice>, mut text: Query<&mut Text, With<NoticeText>>) {
-    let want = notice.text.clone().unwrap_or_default();
+    let want = notice.text.as_deref().unwrap_or("");
     for mut current in &mut text {
-        if **current != want {
-            **current = want.clone();
+        if current.as_str() != want {
+            **current = want.to_string();
         }
     }
 }

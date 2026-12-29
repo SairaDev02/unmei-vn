@@ -212,24 +212,71 @@ pub(crate) fn discard_key_edit_on_outside_press(
 ///
 /// The control's own label follows the two: the row draws its state line in a
 /// sibling slot, so the words a reader asks the control for are kept here.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the in-place key row repaint reads the credential state and writes its sibling text, field, placeholder and label nodes"
+)]
 pub(crate) fn sync_key_row(
     credentials: Option<Res<CredentialsState>>,
     look: Option<Res<UiLook>>,
-    mut texts: Query<&mut Text, With<KeyRowText>>,
+    mut texts: Query<(Entity, &mut Text), With<KeyRowText>>,
     fields: Query<&EditableText, With<KeyField>>,
     mut field_colors: Query<&mut TextColor, With<KeyField>>,
-    mut placeholders: Query<&mut Visibility, With<KeyPlaceholder>>,
-    mut labels: Query<(&MenuAction, &mut ControlLabel)>,
+    mut placeholders: Query<(Entity, &mut Visibility), With<KeyPlaceholder>>,
+    mut labels: Query<(Entity, &MenuAction, &mut ControlLabel)>,
+    mut cache: Local<KeyRowCache>,
 ) {
+    let default_row = KeyRow::NotSet;
     let row = credentials
-        .map(|state| state.row.clone())
-        .unwrap_or_default();
+        .as_deref()
+        .map_or(&default_row, |state| &state.row);
+    let empty = fields
+        .iter()
+        .next()
+        .is_none_or(|field| field.value().chars().next().is_none());
+    let look_ptr = look
+        .as_ref()
+        .map(|look| look.as_ref() as *const UiLook as usize);
+    let catalog_ptr = look
+        .as_deref()
+        .and_then(UiLook::catalog)
+        .map(|catalog| catalog as *const _ as usize);
+    let language = look.as_deref().and_then(UiLook::active_language);
+    let entities = (
+        texts.iter().next().map(|(entity, _)| entity),
+        placeholders.iter().next().map(|(entity, _)| entity),
+        labels
+            .iter()
+            .find(|(_, action, _)| **action == MenuAction::KeyRow)
+            .map(|(entity, _, _)| entity),
+    );
+    let same = cache.ready
+        && &cache.row == row
+        && cache.empty == empty
+        && cache.look == look_ptr
+        && cache.catalog == catalog_ptr
+        && cache.language.as_deref() == language
+        && cache.entities == entities;
+    if same {
+        return;
+    }
+    if !cache.ready || &cache.row != row {
+        cache.row = row.clone();
+    }
+    cache.ready = true;
+    cache.empty = empty;
+    cache.look = look_ptr;
+    cache.catalog = catalog_ptr;
+    if cache.language.as_deref() != language {
+        cache.language = language.map(str::to_string);
+    }
+    cache.entities = entities;
     let copy = |id: &str| match look.as_deref() {
         Some(look) => look.copy(id).to_string(),
         None => copy::text(id).to_string(),
     };
     let want = row.row_text_in(&copy);
-    for mut text in &mut texts {
+    for (_, mut text) in &mut texts {
         if text.as_str() != want {
             **text = want.clone();
         }
@@ -244,25 +291,34 @@ pub(crate) fn sync_key_row(
         }
     }
 
-    let empty = fields
-        .iter()
-        .next()
-        .map(|field| field.value().to_string().is_empty())
-        .unwrap_or(true);
-    let show = empty && row == KeyRow::NotSet;
-    for mut visibility in &mut placeholders {
-        *visibility = if show {
-            Visibility::Inherited
-        } else {
-            Visibility::Hidden
-        };
+    let show = empty && *row == KeyRow::NotSet;
+    let visibility = if show {
+        Visibility::Inherited
+    } else {
+        Visibility::Hidden
+    };
+    for (_, mut visibility_now) in &mut placeholders {
+        if *visibility_now != visibility {
+            *visibility_now = visibility;
+        }
     }
-    let label = key_label_in(&row, show, &copy);
-    for (action, mut drawn) in &mut labels {
+    let label = key_label_in(row, show, &copy);
+    for (_, action, mut drawn) in &mut labels {
         if *action == MenuAction::KeyRow && drawn.0 != label {
             drawn.0 = label.clone();
         }
     }
+}
+
+#[derive(Default)]
+pub(crate) struct KeyRowCache {
+    ready: bool,
+    row: KeyRow,
+    empty: bool,
+    look: Option<usize>,
+    catalog: Option<usize>,
+    language: Option<String>,
+    entities: (Option<Entity>, Option<Entity>, Option<Entity>),
 }
 
 /// The label the key row's control stands for: its state line, and the
@@ -287,29 +343,73 @@ pub(crate) fn sync_copy_path_label(
     time: Res<Time>,
     look: Option<Res<UiLook>>,
     mut label: ResMut<CopyPathLabel>,
-    mut texts: Query<&mut Text, With<CopyPathLabelText>>,
-    mut labels: Query<(&MenuAction, &mut ControlLabel)>,
+    mut texts: Query<(Entity, &mut Text), With<CopyPathLabelText>>,
+    mut labels: Query<(Entity, &MenuAction, &mut ControlLabel)>,
+    mut cache: Local<CopyPathCache>,
 ) {
     if label.remaining > 0.0 {
         label.remaining = (label.remaining - time.delta_secs()).max(0.0);
     }
+    let copied = label.remaining > 0.0;
+    let look_ptr = look
+        .as_ref()
+        .map(|look| look.as_ref() as *const UiLook as usize);
+    let catalog_ptr = look
+        .as_deref()
+        .and_then(UiLook::catalog)
+        .map(|catalog| catalog as *const _ as usize);
+    let language = look.as_deref().and_then(UiLook::active_language);
+    let entities = (
+        texts.iter().next().map(|(entity, _)| entity),
+        labels
+            .iter()
+            .find(|(_, action, _)| **action == MenuAction::CopyKeyPath)
+            .map(|(entity, _, _)| entity),
+    );
+    let same = cache.ready
+        && cache.copied == copied
+        && cache.look == look_ptr
+        && cache.catalog == catalog_ptr
+        && cache.language.as_deref() == language
+        && cache.entities == entities;
+    if same {
+        return;
+    }
+    cache.ready = true;
+    cache.copied = copied;
+    cache.look = look_ptr;
+    cache.catalog = catalog_ptr;
+    if cache.language.as_deref() != language {
+        cache.language = language.map(str::to_string);
+    }
+    cache.entities = entities;
     let copy = |id: &str| match look.as_deref() {
         Some(look) => look.copy(id).to_string(),
         None => copy::text(id).to_string(),
     };
-    let want = if label.remaining > 0.0 {
+    let want = if copied {
         copy("settings.control.copy-path.copied")
     } else {
         copy("settings.control.copy-path")
     };
-    for mut text in &mut texts {
+    for (_, mut text) in &mut texts {
         if text.as_str() != want {
             **text = want.clone();
         }
     }
-    for (action, mut drawn) in &mut labels {
+    for (_, action, mut drawn) in &mut labels {
         if *action == MenuAction::CopyKeyPath && drawn.0 != want {
             drawn.0 = want.clone();
         }
     }
+}
+
+#[derive(Default)]
+pub(crate) struct CopyPathCache {
+    ready: bool,
+    copied: bool,
+    look: Option<usize>,
+    catalog: Option<usize>,
+    language: Option<String>,
+    entities: (Option<Entity>, Option<Entity>),
 }

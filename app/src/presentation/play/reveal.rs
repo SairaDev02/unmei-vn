@@ -5,7 +5,6 @@ use bevy::prelude::*;
 #[cfg(test)]
 use unmei_engine::copy;
 use unmei_engine::runner::Wait;
-use unmei_engine::Speakers;
 
 use crate::language::RenderedSay;
 use crate::presentation::render::UiLook;
@@ -166,9 +165,7 @@ pub(crate) fn line_speed(
     let base = settings::effective_text_speed(settings);
     let pace = match wait {
         Some(Wait::Say { speaker, .. }) => look
-            .and_then(|look| {
-                look.speaker_style(&Speakers::new(&runtime.runner.pack().npcs), speaker)
-            })
+            .and_then(|look| look.speaker_style_for(&runtime.runner.pack().npcs, speaker))
             .map_or(1.0, |style| style.pace),
         _ => 1.0,
     };

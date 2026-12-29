@@ -2,10 +2,14 @@
 //! caches that make each sync write only on change.
 
 use bevy::prelude::*;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use unmei_engine::motion::Keyframe;
 use unmei_engine::runner::{StageCommand, Wait};
-use unmei_engine::stage::Placement;
+use unmei_engine::stage::{Placement, Stage, Treatment, STAGE_HEIGHT, STAGE_WIDTH};
 use unmei_engine::StateValue;
+
+use crate::presentation::render::UiLook;
+use crate::Runtime;
 
 use super::placement::SpriteAnimation;
 
@@ -52,6 +56,10 @@ impl BackgroundCue {
 
     pub(super) fn clear(&mut self) {
         self.pending = None;
+    }
+
+    pub(super) fn is_pending(&self) -> bool {
+        self.pending.is_some()
     }
 }
 
@@ -158,6 +166,21 @@ pub(crate) struct AppliedVisuals {
     pub(super) replay_serial: u64,
     pub(super) force: bool,
     pub(super) initialized: bool,
+    pub(super) title_clean: bool,
+    pub(super) ambient: AmbientSync,
+}
+
+#[derive(Default)]
+pub(super) struct AmbientSync {
+    pub(super) ready: bool,
+    pub(super) background: Option<String>,
+    pub(super) toggles: BTreeSet<String>,
+    pub(super) look: Option<String>,
+    pub(super) stage: Option<usize>,
+    pub(super) draw: bool,
+    pub(super) title: bool,
+    pub(super) layer_z: f32,
+    pub(super) rest: bool,
 }
 
 impl FromWorld for AppliedVisuals {
@@ -172,6 +195,8 @@ impl FromWorld for AppliedVisuals {
             replay_serial: 0,
             force: false,
             initialized: false,
+            title_clean: false,
+            ambient: AmbientSync::default(),
         }
     }
 }
@@ -235,6 +260,112 @@ impl AppliedUi {
     }
 }
 
+#[derive(Default)]
+pub(crate) struct PlayInputs {
+    ready: bool,
+    hidden: bool,
+    wait: Option<Wait>,
+    look: Option<usize>,
+    catalog: Option<usize>,
+    language: Option<String>,
+    scene: String,
+    source: Option<(String, String, String)>,
+    state: HashMap<String, StateValue>,
+    translated: bool,
+    skip_lit: bool,
+    auto_lit: bool,
+    speed: u32,
+    styled: bool,
+}
+
+impl PlayInputs {
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn changed(
+        &mut self,
+        wait: Option<&Wait>,
+        look: Option<&UiLook>,
+        runtime: &Runtime,
+        hidden: bool,
+        skip_lit: bool,
+        auto_lit: bool,
+        speed: f32,
+        styled: bool,
+    ) -> bool {
+        let mut changed = !self.ready;
+        self.ready = true;
+        if self.hidden != hidden {
+            self.hidden = hidden;
+            changed = true;
+        }
+        if self.wait.as_ref() != wait {
+            self.wait = wait.cloned();
+            changed = true;
+        }
+        let look_id = look.map(|look| look as *const UiLook as usize);
+        if self.look != look_id {
+            self.look = look_id;
+            changed = true;
+        }
+        let catalog = look
+            .and_then(UiLook::catalog)
+            .map(|catalog| catalog as *const _ as usize);
+        if self.catalog != catalog {
+            self.catalog = catalog;
+            changed = true;
+        }
+        let language = look.and_then(UiLook::active_language);
+        if self.language.as_deref() != language {
+            self.language = language.map(str::to_string);
+            changed = true;
+        }
+        let scene = runtime.runner.scene_id();
+        if self.scene != scene {
+            self.scene = scene.to_string();
+            changed = true;
+        }
+        let source = runtime.runner.source_say_line();
+        let same_source = self.source.as_ref().map(|(scene, speaker, template)| {
+            (scene.as_str(), speaker.as_str(), template.as_str())
+        }) == source;
+        if !same_source {
+            self.source = source.map(|(scene, speaker, template)| {
+                (scene.to_string(), speaker.to_string(), template.to_string())
+            });
+            changed = true;
+        }
+        let translated = language.is_some();
+        if self.translated != translated {
+            self.translated = translated;
+            changed = true;
+        }
+        if translated {
+            let state = runtime.runner.state();
+            if &self.state != state {
+                self.state = state.clone();
+                changed = true;
+            }
+        }
+        if self.skip_lit != skip_lit {
+            self.skip_lit = skip_lit;
+            changed = true;
+        }
+        if self.auto_lit != auto_lit {
+            self.auto_lit = auto_lit;
+            changed = true;
+        }
+        let speed = speed.to_bits();
+        if self.speed != speed {
+            self.speed = speed;
+            changed = true;
+        }
+        if self.styled != styled {
+            self.styled = styled;
+            changed = true;
+        }
+        changed
+    }
+}
+
 /// One replay request: force audio, visuals and the dialogue/choice UI to
 /// replay from the top exactly as a load does. Shared by the load path, New
 /// Game's reset and the Timeline restart, so the three call sites cannot
@@ -260,10 +391,45 @@ pub(crate) fn request_replay(
         replay_serial,
         force: true,
         initialized: false,
+        title_clean: false,
+        ambient: AmbientSync::default(),
     };
     *ui = AppliedUi {
         wait: None,
         ready: false,
         say: None,
     };
+}
+
+pub(super) fn wanted_ambients(runtime: &Runtime, stage: &Stage) -> BTreeSet<String> {
+    let mut names = BTreeSet::new();
+    if let Some(id) = runtime.staging.background.as_deref() {
+        if let Some(style) = stage.backgrounds.get(id) {
+            for name in &style.ambient {
+                if stage.ambients.contains(name) {
+                    names.insert(name.clone());
+                }
+            }
+        }
+    }
+    for name in &runtime.staging.ambients {
+        if stage.ambients.contains(name) {
+            names.insert(name.clone());
+        }
+    }
+    names
+}
+
+pub(super) fn ambient_transform(frame: Keyframe, z: f32) -> Transform {
+    Transform::from_xyz(frame.x, frame.y, z)
+        .with_scale(Vec3::new(
+            STAGE_WIDTH * frame.scale,
+            STAGE_HEIGHT * frame.scale,
+            1.0,
+        ))
+        .with_rotation(Quat::from_rotation_z(frame.rotation_deg.to_radians()))
+}
+
+pub(super) fn look_tint(look: Treatment, opacity: f32) -> Color {
+    Color::srgba(look.tint.r, look.tint.g, look.tint.b, look.tint.a * opacity)
 }

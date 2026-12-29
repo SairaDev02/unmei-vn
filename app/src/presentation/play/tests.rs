@@ -101,6 +101,8 @@ fn one_replay_request_resets_audio_visuals_and_ui_together() {
         replay_serial: 0,
         force: false,
         initialized: true,
+        title_clean: false,
+        ambient: Default::default(),
     };
     visuals.sprites.insert("a".to_string(), "idle".to_string());
     let mut ui = AppliedUi {

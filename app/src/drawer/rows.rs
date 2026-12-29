@@ -80,22 +80,35 @@ pub(crate) fn sync_panel_rows(
     for (entity, mut node, part) in &mut reader_nodes {
         match part {
             MonitorReaderNode::Viewport => {
-                node.justify_content = if anchored {
+                let want = if anchored {
                     JustifyContent::FlexStart
                 } else {
                     JustifyContent::FlexEnd
                 };
+                if node.justify_content != want {
+                    node.justify_content = want;
+                }
             }
             MonitorReaderNode::Spacer => {
-                node.height = Val::Px(gap);
+                let want = Val::Px(gap);
+                if node.height != want {
+                    node.height = want;
+                }
             }
             MonitorReaderNode::Rows => {
-                node.top = Val::Px(-shift);
+                let want = Val::Px(-shift);
+                if node.top != want {
+                    node.top = want;
+                }
                 rows_content = Some(entity);
             }
             MonitorReaderNode::Thumb => {
-                node.height = Val::Percent(view.thumb_size * 100.0);
-                node.top = Val::Percent(view.thumb_top * 100.0);
+                let height = Val::Percent(view.thumb_size * 100.0);
+                let top = Val::Percent(view.thumb_top * 100.0);
+                if node.height != height || node.top != top {
+                    node.height = height;
+                    node.top = top;
+                }
             }
         }
     }
