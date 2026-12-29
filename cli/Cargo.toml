@@ -21,7 +21,7 @@ path = "src/main.rs"
 [dependencies]
 unmei-engine = { workspace = true }
 clap = { version = "4", features = ["derive"] }
-tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+tokio = { version = "1", features = ["rt"] }
 # The provider's HTTP client (`cli/src/provider/`); rustls avoids an OpenSSL
 # system dependency.
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
@@ -29,7 +29,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 ron = "0.10"
 log = "0.4"
-env_logger = "0.11"
+env_logger = { version = "0.11", default-features = false }
 # `env_logger`'s own filter parser. Parsing here (rather than through
 # `env_logger::from_env`) keeps a malformed `RUST_LOG` from being echoed by
 # `env_filter`'s direct stderr warning, so this must resolve the same
@@ -39,6 +39,7 @@ thiserror = "2"
 tempfile = "3"
 
 [dev-dependencies]
+tokio = { version = "1", features = ["macros"] }
 assert_cmd = "2"
 # Property tests for the credential mask (`src/mask.rs`). `std` alone leaves
 # out the process-fork and timeout runners, which those tests do not need.

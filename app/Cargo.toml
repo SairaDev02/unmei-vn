@@ -24,7 +24,40 @@ unmei-engine = { workspace = true, features = ["network"] }
 # `ClipboardPort::Memory` buffer instead.
 # `system_font_discovery` stays the last-resort fallback beyond the embedded
 # Noto faces (`docs/title-and-menu.md` § Type system §1).
-bevy = { version = "0.19", features = ["system_clipboard", "system_font_discovery"] }
+bevy = { version = "0.19", default-features = false, features = [
+    "std",
+    "async_executor",
+    "multi_threaded",
+    "reflect_auto_register",
+    "bevy_asset",
+    "bevy_log",
+    "bevy_window",
+    "bevy_winit",
+    "bevy_render",
+    "bevy_camera",
+    "bevy_color",
+    "bevy_shader",
+    "bevy_image",
+    "bevy_mesh",
+    "bevy_material",
+    "bevy_core_pipeline",
+    "bevy_sprite",
+    "bevy_sprite_render",
+    "bevy_text",
+    "bevy_ui",
+    "bevy_ui_render",
+    "bevy_ui_widgets",
+    "bevy_input_focus",
+    "bevy_picking",
+    "ui_picking",
+    "sprite_picking",
+    "bevy_clipboard",
+    "system_clipboard",
+    "system_font_discovery",
+    "png",
+    "x11",
+    "wayland",
+] }
 parley = { version = "0.9", default-features = false, features = ["std"] }
 icu_provider = { version = "2.3", default-features = false, features = ["logging"] }
 bevy_kira_audio = "0.26"
@@ -49,7 +82,7 @@ image = { version = "0.25", default-features = false, features = ["png"] }
 unicode-general-category = "1.1.0"
 
 [dev-dependencies]
-bevy = { version = "0.19", features = ["debug"] }
+bevy = { version = "0.19", default-features = false, features = ["debug"] }
 tempfile = "3"
 # Drives the async Decisions client from the sink test.
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
