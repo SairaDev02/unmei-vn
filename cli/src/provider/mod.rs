@@ -71,11 +71,24 @@ impl std::fmt::Debug for ProviderConfig {
 /// ```ron
 /// ( base_url: "https://api.nano-gpt.com/api", model: "deepseek/deepseek-v4.1-flash" )
 /// ```
-#[derive(Default, PartialEq)]
+#[derive(Default, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct AuthorFile {
+    #[serde(
+        default,
+        deserialize_with = "unmei_engine::pack_ron::provider_optional_string::deserialize"
+    )]
     pub base_url: Option<String>,
+    #[serde(
+        default,
+        deserialize_with = "unmei_engine::pack_ron::provider_optional_string::deserialize"
+    )]
     pub model: Option<String>,
     /// The pin `--create` writes into a new NPC file; ignored on replace.
+    #[serde(
+        default,
+        deserialize_with = "unmei_engine::pack_ron::provider_optional_string::deserialize"
+    )]
     pub decision_model: Option<String>,
 }
 
@@ -90,39 +103,6 @@ impl std::fmt::Debug for AuthorFile {
 // `Some("...")` wrapping. The engine pack RON bridge owns the one provider
 // optional-string conversion; adopting it keeps provider configuration's
 // stricter contract separate from the content format's legacy tolerance.
-
-impl<'de> Deserialize<'de> for AuthorFile {
-    fn deserialize<D>(d: D) -> Result<Self, D::Error>
-    where
-        D: serde::Deserializer<'de>,
-    {
-        #[derive(Deserialize)]
-        #[serde(deny_unknown_fields)]
-        struct Raw {
-            #[serde(
-                default,
-                deserialize_with = "unmei_engine::pack_ron::provider_optional_string::deserialize"
-            )]
-            base_url: Option<String>,
-            #[serde(
-                default,
-                deserialize_with = "unmei_engine::pack_ron::provider_optional_string::deserialize"
-            )]
-            model: Option<String>,
-            #[serde(
-                default,
-                deserialize_with = "unmei_engine::pack_ron::provider_optional_string::deserialize"
-            )]
-            decision_model: Option<String>,
-        }
-        let raw = Raw::deserialize(d)?;
-        Ok(AuthorFile {
-            base_url: raw.base_url,
-            model: raw.model,
-            decision_model: raw.decision_model,
-        })
-    }
-}
 
 pub struct ConfigInput<'a> {
     pub pack_root: &'a Path,

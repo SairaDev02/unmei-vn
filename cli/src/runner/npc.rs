@@ -12,14 +12,17 @@ use crate::provider::AuthorChat;
 use crate::splice::{apply_candidate, CreateMode};
 use crate::target::{CheckedPack, NpcTarget};
 use crate::terminal::{
-    describe_criteria, discarded, eof_discard, print_exhausted, printable, read_line,
-    read_paragraph, warn_if_unsteered,
+    ask_feedback, describe_criteria, discarded, eof_discard, print_exhausted, printable, read_line,
+    read_paragraph, warn_if_unsteered, Answer,
 };
 
 /// Everything `unmei author npc` needs once its flags are parsed and the pack
 /// is loaded.
 pub struct NpcCommand<'a, C: AuthorChat> {
     pub pack: &'a Pack,
+    /// The checked inventory of every Pack key, which the command built once
+    /// before its preflight and the staged validation consumes.
+    pub checked: CheckedPack<'a>,
     pub pack_root: &'a Path,
     pub npc_id: &'a str,
     pub question: &'a str,
@@ -48,10 +51,9 @@ pub async fn run_npc<C: AuthorChat>(
     terminal: &mut Terminal<'_>,
 ) -> Result<RunnerOutcome, RunnerError> {
     // Terminal target preflight, before any warning, prompt, session, attempt
-    // or provider work (contract §10). The check repeats the generation core's
-    // own preflight; either boundary may be called on its own.
+    // or provider work (contract §10): the raw id's filename policy, then the
+    // create target's absence.
     let target = NpcTarget::new(command.npc_id)?;
-    CheckedPack::new(command.pack)?;
     if command.create {
         let path = target.path_in(command.pack_root);
         if path.exists() {
@@ -66,10 +68,11 @@ pub async fn run_npc<C: AuthorChat>(
         terminal,
     )?;
 
+    let mut session = GenerationSession::with_checked(command.checked.clone());
     if command.interactive {
-        npc_interactive(&command, terminal).await
+        npc_interactive(&command, &mut session, terminal).await
     } else {
-        npc_one_shot(&command, terminal).await
+        npc_one_shot(&command, &mut session, terminal).await
     }
 }
 
@@ -78,6 +81,7 @@ pub async fn run_npc<C: AuthorChat>(
 /// error, writes nothing and returns a nonzero-status error.
 async fn npc_one_shot<C: AuthorChat>(
     command: &NpcCommand<'_, C>,
+    session: &mut GenerationSession<'_>,
     terminal: &mut Terminal<'_>,
 ) -> Result<RunnerOutcome, RunnerError> {
     let input = GenerateInput {
@@ -90,8 +94,7 @@ async fn npc_one_shot<C: AuthorChat>(
         model: command.model,
         decision_pin: command.create_pin(),
     };
-    let mut session = GenerationSession::new();
-    let payload = match gen::generate_with_session(&input, &mut session).await {
+    let payload = match gen::generate_with_session(&input, session).await {
         Ok(outcome) => outcome.payload,
         Err(gen::GenerationError::AttemptsExhausted {
             raw_outputs,
@@ -120,6 +123,7 @@ async fn npc_one_shot<C: AuthorChat>(
 /// process; `accept` is refused until a validated candidate exists.
 async fn npc_interactive<C: AuthorChat>(
     command: &NpcCommand<'_, C>,
+    session: &mut GenerationSession<'_>,
     terminal: &mut Terminal<'_>,
 ) -> Result<RunnerOutcome, RunnerError> {
     let brief = match command.brief {
@@ -135,7 +139,6 @@ async fn npc_interactive<C: AuthorChat>(
         }
     };
 
-    let mut session = GenerationSession::new();
     let mut noted = false;
 
     loop {
@@ -150,7 +153,7 @@ async fn npc_interactive<C: AuthorChat>(
             decision_pin: command.create_pin(),
         };
 
-        match gen::generate_with_session(&input, &mut session).await {
+        match gen::generate_with_session(&input, session).await {
             Ok(outcome) => {
                 if !noted {
                     write_missing_pin_notes(command.pack, terminal.err)?;
@@ -195,19 +198,10 @@ async fn npc_interactive<C: AuthorChat>(
                 for err in &errors {
                     writeln!(terminal.err, "  - {err}")?;
                 }
-                writeln!(
-                    terminal.err,
-                    "Give free-text feedback to regenerate, or 'discard' to write nothing:"
-                )?;
-                terminal.err.flush()?;
-
-                let Some(line) = read_line(terminal)? else {
-                    return eof_discard(terminal);
-                };
-                if line.trim().eq_ignore_ascii_case("discard") {
-                    return discarded(terminal);
+                match ask_feedback(terminal, false)? {
+                    Answer::Feedback(line) => session.set_feedback(Some(line)),
+                    Answer::Finished(outcome) => return Ok(outcome),
                 }
-                session.set_feedback(Some(line));
             }
             Err(gen::GenerationError::Target(e)) => return Err(RunnerError::Target(e)),
             Err(e @ (gen::GenerationError::Provider(_) | gen::GenerationError::Preparation(_))) => {
@@ -232,7 +226,7 @@ fn write_pin_line<C: AuthorChat>(
 /// Render the accepted config and either print the dry run or write it.
 fn finish_npc<C: AuthorChat>(
     command: &NpcCommand<'_, C>,
-    payload: gen::NpcPayload,
+    payload: gen::AttemptOutcome,
     terminal: &mut Terminal<'_>,
 ) -> Result<RunnerOutcome, RunnerError> {
     let rendered = ron::ser::to_string_pretty(&payload.config, ron::ser::PrettyConfig::default())

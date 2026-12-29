@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use serde::Deserialize;
 use unmei_engine::author::{AuthorProfile, Linter};
@@ -8,7 +8,7 @@ use unmei_engine::lang::MAX_COPY_CHARS;
 use unmei_engine::placeholder::compare;
 
 use super::files::SceneFile;
-use super::plan::DraftEntry;
+use super::plan::{scene_sources, DraftEntry};
 
 #[derive(Clone, Debug)]
 pub struct Accepted {
@@ -19,11 +19,11 @@ pub struct Accepted {
 #[derive(Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct MetaReply {
-    #[serde(default, deserialize_with = "some")]
+    #[serde(default, deserialize_with = "unmei_engine::pack_ron::some")]
     name: Option<String>,
-    #[serde(default, deserialize_with = "some")]
+    #[serde(default, deserialize_with = "unmei_engine::pack_ron::some")]
     pack_name: Option<String>,
-    #[serde(default, deserialize_with = "some")]
+    #[serde(default, deserialize_with = "unmei_engine::pack_ron::some")]
     tagline: Option<String>,
     #[serde(default)]
     speakers: BTreeMap<String, String>,
@@ -31,14 +31,6 @@ struct MetaReply {
     values: BTreeMap<String, BTreeMap<String, String>>,
     #[serde(default)]
     copy: BTreeMap<String, String>,
-}
-
-fn some<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
-where
-    D: serde::Deserializer<'de>,
-    T: serde::Deserialize<'de>,
-{
-    T::deserialize(deserializer).map(Some)
 }
 
 fn ron_slice(raw: &str) -> &str {
@@ -137,6 +129,41 @@ fn lint_text(
     }
 }
 
+/// A tagline the reply put a control character in is skipped like a blank one.
+fn one_line(text: &str) -> &str {
+    let text = text.trim();
+    if text.chars().any(char::is_control) {
+        ""
+    } else {
+        text
+    }
+}
+
+/// Record one requested entry's reply text: a correction when the reply has
+/// none, an acceptance when the text is non-blank, and — for a scene entry
+/// only — a correction when the reply left it blank.
+fn accept_entry(
+    corrections: &mut Vec<String>,
+    accepted: &mut BTreeMap<DraftEntry, String>,
+    entry: &DraftEntry,
+    found: Option<&str>,
+    blank_is_error: bool,
+) {
+    let label = entry.label();
+    let Some(text) = found else {
+        corrections.push(format!("missing translation for {label}"));
+        return;
+    };
+    let text = text.trim();
+    if text.is_empty() {
+        if blank_is_error {
+            corrections.push(format!("translation for {label} is blank"));
+        }
+        return;
+    }
+    accepted.insert(entry.clone(), text.to_string());
+}
+
 pub fn validate_scene(
     raw: &str,
     pack: &Pack,
@@ -171,21 +198,18 @@ pub fn validate_scene(
     }
 
     for entry in entries {
-        match entry {
-            DraftEntry::Say { speaker, source } => {
+        let found = match entry {
+            DraftEntry::Say { speaker, source } => reply
+                .say
+                .get(&(speaker.clone(), source.clone()))
+                .map(String::as_str),
+            DraftEntry::Choice { source } => reply.choices.get(source).map(String::as_str),
+            _ => continue,
+        };
+        if let (DraftEntry::Say { speaker, source }, Some(text)) = (entry, found) {
+            let text = text.trim();
+            if !text.is_empty() {
                 let label = entry.label();
-                let Some(text) = reply
-                    .say
-                    .get(&(speaker.clone(), source.clone()))
-                    .map(|text| text.trim())
-                else {
-                    corrections.push(format!("missing translation for {label}"));
-                    continue;
-                };
-                if text.is_empty() {
-                    corrections.push(format!("translation for {label} is blank"));
-                    continue;
-                }
                 check_placeholders(source, text, &label, &mut corrections);
                 lint_text(
                     linter.as_ref(),
@@ -195,22 +219,9 @@ pub fn validate_scene(
                     &label,
                     &mut corrections,
                 );
-                accepted.insert(entry.clone(), text.to_string());
             }
-            DraftEntry::Choice { source } => {
-                let label = entry.label();
-                let Some(text) = reply.choices.get(source).map(|text| text.trim()) else {
-                    corrections.push(format!("missing translation for {label}"));
-                    continue;
-                };
-                if text.is_empty() {
-                    corrections.push(format!("translation for {label} is blank"));
-                    continue;
-                }
-                accepted.insert(entry.clone(), text.to_string());
-            }
-            _ => {}
         }
+        accept_entry(&mut corrections, &mut accepted, entry, found, true);
     }
 
     if corrections.is_empty() {
@@ -221,27 +232,6 @@ pub fn validate_scene(
     } else {
         Err(corrections)
     }
-}
-
-fn scene_sources(
-    scene: &unmei_engine::content::Scene,
-) -> (BTreeSet<(String, String)>, BTreeSet<String>) {
-    let mut say = BTreeSet::new();
-    let mut choices = BTreeSet::new();
-    for line in &scene.lines {
-        match line {
-            unmei_engine::content::Line::Say { speaker, text } => {
-                say.insert((speaker.clone(), text.clone()));
-            }
-            unmei_engine::content::Line::Choice(options) => {
-                for (text, _) in options {
-                    choices.insert(text.clone());
-                }
-            }
-            _ => {}
-        }
-    }
-    (say, choices)
 }
 
 pub fn validate_meta(
@@ -302,74 +292,27 @@ pub fn validate_meta(
     }
 
     for entry in entries {
-        match entry {
-            DraftEntry::PackName { .. } => {
-                let Some(text) = reply.pack_name.as_deref().map(str::trim) else {
-                    corrections.push("missing translation for pack_name".to_string());
-                    continue;
-                };
-                if text.is_empty() {
-                    continue;
-                }
-                accepted.insert(entry.clone(), text.to_string());
-            }
-            DraftEntry::Tagline { .. } => {
-                let Some(text) = reply.tagline.as_deref().map(str::trim) else {
-                    corrections.push("missing translation for tagline".to_string());
-                    continue;
-                };
-                if text.is_empty() || text.chars().any(char::is_control) {
-                    continue;
-                }
-                accepted.insert(entry.clone(), text.to_string());
-            }
+        let found = match entry {
+            DraftEntry::PackName { .. } => reply.pack_name.as_deref(),
             DraftEntry::Speaker { key, .. } => {
-                let label = entry.label();
-                let found = reply.speakers.get(key).map(|text| text.trim()).or_else(|| {
+                reply.speakers.get(key).map(String::as_str).or_else(|| {
                     reply
                         .speakers
                         .iter()
                         .find(|(other, _)| speakers.applies(other, key))
-                        .map(|(_, text)| text.trim())
-                });
-                let Some(text) = found else {
-                    corrections.push(format!("missing translation for {label}"));
-                    continue;
-                };
-                if text.is_empty() {
-                    continue;
-                }
-                accepted.insert(entry.clone(), text.to_string());
+                        .map(|(_, text)| text.as_str())
+                })
             }
-            DraftEntry::Value { key, value } => {
-                let label = entry.label();
-                let Some(text) = reply
-                    .values
-                    .get(key)
-                    .and_then(|values| values.get(value))
-                    .map(|text| text.trim())
-                else {
-                    corrections.push(format!("missing translation for {label}"));
-                    continue;
-                };
-                if text.is_empty() {
-                    continue;
-                }
-                accepted.insert(entry.clone(), text.to_string());
-            }
-            DraftEntry::Copy { id, .. } => {
-                let label = entry.label();
-                let Some(text) = reply.copy.get(id).map(|text| text.trim()) else {
-                    corrections.push(format!("missing translation for {label}"));
-                    continue;
-                };
-                if text.is_empty() {
-                    continue;
-                }
-                accepted.insert(entry.clone(), text.to_string());
-            }
-            _ => {}
-        }
+            DraftEntry::Value { key, value } => reply
+                .values
+                .get(key)
+                .and_then(|values| values.get(value))
+                .map(String::as_str),
+            DraftEntry::Copy { id, .. } => reply.copy.get(id).map(String::as_str),
+            DraftEntry::Tagline { .. } => reply.tagline.as_deref().map(one_line),
+            _ => continue,
+        };
+        accept_entry(&mut corrections, &mut accepted, entry, found, false);
     }
 
     for (id, text) in &reply.copy {

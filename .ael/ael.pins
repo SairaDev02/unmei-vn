@@ -34,7 +34,7 @@
     "invariant.cli_ron_pack_json_boundary": {
       "verifier_files": {
         "cli/tests/gen_test.rs": {
-          "content_hash": "7040248cfba1312002a1fe9fba3dd2beb31e84d49c2db4fc5391b702941f7060"
+          "content_hash": "8cec47e04ab7ecdb2fcbbc6617b933b19c587b4b124ea1fc7edd65f47b9018b2"
         },
         "cli/tests/splice_test.rs": {
           "content_hash": "7fdd5cbcc00db615b0e052d70df9f0f322e1814b8bc0bbea194e74068562e86b"
@@ -44,7 +44,7 @@
     "invariant.confined_authoring_target": {
       "verifier_files": {
         "cli/tests/runner_test.rs": {
-          "content_hash": "922937fcef944bfb905ae65263632bded1c6d49edc031e45c7b54f2ba6ddfbe5"
+          "content_hash": "e69a1555c14d0b524ba79712b98e99e0288e3f6b9979025d41d7fec009c0f4f2"
         },
         "cli/tests/splice_test.rs": {
           "content_hash": "7fdd5cbcc00db615b0e052d70df9f0f322e1814b8bc0bbea194e74068562e86b"
@@ -150,7 +150,7 @@
           "content_hash": "7fdd5cbcc00db615b0e052d70df9f0f322e1814b8bc0bbea194e74068562e86b"
         },
         "cli/tests/translate_gate_test.rs": {
-          "content_hash": "97062c5cc8ec780ed06fe3329bcbaf36a9d01880c2df2c6883b5cb2e72d248c2"
+          "content_hash": "b1f391a29a89f42201c5fecd790d2cabe182cccde45d71f2a9c5bee865dc789e"
         }
       }
     },

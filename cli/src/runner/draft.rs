@@ -14,14 +14,15 @@ use crate::provider::AuthorChat;
 use crate::splice::write_atomic_keeping_bom;
 use crate::target::{CheckedPack, SceneTarget};
 use crate::terminal::{
-    discarded, draft_preview, eof_discard, input, print_exhausted, read_line, read_paragraph,
-    report_draft, warn_if_unsteered,
+    ask_feedback, discarded, draft_preview, eof_discard, input, print_exhausted, read_line,
+    read_paragraph, report_draft, warn_if_unsteered, Answer,
 };
 
 /// Everything `unmei author draft` needs once its flags are parsed, the pack is
 /// loaded and the run is resolved.
 pub struct DraftCommand<'a, C: AuthorChat> {
     pub pack: &'a Pack,
+    pub checked: CheckedPack<'a>,
     pub pack_root: &'a Path,
     pub scene_id: &'a str,
     pub run: &'a draft::Run,
@@ -40,11 +41,10 @@ pub async fn run_draft<C: AuthorChat>(
     command: DraftCommand<'_, C>,
     terminal: &mut Terminal<'_>,
 ) -> Result<RunnerOutcome, RunnerError> {
-    // Terminal target preflight, before the interactive brief prompt, any
-    // session, attempt or provider work (contract §10).
+    // Terminal preflight, before the interactive brief prompt, any session
+    // or attempt work (contract §10): Scene membership, then the profile.
     let target = SceneTarget::new(command.scene_id)?;
-    let checked = CheckedPack::new(command.pack)?;
-    checked.require_scene(target.id())?;
+    command.checked.require_scene(target.id())?;
     let profile = require_a_valid_profile(&command, terminal)?;
 
     if command.interactive {
@@ -90,8 +90,8 @@ async fn draft_one_shot<C: AuthorChat>(
     profile: Option<&AuthorProfile>,
     terminal: &mut Terminal<'_>,
 ) -> Result<RunnerOutcome, RunnerError> {
-    let mut session = gen::DraftSession::new();
     let prompt = input(command, profile, command.brief);
+    let mut session = gen::DraftSession::for_input(&prompt, command.checked.clone());
     let outcome = match gen::draft_with_session(&prompt, &mut session).await {
         Ok(outcome) => outcome,
         Err(gen::DraftError::AttemptsExhausted {
@@ -189,8 +189,9 @@ async fn draft_interactive<C: AuthorChat>(
         terminal,
     )?;
 
-    let mut session = gen::DraftSession::new();
     let mut noted = false;
+    let first = input(command, profile, brief.as_deref());
+    let mut session = gen::DraftSession::for_input(&first, command.checked.clone());
     loop {
         let prompt = input(command, profile, brief.as_deref());
         match gen::draft_with_session(&prompt, &mut session).await {
@@ -245,31 +246,9 @@ async fn draft_interactive<C: AuthorChat>(
                 // discard. Nothing is accepted here — `accept` needs a
                 // validated draft.
                 print_exhausted(&raw_outputs, &errors, terminal)?;
-                loop {
-                    writeln!(
-                        terminal.err,
-                        "Give free-text feedback to regenerate, or 'discard' to write nothing:"
-                    )?;
-                    terminal.err.flush()?;
-                    let Some(line) = read_line(terminal)? else {
-                        return eof_discard(terminal);
-                    };
-                    let trimmed = line.trim();
-                    if trimmed.eq_ignore_ascii_case("discard") {
-                        return discarded(terminal);
-                    }
-                    if trimmed.eq_ignore_ascii_case("accept") {
-                        writeln!(
-                            terminal.err,
-                            "nothing has passed validation to accept — give feedback to regenerate, or 'discard'"
-                        )?;
-                        continue;
-                    }
-                    if trimmed.is_empty() {
-                        continue;
-                    }
-                    session.set_feedback(Some(trimmed.to_string()));
-                    break;
+                match ask_feedback(terminal, true)? {
+                    Answer::Feedback(line) => session.set_feedback(Some(line)),
+                    Answer::Finished(outcome) => return Ok(outcome),
                 }
             }
             Err(gen::DraftError::Target(e)) => return Err(RunnerError::Target(e)),

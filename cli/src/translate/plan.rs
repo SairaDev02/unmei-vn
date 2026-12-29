@@ -1,9 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-use unmei_engine::content::{Line, Literal, Pack, Scene, Speakers, StateValue};
+use unmei_engine::content::{Line, Pack, Scene, Speakers, StateValue};
 use unmei_engine::copy;
-use unmei_engine::ui;
 
 use super::files::{self, lang_ron_path, scene_translation_path, MetaFile, SceneFile};
 
@@ -152,11 +151,6 @@ pub fn is_meta_translated(
         DraftEntry::Speaker { key, .. } => existing.speakers.iter().any(|(existing_key, value)| {
             !value.trim().is_empty() && speakers.applies(existing_key, key)
         }),
-        DraftEntry::Value { key, value } => existing
-            .values
-            .get(key)
-            .and_then(|values| values.get(value))
-            .is_some_and(|text| !text.trim().is_empty()),
         DraftEntry::Copy { id, .. } => existing
             .copy
             .get(id)
@@ -165,18 +159,18 @@ pub fn is_meta_translated(
     }
 }
 
-fn scene_source_sets(scene: &Scene) -> (BTreeSet<(String, String)>, BTreeSet<String>) {
+/// Every say-line and choice source text the scene holds, as the keys a
+/// translation file must draw from.
+pub(crate) fn scene_sources(scene: &Scene) -> (BTreeSet<(String, String)>, BTreeSet<String>) {
     let mut say = BTreeSet::new();
     let mut choices = BTreeSet::new();
-    for line in &scene.lines {
-        match line {
-            Line::Say { speaker, text } => {
-                say.insert((speaker.clone(), text.clone()));
+    for entry in scene_entries(scene) {
+        match entry {
+            DraftEntry::Say { speaker, source } => {
+                say.insert((speaker, source));
             }
-            Line::Choice(options) => {
-                for (text, _) in options {
-                    choices.insert(text.clone());
-                }
+            DraftEntry::Choice { source } => {
+                choices.insert(source);
             }
             _ => {}
         }
@@ -195,8 +189,8 @@ pub fn plan_scene(
         .scenes
         .get(scene_id)
         .ok_or_else(|| format!("scene `{scene_id}` is not loaded in the pack"))?;
+    let (source_say, source_choices) = scene_sources(scene);
     let entries = scene_entries(scene);
-    let (source_say, source_choices) = scene_source_sets(scene);
     let label = format!("lang/{tag}/scenes/{scene_id}.ron");
     let path = scene_translation_path(root, tag, scene_id);
     let existing_opt = files::read_scene_file(&path, &label)?;
@@ -267,57 +261,32 @@ fn declared_string_keys(pack: &Pack) -> BTreeSet<String> {
         .collect()
 }
 
-fn state_values(pack: &Pack, declared: &BTreeSet<String>) -> Vec<(String, String)> {
-    let mut values: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
-    for key in declared {
-        if let Some(StateValue::Str(value)) = pack.state.get(key) {
-            values.entry(key.clone()).or_default().insert(value.clone());
-        }
-    }
-    let mut scene_ids: Vec<&String> = pack.scenes.keys().collect();
-    scene_ids.sort();
-    for scene_id in scene_ids {
-        for line in &pack.scenes[scene_id].lines {
-            if let Line::Set {
-                name,
-                value: Literal::Str(value),
-            } = line
-            {
-                if declared.contains(name) {
-                    values
-                        .entry(name.clone())
-                        .or_default()
-                        .insert(value.clone());
-                }
-            }
-        }
-    }
-    values
-        .into_iter()
-        .flat_map(|(key, values)| values.into_iter().map(move |value| (key.clone(), value)))
-        .collect()
-}
-
-fn copy_entries(pack: &Pack, existing: Option<&MetaFile>, all: bool) -> Vec<(String, String)> {
-    let mut copy = ui::load(&pack.root)
-        .plugin()
-        .map(|plugin| plugin.manifest.copy.clone())
-        .unwrap_or_default();
+fn copy_entries(
+    copies: &BTreeMap<String, String>,
+    existing: Option<&MetaFile>,
+    all: bool,
+) -> Vec<(String, String)> {
+    let mut entries: Vec<(String, String)> = copies
+        .iter()
+        .map(|(id, text)| (id.clone(), text.clone()))
+        .collect();
     if all {
         if let Some(existing) = existing {
             for id in existing.copy.keys() {
-                if !copy.contains_key(id) {
+                if !copies.contains_key(id) {
                     if let Some(key) = copy::key(id) {
-                        copy.insert(id.clone(), key.text.to_string());
+                        entries.push((id.clone(), key.text.to_string()));
                     }
                 }
             }
         }
     }
-    copy.into_iter().collect()
+    entries.sort();
+    entries
 }
 
-pub fn meta_source_entries(pack: &Pack, existing: Option<&MetaFile>, all: bool) -> Vec<DraftEntry> {
+/// The pack manifest's own translatable entries: its name and tagline.
+fn header_entries(pack: &Pack) -> Vec<DraftEntry> {
     let mut entries = vec![DraftEntry::PackName {
         source: pack.manifest.name.clone(),
     }];
@@ -326,20 +295,42 @@ pub fn meta_source_entries(pack: &Pack, existing: Option<&MetaFile>, all: bool) 
             source: tagline.clone(),
         });
     }
-    for (key, source) in speaker_entries(pack) {
-        entries.push(DraftEntry::Speaker { key, source });
-    }
-    let declared = declared_string_keys(pack);
-    for (key, value) in state_values(pack, &declared) {
-        entries.push(DraftEntry::Value { key, value });
-    }
-    for (id, source) in copy_entries(pack, existing, all) {
+    entries
+}
+
+/// Every metadata entry the pack's sources hold, from the copy table the
+/// caller already loaded with the pack.
+pub fn meta_source_entries(
+    pack: &Pack,
+    existing: Option<&MetaFile>,
+    copies: &BTreeMap<String, String>,
+    all: bool,
+) -> Vec<DraftEntry> {
+    let mut entries = header_source_entries(pack);
+    for (id, source) in copy_entries(copies, existing, all) {
         entries.push(DraftEntry::Copy { id, source });
     }
     entries
 }
 
-pub fn plan_meta(pack: &Pack, tag: &str, root: &Path, all: bool) -> Result<MetaPlan, String> {
+/// The metadata entries the status report counts: the manifest's name and
+/// tagline plus every speaker the pack uses, and nothing that needs the copy
+/// table.
+pub fn header_source_entries(pack: &Pack) -> Vec<DraftEntry> {
+    let mut entries = header_entries(pack);
+    for (key, source) in speaker_entries(pack) {
+        entries.push(DraftEntry::Speaker { key, source });
+    }
+    entries
+}
+
+pub fn plan_meta(
+    pack: &Pack,
+    tag: &str,
+    root: &Path,
+    all: bool,
+    copies: &BTreeMap<String, String>,
+) -> Result<MetaPlan, String> {
     let label = format!("lang/{tag}/lang.ron");
     let path = lang_ron_path(root, tag);
     let existing_opt = files::read_meta_file(&path, &label)?;
@@ -348,10 +339,15 @@ pub fn plan_meta(pack: &Pack, tag: &str, root: &Path, all: bool) -> Result<MetaP
     let existing = existing_opt
         .map(|(file, _)| file)
         .unwrap_or_else(|| MetaFile::minimal(tag));
-    let entries: Vec<DraftEntry> = meta_source_entries(pack, Some(&existing), all)
-        .into_iter()
-        .filter(|entry| !matches!(entry, DraftEntry::Value { .. }))
+    let entries: Vec<DraftEntry> = meta_source_entries(pack, Some(&existing), copies, all);
+    let used_speaker_keys: BTreeSet<String> = entries
+        .iter()
+        .filter_map(|entry| match entry {
+            DraftEntry::Speaker { key, .. } => Some(key.clone()),
+            _ => None,
+        })
         .collect();
+    let declared_string_keys = declared_string_keys(pack);
     let speakers = Speakers::new(&pack.npcs);
     let targets = if all {
         entries
@@ -361,11 +357,6 @@ pub fn plan_meta(pack: &Pack, tag: &str, root: &Path, all: bool) -> Result<MetaP
             .filter(|entry| !is_meta_translated(entry, &existing, &speakers))
             .collect()
     };
-    let declared_string_keys = declared_string_keys(pack);
-    let used_speaker_keys: BTreeSet<String> = speaker_entries(pack)
-        .into_iter()
-        .map(|(key, _)| key)
-        .collect();
     let mut stale = 0usize;
     if existing.tagline.is_some() && pack.manifest.tagline.is_none() {
         stale += 1;

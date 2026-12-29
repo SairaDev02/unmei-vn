@@ -4,17 +4,18 @@
 
 use std::collections::{BTreeMap, HashSet};
 
-use crate::provider::{AuthorChat, Message, StructuredOutput};
+use crate::provider::{Message, StructuredOutput};
 use crate::target::CheckedPack;
 use unmei_engine::author::{AuthorProfile, Linter, StyleGuide, Voice};
 use unmei_engine::{read_pack_text, KEYWORDS};
 
-use super::draft::{DraftCapability, DraftInput};
+use super::draft::DraftCapability;
 use super::{json_object_slice, FAILED_REPLY_MARKER};
 
 /// The context a drafting request is assembled from (contract §3) — the whole
 /// target scene, every NPC file, the glossary, the state vocabulary and the
 /// brief. Gathered once so the prompt builder stays a pure function.
+#[derive(Clone, Debug)]
 pub struct DraftPromptData {
     pub scene_id: String,
     /// The run's `--from` handle, for the model to fill exactly one run.
@@ -111,6 +112,10 @@ pub(super) const LINES_SHAPE: &str = r#"{"LINES": [{"speaker": string, "text": s
 
 /// Assemble the chat messages for one drafting turn (contract §3).
 pub fn assemble_draft_prompt(data: &DraftPromptData) -> Vec<Message> {
+    assemble_draft_messages(data, data.structured)
+}
+
+fn assemble_draft_messages(data: &DraftPromptData, structured: bool) -> Vec<Message> {
     let mut user = String::new();
     user.push_str(&format!(
         "Scene id: {}\nRun to draft: `{}`\n\n",
@@ -137,30 +142,12 @@ pub fn assemble_draft_prompt(data: &DraftPromptData) -> Vec<Message> {
         user.push_str("\n\n");
     }
 
-    if let Some(style_guide) = &data.style_guide {
-        user.push_str(
-            "Style guide (the author's prose rules for this pack; follow them in every line):\n",
-        );
-        user.push_str(style_guide.text.trim_end());
-        user.push_str("\n\n");
-    }
-
-    if !data.voices.is_empty() {
-        user.push_str("Speaker voices — how each speaker talks. Match the voice of a speaker your lines use, and treat each sample as an example say-line text:\n");
-        for (key, voice) in &data.voices {
-            user.push_str(&format!(
-                "--- voice `{key}` ---\n{}\n",
-                voice.text.trim_end()
-            ));
-            if !voice.samples.is_empty() {
-                user.push_str("Samples:\n");
-                for sample in &voice.samples {
-                    user.push_str(&format!("- {sample}\n"));
-                }
-            }
-        }
-        user.push('\n');
-    }
+    super::push_profile_prose(
+        &mut user,
+        data.style_guide.as_ref(),
+        &data.voices,
+        "Speaker voices — how each speaker talks. Match the voice of a speaker your lines use, and treat each sample as an example say-line text:\n",
+    );
 
     if !data.rules.is_empty() {
         user.push_str("Lint rules for this scene — the gate rejects a line that breaks one, so keep every line inside them:\n");
@@ -180,7 +167,7 @@ pub fn assemble_draft_prompt(data: &DraftPromptData) -> Vec<Message> {
         user.push_str(&format!("Author brief for this run:\n{brief}\n\n"));
     }
 
-    let output_instruction = if data.structured {
+    let output_instruction = if structured {
         format!(
             "Allowed speakers: {}. Return the run as exactly one JSON object shaped {LINES_SHAPE} — one item per say-line, no blank items, no commentary, no markdown. Each item is rendered to `Speaker: text`, so put any colon, quote or backslash inside the `text` string. Never emit control flow or commands ({}).",
             data.allowed_speakers,
@@ -195,7 +182,7 @@ pub fn assemble_draft_prompt(data: &DraftPromptData) -> Vec<Message> {
     };
     user.push_str(&output_instruction);
 
-    let system = if data.structured {
+    let system = if structured {
         format!(
             "You write prose say-lines for the unmei visual novel engine as strict JSON. \
              Reply with ONLY one JSON object shaped {LINES_SHAPE}, no markdown fences. \
@@ -280,26 +267,15 @@ pub(super) fn parse_structured(raw: &str) -> Result<Vec<(String, String)>, Vec<S
 /// The drafting prompt for one attempt (contract §5): the assembled context,
 /// then the corrections and/or the previous regeneration's author feedback, so
 /// the model sees why it is being asked again.
-pub(super) fn draft_prompt<C: AuthorChat>(
-    input: &DraftInput<'_, C>,
-    checked: &CheckedPack<'_>,
+pub(super) fn draft_prompt(
+    data: &DraftPromptData,
     capability: &DraftCapability,
     corrections: &[String],
     feedback: Option<&str>,
     last_draft: Option<&str>,
 ) -> Vec<Message> {
     let structured = capability.structured.is_some();
-    let mut data = DraftPromptData::from_checked(
-        checked,
-        input.profile,
-        input.scene_id,
-        &input.run.handle,
-        input.scene_text,
-        input.allowed_speakers,
-        input.brief,
-    );
-    data.structured = structured;
-    let mut messages = assemble_draft_prompt(&data);
+    let mut messages = assemble_draft_messages(data, structured);
     if !corrections.is_empty() {
         messages.push(Message::assistant(FAILED_REPLY_MARKER.to_string()));
         messages.push(Message::user(draft_corrections_message(

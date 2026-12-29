@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use unmei_engine::author::AuthorProfile;
-use unmei_engine::Pack;
+use unmei_engine::{read_pack_text, Pack};
 
 use crate::provider::{AuthorChat, ProviderError};
 use crate::retry::{self, Attempt, AttemptReport, ReportOutcome, RetryState, RETRY_LIMIT};
@@ -42,15 +42,56 @@ pub enum TranslateError {
     },
 }
 
+/// The prompt inputs one translation command reads from disk: the target
+/// scene's authored bytes and the pack glossary.
+#[derive(Clone, Debug, Default)]
+pub struct TranslatePromptData {
+    pub scene_text: Option<String>,
+    pub glossary: Option<String>,
+}
+
+impl TranslatePromptData {
+    pub fn from_input<C: AuthorChat>(input: &TranslateInput<'_, C>) -> Self {
+        let scene_text = input.scene_id.and_then(|scene_id| {
+            let path = input
+                .pack_root
+                .join("scenes")
+                .join(format!("{scene_id}.unmei"));
+            read_pack_text(&path).ok()
+        });
+        let glossary = read_pack_text(&input.pack_root.join("pack.glossary.md")).ok();
+        TranslatePromptData {
+            scene_text,
+            glossary,
+        }
+    }
+}
+
+/// The translation command's session: the corrections and feedback of one
+/// round plus the prompt inputs the command read once.
 #[derive(Debug, Default)]
 pub struct TranslateSession {
     retry: RetryState,
     feedback: Option<String>,
+    prompt: TranslatePromptData,
 }
 
 impl TranslateSession {
-    pub fn new() -> Self {
-        Self::default()
+    /// A session bound to one command's target: the scene text and the
+    /// glossary are read here, once, before the retry loop.
+    pub fn for_input<C: AuthorChat>(input: &TranslateInput<'_, C>) -> Self {
+        TranslateSession {
+            prompt: TranslatePromptData::from_input(input),
+            ..Self::default()
+        }
+    }
+
+    /// A fresh correction state over the same command's prompt inputs.
+    pub fn for_regeneration(&self) -> Self {
+        TranslateSession {
+            prompt: self.prompt.clone(),
+            ..Self::default()
+        }
     }
 
     pub fn set_feedback(&mut self, feedback: Option<String>) {
@@ -64,6 +105,7 @@ impl TranslateSession {
 
 struct TranslateAttempt<'a, C: AuthorChat> {
     input: &'a TranslateInput<'a, C>,
+    prompt: &'a TranslatePromptData,
     feedback: Option<&'a str>,
 }
 
@@ -74,7 +116,7 @@ impl<C: AuthorChat> Attempt for TranslateAttempt<'_, C> {
         &mut self,
         corrections: &[String],
     ) -> Result<AttemptReport<Accepted>, ProviderError> {
-        let messages = translate_prompt(self.input, corrections, self.feedback);
+        let messages = translate_prompt(self.input, self.prompt, corrections, self.feedback);
         let raw = self
             .input
             .client
@@ -115,9 +157,14 @@ pub async fn translate_with_session<C: AuthorChat>(
     session: &mut TranslateSession,
 ) -> Result<TranslateOutcome, TranslateError> {
     let outcome = {
-        let TranslateSession { retry, feedback } = session;
+        let TranslateSession {
+            retry,
+            feedback,
+            prompt,
+        } = session;
         let mut attempt = TranslateAttempt {
             input,
+            prompt,
             feedback: feedback.as_deref(),
         };
         retry::drive(&mut attempt, retry).await
@@ -143,11 +190,4 @@ pub async fn translate_with_session<C: AuthorChat>(
             errors,
         }),
     }
-}
-
-pub async fn translate_once<C: AuthorChat>(
-    input: &TranslateInput<'_, C>,
-) -> Result<TranslateOutcome, TranslateError> {
-    let mut session = TranslateSession::new();
-    translate_with_session(input, &mut session).await
 }

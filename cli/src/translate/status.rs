@@ -1,16 +1,14 @@
 use std::fmt::Write as _;
-use std::path::Path;
 
 use unmei_engine::content::{Pack, Speakers};
 use unmei_engine::finding::{rules, Finding, Severity};
 use unmei_engine::lang::{
-    self, invalid_tag_message, Completeness, LangOutcome, LanguagePack, LanguageTag,
+    invalid_tag_message, Completeness, LangOutcome, LanguagePack, LanguageTag,
 };
+use unmei_engine::LoadedPack;
 
 use super::files::{MetaFile, SceneFile};
-use super::plan::{
-    is_meta_translated, is_scene_translated, meta_source_entries, scene_entries, DraftEntry,
-};
+use super::plan::{header_source_entries, is_meta_translated, is_scene_translated, scene_entries};
 
 fn meta_for(language: &LanguagePack) -> MetaFile {
     MetaFile {
@@ -27,12 +25,8 @@ fn meta_for(language: &LanguagePack) -> MetaFile {
 fn missing_entries(pack: &Pack, meta: &MetaFile, language: Option<&LanguagePack>) -> Vec<String> {
     let speakers = Speakers::new(&pack.npcs);
     let mut missing = Vec::new();
-    for entry in meta_source_entries(pack, Some(meta), false) {
-        if matches!(
-            entry,
-            DraftEntry::PackName { .. } | DraftEntry::Tagline { .. } | DraftEntry::Speaker { .. }
-        ) && !is_meta_translated(&entry, meta, &speakers)
-        {
+    for entry in header_source_entries(pack) {
+        if !is_meta_translated(&entry, meta, &speakers) {
             missing.push(entry.label());
         }
     }
@@ -116,7 +110,17 @@ fn error_findings(outcome: &LangOutcome, only: Option<&str>) -> Vec<Finding> {
         .collect()
 }
 
-pub fn render_status(pack: &Pack, root: &Path, only: Option<&str>) -> Result<String, String> {
+/// The `--status` report from an already-loaded pack: the report reads nothing
+/// from disk, so it renders the `lang/` outcome that very load produced.
+pub fn status_report(loaded: &LoadedPack, only: Option<&str>) -> Result<String, String> {
+    render_status(&loaded.pack, &loaded.lang, only)
+}
+
+pub fn render_status(
+    pack: &Pack,
+    lang: &LangOutcome,
+    only: Option<&str>,
+) -> Result<String, String> {
     if let Some(tag) = only {
         if LanguageTag::parse(tag).is_none() {
             return Err(invalid_tag_message(tag));
@@ -127,14 +131,13 @@ pub fn render_status(pack: &Pack, root: &Path, only: Option<&str>) -> Result<Str
             ));
         }
     }
-    let outcome = lang::load(root, Some(pack));
     let mut out = String::new();
-    let errors = error_findings(&outcome, only);
+    let errors = error_findings(lang, only);
     if let Some(tag) = only {
-        if let Some(language) = outcome.language(tag) {
+        if let Some(language) = lang.language(tag) {
             let meta = meta_for(language);
             let missing = missing_entries(pack, &meta, Some(language));
-            let stale = stale_for(outcome.findings(), tag);
+            let stale = stale_for(lang.findings(), tag);
             let stale_owned: Vec<Finding> = stale.into_iter().cloned().collect();
             out.push_str(&render_report(
                 tag,
@@ -159,12 +162,12 @@ pub fn render_status(pack: &Pack, root: &Path, only: Option<&str>) -> Result<Str
         return Ok(out);
     }
 
-    let languages = outcome.languages();
+    let languages = lang.languages();
     if let Some(languages) = languages {
         for (tag, language) in languages {
             let meta = meta_for(language);
             let missing = missing_entries(pack, &meta, Some(language));
-            let stale: Vec<Finding> = stale_for(outcome.findings(), tag.as_str())
+            let stale: Vec<Finding> = stale_for(lang.findings(), tag.as_str())
                 .into_iter()
                 .cloned()
                 .collect();
