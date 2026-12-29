@@ -1,5 +1,12 @@
 {
   "entities": {
+    "invariant.app_no_unused_bevy_3d_audio": {
+      "verifier_files": {
+        "app/tests/cargo_features.rs": {
+          "content_hash": "dd89f40ed360394e65361a82dca50bf9f972c9c45664add56012aa7ca3303e8e"
+        }
+      }
+    },
     "invariant.bevy_free_engine": {
       "verifier_files": {
         "scripts/check-invariants.py": {
@@ -117,7 +124,7 @@
     "invariant.shipping_composition_shared_owner": {
       "verifier_files": {
         "app/tests/shipping_schedule.rs": {
-          "content_hash": "9f7c184114c30ea41d12ac4d7f45a03be7edb92b90e4b1ed44ce0606ccf58662"
+          "content_hash": "d793985ab25f0ddb339fb2d63abd4993a6e17c141383ffa29088d4c2cd60f432"
         }
       }
     },

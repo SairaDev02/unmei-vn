@@ -50,10 +50,6 @@ fn the_shipping_composition_builds_clean_schedules_and_runs_frames() {
         "SpritePlugin must stay excluded so the private suppression stays inactive"
     );
     assert!(
-        !app.is_plugin_added::<bevy::audio::AudioPlugin>(),
-        "Bevy's unused audio plugin must stay disabled because Kira owns player audio"
-    );
-    assert!(
         app.is_plugin_added::<bevy_kira_audio::AudioPlugin>(),
         "Kira audio must be present from the shared selection"
     );

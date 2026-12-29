@@ -19,6 +19,7 @@ ael.Component("unmei_app") {
         ref.invariant("single_decision_apply_path"),
         ref.invariant("shipping_composition_shared_owner"),
         ref.invariant("keiko_reset_completeness"),
+        ref.invariant("app_no_unused_bevy_3d_audio"),
     ]
 }
 
@@ -126,6 +127,20 @@ impl.Bind(ref.invariant("keiko_reset_completeness")) {
     ]
 }
 
+ael.Invariant("app_no_unused_bevy_3d_audio") {
+    category = "consistency"
+    title = "The player compiles no unused Bevy 3D or audio plugins"
+    statement = "The shipping player enables only the Bevy 2D, UI, window, render, text, PNG, picking and platform features it uses, excludes the 3D and audio plugin crates from its dependency graph, and keeps its plugin selection DefaultPlugins-derived."
+    description = "Keeps the Bevy feature list explicit and minimal so the player carries no bevy_pbr, bevy_gltf, bevy_audio, rodio, bevy_gilrs, bevy_gizmos, bevy_animation, bevy_scene or bevy_state crate."
+    scope = [ref.component("unmei_app")]
+}
+
+impl.Bind(ref.invariant("app_no_unused_bevy_3d_audio")) {
+    verified_by = [
+        impl.file("app/tests/cargo_features.rs", purpose = "Player dependency graph stays within its crate budget and excludes the 3D and audio crates"),
+    ]
+}
+
 ael.Decision("menu_and_session_separate_owners") {
     title = "Menu navigation and live-session recipes have separate owners"
     statement = "Menu navigation, focus, and surface changes stay in the menu, while live-session entry and replacement recipes live in an app-owned session module behind borrowed operations."
@@ -193,5 +208,19 @@ ael.Decision("shared_shipping_composition") {
     rejected_alternatives = {
         duplicated_plugin_lists = "The gate would test a schedule the shipping binary never builds.",
         schedule_test_only = "Testing a separately assembled app misses production plugin overrides and startup ordering.",
+    }
+}
+
+ael.Decision("app_minimal_bevy_features") {
+    title = "Explicit minimal Bevy feature set for the player"
+    statement = "The player builds Bevy with default-features = false and names the 2D, UI, window, render, text, PNG, picking and platform features it uses, while Selection::upstream() stays DefaultPlugins.build()-derived."
+    rationale = "Default Bevy features compile and run 3D, Bevy audio, gamepad, gizmo, animation, scene and state plugins the player never uses; an explicit list keeps the graph auditable while preserving the shared composition owner."
+    governs = [
+        ref.component("unmei_app"),
+        ref.invariant("app_no_unused_bevy_3d_audio"),
+    ]
+    rejected_alternatives = {
+        bevy_default_features = "Default features pull bevy_pbr, bevy_gltf, bevy_audio, rodio, bevy_gilrs, bevy_gizmos, bevy_animation, bevy_scene and bevy_state into the player.",
+        disable_only_at_runtime = "Disabling plugins at runtime leaves their crates and systems compiled into the binary.",
     }
 }

@@ -280,22 +280,14 @@ const RESOURCES: &[Rule] = &[
     Rule::keep_under(
         &[
             "bevy_a11y::",
-            "bevy_animation::",
             "bevy_camera::",
             "bevy_core_pipeline::",
-            "bevy_gizmos::",
-            "bevy_gizmos_render::",
-            "bevy_gltf::",
             "bevy_image::",
-            "bevy_light::",
-            "bevy_pbr::",
             "bevy_render::",
-            "bevy_scene::",
             "bevy_sprite::",
             "bevy_sprite_render::",
             "bevy_transform::",
             "bevy_ui_render::",
-            "bevy_world_serialization::",
         ],
         "renderer caches and settings, rebuilt from the main world each frame",
     ),
@@ -319,12 +311,6 @@ struct EntityKind {
 
 fn has<C: Component>(entity: &EntityRef) -> bool {
     entity.contains::<C>()
-}
-
-fn is_gizmo_renderer(entity: &EntityRef) -> bool {
-    entity
-        .get::<Name>()
-        .is_some_and(|name| name.as_str().ends_with("GizmoRenderer"))
 }
 
 /// Every entity kind a player start holds after a case. The reset despawns
@@ -379,10 +365,6 @@ const ENTITY_KINDS: &[EntityKind] = &[
         fate: EntityFate::Keep(
             "Bevy's one pointer; Keiko moves it only over a rendered take's stand-in window, which ends with the take",
         ),
-    },
-    EntityKind {
-        matches: is_gizmo_renderer,
-        fate: EntityFate::Keep("the renderer's line pipelines, spawned once"),
     },
 ];
 
