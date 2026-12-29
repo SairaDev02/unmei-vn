@@ -1,12 +1,10 @@
 use std::collections::HashMap;
 
 use crate::content::Speakers;
-use crate::copy;
 use crate::finding::{rules, Finding, Location};
 
 use super::caps::{MAX_COPY_CHARS, MAX_SPEAKER_ENTRIES, MAX_VALUE_ENTRIES, MAX_VALUE_KEYS};
 use super::file::LanguageFile;
-use crate::placeholder::compare;
 
 pub(super) fn fields(
     language: &LanguageFile,
@@ -41,14 +39,12 @@ fn check_speakers(
         Some(cast) => cast,
         None => &Speakers::new(&empty),
     };
-    for (index, key) in keys.iter().enumerate() {
-        if key.eq_ignore_ascii_case("Narrator") {
-            continue;
-        }
-        if let Some(earlier) = keys[..index]
-            .iter()
-            .find(|earlier| !earlier.eq_ignore_ascii_case("Narrator") && cast.applies(key, earlier))
-        {
+    let keys: Vec<&String> = keys
+        .into_iter()
+        .filter(|key| !key.eq_ignore_ascii_case("Narrator"))
+        .collect();
+    for (key, earlier) in keys.iter().zip(crate::content::collisions(&keys, cast)) {
+        if let Some(earlier) = earlier {
             findings.push(Finding::new(
                 file,
                 Location::Field(format!("speakers.{key}")),
@@ -95,59 +91,18 @@ fn caps(language: &LanguageFile, file: &str, findings: &mut Vec<Finding>) {
 }
 
 fn copy(language: &LanguageFile, file: &str, findings: &mut Vec<Finding>) {
-    for (id, text) in &language.copy {
-        let path = format!("copy[\"{id}\"]");
-        let Some(key) = copy::key(id) else {
-            findings.push(Finding::new(
-                file,
-                Location::Field(path),
-                rules::LANG_COPY_UNKNOWN,
-                format!("the copy table has no key `{id}`"),
-            ));
-            continue;
-        };
-        let length = text.chars().count();
-        if length > MAX_COPY_CHARS {
-            findings.push(Finding::new(
-                file,
-                Location::Field(path.clone()),
-                rules::LANG_CAP,
-                format!(
-                    "the override of `{id}` is {length} characters; the cap is {MAX_COPY_CHARS}"
-                ),
-            ));
-        }
-        let changes = match compare(text, key.placeholders.iter().copied()) {
-            Ok(changes) => changes,
-            Err(reason) => {
-                findings.push(Finding::new(
-                    file,
-                    Location::Field(path),
-                    rules::LANG_PLACEHOLDER,
-                    format!("the override of `{id}` has a malformed placeholder: {reason}"),
-                ));
-                continue;
-            }
-        };
-        for missing in changes.missing {
-            findings.push(Finding::new(
-                file,
-                Location::Field(path.clone()),
-                rules::LANG_PLACEHOLDER,
-                format!("the override of `{id}` drops the placeholder `{{{missing}}}`"),
-            ));
-        }
-        for extra in changes.extra {
-            findings.push(Finding::new(
-                file,
-                Location::Field(path.clone()),
-                rules::LANG_PLACEHOLDER,
-                format!(
-                    "the override of `{id}` names the placeholder `{{{extra}}}`, which the key does not declare"
-                ),
-            ));
-        }
-    }
+    crate::copy::check_overrides(
+        file,
+        &language.copy,
+        &crate::copy::OverrideRules {
+            unknown: rules::LANG_COPY_UNKNOWN,
+            cap: rules::LANG_CAP,
+            placeholder: rules::LANG_PLACEHOLDER,
+            max_chars: MAX_COPY_CHARS,
+            strict: true,
+        },
+        findings,
+    );
 }
 
 fn cap(file: &str, path: &str, message: String) -> Finding {

@@ -106,7 +106,7 @@ fn declaration(
             rules::UI_FONT_LICENSE,
             format!("{face} has no license text at `{}`", font.license_file),
         ));
-    } else if let Err(reason) = source.read(&font.license_file) {
+    } else if let Err(reason) = source.read_prefix(&font.license_file, 0) {
         findings.push(Finding::new(
             file,
             Location::Field(path),

@@ -13,8 +13,9 @@
 
 use std::collections::BTreeMap;
 
-use crate::finding::{rules, Finding, Location};
+use crate::finding::{rules, Finding};
 use crate::plugin_folder::Source;
+use crate::plugin_value::Report;
 
 use super::ambients::{self, Ambients};
 use super::backgrounds::{BackgroundFrame, BackgroundStyle, Backgrounds, Fit};
@@ -35,14 +36,6 @@ pub(super) const FILE: &str = "stage.ron";
 /// The format version this build reads, matched exactly (spec §1).
 pub const FORMAT_VERSION: u32 = 1;
 
-/// The version field alone, read before the rest of the file's shape. Unknown
-/// fields are left to the shape pass, so a version this build does not read
-/// reports its version rather than its fields.
-#[derive(serde::Deserialize)]
-struct VersionOnly {
-    format_version: u32,
-}
-
 /// `stage/stage.ron` as this build reads it. A field outside this shape is a
 /// parse failure, so a misspelling is reported rather than dropped.
 #[derive(serde::Deserialize)]
@@ -59,7 +52,7 @@ struct RawStage {
     npcs: BTreeMap<String, RawNpcEntry>,
     #[serde(default)]
     backgrounds: BTreeMap<String, RawBackground>,
-    #[serde(default, deserialize_with = "treatment::some")]
+    #[serde(default, deserialize_with = "crate::pack_ron::some")]
     focus: Option<RawFocus>,
 }
 
@@ -88,15 +81,15 @@ enum RawBackground {
 struct RawBackgroundFields {
     #[serde(default)]
     fit: Fit,
-    #[serde(default, deserialize_with = "treatment::some")]
+    #[serde(default, deserialize_with = "crate::pack_ron::some")]
     image: Option<String>,
-    #[serde(default, deserialize_with = "treatment::some")]
+    #[serde(default, deserialize_with = "crate::pack_ron::some")]
     tint: Option<RawColor>,
-    #[serde(default, deserialize_with = "treatment::some")]
+    #[serde(default, deserialize_with = "crate::pack_ron::some")]
     brightness: Option<f32>,
-    #[serde(default, deserialize_with = "treatment::some")]
+    #[serde(default, deserialize_with = "crate::pack_ron::some")]
     saturation: Option<f32>,
-    #[serde(default, deserialize_with = "treatment::some")]
+    #[serde(default, deserialize_with = "crate::pack_ron::some")]
     vignette: Option<f32>,
     #[serde(default)]
     ambient: Vec<String>,
@@ -135,26 +128,21 @@ pub(super) fn check(source: &dyn Source, findings: &mut Vec<Finding>) -> Option<
     }
     let value = FOLDER.read_ron(source, FILE, "stage file", findings)?;
 
-    let version: VersionOnly = match value.clone().into_rust() {
-        Ok(version) => version,
-        Err(error) => {
-            findings.push(parse_finding(&file, format!("invalid RON: {error}")));
-            return None;
-        }
-    };
-    if version.format_version != FORMAT_VERSION {
-        findings.push(Finding::new(
-            file,
-            Location::Field("format_version".to_string()),
-            FOLDER.rules().version,
-            format!(
-                "format_version is {}; this build reads version {FORMAT_VERSION}",
-                version.format_version
-            ),
-        ));
+    if !FOLDER.reads_version(&value, &file, FORMAT_VERSION, findings) {
         return None;
     }
+    let stage = {
+        let mut report = Report::new(&file, findings, rules::STAGE_PARSE, rules::STAGE_CAP);
+        read(value, source, &mut report)?
+    };
+    if super::stops(findings) {
+        return None;
+    }
+    Some(stage)
+}
 
+/// The stage `stage.ron` describes, once its version is one this build reads.
+fn read(value: ron::Value, source: &dyn Source, report: &mut Report) -> Option<Stage> {
     let mut value = value;
     let (
         track_value,
@@ -177,33 +165,32 @@ pub(super) fn check(source: &dyn Source, findings: &mut Vec<Finding>) -> Option<
     let raw: RawStage = match value.into_rust() {
         Ok(raw) => raw,
         Err(error) => {
-            findings.push(parse_finding(&file, format!("invalid RON: {error}")));
+            report.rule("", rules::STAGE_PARSE, format!("invalid RON: {error}"));
             return None;
         }
     };
-    let positions = positions(&raw.positions, &file, findings)?;
+    let positions = positions(&raw.positions, report)?;
     let ambients = match ambient_value {
-        Some(value) => ambients::parse(value, source, &file, findings),
+        Some(value) => ambients::parse(value, source, report),
         None => Some(Ambients::empty()),
     }?;
     let looks = match look_value {
-        Some(value) => looks::parse(value, &file, findings),
+        Some(value) => looks::parse(value, report),
         None => Some(Looks::empty()),
     }?;
-    let npcs = super::npcs::map(raw.npcs, &file, findings)?;
-    let backgrounds = backgrounds(&raw.backgrounds, &ambients, source, &file, findings)?;
-    let focus = focus_entry(raw.focus.as_ref(), &file, findings)?;
+    let npcs = super::npcs::map(raw.npcs, report)?;
+    let backgrounds = backgrounds(&raw.backgrounds, &ambients, source, report)?;
+    let focus = focus_entry(raw.focus.as_ref(), report)?;
     let tracks = match track_value {
-        Some(value) => super::motion::parse(value, &file, findings),
+        Some(value) => super::motion::parse(value, report),
         None => Some(Tracks::NONE),
     }?;
     let effects = match effect_value {
-        Some(value) => effects::parse(value, &file, &ambients, &looks, findings),
+        Some(value) => effects::parse(value, &ambients, &looks, report),
         None => Some(Effects::empty()),
     }?;
-    let transitions =
-        super::transitions::parse(transitions_value, default_transition, &file, findings);
-    let stage = Stage {
+    let transitions = super::transitions::parse(transitions_value, default_transition, report);
+    Some(Stage {
         background: BackgroundFrame::STAGE,
         positions,
         auto: AutoArrangement {
@@ -220,19 +207,11 @@ pub(super) fn check(source: &dyn Source, findings: &mut Vec<Finding>) -> Option<
         effects,
         looks,
         ambients,
-    };
-    if super::stops(findings) {
-        return None;
-    }
-    Some(stage)
+    })
 }
 
 /// The optional `focus` entry: both values must be finite numbers (spec §6).
-fn focus_entry(
-    raw: Option<&RawFocus>,
-    file: &str,
-    findings: &mut Vec<Finding>,
-) -> Option<Option<Focus>> {
+fn focus_entry(raw: Option<&RawFocus>, report: &mut Report) -> Option<Option<Focus>> {
     let Some(raw) = raw else {
         return Some(None);
     };
@@ -242,12 +221,10 @@ fn focus_entry(
         ("saturation", raw.saturation),
     ] {
         if !value.is_finite() {
-            findings.push(field_finding(
-                file,
+            report.claim(
                 &format!("focus.{name}"),
-                rules::STAGE_PARSE,
                 format!("expected a finite number, found {value}"),
-            ));
+            );
             valid = false;
         }
     }
@@ -264,18 +241,12 @@ fn backgrounds(
     raw: &BTreeMap<String, RawBackground>,
     ambients: &Ambients,
     source: &dyn Source,
-    file: &str,
-    findings: &mut Vec<Finding>,
+    report: &mut Report,
 ) -> Option<Backgrounds> {
     if raw.len() > MAX_BACKGROUND_ENTRIES {
-        findings.push(Finding::new(
-            file,
-            Location::File,
-            rules::STAGE_CAP,
-            format!(
-                "the stage defines {} backgrounds entries; the cap is {MAX_BACKGROUND_ENTRIES}",
-                raw.len()
-            ),
+        report.cap(format!(
+            "the stage defines {} backgrounds entries; the cap is {MAX_BACKGROUND_ENTRIES}",
+            raw.len()
         ));
         return None;
     }
@@ -300,17 +271,15 @@ fn backgrounds(
                 ambient: fields.ambient.clone(),
             },
         };
-        match background(raw, &path, source, file, findings) {
+        match background(raw, &path, source, report) {
             Some(style) => {
                 let mut ok = true;
                 for name in &style.ambient {
                     if !ambients.contains(name) {
-                        findings.push(field_finding(
-                            file,
+                        report.claim(
                             &format!("{path}.ambient"),
-                            rules::STAGE_PARSE,
                             format!("`{name}` names no ambient loop of the stage"),
-                        ));
+                        );
                         ok = false;
                     }
                 }
@@ -333,8 +302,7 @@ fn background(
     raw: RawBackgroundFields,
     path: &str,
     source: &dyn Source,
-    file: &str,
-    findings: &mut Vec<Finding>,
+    report: &mut Report,
 ) -> Option<BackgroundStyle> {
     let mut ok = true;
     let mut style = BackgroundStyle {
@@ -343,7 +311,7 @@ fn background(
         ..BackgroundStyle::default()
     };
     if let Some(image) = raw.image {
-        match images::reference(image, &format!("{path}.image"), source, file, findings) {
+        match images::reference(image, &format!("{path}.image"), source, report) {
             Some(image) => style.image = Some(image),
             None => ok = false,
         }
@@ -356,8 +324,7 @@ fn background(
             vignette: raw.vignette,
         },
         path,
-        file,
-        findings,
+        report,
     ) {
         Some(parsed) => style.treatment = parsed,
         None => ok = false,
@@ -365,31 +332,21 @@ fn background(
     ok.then_some(style)
 }
 
-fn field_finding(file: &str, path: &str, rule: &str, message: String) -> Finding {
-    Finding::new(file, Location::Field(path.to_string()), rule, message)
-}
-
 /// The five positions a stage plugin must place (spec §2). Every missing and
 /// every unknown position is reported together, so an author fixes the map in
 /// one pass.
-fn positions(
-    raw: &BTreeMap<String, RawPlacement>,
-    file: &str,
-    findings: &mut Vec<Finding>,
-) -> Option<Positions> {
+fn positions(raw: &BTreeMap<String, RawPlacement>, report: &mut Report) -> Option<Positions> {
     let mut valid = true;
     let mut slots: [Option<Placement>; 5] = [None; 5];
     for (name, placement) in raw {
         let Some(position) = Position::parse(name) else {
-            findings.push(Finding::new(
-                file,
-                Location::Field(format!("positions.{name}")),
-                rules::STAGE_PARSE,
+            report.claim(
+                &format!("positions.{name}"),
                 format!(
                     "`{name}` is not a position; the five positions are `{}`",
                     Position::NAMES.join("`, `")
                 ),
-            ));
+            );
             valid = false;
             continue;
         };
@@ -407,15 +364,13 @@ fn positions(
         match slots[position.index()] {
             Some(placement) => placements.push(placement),
             None => {
-                findings.push(Finding::new(
-                    file,
-                    Location::Field(format!("positions.{}", position.name())),
-                    rules::STAGE_PARSE,
+                report.claim(
+                    &format!("positions.{}", position.name()),
                     format!(
                         "the stage places no `{}` position; a stage plugin places all five",
                         position.name()
                     ),
-                ));
+                );
                 valid = false;
             }
         }
@@ -424,8 +379,4 @@ fn positions(
         return None;
     }
     placements.try_into().ok().map(Positions::new)
-}
-
-fn parse_finding(file: &str, message: String) -> Finding {
-    Finding::new(file, Location::File, rules::STAGE_PARSE, message)
 }

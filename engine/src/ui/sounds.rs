@@ -33,6 +33,10 @@ pub const EVENTS: [&str; 11] = [
 /// The four bytes every Ogg stream opens with.
 const OGG_CAPTURE: [u8; 4] = *b"OggS";
 
+/// The most a header check reads of a sound: the first page's segment table,
+/// which is at most 255 lacing bytes, and the identification header behind it.
+const OGG_HEADER_BYTES: usize = 4096;
+
 /// The Vorbis identification header's own start: packet type 1, then the codec
 /// name, which is what tells a Vorbis stream from every other Ogg codec.
 const VORBIS_IDENTIFICATION: [u8; 7] = *b"\x01vorbis";
@@ -98,7 +102,7 @@ pub(super) fn check_file(source: &dyn Source, file: &str, kind: &str, findings: 
         ));
         return;
     }
-    let bytes = match source.read(file) {
+    let bytes = match source.read_prefix(file, OGG_HEADER_BYTES) {
         Ok(bytes) => bytes,
         Err(reason) => {
             findings.push(Finding::new(

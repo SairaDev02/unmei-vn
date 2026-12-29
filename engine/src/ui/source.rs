@@ -45,4 +45,8 @@ impl Source for DirSource {
     fn display(&self, path: &str) -> String {
         self.0.display(path)
     }
+
+    fn read_prefix(&self, path: &str, max_bytes: usize) -> Result<Vec<u8>, String> {
+        self.0.read_prefix(path, max_bytes)
+    }
 }

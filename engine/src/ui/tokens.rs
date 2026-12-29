@@ -15,8 +15,8 @@ use crate::finding::{rules, Finding};
 use super::source::Source;
 use super::speakers::{self, SpeakerStyle};
 use super::style::Component;
-use super::value::{self, Fields, Report};
 use super::FOLDER;
+use crate::plugin_value::{self as value, Fields, Report};
 
 /// The token file, relative to the plugin folder.
 pub(super) const FILE: &str = "tokens.ron";
@@ -68,7 +68,7 @@ pub(super) fn check(source: &dyn Source, findings: &mut Vec<Finding>) -> Option<
     }
     let value = FOLDER.read_ron(source, FILE, "token file", findings)?;
     let file = source.display(FILE);
-    let mut report = Report::new(&file, findings);
+    let mut report = Report::new(&file, findings, rules::UI_PARSE, rules::UI_CAP);
     parse(value, &mut report)
 }
 

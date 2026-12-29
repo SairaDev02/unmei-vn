@@ -8,8 +8,9 @@
 
 use std::collections::BTreeMap;
 
-use crate::finding::{rules, Finding, Location};
+use crate::finding::rules;
 use crate::motion::{self, Easing, Keyframe};
+use crate::plugin_value::{self as value, Report};
 
 use super::caps;
 use super::tracks::{MoveTrack, Track, Tracks};
@@ -17,43 +18,40 @@ use super::tracks::{MoveTrack, Track, Tracks};
 const UNKNOWN_PROPERTY: &str = "unknown property";
 const MISSING: &str = "missing";
 
-pub(super) fn parse(value: ron::Value, file: &str, findings: &mut Vec<Finding>) -> Option<Tracks> {
-    let before = findings.len();
-    let entries = entries(value, "tracks", file, findings, "a track map")?;
+pub(super) fn parse(value: ron::Value, report: &mut Report) -> Option<Tracks> {
+    let before = report.len();
+    let entries = entries(value, "tracks", report, "a track map")?;
     let mut tracks = Tracks::NONE;
     let mut parsed = true;
     for (name, value) in entries {
         match name.as_str() {
             "appear" => {
-                if let Some(track) = keyframed(value, "tracks.appear", file, findings) {
-                    validate("appear", &track, file, findings);
+                if let Some(track) = keyframed(value, "tracks.appear", report) {
+                    validate("appear", &track, report);
                     tracks.appear = Some(track);
                 } else {
                     parsed = false;
                 }
             }
             "hide" => {
-                if let Some(track) = keyframed(value, "tracks.hide", file, findings) {
-                    validate("hide", &track, file, findings);
+                if let Some(track) = keyframed(value, "tracks.hide", report) {
+                    validate("hide", &track, report);
                     tracks.hide = Some(track);
                 } else {
                     parsed = false;
                 }
             }
             "move" => {
-                if let Some(track) = simple_move(value, "tracks.move", file, findings) {
-                    validate_move("move", &track, file, findings);
+                if let Some(track) = simple_move(value, "tracks.move", report) {
+                    validate_move("move", &track, report);
                     tracks.move_track = Some(track);
                 } else {
                     parsed = false;
                 }
             }
             other => {
-                push(
-                    findings,
-                    file,
+                report.claim(
                     &format!("tracks.{other}"),
-                    rules::STAGE_PARSE,
                     format!(
                         "unknown track `{other}`; the sprite tracks are `appear`, `hide` and `move`"
                     ),
@@ -62,82 +60,47 @@ pub(super) fn parse(value: ron::Value, file: &str, findings: &mut Vec<Finding>) 
             }
         }
     }
-    (parsed && findings.len() == before).then_some(tracks)
+    (parsed && report.len() == before).then_some(tracks)
 }
 
 pub(super) fn entries(
     value: ron::Value,
     path: &str,
-    file: &str,
-    findings: &mut Vec<Finding>,
+    report: &mut Report,
     expected: &str,
 ) -> Option<BTreeMap<String, ron::Value>> {
-    match value {
-        ron::Value::Map(map) => {
-            let mut out = BTreeMap::new();
-            for (key, value) in map {
-                match key {
-                    ron::Value::String(name) => {
-                        out.insert(name, value);
-                    }
-                    other => {
-                        push(
-                            findings,
-                            file,
-                            path,
-                            rules::STAGE_PARSE,
-                            format!("a field name must be a string, found {}", kind(&other)),
-                        );
-                        return None;
-                    }
-                }
-            }
-            Some(out)
+    match value::named_fields(value) {
+        Ok(entries) => Some(entries),
+        Err(value::FieldError::NotAMap(kind)) => {
+            report.claim(path, format!("expected {expected}, found {kind}"));
+            None
         }
-        ron::Value::Unit => Some(BTreeMap::new()),
-        other => {
-            push(
-                findings,
-                file,
-                path,
-                rules::STAGE_PARSE,
-                format!("expected {expected}, found {}", kind(&other)),
-            );
+        Err(value::FieldError::KeyNotString(kind)) => {
+            report.claim(path, format!("a field name must be a string, found {kind}"));
             None
         }
     }
 }
 
-pub(super) fn keyframed(
-    value: ron::Value,
-    path: &str,
-    file: &str,
-    findings: &mut Vec<Finding>,
-) -> Option<Track> {
-    let mut fields = entries(value, path, file, findings, "a track")?;
-    let duration_ms = duration(&mut fields, path, file, findings)?;
-    let easing = easing(&mut fields, path, file, findings)?;
-    let frames = fields.remove("keyframes").ok_or_else(|| {
-        push(
-            findings,
-            file,
-            &format!("{path}.keyframes"),
-            rules::STAGE_PARSE,
-            format!("{MISSING} `keyframes`"),
-        );
-    });
-    let frames = match frames {
-        Ok(value) => value,
-        Err(()) => return None,
+pub(super) fn keyframed(value: ron::Value, path: &str, report: &mut Report) -> Option<Track> {
+    let mut fields = entries(value, path, report, "a track")?;
+    let duration_ms = duration(&mut fields, path, report)?;
+    let easing = easing(&mut fields, path, report)?;
+    let frames = match fields.remove("keyframes") {
+        Some(frames) => frames,
+        None => {
+            report.claim(
+                &format!("{path}.keyframes"),
+                format!("{MISSING} `keyframes`"),
+            );
+            return None;
+        }
     };
-    let keyframes = keyframes(frames, &format!("{path}.keyframes"), file, findings)?;
+    let keyframes = keyframes(frames, &format!("{path}.keyframes"), report)?;
     let mut ok = true;
     for name in fields.keys() {
-        push(
-            findings,
-            file,
+        report.claim(
             &format!("{path}.{name}"),
-            rules::STAGE_PARSE,
             format!("{UNKNOWN_PROPERTY} `{name}` in a track"),
         );
         ok = false;
@@ -149,22 +112,14 @@ pub(super) fn keyframed(
     })
 }
 
-pub(super) fn simple_move(
-    value: ron::Value,
-    path: &str,
-    file: &str,
-    findings: &mut Vec<Finding>,
-) -> Option<MoveTrack> {
-    let mut fields = entries(value, path, file, findings, "a move track")?;
-    let duration_ms = duration(&mut fields, path, file, findings)?;
-    let easing = easing(&mut fields, path, file, findings)?;
+pub(super) fn simple_move(value: ron::Value, path: &str, report: &mut Report) -> Option<MoveTrack> {
+    let mut fields = entries(value, path, report, "a move track")?;
+    let duration_ms = duration(&mut fields, path, report)?;
+    let easing = easing(&mut fields, path, report)?;
     let mut ok = true;
     for name in fields.keys() {
-        push(
-            findings,
-            file,
+        report.claim(
             &format!("{path}.{name}"),
-            rules::STAGE_PARSE,
             format!("{UNKNOWN_PROPERTY} `{name}` in a move track"),
         );
         ok = false;
@@ -178,30 +133,17 @@ pub(super) fn simple_move(
 fn duration(
     fields: &mut BTreeMap<String, ron::Value>,
     path: &str,
-    file: &str,
-    findings: &mut Vec<Finding>,
+    report: &mut Report,
 ) -> Option<u32> {
     let field = format!("{path}.duration_ms");
-    let value = match fields.remove("duration_ms") {
-        Some(value) => value,
-        None => {
-            push(
-                findings,
-                file,
-                &field,
-                rules::STAGE_PARSE,
-                format!("{MISSING} `duration_ms`"),
-            );
-            return None;
-        }
+    let Some(value) = fields.remove("duration_ms") else {
+        report.claim(&field, format!("{MISSING} `duration_ms`"));
+        return None;
     };
-    let number = number(value, &field, file, findings)?;
+    let number = number(value, &field, report)?;
     if number < 0.0 || number.fract() != 0.0 || number > f64::from(u32::MAX) {
-        push(
-            findings,
-            file,
+        report.claim(
             &field,
-            rules::STAGE_PARSE,
             format!("duration_ms must be a whole number of milliseconds from 0, found {number}"),
         );
         return None;
@@ -212,153 +154,45 @@ fn duration(
 pub(super) fn easing(
     fields: &mut BTreeMap<String, ron::Value>,
     path: &str,
-    file: &str,
-    findings: &mut Vec<Finding>,
+    report: &mut Report,
 ) -> Option<Easing> {
     let field = format!("{path}.easing");
-    let value = match fields.remove("easing") {
-        Some(value) => value,
-        None => {
-            push(
-                findings,
-                file,
-                &field,
-                rules::STAGE_PARSE,
-                format!("{MISSING} `easing`"),
-            );
-            return None;
-        }
+    let Some(value) = fields.remove("easing") else {
+        report.claim(&field, format!("{MISSING} `easing`"));
+        return None;
     };
-    match value {
-        ron::Value::String(name) if name == "linear" => Some(Easing::Linear),
-        ron::Value::String(name) if name == "ease-in-out" => Some(Easing::EaseInOut),
-        ron::Value::String(name) => {
-            push(
-                findings,
-                file,
-                &field,
-                rules::STAGE_PARSE,
-                format!("`{name}` is not `linear` or `ease-in-out`"),
-            );
-            None
-        }
-        other => {
-            push(
-                findings,
-                file,
-                &field,
-                rules::STAGE_PARSE,
-                format!("expected `linear` or `ease-in-out`, found {}", kind(&other)),
-            );
-            None
-        }
-    }
+    motion::parse_easing(value, &field, report)
 }
 
 pub(super) fn keyframes(
     value: ron::Value,
     path: &str,
-    file: &str,
-    findings: &mut Vec<Finding>,
+    report: &mut Report,
 ) -> Option<Vec<Keyframe>> {
-    let items = match value {
-        ron::Value::Seq(items) => items,
-        other => {
-            push(
-                findings,
-                file,
-                path,
-                rules::STAGE_PARSE,
-                format!("expected a list of keyframes, found {}", kind(&other)),
-            );
-            return None;
-        }
+    let mut length = |value: ron::Value, path: &str, report: &mut Report| {
+        value::number(value, path, report).map(|number| number as f32)
     };
-    let mut keyframes = Vec::with_capacity(items.len());
-    let mut ok = true;
-    for (index, item) in items.into_iter().enumerate() {
-        match keyframe(item, &format!("{path}[{index}]"), file, findings) {
-            Some(frame) => keyframes.push(frame),
-            None => ok = false,
-        }
-    }
-    ok.then_some(keyframes)
+    motion::parse_keyframes(value, path, &mut length, report)
 }
 
-fn keyframe(
-    value: ron::Value,
-    path: &str,
-    file: &str,
-    findings: &mut Vec<Finding>,
-) -> Option<Keyframe> {
-    let mut fields = entries(value, path, file, findings, "a keyframe")?;
-    let mut ok = true;
-    let mut frame = Keyframe::REST;
-    for (name, field) in [
-        ("opacity", &mut frame.opacity),
-        ("x", &mut frame.x),
-        ("y", &mut frame.y),
-        ("scale", &mut frame.scale),
-        ("rotation_deg", &mut frame.rotation_deg),
-    ] {
-        let Some(value) = fields.remove(name) else {
-            continue;
-        };
-        let field_path = format!("{path}.{name}");
-        match number(value, &field_path, file, findings) {
-            Some(number) if name == "opacity" && !(0.0..=1.0).contains(&number) => {
-                push(
-                    findings,
-                    file,
-                    &field_path,
-                    rules::STAGE_PARSE,
-                    format!("opacity runs from 0 to 1, found {number}"),
-                );
-                ok = false;
-            }
-            Some(number) => *field = number as f32,
-            None => ok = false,
-        }
-    }
-    for name in fields.keys() {
-        push(
-            findings,
-            file,
-            &format!("{path}.{name}"),
-            rules::STAGE_PARSE,
-            format!("{UNKNOWN_PROPERTY} `{name}` in a keyframe"),
-        );
-        ok = false;
-    }
-    ok.then_some(frame)
-}
-
-fn validate(name: &str, track: &Track, file: &str, findings: &mut Vec<Finding>) {
+fn validate(name: &str, track: &Track, report: &mut Report) {
     let path = format!("tracks.{name}");
-    check_track_limits(name, track, &path, file, findings);
+    check_track_limits(name, track, &path, report);
     match name {
-        "appear" => check_ends_at_rest(name, track, &path, file, findings),
-        "hide" => check_starts_at_rest(name, track, &path, file, findings),
+        "appear" => check_ends_at_rest(name, track, &path, report),
+        "hide" => check_starts_at_rest(name, track, &path, report),
         _ => {}
     }
 }
 
-fn validate_move(name: &str, track: &MoveTrack, file: &str, findings: &mut Vec<Finding>) {
-    check_duration(&format!("tracks.{name}"), track.duration_ms, file, findings);
+fn validate_move(name: &str, track: &MoveTrack, report: &mut Report) {
+    check_duration(&format!("tracks.{name}"), track.duration_ms, report);
 }
 
-pub(super) fn check_track_limits(
-    subject: &str,
-    track: &Track,
-    path: &str,
-    file: &str,
-    findings: &mut Vec<Finding>,
-) {
-    check_duration(path, track.duration_ms, file, findings);
+pub(super) fn check_track_limits(subject: &str, track: &Track, path: &str, report: &mut Report) {
+    check_duration(path, track.duration_ms, report);
     if track.keyframes.len() > caps::MAX_KEYFRAMES {
-        push(
-            findings,
-            file,
+        report.rule(
             path,
             rules::STAGE_CAP,
             format!(
@@ -371,9 +205,7 @@ pub(super) fn check_track_limits(
     let flashes = motion::flashes_in_track(&track.keyframes);
     if motion::exceeds_flash_cap(flashes, track.duration_ms) {
         let rate = motion::flash_rate(flashes, track.duration_ms);
-        push(
-            findings,
-            file,
+        report.rule(
             path,
             rules::STAGE_MOTION_FLASH,
             format!(
@@ -385,17 +217,9 @@ pub(super) fn check_track_limits(
     }
 }
 
-pub(super) fn check_ends_at_rest(
-    subject: &str,
-    track: &Track,
-    path: &str,
-    file: &str,
-    findings: &mut Vec<Finding>,
-) {
+pub(super) fn check_ends_at_rest(subject: &str, track: &Track, path: &str, report: &mut Report) {
     if !track.ends_at_rest() {
-        push(
-            findings,
-            file,
+        report.rule(
             path,
             rules::STAGE_MOTION_REST,
             format!("`{subject}` must end at rest; its last keyframe is not neutral"),
@@ -403,17 +227,9 @@ pub(super) fn check_ends_at_rest(
     }
 }
 
-pub(super) fn check_starts_at_rest(
-    subject: &str,
-    track: &Track,
-    path: &str,
-    file: &str,
-    findings: &mut Vec<Finding>,
-) {
+pub(super) fn check_starts_at_rest(subject: &str, track: &Track, path: &str, report: &mut Report) {
     if !track.starts_at_rest() {
-        push(
-            findings,
-            file,
+        report.rule(
             path,
             rules::STAGE_MOTION_REST,
             format!("`{subject}` must start at rest; its first keyframe is not neutral"),
@@ -421,11 +237,9 @@ pub(super) fn check_starts_at_rest(
     }
 }
 
-fn check_duration(path: &str, duration_ms: u32, file: &str, findings: &mut Vec<Finding>) {
+fn check_duration(path: &str, duration_ms: u32, report: &mut Report) {
     if duration_ms > caps::MAX_TRACK_MS {
-        push(
-            findings,
-            file,
+        report.rule(
             path,
             rules::STAGE_CAP,
             format!(
@@ -436,68 +250,12 @@ fn check_duration(path: &str, duration_ms: u32, file: &str, findings: &mut Vec<F
     }
 }
 
-pub(super) fn number(
-    value: ron::Value,
-    path: &str,
-    file: &str,
-    findings: &mut Vec<Finding>,
-) -> Option<f64> {
-    match value {
-        ron::Value::Number(number) => {
-            let number = number.into_f64();
-            if number.is_finite() {
-                Some(number)
-            } else {
-                push(
-                    findings,
-                    file,
-                    path,
-                    rules::STAGE_PARSE,
-                    format!("expected a finite number, found {number}"),
-                );
-                None
-            }
-        }
-        other => {
-            push(
-                findings,
-                file,
-                path,
-                rules::STAGE_PARSE,
-                format!("expected a number, found {}", kind(&other)),
-            );
-            None
-        }
-    }
+pub(super) fn number(value: ron::Value, path: &str, report: &mut Report) -> Option<f64> {
+    value::number(value, path, report)
 }
 
 pub(super) fn kind(value: &ron::Value) -> &'static str {
-    match value {
-        ron::Value::Unit => "unit",
-        ron::Value::Bool(_) => "a boolean",
-        ron::Value::Char(_) => "a character",
-        ron::Value::Number(_) => "a number",
-        ron::Value::String(_) => "a string",
-        ron::Value::Bytes(_) => "bytes",
-        ron::Value::Option(_) => "an option",
-        ron::Value::Seq(_) => "a list",
-        ron::Value::Map(_) => "a map",
-    }
-}
-
-pub(super) fn push(
-    findings: &mut Vec<Finding>,
-    file: &str,
-    path: &str,
-    rule: &str,
-    message: String,
-) {
-    findings.push(Finding::new(
-        file,
-        Location::Field(path.to_string()),
-        rule,
-        message,
-    ));
+    value::kind_name(value)
 }
 
 #[cfg(test)]
@@ -509,8 +267,7 @@ mod tests {
         let mut findings = Vec::new();
         let tracks = parse(
             ron::from_str("(move: (duration_ms: 320, easing: \"ease-in-out\"))").unwrap(),
-            "stage/stage.ron",
-            &mut findings,
+            &mut crate::stage::test_report(&mut findings),
         )
         .unwrap();
         assert!(findings.is_empty());
@@ -530,7 +287,7 @@ mod tests {
             "(appear: (duration_ms: 400, easing: \"linear\", keyframes: [(opacity: 1.0), (opacity: 0.0), (opacity: 1.0), (opacity: 0.0), (opacity: 1.0)]))",
         )
         .unwrap();
-        assert!(parse(value, "stage/stage.ron", &mut findings).is_some());
+        assert!(parse(value, &mut crate::stage::test_report(&mut findings)).is_some());
         assert!(findings.is_empty(), "{findings:?}");
 
         let mut findings = Vec::new();
@@ -538,7 +295,7 @@ mod tests {
             "(appear: (duration_ms: 300, easing: \"linear\", keyframes: [(opacity: 1.0), (opacity: 0.0), (opacity: 1.0), (opacity: 0.0), (opacity: 1.0), (opacity: 0.0), (opacity: 1.0), (opacity: 0.0), (opacity: 1.0)]))",
         )
         .unwrap();
-        assert!(parse(value, "stage/stage.ron", &mut findings).is_none());
+        assert!(parse(value, &mut crate::stage::test_report(&mut findings)).is_none());
         assert_eq!(findings.len(), 1, "{findings:?}");
         assert_eq!(findings[0].rule, rules::STAGE_MOTION_FLASH);
     }
@@ -557,7 +314,7 @@ mod tests {
         ] {
             let mut findings = Vec::new();
             let value = ron::from_str(track).unwrap();
-            assert!(parse(value, "stage/stage.ron", &mut findings).is_none());
+            assert!(parse(value, &mut crate::stage::test_report(&mut findings)).is_none());
             assert_eq!(findings.len(), 1, "{findings:?}");
             assert_eq!(findings[0].rule, rules::STAGE_MOTION_REST);
             assert!(findings[0].message.contains(expected), "{findings:?}");

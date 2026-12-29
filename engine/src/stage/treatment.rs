@@ -3,23 +3,22 @@
 //! and `vignette`, each validated where it is authored with the same ranges
 //! and the same messages.
 
-use crate::finding::{rules, Finding};
+use crate::plugin_value::Report;
 
 use super::backgrounds::{Color, Treatment};
-use super::motion::push;
 
 /// One treatment's authored fields, each optional so an omitted field keeps
 /// its neutral value.
 #[derive(Default, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct RawTreatment {
-    #[serde(default, deserialize_with = "some")]
+    #[serde(default, deserialize_with = "crate::pack_ron::some")]
     pub(super) tint: Option<RawColor>,
-    #[serde(default, deserialize_with = "some")]
+    #[serde(default, deserialize_with = "crate::pack_ron::some")]
     pub(super) brightness: Option<f32>,
-    #[serde(default, deserialize_with = "some")]
+    #[serde(default, deserialize_with = "crate::pack_ron::some")]
     pub(super) saturation: Option<f32>,
-    #[serde(default, deserialize_with = "some")]
+    #[serde(default, deserialize_with = "crate::pack_ron::some")]
     pub(super) vignette: Option<f32>,
 }
 
@@ -34,24 +33,9 @@ pub(super) struct RawColor {
     pub(super) a: f32,
 }
 
-/// Read an optional field authored as its bare value: `vignette: 0.5` rather
-/// than RON's `Some(0.5)`, as the UI manifest's `text_speed` does.
-pub(super) fn some<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
-where
-    D: serde::Deserializer<'de>,
-    T: serde::Deserialize<'de>,
-{
-    T::deserialize(deserializer).map(Some)
-}
-
 /// Judge every authored field of one treatment, reporting each bad one at its
 /// own path. `None` means at least one field failed, so the entry is dropped.
-pub(super) fn parse(
-    raw: RawTreatment,
-    path: &str,
-    file: &str,
-    findings: &mut Vec<Finding>,
-) -> Option<Treatment> {
+pub(super) fn parse(raw: RawTreatment, path: &str, report: &mut Report) -> Option<Treatment> {
     let mut ok = true;
     let mut treatment = Treatment::default();
     if let Some(tint) = raw.tint {
@@ -65,11 +49,8 @@ pub(super) fn parse(
             ("a", tint.a, &mut color.a),
         ] {
             if !(0.0..=1.0).contains(&value) || !value.is_finite() {
-                push(
-                    findings,
-                    file,
+                report.claim(
                     &format!("{property}.{channel}"),
-                    rules::STAGE_PARSE,
                     format!("a colour channel runs from 0 to 1, found {value}"),
                 );
                 valid = false;
@@ -91,11 +72,8 @@ pub(super) fn parse(
             if value.is_finite() {
                 *slot = value;
             } else {
-                push(
-                    findings,
-                    file,
+                report.claim(
                     &format!("{path}.{name}"),
-                    rules::STAGE_PARSE,
                     format!("expected a finite number, found {value}"),
                 );
                 ok = false;
@@ -106,11 +84,8 @@ pub(super) fn parse(
         if (0.0..=1.0).contains(&vignette) {
             treatment.vignette = vignette;
         } else {
-            push(
-                findings,
-                file,
+            report.claim(
                 &format!("{path}.vignette"),
-                rules::STAGE_PARSE,
                 format!("a vignette strength runs from 0 to 1, found {vignette}"),
             );
             ok = false;
