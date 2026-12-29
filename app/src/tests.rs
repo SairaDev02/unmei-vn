@@ -88,6 +88,7 @@ mod stage_fx;
 mod stage_layering;
 mod stage_loops;
 mod stage_tracks;
+mod startup_seams;
 mod support;
 mod thai_wrap;
 mod timeline;

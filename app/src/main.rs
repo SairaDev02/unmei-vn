@@ -137,7 +137,7 @@ fn main() -> AppExit {
     // one app-lifetime dev-mode value must be available before `LogPlugin`
     // installs the custom-layer hook (the later Monitor capture reads it there)
     // and before the runtime plugins read it for the F5/F9 gate.
-    let plugin_failure = unmei_app::layout::judge_pack(&pack_root);
+    let (plugin_failure, startup_pack) = unmei_app::layout::judge_pack_for_launch(&pack_root);
 
     let runtime_config = RuntimeConfig::new(pack_root.clone(), credential_launch.resolver)
         .with_dev_mode(dev_mode)
@@ -186,7 +186,8 @@ fn main() -> AppExit {
             .insert_resource(startup_credentials)
             .insert_resource(clipboard)
             .insert_resource(key_check)
-            .insert_resource(decision_factory);
+            .insert_resource(decision_factory)
+            .insert_resource(unmei_app::layout::StartupPack(Some(startup_pack)));
         if let Some(failure) = plugin_failure {
             app.insert_resource(failure);
         }
