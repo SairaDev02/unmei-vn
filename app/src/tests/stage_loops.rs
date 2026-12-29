@@ -82,6 +82,11 @@ fn test_image() -> Image {
     )
 }
 
+#[derive(Resource)]
+struct PreloadedImages {
+    _handles: Vec<Handle<Image>>,
+}
+
 fn preload_images(app: &mut App) {
     let paths = [
         "backgrounds/school_gate.png",
@@ -93,12 +98,15 @@ fn preload_images(app: &mut App) {
         let server = app.world().resource::<AssetServer>();
         paths.iter().map(|path| server.load(*path)).collect()
     };
-    let mut images = app.world_mut().resource_mut::<Assets<Image>>();
-    for handle in handles {
-        images
-            .insert(&handle, test_image())
-            .expect("the test image inserts");
+    {
+        let mut images = app.world_mut().resource_mut::<Assets<Image>>();
+        for handle in &handles {
+            images
+                .insert(handle, test_image())
+                .expect("the test image inserts");
+        }
     }
+    app.insert_resource(PreloadedImages { _handles: handles });
 }
 
 fn loops_app(dir: &tempfile::TempDir) -> App {
