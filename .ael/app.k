@@ -11,6 +11,9 @@ ael.Component("unmei_app") {
         ael.Use(ref.component("unmei_engine")) {
             purpose = "Executes scripts, loads packs, persists save slots, and resolves decisions through the shared engine core."
         },
+        ael.Use(ref.component("bevy")) {
+            purpose = "Provides the 2D/UI runtime, windowing, rendering, input, and Kira audio integration reserved for the player binary."
+        },
     ]
     preserves = [
         ref.invariant("credentials_never_in_pack"),
