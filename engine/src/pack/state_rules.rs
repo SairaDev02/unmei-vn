@@ -7,6 +7,7 @@ use std::collections::HashMap;
 
 use crate::content::{Line, Literal, Scene, StateValue};
 use crate::finding::{rules, Finding};
+use crate::placeholder::{segments, Segment};
 
 pub(super) fn validate(
     state: &HashMap<String, StateValue>,
@@ -41,8 +42,11 @@ pub(super) fn validate(
                     Some(_) => {}
                 },
                 Line::Say { text, .. } => {
-                    for var in var_refs(text) {
-                        if !state.contains_key(&var) {
+                    for segment in segments(text) {
+                        let Segment::Reference(var) = segment else {
+                            continue;
+                        };
+                        if !state.contains_key(var) {
                             errors.push(Finding::at_line(
                                 &file,
                                 line_no,
@@ -106,26 +110,6 @@ pub(super) fn validate(
             }
         }
     }
-}
-
-/// `{var}` references in say-line text (well-formed by parse time).
-fn var_refs(text: &str) -> Vec<String> {
-    let mut refs = Vec::new();
-    let bytes = text.as_bytes();
-    let mut i = 0;
-    while i < bytes.len() {
-        if bytes[i] == b'{' {
-            if let Some(close) = text[i + 1..].find('}') {
-                refs.push(text[i + 1..i + 1 + close].to_string());
-                i += close + 2;
-                continue;
-            } else {
-                break;
-            }
-        }
-        i += 1;
-    }
-    refs
 }
 
 /// Name of a declared state value's kind, for error messages.

@@ -7,17 +7,11 @@
 
 use std::collections::BTreeMap;
 
-use crate::finding::{rules, Finding, Location};
-use crate::plugin_folder::{check_relative, Source};
+use crate::finding::Finding;
+use crate::plugin_folder::Source;
 
-use super::profile::{self, Profile};
+use super::profile::{self, Guidance, Profile};
 use super::{TranslationGuidance, TranslationProfile, FOLDER};
-
-enum Guidance<'a> {
-    File(&'a str),
-    Text(&'a str),
-    None,
-}
 
 pub(super) fn resolve(
     profile: &Profile,
@@ -38,32 +32,16 @@ fn resolve_entries(
     let file = source.display(profile::FILE);
     let mut checked = Vec::with_capacity(profile.translations.len());
     for (tag, raw) in &profile.translations {
-        let guidance = match (raw.file.as_deref(), raw.text.as_deref()) {
-            (Some(path), None) => {
-                if let Err(reason) = check_relative(path) {
-                    findings.push(Finding::new(
-                        file.clone(),
-                        Location::Field(format!("translations.{tag}.file")),
-                        rules::AUTHOR_PATH_ESCAPE,
-                        reason,
-                    ));
-                    continue;
-                }
-                Guidance::File(path)
-            }
-            (None, Some(text)) => Guidance::Text(text),
-            (None, None) => Guidance::None,
-            (Some(_), Some(_)) => {
-                findings.push(Finding::new(
-                    file.clone(),
-                    Location::Field(format!("translations.{tag}")),
-                    rules::AUTHOR_PARSE,
-                    format!(
-                        "translation `{tag}` gives both a file and a text; it takes at most one"
-                    ),
-                ));
-                continue;
-            }
+        let Some(guidance) = profile::guidance(
+            raw.file.as_deref(),
+            raw.text.as_deref(),
+            &file,
+            "translation",
+            tag,
+            false,
+            findings,
+        ) else {
+            continue;
         };
         checked.push((tag, guidance, raw));
     }

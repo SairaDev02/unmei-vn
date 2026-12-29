@@ -28,11 +28,13 @@
 mod builtin;
 mod es;
 mod ja;
+mod overrides;
 mod resolve;
 mod table;
 mod zh_hans;
 
 pub use self::builtin::{builtin_tag, builtin_text, BUILTIN_TAGS};
+pub(crate) use self::overrides::{check_overrides, OverrideRules};
 pub use self::resolve::CopyResolver;
 pub use self::table::KEYS;
 

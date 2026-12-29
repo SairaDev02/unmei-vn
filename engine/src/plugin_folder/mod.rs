@@ -9,9 +9,12 @@
 //! cap check serve every folder the pack holds. [`Folder`] is that description.
 
 mod caps;
+mod children;
 mod file;
+pub(crate) mod png;
 mod source;
 
+pub(crate) use self::children::{child_folders, root};
 pub use self::source::{check_relative, extension, DirSource, MemorySource, Source};
 
 use std::borrow::Cow;
@@ -145,6 +148,37 @@ impl Folder {
         findings: &mut Vec<Finding>,
     ) -> Option<String> {
         file::read_text(self, source, path, what, findings)
+    }
+
+    /// Judge a plugin file's `format_version` before the rest of its shape: a
+    /// version this build does not read reports at `format_version` whatever
+    /// fields the file adds, and a file whose version cannot be read reports
+    /// the folder's `parse` rule. Returns whether this build reads the version.
+    pub fn reads_version(
+        &self,
+        value: &ron::Value,
+        file: &str,
+        expected: u32,
+        findings: &mut Vec<Finding>,
+    ) -> bool {
+        let version = match file::format_version(value) {
+            Ok(version) => version,
+            Err(reason) => {
+                findings
+                    .push(self.parse_finding(file.to_string(), format!("invalid RON: {reason}")));
+                return false;
+            }
+        };
+        if version == expected {
+            return true;
+        }
+        findings.push(Finding::new(
+            file,
+            Location::Field("format_version".to_string()),
+            self.rules.version,
+            format!("format_version is {version}; this build reads version {expected}"),
+        ));
+        false
     }
 
     /// §7's confinement over a source that did not already guarantee it at the

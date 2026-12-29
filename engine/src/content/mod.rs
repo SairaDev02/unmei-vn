@@ -18,6 +18,7 @@ mod state;
 
 pub use decision::{Criteria, Criterion, DecisionConfig, Fallback, QuestionType};
 pub use script::{Line, Scene};
+pub(crate) use speaker::collisions;
 pub use speaker::Speakers;
 pub use state::{CondOp, Condition, Literal, StateValue};
 

@@ -51,6 +51,7 @@ pub mod pack_ron;
 pub mod parser;
 pub mod placeholder;
 pub mod plugin_folder;
+mod plugin_value;
 pub mod read_log;
 pub mod runner;
 pub mod save;

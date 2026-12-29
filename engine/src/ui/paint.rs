@@ -10,7 +10,7 @@
 //! names.
 
 use super::tokens::{self, Color, Tokens, Typography};
-use super::value::{self, Fields, Report};
+use crate::plugin_value::{self as value, Fields, Report};
 
 /// What fills a node: a solid colour, or a linear or radial gradient of colour
 /// stops.
@@ -547,12 +547,7 @@ pub(super) fn field(
 }
 
 pub(super) fn opacity(value: ron::Value, path: &str, report: &mut Report) -> Option<f32> {
-    let number = value::number(value, path, report)?;
-    if !(0.0..=1.0).contains(&number) {
-        report.claim(path, format!("opacity runs from 0 to 1, found {number}"));
-        return None;
-    }
-    Some(number as f32)
+    crate::motion::parse_opacity(value, path, report)
 }
 
 fn transform(

@@ -30,7 +30,7 @@ pub struct Profile {
     /// message names this one.
     pub format_version: u32,
     /// The Markdown file inside `author/` sent on every draft.
-    #[serde(default, deserialize_with = "some")]
+    #[serde(default, deserialize_with = "crate::pack_ron::some")]
     pub style_guide: Option<String>,
     /// How each speaker talks, by the key the speaker match resolves.
     #[serde(default)]
@@ -48,10 +48,10 @@ pub struct Profile {
 #[serde(deny_unknown_fields)]
 pub struct Translation {
     /// A Markdown file inside `author/` with the translation guidance.
-    #[serde(default, deserialize_with = "some")]
+    #[serde(default, deserialize_with = "crate::pack_ron::some")]
     pub file: Option<String>,
     /// The translation guidance written in the profile.
-    #[serde(default, deserialize_with = "some")]
+    #[serde(default, deserialize_with = "crate::pack_ron::some")]
     pub text: Option<String>,
     /// Source term to target term.
     #[serde(default)]
@@ -67,10 +67,10 @@ pub struct Translation {
 #[serde(deny_unknown_fields)]
 pub struct Voice {
     /// A Markdown file inside `author/`.
-    #[serde(default, deserialize_with = "some")]
+    #[serde(default, deserialize_with = "crate::pack_ron::some")]
     pub file: Option<String>,
     /// The guidance itself, written in the profile.
-    #[serde(default, deserialize_with = "some")]
+    #[serde(default, deserialize_with = "crate::pack_ron::some")]
     pub text: Option<String>,
     /// Example say-line texts.
     #[serde(default)]
@@ -95,37 +95,37 @@ pub struct Rule {
     /// One of spec §3's kinds.
     pub kind: String,
     /// `max_length`: the most Unicode scalar values a line may hold.
-    #[serde(default, deserialize_with = "some")]
+    #[serde(default, deserialize_with = "crate::pack_ron::some")]
     pub max: Option<u32>,
     /// `banned`: the entries to reject.
-    #[serde(default, deserialize_with = "some")]
+    #[serde(default, deserialize_with = "crate::pack_ron::some")]
     pub words: Option<Vec<String>>,
     /// `banned`: whether an entry matches only the spelling it is written in.
-    #[serde(default, deserialize_with = "some")]
+    #[serde(default, deserialize_with = "crate::pack_ron::some")]
     pub case_sensitive: Option<bool>,
     /// `banned`: whether an entry matches at word boundaries only.
-    #[serde(default, deserialize_with = "some")]
+    #[serde(default, deserialize_with = "crate::pack_ron::some")]
     pub whole_words: Option<bool>,
     /// `speakers`: the speaker keys a line may use.
-    #[serde(default, deserialize_with = "some")]
+    #[serde(default, deserialize_with = "crate::pack_ron::some")]
     pub allowed: Option<Vec<String>>,
     /// `punctuation`: the one allowed ellipsis form.
-    #[serde(default, deserialize_with = "some")]
+    #[serde(default, deserialize_with = "crate::pack_ron::some")]
     pub ellipsis: Option<String>,
     /// `punctuation`: the one allowed dash form.
-    #[serde(default, deserialize_with = "some")]
+    #[serde(default, deserialize_with = "crate::pack_ron::some")]
     pub dash: Option<String>,
     /// `punctuation`: the one allowed double quotation mark form.
-    #[serde(default, deserialize_with = "some")]
+    #[serde(default, deserialize_with = "crate::pack_ron::some")]
     pub quotes: Option<String>,
     /// `punctuation`: the one allowed apostrophe form.
-    #[serde(default, deserialize_with = "some")]
+    #[serde(default, deserialize_with = "crate::pack_ron::some")]
     pub apostrophe: Option<String>,
     /// `pattern`: the expression a line may not match.
-    #[serde(default, deserialize_with = "some")]
+    #[serde(default, deserialize_with = "crate::pack_ron::some")]
     pub regex: Option<String>,
     /// `pattern`: the finding's message, at most 200 characters.
-    #[serde(default, deserialize_with = "some")]
+    #[serde(default, deserialize_with = "crate::pack_ron::some")]
     pub message: Option<String>,
     /// The speaker keys this rule applies to.
     #[serde(default)]
@@ -142,16 +142,66 @@ fn yes() -> bool {
     true
 }
 
-/// A field the profile may leave out. RON's value tree holds the authored value
-/// itself, so a field that is there reads as `Some` and one that is not takes
-/// its default, which keeps an authored field distinguishable from an absent one
-/// without the file spelling `Some(...)`.
-fn some<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
-where
-    D: serde::Deserializer<'de>,
-    T: serde::Deserialize<'de>,
-{
-    T::deserialize(deserializer).map(Some)
+/// Where one entry's guidance comes from, judged before anything is opened.
+pub(super) enum Guidance<'a> {
+    File(&'a str),
+    Text(&'a str),
+    None,
+}
+
+/// Judge one entry's `file`/`text` pair: at most one, and a named file confined
+/// to `author/`. `kind` and `key` name the entry in a finding (`voice \`ace`\`)
+/// and its field path (`voices.ace`); `exactly_one` is a voice's rule, while a
+/// translation may give neither.
+pub(super) fn guidance<'a>(
+    file: Option<&'a str>,
+    text: Option<&'a str>,
+    shown: &str,
+    kind: &str,
+    key: &str,
+    exactly_one: bool,
+    findings: &mut Vec<Finding>,
+) -> Option<Guidance<'a>> {
+    let path = format!("{kind}s.{key}");
+    match (file, text) {
+        (Some(named), None) => match check_relative(named) {
+            Ok(()) => Some(Guidance::File(named)),
+            Err(reason) => {
+                findings.push(Finding::new(
+                    shown,
+                    Location::Field(format!("{path}.file")),
+                    rules::AUTHOR_PATH_ESCAPE,
+                    reason,
+                ));
+                None
+            }
+        },
+        (None, Some(text)) => Some(Guidance::Text(text)),
+        (None, None) if !exactly_one => Some(Guidance::None),
+        (None, None) => {
+            findings.push(Finding::new(
+                shown,
+                Location::Field(path),
+                rules::AUTHOR_PARSE,
+                format!("{kind} `{key}` gives neither a file nor a text; it takes exactly one"),
+            ));
+            None
+        }
+        (Some(_), Some(_)) => {
+            let takes = if exactly_one {
+                "exactly one"
+            } else {
+                "at most one"
+            };
+            findings.push(Finding::new(
+                shown,
+                Location::Field(path),
+                rules::AUTHOR_PARSE,
+                format!("{kind} `{key}` gives both a file and a text; it takes {takes}"),
+            ));
+            None
+        }
+    }
 }
 
 /// Read and judge `author/profile.ron`, returning the profile the later passes

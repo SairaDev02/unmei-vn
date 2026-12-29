@@ -1,10 +1,10 @@
 use std::collections::BTreeMap;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use crate::content::Pack;
 use crate::finding::{rules, Finding, Location};
-use crate::plugin_folder::{DirSource, Source};
+use crate::plugin_folder::{self, DirSource, Source};
 
 use super::caps::MAX_LANGUAGE_FOLDERS;
 use super::tag::invalid_tag_message;
@@ -68,102 +68,13 @@ pub(super) fn load(pack_root: &Path, pack: Option<&Pack>) -> LangOutcome {
         Err(error) => return unreadable(error),
         Ok(_) => {}
     }
-    let root = match fs::canonicalize(&lang_dir) {
+    let root = match plugin_folder::root(&FOLDER, &lang_dir) {
         Ok(root) => root,
-        Err(error) => return unreadable(error),
+        Err(finding) => return unreadable_folder(vec![finding]),
     };
-    if !root.is_dir() {
-        return unreadable_folder(vec![read_finding(
-            folder_name(),
-            "the folder is not a folder".to_string(),
-        )]);
-    }
-    let inside = fs::canonicalize(pack_root).is_ok_and(|pack| root.starts_with(pack));
-    if !inside {
-        return unreadable_folder(vec![escape_finding(
-            folder_name(),
-            "the folder resolves outside the pack".to_string(),
-        )]);
-    }
 
     let mut findings = Vec::new();
-    let mut dirs: Vec<(String, PathBuf)> = Vec::new();
-    let entries = match fs::read_dir(&lang_dir) {
-        Ok(entries) => entries,
-        Err(error) => return unreadable(error),
-    };
-    for entry in entries {
-        let entry = match entry {
-            Ok(entry) => entry,
-            Err(error) => {
-                findings.push(read_finding(
-                    "lang/",
-                    format!("cannot read one entry: {error}"),
-                ));
-                continue;
-            }
-        };
-        let name = match entry.file_name().into_string() {
-            Ok(name) => name,
-            Err(name) => {
-                findings.push(read_finding(
-                    "lang/",
-                    format!("`{}` is not a UTF-8 name", name.to_string_lossy()),
-                ));
-                continue;
-            }
-        };
-        let path = entry.path();
-        let kind = match entry.file_type() {
-            Ok(kind) => kind,
-            Err(error) => {
-                findings.push(read_finding(
-                    format!("lang/{name}"),
-                    format!("cannot read: {error}"),
-                ));
-                continue;
-            }
-        };
-        if kind.is_symlink() {
-            let target = match fs::canonicalize(&path) {
-                Ok(target) => target,
-                Err(error) => {
-                    findings.push(read_finding(
-                        format!("lang/{name}"),
-                        format!("cannot read: {error}"),
-                    ));
-                    continue;
-                }
-            };
-            if !target.starts_with(&root) {
-                let shown = if target.is_dir() {
-                    format!("lang/{name}/")
-                } else {
-                    format!("lang/{name}")
-                };
-                findings.push(escape_finding(
-                    shown,
-                    "a link that resolves outside `lang/`".to_string(),
-                ));
-                continue;
-            }
-            if target.is_dir() {
-                dirs.push((name, path));
-            } else {
-                findings.push(read_finding(
-                    format!("lang/{name}"),
-                    "a non-directory entry directly in `lang/`".to_string(),
-                ));
-            }
-        } else if kind.is_dir() {
-            dirs.push((name, path));
-        } else {
-            findings.push(read_finding(
-                format!("lang/{name}"),
-                "a non-directory entry directly in `lang/`".to_string(),
-            ));
-        }
-    }
+    let mut dirs = plugin_folder::child_folders(&FOLDER, &root, &lang_dir, &mut findings);
     dirs.sort_by(|left, right| left.0.cmp(&right.0));
     if dirs.len() > MAX_LANGUAGE_FOLDERS {
         findings.push(cap_finding(dirs.len()));
@@ -283,8 +194,4 @@ impl Source for TagSource<'_> {
 
 fn read_finding(file: impl Into<String>, message: String) -> Finding {
     Finding::new(file, Location::File, rules::LANG_FILE_READ, message)
-}
-
-fn escape_finding(file: String, message: String) -> Finding {
-    Finding::new(file, Location::File, rules::LANG_PATH_ESCAPE, message)
 }

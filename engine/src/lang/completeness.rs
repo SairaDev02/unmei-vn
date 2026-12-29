@@ -1,6 +1,6 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, HashMap, HashSet};
 
-use crate::content::{Line, Pack, Speakers, StateValue};
+use crate::content::{Line, Pack, Scene, Speakers, StateValue};
 use crate::finding::{rules, Finding, Location};
 
 use super::file::LanguageFile;
@@ -39,25 +39,57 @@ pub fn percentage(translated: usize, total: usize) -> u8 {
     floor.min(99) as u8
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 enum SpeakerId {
     Npc(String),
     Raw(String),
 }
 
-impl SpeakerId {
-    fn text(&self) -> &str {
-        match self {
-            SpeakerId::Npc(id) => id,
-            SpeakerId::Raw(text) => text,
+/// The speaker `text` names, as the set of translated speakers holds it: the
+/// NPC's id, or the raw speaker text folded when it names no NPC.
+fn speaker_id(cast: &Speakers<'_>, text: &str) -> SpeakerId {
+    match cast.npc(text) {
+        Some(npc) => SpeakerId::Npc(npc.id.clone()),
+        None => SpeakerId::Raw(text.to_lowercase()),
+    }
+}
+
+/// A scene's say-lines and choice options, indexed so a translation is judged
+/// against them in one lookup rather than one pass over the scene.
+struct Lines<'a> {
+    say: HashSet<(&'a str, &'a str)>,
+    choices: HashSet<&'a str>,
+}
+
+impl<'a> Lines<'a> {
+    fn of(scene: &'a Scene) -> Lines<'a> {
+        let mut say = HashSet::new();
+        let mut choices = HashSet::new();
+        for line in &scene.lines {
+            match line {
+                Line::Say { speaker, text } => {
+                    say.insert((speaker.as_str(), text.as_str()));
+                }
+                Line::Choice(options) => {
+                    for (text, _) in options {
+                        choices.insert(text.as_str());
+                    }
+                }
+                _ => {}
+            }
         }
+        Lines { say, choices }
+    }
+
+    fn contains_say(&self, speaker: &str, text: &str) -> bool {
+        self.say.contains(&(speaker, text))
     }
 }
 
 pub(super) fn evaluate(
     tag: &str,
     language: &LanguageFile,
-    scenes: &std::collections::BTreeMap<String, SceneTranslation>,
+    scenes: &BTreeMap<String, SceneTranslation>,
     pack: &Pack,
 ) -> (Completeness, Vec<Finding>) {
     let cast = Speakers::new(&pack.npcs);
@@ -90,7 +122,7 @@ pub(super) fn evaluate(
 fn stale_scenes(
     tag: &str,
     language: &LanguageFile,
-    scenes: &std::collections::BTreeMap<String, SceneTranslation>,
+    scenes: &BTreeMap<String, SceneTranslation>,
     pack: &Pack,
     cast: &Speakers<'_>,
     lang_file: &str,
@@ -107,11 +139,9 @@ fn stale_scenes(
             ));
             continue;
         };
+        let lines = Lines::of(scene);
         for (speaker, source_text) in translation.say.keys() {
-            let found = scene.lines.iter().any(|line| {
-                matches!(line, Line::Say { speaker: s, text } if s == speaker && text == source_text)
-            });
-            if !found {
+            if !lines.contains_say(speaker, source_text) {
                 findings.push(Finding::warning(
                     file.clone(),
                     Location::Field(format!("say[\"{speaker}\", \"{source_text}\"]")),
@@ -121,10 +151,7 @@ fn stale_scenes(
             }
         }
         for source_text in translation.choices.keys() {
-            let found = scene.lines.iter().any(|line| {
-                matches!(line, Line::Choice(options) if options.iter().any(|(text, _)| text == source_text))
-            });
-            if !found {
+            if !lines.choices.contains(source_text.as_str()) {
                 findings.push(Finding::warning(
                     file.clone(),
                     Location::Field(format!("choices[\"{source_text}\"]")),
@@ -135,17 +162,17 @@ fn stale_scenes(
         }
     }
 
-    let spoken_by: Vec<&str> = pack
+    let spoken: HashSet<SpeakerId> = pack
         .scenes
         .values()
         .flat_map(|scene| scene.lines.iter())
         .filter_map(|line| match line {
-            Line::Say { speaker, .. } => Some(speaker.as_str()),
+            Line::Say { speaker, .. } => Some(speaker_id(cast, speaker)),
             _ => None,
         })
         .collect();
     for key in language.speakers.keys() {
-        if !spoken_by.iter().any(|speaker| cast.applies(key, speaker)) {
+        if !spoken.contains(&speaker_id(cast, key)) {
             findings.push(Finding::warning(
                 lang_file,
                 Location::Field(format!("speakers.{key}")),
@@ -178,7 +205,7 @@ fn stale_scenes(
 
 fn completeness(
     language: &LanguageFile,
-    scenes: &std::collections::BTreeMap<String, SceneTranslation>,
+    scenes: &BTreeMap<String, SceneTranslation>,
     pack: &Pack,
     cast: &Speakers<'_>,
 ) -> Completeness {
@@ -198,58 +225,74 @@ fn completeness(
         }
     }
 
-    let mut say_entries = BTreeSet::new();
-    let mut choice_entries = BTreeSet::new();
-    let mut speakers = BTreeSet::new();
+    let mut say_entries: HashSet<(&str, &str, &str)> = HashSet::new();
+    let mut choice_entries: HashSet<(&str, &str)> = HashSet::new();
+    let mut speakers: HashSet<SpeakerId> = HashSet::new();
     for (scene_id, scene) in &pack.scenes {
         for line in &scene.lines {
             match line {
                 Line::Say { speaker, text } => {
-                    say_entries.insert((scene_id.clone(), speaker.clone(), text.clone()));
+                    say_entries.insert((scene_id.as_str(), speaker.as_str(), text.as_str()));
                     if !cast.applies("Narrator", speaker) {
-                        let id = match cast.npc(speaker) {
-                            Some(npc) => SpeakerId::Npc(npc.id.clone()),
-                            None => SpeakerId::Raw(speaker.to_lowercase()),
-                        };
-                        speakers.insert(id);
+                        speakers.insert(speaker_id(cast, speaker));
                     }
                 }
                 Line::Choice(options) => {
                     for (text, _) in options {
-                        choice_entries.insert((scene_id.clone(), text.clone()));
+                        choice_entries.insert((scene_id.as_str(), text.as_str()));
                     }
                 }
                 _ => {}
             }
         }
     }
+
+    let translated_lines: HashMap<&str, Lines<'_>> = scenes
+        .iter()
+        .map(|(scene_id, translation)| {
+            let say = translation
+                .say
+                .iter()
+                .filter(|(_, value)| !value.is_empty())
+                .map(|((speaker, text), _)| (speaker.as_str(), text.as_str()))
+                .collect();
+            let choices = translation
+                .choices
+                .iter()
+                .filter(|(_, value)| !value.is_empty())
+                .map(|(text, _)| text.as_str())
+                .collect();
+            (scene_id.as_str(), Lines { say, choices })
+        })
+        .collect();
+    let translated_speakers: HashSet<SpeakerId> = language
+        .speakers
+        .iter()
+        .filter(|(_, value)| !value.is_empty())
+        .map(|(key, _)| speaker_id(cast, key))
+        .collect();
+
     for (scene_id, speaker, text) in &say_entries {
         total += 1;
-        let present = scenes
+        let present = translated_lines
             .get(scene_id)
-            .and_then(|translation| translation.say.get(&(speaker.clone(), text.clone())))
-            .is_some_and(|value| !value.is_empty());
+            .is_some_and(|lines| lines.contains_say(speaker, text));
         if present {
             translated += 1;
         }
     }
     for (scene_id, source_text) in &choice_entries {
         total += 1;
-        let present = scenes
+        let present = translated_lines
             .get(scene_id)
-            .and_then(|translation| translation.choices.get(source_text))
-            .is_some_and(|value| !value.is_empty());
+            .is_some_and(|lines| lines.choices.contains(source_text));
         if present {
             translated += 1;
         }
     }
     for id in &speakers {
         total += 1;
-        let present = language
-            .speakers
-            .iter()
-            .any(|(key, value)| !value.is_empty() && cast.applies(key, id.text()));
-        if present {
+        if translated_speakers.contains(id) {
             translated += 1;
         }
     }

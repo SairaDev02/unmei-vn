@@ -192,6 +192,18 @@ pub fn background_findings(stage: &Stage, pack: &Pack) -> Vec<Finding> {
         .collect()
 }
 
+/// A parser's report over a fixture `stage.ron`, for the stage modules' own
+/// tests.
+#[cfg(test)]
+pub(super) fn test_report(findings: &mut Vec<Finding>) -> crate::plugin_value::Report<'_> {
+    crate::plugin_value::Report::new(
+        "stage/stage.ron",
+        findings,
+        rules::STAGE_PARSE,
+        rules::STAGE_CAP,
+    )
+}
+
 /// Whether a pass found an error. A stage plugin has no warning rule yet, so a
 /// non-empty list always stops it (spec §13).
 fn stops(findings: &[Finding]) -> bool {

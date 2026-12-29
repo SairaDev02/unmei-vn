@@ -8,13 +8,14 @@
 
 use std::collections::BTreeMap;
 
-use crate::finding::{rules, Finding};
+use crate::finding::rules;
 use crate::plugin_folder::Source;
+use crate::plugin_value::Report;
 
 use super::caps::MAX_AMBIENT_ENTRIES;
 use super::images;
 use super::loops::{self, Loop};
-use super::motion::{entries, kind, push};
+use super::motion::{entries, kind};
 
 /// One `ambients` entry: the overlay image and the loop it repeats.
 #[derive(Clone, Debug, PartialEq)]
@@ -75,15 +76,12 @@ impl Ambients {
 pub(super) fn parse(
     value: ron::Value,
     source: &dyn Source,
-    file: &str,
-    findings: &mut Vec<Finding>,
+    report: &mut Report,
 ) -> Option<Ambients> {
-    let before = findings.len();
-    let raw = entries(value, "ambients", file, findings, "an ambients map")?;
+    let before = report.len();
+    let raw = entries(value, "ambients", report, "an ambients map")?;
     if raw.len() > MAX_AMBIENT_ENTRIES {
-        push(
-            findings,
-            file,
+        report.rule(
             "ambients",
             rules::STAGE_CAP,
             format!(
@@ -96,56 +94,46 @@ pub(super) fn parse(
     let mut ambients = Ambients::empty();
     let mut ok = true;
     for (name, value) in raw {
-        match ambient(value, &name, source, file, findings) {
+        match ambient(value, &name, source, report) {
             Some(ambient) => ambients.insert(name, ambient),
             None => ok = false,
         }
     }
-    (ok && findings.len() == before).then_some(ambients)
+    (ok && report.len() == before).then_some(ambients)
 }
 
 fn ambient(
     value: ron::Value,
     name: &str,
     source: &dyn Source,
-    file: &str,
-    findings: &mut Vec<Finding>,
+    report: &mut Report,
 ) -> Option<Ambient> {
     let path = format!("ambients.{name}");
-    let mut fields = entries(value, &path, file, findings, "an ambient loop")?;
+    let mut fields = entries(value, &path, report, "an ambient loop")?;
     let property = format!("{path}.image");
     let image = match fields.remove("image") {
         Some(ron::Value::String(image)) => image,
         Some(other) => {
-            push(
-                findings,
-                file,
+            report.claim(
                 &property,
-                rules::STAGE_PARSE,
                 format!("expected a path inside `stage/`, found {}", kind(&other)),
             );
             return None;
         }
         None => {
-            push(
-                findings,
-                file,
-                &property,
-                rules::STAGE_PARSE,
-                "missing `image`".to_string(),
-            );
+            report.claim(&property, "missing `image`".to_string());
             return None;
         }
     };
-    let image = images::reference(image, &property, source, file, findings)?;
+    let image = images::reference(image, &property, source, report)?;
     let rest = ron::Value::Map(
         fields
             .into_iter()
             .map(|(field, value)| (ron::Value::String(field), value))
             .collect(),
     );
-    let motion = loops::parse(rest, &path, file, findings)?;
-    loops::check(name, &motion, &path, file, findings);
+    let motion = loops::parse(rest, &path, report)?;
+    loops::check(name, &motion, &path, report);
     Some(Ambient { image, motion })
 }
 
@@ -187,8 +175,12 @@ mod tests {
             }"#,
         )
         .unwrap();
-        let ambients =
-            parse(value, &source, "stage/stage.ron", &mut findings).expect("the ambients parse");
+        let ambients = parse(
+            value,
+            &source,
+            &mut crate::stage::test_report(&mut findings),
+        )
+        .expect("the ambients parse");
         assert!(findings.is_empty(), "{findings:?}");
         let rain = ambients.get("rain").expect("rain is defined");
         assert_eq!(rain.image, "rain.png");
@@ -206,7 +198,12 @@ mod tests {
             r#"{ "rain": (image: "rain.jpg", period_ms: 800, easing: "linear", keyframes: [()]) }"#,
         )
         .unwrap();
-        assert!(parse(value, &source, "stage/stage.ron", &mut findings).is_none());
+        assert!(parse(
+            value,
+            &source,
+            &mut crate::stage::test_report(&mut findings)
+        )
+        .is_none());
         assert_eq!(findings.len(), 1, "{findings:?}");
         assert_eq!(findings[0].rule, rules::STAGE_IMAGE_FORMAT);
 
@@ -215,7 +212,12 @@ mod tests {
         let value =
             ron::from_str(r#"{ "rain": (image: "../rain.png", period_ms: 800, easing: "linear", keyframes: [()]) }"#)
                 .unwrap();
-        assert!(parse(value, &source, "stage/stage.ron", &mut findings).is_none());
+        assert!(parse(
+            value,
+            &source,
+            &mut crate::stage::test_report(&mut findings)
+        )
+        .is_none());
         assert_eq!(findings.len(), 1, "{findings:?}");
         assert_eq!(findings[0].rule, rules::STAGE_PATH_ESCAPE);
         assert_eq!(
@@ -236,7 +238,12 @@ mod tests {
             .collect();
         let value = ron::from_str(&format!("{{ {} }}", entries.join(", "))).unwrap();
         let mut findings = Vec::new();
-        assert!(parse(value, &source, "stage/stage.ron", &mut findings).is_none());
+        assert!(parse(
+            value,
+            &source,
+            &mut crate::stage::test_report(&mut findings)
+        )
+        .is_none());
         assert_eq!(findings.len(), 1, "{findings:?}");
         assert_eq!(findings[0].rule, rules::STAGE_CAP);
     }

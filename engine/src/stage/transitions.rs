@@ -9,7 +9,8 @@
 use std::collections::BTreeMap;
 
 use crate::content::{Line, Pack, Scene};
-use crate::finding::{rules, Finding, Location};
+use crate::finding::{rules, Finding};
+use crate::plugin_value::Report;
 
 use super::caps::MAX_TRANSITION_ENTRIES;
 use super::description::Stage;
@@ -22,43 +23,34 @@ use super::tracks::{Track, Transition, Transitions};
 pub(super) fn parse(
     value: Option<ron::Value>,
     default: Option<ron::Value>,
-    file: &str,
-    findings: &mut Vec<Finding>,
+    report: &mut Report,
 ) -> Option<Transitions> {
-    let before = findings.len();
+    let before = report.len();
     let mut transitions = Transitions::empty();
     let mut ok = true;
     let default = match default {
         None => None,
         Some(ron::Value::String(name)) => Some(name),
         Some(other) => {
-            push(
-                findings,
-                file,
+            report.claim(
                 "default_transition",
-                rules::STAGE_PARSE,
                 format!("expected a transition name, found {}", motion::kind(&other)),
             );
             return None;
         }
     };
     if let Some(value) = value {
-        let map = motion::entries(value, "transitions", file, findings, "a transition map")?;
+        let map = motion::entries(value, "transitions", report, "a transition map")?;
         if map.len() > MAX_TRANSITION_ENTRIES {
-            findings.push(Finding::new(
-                file,
-                Location::File,
-                rules::STAGE_CAP,
-                format!(
-                    "the stage defines {} transitions entries; the cap is {MAX_TRANSITION_ENTRIES}",
-                    map.len()
-                ),
+            report.cap(format!(
+                "the stage defines {} transitions entries; the cap is {MAX_TRANSITION_ENTRIES}",
+                map.len()
             ));
             return None;
         }
         for (name, value) in map {
             let path = format!("transitions.{name}");
-            match transition(value, &name, &path, file, findings) {
+            match transition(value, &name, &path, report) {
                 Some(entry) => transitions.insert(name, entry),
                 None => ok = false,
             }
@@ -68,9 +60,7 @@ pub(super) fn parse(
         if transitions.contains(&name) {
             transitions.set_default(name);
         } else {
-            push(
-                findings,
-                file,
+            report.rule(
                 "default_transition",
                 rules::STAGE_TRANSITION_UNKNOWN,
                 format!(
@@ -80,32 +70,28 @@ pub(super) fn parse(
             ok = false;
         }
     }
-    (ok && findings.len() == before).then_some(transitions)
+    (ok && report.len() == before).then_some(transitions)
 }
 
 fn transition(
     value: ron::Value,
     name: &str,
     path: &str,
-    file: &str,
-    findings: &mut Vec<Finding>,
+    report: &mut Report,
 ) -> Option<Transition> {
-    let mut fields = motion::entries(value, path, file, findings, "a transition")?;
-    let before = findings.len();
-    let from = end(&mut fields, "from", name, path, file, findings);
-    let to = end(&mut fields, "to", name, path, file, findings);
+    let mut fields = motion::entries(value, path, report, "a transition")?;
+    let before = report.len();
+    let from = end(&mut fields, "from", name, path, report);
+    let to = end(&mut fields, "to", name, path, report);
     let mut ok = from.is_some() && to.is_some();
     for field in fields.keys() {
-        push(
-            findings,
-            file,
+        report.claim(
             &format!("{path}.{field}"),
-            rules::STAGE_PARSE,
             format!("unknown property `{field}` in a transition"),
         );
         ok = false;
     }
-    if !ok || findings.len() != before {
+    if !ok || report.len() != before {
         return None;
     }
     Some(Transition {
@@ -119,34 +105,18 @@ fn end(
     end: &str,
     name: &str,
     path: &str,
-    file: &str,
-    findings: &mut Vec<Finding>,
+    report: &mut Report,
 ) -> Option<Track> {
     let field = format!("{path}.{end}");
     let Some(value) = fields.remove(end) else {
-        push(
-            findings,
-            file,
-            &field,
-            rules::STAGE_PARSE,
-            format!("a transition needs `{end}`"),
-        );
+        report.claim(&field, format!("a transition needs `{end}`"));
         return None;
     };
-    let track = motion::keyframed(value, &field, file, findings);
+    let track = motion::keyframed(value, &field, report);
     if let Some(track) = &track {
-        motion::check_track_limits(&format!("{name}.{end}"), track, &field, file, findings);
+        motion::check_track_limits(&format!("{name}.{end}"), track, &field, report);
     }
     track
-}
-
-fn push(findings: &mut Vec<Finding>, file: &str, path: &str, rule: &str, message: String) {
-    findings.push(Finding::new(
-        file,
-        Location::Field(path.to_string()),
-        rule,
-        message,
-    ));
 }
 
 /// The `stage.transition.unknown` errors of every scene in the pack, ordered by
@@ -191,6 +161,7 @@ pub fn transition_findings(pack: &Pack, stage: Option<&Stage>) -> Vec<Finding> {
 mod tests {
     use super::*;
     use crate::content::Manifest;
+    use crate::finding::Location;
     use crate::finding::Severity;
     use crate::motion::{Easing, Keyframe};
     use crate::parser::Parser;
@@ -213,7 +184,11 @@ mod tests {
         let mut findings = Vec::new();
         let value = transitions.map(|text| ron::from_str(text).expect("test RON parses"));
         let default = default.map(|name| ron::Value::String(name.to_string()));
-        let parsed = parse(value, default, "stage/stage.ron", &mut findings);
+        let parsed = parse(
+            value,
+            default,
+            &mut crate::stage::test_report(&mut findings),
+        );
         (parsed, findings)
     }
 

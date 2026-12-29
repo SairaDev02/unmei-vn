@@ -13,9 +13,9 @@ use std::collections::BTreeMap;
 
 use crate::content::{Line, Pack, Speakers};
 use crate::finding::{rules, Finding, Location};
-use crate::plugin_folder::{check_relative, Source};
+use crate::plugin_folder::Source;
 
-use super::profile::{self, Profile};
+use super::profile::{self, Guidance, Profile};
 use super::{AuthorProfile, FOLDER};
 
 /// A voice once its guidance is resolved: the text a draft sends, and the
@@ -26,12 +26,6 @@ pub struct Voice {
     pub text: String,
     /// Example say-line texts.
     pub samples: Vec<String>,
-}
-
-/// Where a validated voice's guidance comes from.
-enum Guidance<'a> {
-    File(&'a str),
-    Text(&'a str),
 }
 
 /// The findings the pack gives the profile's voices (spec §2, §6): two keys that
@@ -77,21 +71,20 @@ pub fn voice_findings(profile: &AuthorProfile, pack: &Pack) -> Vec<Finding> {
 /// Two voice keys that resolve to one speaker are one voice written twice
 /// (spec §2, §8), reported on the later of the two in key order.
 fn key_collisions(keys: &[&String], cast: &Speakers<'_>, file: &str) -> Vec<Finding> {
-    let mut findings = Vec::new();
-    for (index, key) in keys.iter().enumerate() {
-        let earlier = keys[..index]
-            .iter()
-            .find(|earlier| cast.applies(key, earlier));
-        if let Some(earlier) = earlier {
-            findings.push(Finding::new(
-                file,
-                Location::Field(format!("voices.{key}")),
-                rules::AUTHOR_PARSE,
-                format!("the voice keys `{earlier}` and `{key}` name the same speaker"),
-            ));
-        }
-    }
-    findings
+    crate::content::collisions(keys, cast)
+        .into_iter()
+        .zip(keys)
+        .filter_map(|(earlier, key)| {
+            earlier.map(|earlier| {
+                Finding::new(
+                    file,
+                    Location::Field(format!("voices.{key}")),
+                    rules::AUTHOR_PARSE,
+                    format!("the voice keys `{earlier}` and `{key}` name the same speaker"),
+                )
+            })
+        })
+        .collect()
 }
 
 /// Whether the say-line is spoken by a speaker the key names.
@@ -122,7 +115,16 @@ pub(super) fn resolve(
 
     let mut validated = Vec::with_capacity(profile.voices.len());
     for (key, voice) in &profile.voices {
-        if let Some(guidance) = check(key, voice, &file, findings) {
+        let guidance = profile::guidance(
+            voice.file.as_deref(),
+            voice.text.as_deref(),
+            &file,
+            "voice",
+            key,
+            true,
+            findings,
+        );
+        if let Some(guidance) = guidance {
             validated.push((key, guidance, voice));
         }
     }
@@ -135,6 +137,7 @@ pub(super) fn resolve(
         let text = match guidance {
             Guidance::File(path) => FOLDER.read_text(source, path, "voice", findings)?,
             Guidance::Text(text) => text.to_string(),
+            Guidance::None => continue,
         };
         voices.insert(
             key.clone(),
@@ -148,48 +151,4 @@ pub(super) fn resolve(
         return None;
     }
     Some(voices)
-}
-
-/// Exactly one of `file` and `text`, and that file's path confined to the
-/// folder, judged before anything is opened.
-fn check<'a>(
-    key: &str,
-    voice: &'a profile::Voice,
-    file: &str,
-    findings: &mut Vec<Finding>,
-) -> Option<Guidance<'a>> {
-    let guidance = match (voice.file.as_deref(), voice.text.as_deref()) {
-        (Some(path), None) => Guidance::File(path),
-        (None, Some(text)) => Guidance::Text(text),
-        (Some(_), Some(_)) => {
-            findings.push(Finding::new(
-                file,
-                Location::Field(format!("voices.{key}")),
-                rules::AUTHOR_PARSE,
-                format!("voice `{key}` gives both a file and a text; it takes exactly one"),
-            ));
-            return None;
-        }
-        (None, None) => {
-            findings.push(Finding::new(
-                file,
-                Location::Field(format!("voices.{key}")),
-                rules::AUTHOR_PARSE,
-                format!("voice `{key}` gives neither a file nor a text; it takes exactly one"),
-            ));
-            return None;
-        }
-    };
-    if let Guidance::File(path) = guidance {
-        if let Err(reason) = check_relative(path) {
-            findings.push(Finding::new(
-                file,
-                Location::Field(format!("voices.{key}.file")),
-                rules::AUTHOR_PATH_ESCAPE,
-                reason,
-            ));
-            return None;
-        }
-    }
-    Some(guidance)
 }
