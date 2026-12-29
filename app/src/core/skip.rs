@@ -205,6 +205,7 @@ pub(crate) fn skip_advance(
     mut skip: ResMut<SkipState>,
     mut reveal: ResMut<TextReveal>,
     mut runtime: ResMut<Runtime>,
+    cast: Option<Res<crate::core::CastIndex>>,
     mut failures: Failures,
 ) {
     if !skip.is_on() {
@@ -243,7 +244,8 @@ pub(crate) fn skip_advance(
     let park = (runtime.runner.scene_id().to_string(), runtime.runner.pc());
     if skip.park.as_ref() != Some(&park) {
         skip.park = Some(park);
-        let speed = line_speed(settings.as_deref(), look.as_deref(), &runtime, Some(&wait));
+        let speakers = crate::core::speakers(cast.as_deref(), &runtime);
+        let speed = line_speed(settings.as_deref(), look.as_deref(), Some(&wait), &speakers);
         let total = displayed_say(look.as_deref(), &runtime)
             .map(|rendered| rendered.prose.chars().count())
             .unwrap_or_else(|| match &wait {

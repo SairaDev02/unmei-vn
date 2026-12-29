@@ -8,7 +8,7 @@ pub mod args;
 pub mod command;
 pub mod draft;
 pub mod gen;
-pub mod loads;
+mod loads;
 pub mod provider;
 mod retry;
 pub mod runner;

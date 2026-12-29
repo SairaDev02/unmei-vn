@@ -156,9 +156,13 @@ pub(crate) fn spawn_play_frame(
 /// surface hides the frame: the title's surfaces because they draw their own
 /// backdrop, and Default look §4's contents page because it is opaque and draws
 /// no play frame behind it.
-#[allow(clippy::too_many_arguments)]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the frame read takes the live state it compares: runtime, menu, settings, skip, look, config, reveal, applied bookkeeping, the frame and the cached speaker cast"
+)]
 pub(crate) fn read_play_frame(
     runtime: Option<Res<Runtime>>,
+    cast: Option<Res<crate::core::CastIndex>>,
     menu: Option<Res<MenuState>>,
     settings_state: Option<Res<SettingsState>>,
     skip: Option<Res<SkipState>>,
@@ -176,7 +180,8 @@ pub(crate) fn read_play_frame(
     let skip_on = skip.as_deref().is_some_and(SkipState::is_on);
     let hidden = menu.as_deref().is_some_and(|menu| menu.open);
     let auto_lit = !skip_on && settings_state.as_deref().is_some_and(SettingsState::auto);
-    let speed = line_speed(settings_state.as_deref(), look.as_deref(), runtime, wait);
+    let speakers = crate::core::speakers(cast.as_deref(), runtime);
+    let speed = line_speed(settings_state.as_deref(), look.as_deref(), wait, &speakers);
     if !applied.ready || applied.wait.as_ref() != wait {
         let Some(reveal) = reveal.as_deref_mut() else {
             return;
@@ -209,8 +214,7 @@ pub(crate) fn read_play_frame(
         if !styled {
             return None;
         }
-        look.speaker_style_for(&runtime.runner.pack().npcs, speaker)
-            .cloned()
+        look.speaker_style(&speakers, speaker).cloned()
     };
     let pack = runtime.runner.pack();
     let catalog = look.as_deref().and_then(UiLook::catalog);

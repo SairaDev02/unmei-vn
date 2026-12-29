@@ -19,7 +19,7 @@ mod state;
 pub use decision::{Criteria, Criterion, DecisionConfig, Fallback, QuestionType};
 pub use script::{Line, Scene};
 pub(crate) use speaker::collisions;
-pub use speaker::Speakers;
+pub use speaker::{SpeakerIndex, Speakers};
 pub use state::{CondOp, Condition, Literal, StateValue};
 
 /// The reserved NPC id named by `hide all`; `npcs/all.ron` is `pack.npc`.

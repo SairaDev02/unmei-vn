@@ -159,13 +159,13 @@ impl TextReveal {
 pub(crate) fn line_speed(
     settings: Option<&SettingsState>,
     look: Option<&UiLook>,
-    runtime: &Runtime,
     wait: Option<&Wait>,
+    cast: &unmei_engine::Speakers<'_>,
 ) -> f32 {
     let base = settings::effective_text_speed(settings);
     let pace = match wait {
         Some(Wait::Say { speaker, .. }) => look
-            .and_then(|look| look.speaker_style_for(&runtime.runner.pack().npcs, speaker))
+            .and_then(|look| look.speaker_style(cast, speaker))
             .map_or(1.0, |style| style.pace),
         _ => 1.0,
     };

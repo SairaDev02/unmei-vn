@@ -55,6 +55,7 @@ pub(crate) struct StageFrameInputs<'w> {
 pub(crate) fn sync_staging_visuals(
     mut commands: Commands,
     runtime: Res<Runtime>,
+    cast: Option<Res<crate::core::CastIndex>>,
     menu: Option<Res<MenuState>>,
     stage: Option<Res<StageLook>>,
     positions_preview: Option<Res<StagePositionsPreview>>,
@@ -142,7 +143,7 @@ pub(crate) fn sync_staging_visuals(
     let look_changed = applied.look != runtime.staging.look;
     let speaking = if positions_preview.is_none() && !menu.as_deref().is_some_and(|menu| menu.open)
     {
-        let speakers = unmei_engine::Speakers::new(&runtime.runner.pack().npcs);
+        let speakers = crate::core::speakers(cast.as_deref(), &runtime);
         stage
             .speaking_sprite(
                 &speakers,
@@ -347,6 +348,7 @@ pub(crate) fn advance_reveal(
     menu: Res<MenuState>,
     skip: Option<Res<SkipState>>,
     runtime: Res<Runtime>,
+    cast: Option<Res<crate::core::CastIndex>>,
     look: Option<Res<UiLook>>,
     settings: Option<Res<SettingsState>>,
     mut reveal: ResMut<TextReveal>,
@@ -361,7 +363,8 @@ pub(crate) fn advance_reveal(
     let Some(wait) = runtime.runner.wait() else {
         return;
     };
-    let speed = line_speed(settings.as_deref(), look.as_deref(), &runtime, Some(wait));
+    let speakers = crate::core::speakers(cast.as_deref(), &runtime);
+    let speed = line_speed(settings.as_deref(), look.as_deref(), Some(wait), &speakers);
     if !reveal.is_revealing(wait, speed) {
         return;
     }
@@ -383,7 +386,7 @@ pub(crate) fn advance_reveal(
         skip.as_deref(),
         settings.as_deref(),
         look.as_deref(),
-        &runtime,
+        &speakers,
     );
     if let Some(file) = blip {
         if blip_clock.take() {
@@ -403,7 +406,7 @@ fn reveal_blip(
     skip: Option<&SkipState>,
     settings: Option<&SettingsState>,
     look: Option<&UiLook>,
-    runtime: &Runtime,
+    cast: &unmei_engine::Speakers<'_>,
 ) -> Option<String> {
     if revealed.is_empty()
         || skip.is_some_and(SkipState::is_on)
@@ -415,9 +418,8 @@ fn reveal_blip(
         return None;
     };
     let look = look?;
-    let cast = unmei_engine::Speakers::new(&runtime.runner.pack().npcs);
     let file = look
-        .speaker_style(&cast, speaker)
+        .speaker_style(cast, speaker)
         .and_then(|style| style.blip.clone())?;
     let sounds = display_text
         .chars()

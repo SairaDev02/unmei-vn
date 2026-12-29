@@ -279,7 +279,10 @@ pub(crate) struct PlayInputs {
 }
 
 impl PlayInputs {
-    #[allow(clippy::too_many_arguments)]
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "one change comparison reads each frame input: wait, look, runtime, hidden, skip, auto, speed and styling"
+    )]
     pub(crate) fn changed(
         &mut self,
         wait: Option<&Wait>,

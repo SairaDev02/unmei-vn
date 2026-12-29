@@ -32,7 +32,9 @@ pub(crate) use key_check::{poll_key_check, spawn_key_check};
 #[cfg(test)]
 pub(crate) use pack::take_pack_loads;
 pub use pack::StartupPack;
-pub(crate) use pack::{load_pack, park_at_entry, setup_pack, PackPlugin, StageLook};
+pub(crate) use pack::{
+    load_pack, park_at_entry, setup_pack, speakers, CastIndex, PackPlugin, StageLook,
+};
 #[cfg(test)]
 pub(crate) use script::apply_staged;
 pub(crate) use script::drive_script;

@@ -154,7 +154,7 @@ impl Folder {
     /// version this build does not read reports at `format_version` whatever
     /// fields the file adds, and a file whose version cannot be read reports
     /// the folder's `parse` rule. Returns whether this build reads the version.
-    pub fn reads_version(
+    pub(crate) fn reads_version(
         &self,
         value: &ron::Value,
         file: &str,

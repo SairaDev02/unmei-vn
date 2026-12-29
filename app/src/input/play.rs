@@ -36,6 +36,7 @@ pub(crate) fn advance_say_input(
     mut fx: ResMut<StageFxCues>,
     mut interface: MessageWriter<InterfaceEvent>,
     mut runtime: ResMut<Runtime>,
+    cast: Option<Res<crate::core::CastIndex>>,
     mut backlog: ResMut<BacklogState>,
     mut read_log: ResMut<ReadLogState>,
     mut failures: Failures,
@@ -65,7 +66,8 @@ pub(crate) fn advance_say_input(
     // the press lands on.
     skip.end();
 
-    let speed = line_speed(settings.as_deref(), look.as_deref(), &runtime, Some(&wait));
+    let speakers = crate::core::speakers(cast.as_deref(), &runtime);
+    let speed = line_speed(settings.as_deref(), look.as_deref(), Some(&wait), &speakers);
     let total = displayed_say(look.as_deref(), &runtime)
         .map(|rendered| rendered.prose.chars().count())
         .unwrap_or_else(|| match &wait {

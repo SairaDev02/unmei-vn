@@ -72,10 +72,9 @@ yanked = "warn"
 # database online and nothing caches this path, so a stale copy cannot pass.
 db-path = "target/deny-advisory-dbs"
 
-# The two exceptions the baseline review approved. Each names its owner and a
+# The one exception the baseline review approved. It names its owner and a
 # review date instead of hiding the finding.
 ignore = [
-    { id = "RUSTSEC-2026-0344", reason = "Owner: the maintainer. Vulnerable ruzstd 0.8.3 is reached only through Bevy's image decoding, Bevy 0.19.1 pins 0.8, and packs are local authored content. Review at the next Bevy upgrade or by 2027-04-30, whichever is first." },
     { id = "RUSTSEC-2026-0192", reason = "Owner: the maintainer. ttf-parser is unmaintained and no upgrade exists; it is reached through winit on Linux only. Review at the next Bevy upgrade or by 2027-04-30, whichever is first." },
 ]
 
