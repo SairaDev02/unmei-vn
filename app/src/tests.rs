@@ -66,6 +66,8 @@ mod failure_posture;
 mod fallback_fonts;
 mod gallery;
 mod gallery_tree;
+mod idle_churn;
+mod idle_transitions;
 mod input_ownership;
 mod interface_events;
 mod interface_sounds;
