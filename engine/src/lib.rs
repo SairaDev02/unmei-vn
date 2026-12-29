@@ -51,6 +51,7 @@ pub mod pack_ron;
 pub mod parser;
 pub mod placeholder;
 pub mod plugin_folder;
+mod plugin_value;
 pub mod read_log;
 pub mod runner;
 pub mod save;
@@ -60,7 +61,7 @@ pub mod ui;
 
 pub use content::{
     CondOp, Condition, Criteria, Criterion, DecisionConfig, Fallback, GalleryEntry, Line, Literal,
-    Manifest, Npc, Pack, QuestionType, Scene, Speakers, StateValue,
+    Manifest, Npc, Pack, QuestionType, Scene, SpeakerIndex, Speakers, StateValue,
 };
 pub use decision::{
     decision_from_body, resolve_or_fallback, Decision, DecisionError, DecisionResolver, KeyCheck,

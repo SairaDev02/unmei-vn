@@ -37,6 +37,32 @@ pub(super) fn read_ron(
     }
 }
 
+/// The `format_version` field of a plugin file, read from the value the file
+/// parsed to before the rest of its shape is judged, so a version this build
+/// does not read reports its version rather than its fields.
+pub(super) fn format_version(value: &ron::Value) -> Result<u32, String> {
+    let ron::Value::Map(fields) = value else {
+        return Err("expected a structure with fields".to_string());
+    };
+    let field = fields.iter().find_map(|(key, value)| match key {
+        ron::Value::String(name) if name == "format_version" => Some(value),
+        _ => None,
+    });
+    let Some(ron::Value::Number(number)) = field else {
+        return Err(match field {
+            None => "missing field `format_version`".to_string(),
+            Some(_) => "format_version is not a number".to_string(),
+        });
+    };
+    let number = number.into_f64();
+    if number.fract() != 0.0 || !(0.0..=f64::from(u32::MAX)).contains(&number) {
+        return Err(format!(
+            "format_version is not a whole number, found {number}"
+        ));
+    }
+    Ok(number as u32)
+}
+
 pub(super) fn read_text(
     folder: &Folder,
     source: &dyn Source,

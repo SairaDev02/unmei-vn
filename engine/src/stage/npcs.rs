@@ -7,10 +7,11 @@ use std::collections::BTreeMap;
 use crate::content::Pack;
 use crate::finding::{rules, Finding, Location};
 
+use crate::plugin_value::Report;
+
 use super::caps::MAX_NPC_ENTRIES;
 use super::description::{NpcEntry, Offset, Stage};
 use super::loops;
-use super::treatment::some;
 use super::FOLDER;
 
 /// One `npcs` entry as `stage.ron` writes it.
@@ -21,7 +22,7 @@ pub(super) struct RawNpc {
     offset: RawOffset,
     #[serde(default = "flip_default")]
     flip: bool,
-    #[serde(default, deserialize_with = "some")]
+    #[serde(default, deserialize_with = "crate::pack_ron::some")]
     idle: Option<ron::Value>,
 }
 
@@ -62,19 +63,17 @@ fn flip_default() -> bool {
 /// field.
 pub(super) fn map(
     raw: BTreeMap<String, RawNpcEntry>,
-    file: &str,
-    findings: &mut Vec<Finding>,
+    report: &mut Report,
 ) -> Option<BTreeMap<String, NpcEntry>> {
     if raw.len() > MAX_NPC_ENTRIES {
-        findings.push(Finding::new(
-            file.to_string(),
-            Location::Field("npcs".to_string()),
+        report.rule(
+            "npcs",
             rules::STAGE_CAP,
             format!(
                 "the `npcs` map holds {} entries; the cap is {MAX_NPC_ENTRIES}",
                 raw.len()
             ),
-        ));
+        );
         return None;
     }
     raw.into_iter()
@@ -86,8 +85,8 @@ pub(super) fn map(
             let idle = match entry.idle {
                 Some(value) => {
                     let path = format!("npcs.{key}.idle");
-                    let motion = loops::parse(value, &path, file, findings)?;
-                    loops::check(&format!("idle of `{key}`"), &motion, &path, file, findings);
+                    let motion = loops::parse(value, &path, report)?;
+                    loops::check(&format!("idle of `{key}`"), &motion, &path, report);
                     Some(motion)
                 }
                 None => None,

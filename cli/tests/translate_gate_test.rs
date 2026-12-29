@@ -220,6 +220,7 @@ fn plans_target_missing_and_stale_and_status_reports_them() {
         )",
     );
 
+    let copies = BTreeMap::new();
     let scene_plan = plan_scene(&pack, "main", "ja", root, false).unwrap();
     assert_eq!(scene_plan.stale, 1);
     assert!(scene_plan.targets.iter().any(|entry| matches!(
@@ -231,22 +232,23 @@ fn plans_target_missing_and_stale_and_status_reports_them() {
         DraftEntry::Say { source, .. } if source == "Hello {player}."
     )));
 
-    let meta_plan = plan_meta(&pack, "ja", root, false).unwrap();
+    let meta_plan = plan_meta(&pack, "ja", root, false, &copies).unwrap();
     assert!(meta_plan
         .targets
         .iter()
         .any(|entry| matches!(entry, DraftEntry::PackName { .. })));
 
-    let status = render_status(&pack, root, None).unwrap();
+    let lang = unmei_engine::lang::load(root, Some(&pack));
+    let status = render_status(&pack, &lang, None).unwrap();
     assert!(status.contains("ja (日本語)"), "{status}");
     assert!(status.contains("missing:"), "{status}");
     assert!(status.contains("Trust me."), "{status}");
     assert!(status.contains("stale:"), "{status}");
     assert!(status.contains("Old line."), "{status}");
 
-    let only = render_status(&pack, root, Some("ja")).unwrap();
+    let only = render_status(&pack, &lang, Some("ja")).unwrap();
     assert!(only.contains("ja (日本語)"), "{only}");
-    let virtual_fr = render_status(&pack, root, Some("fr")).unwrap();
+    let virtual_fr = render_status(&pack, &lang, Some("fr")).unwrap();
     assert!(virtual_fr.contains("fr: 0/"), "{virtual_fr}");
     assert!(virtual_fr.contains("missing:"), "{virtual_fr}");
 }
@@ -255,7 +257,7 @@ fn plans_target_missing_and_stale_and_status_reports_them() {
 fn meta_plan_default_targets_completeness_metadata_and_skips_existing() {
     let (dir, pack) = fixture();
     let root = dir.path();
-    let plan = plan_meta(&pack, "ja", root, false).unwrap();
+    let plan = plan_meta(&pack, "ja", root, false, &BTreeMap::new()).unwrap();
     let kinds: BTreeMap<String, usize> =
         plan.targets.iter().fold(BTreeMap::new(), |mut acc, entry| {
             let kind = match entry {

@@ -359,6 +359,61 @@ fn the_player_compositions_register_the_noto_fallbacks() {
     assert_registered_fallbacks(&mut keiko);
 }
 
+#[test]
+fn embedded_font_faces_wrap_the_static_slices_zero_copy() {
+    let mut collection = Collection::new(CollectionOptions {
+        shared: false,
+        system_fonts: false,
+    });
+    crate::presentation::fallback_fonts::register_in(&mut collection);
+    for (name, bytes) in [
+        ("Noto Sans", NOTO_SANS_REGULAR),
+        ("Noto Sans JP", NOTO_SANS_CJK_JP),
+        ("Noto Sans SC", NOTO_SANS_CJK_SC),
+        ("Noto Sans TC", NOTO_SANS_CJK_TC),
+        ("Noto Sans KR", NOTO_SANS_CJK_KR),
+        ("Noto Sans Thai", NOTO_SANS_THAI),
+        ("Noto Sans Devanagari", NOTO_SANS_DEVANAGARI),
+        ("Noto Sans Arabic", NOTO_SANS_ARABIC),
+    ] {
+        let family = collection
+            .family_by_name(name)
+            .unwrap_or_else(|| panic!("{name} is registered"));
+        let face = family.fonts().first().expect("the family holds a face");
+        let blob = face.load(None).expect("the embedded face loads");
+        assert_eq!(
+            blob.data().as_ptr(),
+            bytes.as_ptr(),
+            "{name} copies the embedded slice onto the heap"
+        );
+    }
+
+    let mut fonts = Assets::<Font>::default();
+    let faces = TextFaces::embed(&mut fonts);
+    for (name, handle, bytes) in [
+        (
+            "IBM Plex Sans Regular",
+            &faces.sans_regular,
+            IBMPLEXSANS_REGULAR,
+        ),
+        (
+            "IBM Plex Sans SemiBold",
+            &faces.sans_semibold,
+            IBMPLEXSANS_SEMIBOLD,
+        ),
+        ("IBM Plex Sans Bold", &faces.sans_bold, IBMPLEXSANS_BOLD),
+        ("Fira Mono Regular", &faces.mono_regular, FIRAMONO_REGULAR),
+        ("Fira Mono Medium", &faces.mono_medium, FIRAMONO_MEDIUM),
+    ] {
+        let font = fonts.get(handle).expect("the embedded face is an asset");
+        assert_eq!(
+            font.data.data().as_ptr(),
+            bytes.as_ptr(),
+            "{name} copies the embedded slice onto the heap"
+        );
+    }
+}
+
 /// The showcase pack's Japanese translation shapes with the embedded Noto CJK
 /// fallback face in a system-font-free collection, so `--preview --lang ja`
 /// renders its CJK lines through the embedded face rather than OS fonts.

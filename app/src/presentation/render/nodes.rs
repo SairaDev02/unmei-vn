@@ -10,7 +10,7 @@
 use bevy::prelude::*;
 use unmei_engine::ui::{Node as PluginNode, NodeKind};
 
-use super::tree::{Bind, Rendered};
+use super::tree::{Bind, Rendered, UiImageFit};
 
 /// The box a surface's slot sits in, and the empty boxes among its own children in
 /// spawn order: what a player needs when the format cannot express the place the
@@ -201,6 +201,47 @@ fn shows_now_with_content(bind: &dyn Bind, node: &PluginNode) -> (bool, bool) {
     }
 }
 
+/// Size a cover or contain image against the box that holds it, after layout.
+pub(crate) fn sync_image_fit(
+    mut nodes: Query<(&UiImageFit, &ChildOf, &mut Node)>,
+    parents: Query<&ComputedNode>,
+) {
+    for (fit, child_of, mut node) in &mut nodes {
+        let Ok(parent) = parents.get(child_of.parent()) else {
+            continue;
+        };
+        let box_size = parent.size * parent.inverse_scale_factor;
+        let size = match fit.fit {
+            unmei_engine::ui::Fit::Cover => {
+                crate::presentation::style::cover_size(fit.size, box_size)
+            }
+            unmei_engine::ui::Fit::Contain => {
+                crate::presentation::style::contain_size(fit.size, box_size)
+            }
+            _ => continue,
+        };
+        if size.x <= 0.0 || size.y <= 0.0 {
+            continue;
+        }
+        let width = Val::Px(size.x);
+        let height = Val::Px(size.y);
+        let left = Val::Px((box_size.x - size.x) / 2.0);
+        let top = Val::Px((box_size.y - size.y) / 2.0);
+        if node.position_type != PositionType::Absolute
+            || node.width != width
+            || node.height != height
+            || node.left != left
+            || node.top != top
+        {
+            node.position_type = PositionType::Absolute;
+            node.width = width;
+            node.height = height;
+            node.left = left;
+            node.top = top;
+        }
+    }
+}
+
 /// Show or hide each node of a spawned surface from the owner's current answer.
 /// A slot the owner has nothing for is hidden with its layout, and a box whose
 /// content children are all hidden is hidden with them, so the name tab goes
@@ -209,6 +250,15 @@ fn shows_now_with_content(bind: &dyn Bind, node: &PluginNode) -> (bool, bool) {
 /// hidden visible. The tree and its nodes are recorded in the same pre-order
 /// walk, so the two stay aligned.
 pub(crate) fn sync_visibility(nodes: &mut Query<&mut Node>, bound: &Rendered, bind: &dyn Bind) {
+    sync_visibility_with_root(nodes, bound, bind, None);
+}
+
+pub(crate) fn sync_visibility_with_root(
+    nodes: &mut Query<&mut Node>,
+    bound: &Rendered,
+    bind: &dyn Bind,
+    root_shows: Option<bool>,
+) {
     let Some(tree) = &bound.tree else {
         return;
     };
@@ -216,7 +266,7 @@ pub(crate) fn sync_visibility(nodes: &mut Query<&mut Node>, bound: &Rendered, bi
         return;
     }
     let mut index = 0;
-    apply_visibility(nodes, tree, bind, &bound.nodes, &mut index);
+    apply_visibility(nodes, tree, bind, &bound.nodes, &mut index, root_shows);
 }
 
 /// Hide or show one node and its subtree, returning whether it shows and whether
@@ -229,14 +279,16 @@ fn apply_visibility(
     bind: &dyn Bind,
     nodes: &[Entity],
     index: &mut usize,
+    root_shows: Option<bool>,
 ) -> (bool, bool) {
+    let forced = if *index == 0 { root_shows } else { None };
     let entity = nodes.get(*index).copied();
     *index += 1;
     let (shows, content) = match &node.kind {
         NodeKind::Slot(slot) => {
             let shows = bind.shows(&slot.slot);
             for child in &slot.children {
-                apply_visibility(containers, child, bind, nodes, index);
+                apply_visibility(containers, child, bind, nodes, index, None);
             }
             (shows, true)
         }
@@ -244,7 +296,8 @@ fn apply_visibility(
             let mut any_content = false;
             let mut content_shows = false;
             for child in &kind.children {
-                let (shows, content) = apply_visibility(containers, child, bind, nodes, index);
+                let (shows, content) =
+                    apply_visibility(containers, child, bind, nodes, index, None);
                 if content {
                     any_content = true;
                     content_shows |= shows;
@@ -254,6 +307,7 @@ fn apply_visibility(
         }
         _ => (true, true),
     };
+    let shows = forced.unwrap_or(shows);
     if let Some(entity) = entity {
         if let Ok(mut container) = containers.get_mut(entity) {
             let want = if shows { Display::Flex } else { Display::None };

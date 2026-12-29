@@ -302,21 +302,46 @@ pub(crate) fn sync_language(
     mut languages: Option<ResMut<PackLanguages>>,
     mut look: Option<ResMut<crate::presentation::render::UiLook>>,
 ) {
-    let Some(languages) = languages.as_deref_mut() else {
-        return;
-    };
     let stored = settings
         .as_deref()
         .and_then(|settings| settings.settings.play.language.as_deref());
-    let changed = languages.update_active(stored);
-    if let Some(look) = look.as_deref_mut() {
-        look.set_language(Some(languages.catalog.clone()), languages.active.clone());
+    let needs_update = match languages.as_deref() {
+        Some(languages) => {
+            let next = languages.catalog.active_for(stored);
+            let warn = languages.catalog.is_unknown(stored)
+                && stored.is_some_and(|tag| !languages.warned.contains(tag));
+            next != languages.active || warn
+        }
+        None => return,
+    };
+    let changed = if needs_update {
+        languages
+            .as_deref_mut()
+            .is_some_and(|languages| languages.update_active(stored))
+    } else {
+        false
+    };
+    let needs_look = match (look.as_deref(), languages.as_deref()) {
+        (Some(look), Some(languages)) => {
+            changed
+                || look.active_language() != languages.active.as_deref()
+                || look.catalog().map(|catalog| catalog as *const _)
+                    != Some(Arc::as_ptr(&languages.catalog))
+        }
+        _ => false,
+    };
+    if needs_look {
+        if let (Some(look), Some(languages)) = (look.as_deref_mut(), languages.as_deref()) {
+            look.set_language(Some(languages.catalog.clone()), languages.active.clone());
+        }
     }
     if changed {
         if let (Some(menu), Some(runtime)) = (menu.as_deref_mut(), runtime.as_deref()) {
+            let Some(languages) = languages.as_deref() else {
+                return;
+            };
             let active = languages.active.as_deref();
-            let catalog = languages.catalog.clone();
-            let copy = |id: &str| catalog.copy(active, id).to_string();
+            let copy = |id: &str| languages.catalog.copy(active, id).to_string();
             menu.refresh_continue_in(runtime.runner.scene_id(), &copy);
         }
     }

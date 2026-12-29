@@ -14,7 +14,7 @@
 //! [`load_pack`]: unmei_engine::load_pack
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use bevy::asset::RenderAssetUsages;
 use bevy::image::{CompressedImageFormats, ImageSampler, ImageType};
@@ -38,7 +38,7 @@ pub(crate) struct UiLook {
     plugin: UiPlugin,
     /// The reference look, whose tree stands in for every surface the plugin
     /// leaves alone (spec §11, rule 18).
-    reference: UiPlugin,
+    reference: Arc<UiPlugin>,
     fonts: BTreeMap<(String, u16), Handle<Font>>,
     images: BTreeMap<String, (Handle<Image>, Vec2)>,
     /// The surfaces the pack's own plugin draws. Empty when the pack ships no
@@ -225,8 +225,12 @@ pub(crate) fn load_look(
         return;
     };
     let dropped = config.is_some_and(|config| config.reference_look);
+    let reference = embedded_reference();
     let (plugin, source) = if dropped {
-        reference()
+        (
+            reference.as_ref().clone(),
+            Box::new(reference_plugin::source()) as Box<dyn Source>,
+        )
     } else {
         choose(&runtime.pack_root, &pack.0)
     };
@@ -235,10 +239,6 @@ pub(crate) fn load_look(
             plugin.surfaces.keys().cloned().collect()
         }
         _ => BTreeSet::new(),
-    };
-    let reference = match ui::load_from(&reference_plugin::source()) {
-        PluginOutcome::Loaded(plugin) => plugin,
-        _ => unreachable!("the embedded reference plugin passes every rule"),
     };
     let mut shipped = BTreeMap::new();
     if let Some(mut assets) = fonts {
@@ -280,12 +280,23 @@ fn choose(pack_root: &std::path::Path, pack: &PluginOutcome) -> (UiPlugin, Box<d
     reference()
 }
 
+/// The validated embedded reference plugin, parsed once per process.
+pub(crate) fn embedded_reference() -> Arc<UiPlugin> {
+    static REFERENCE: OnceLock<Arc<UiPlugin>> = OnceLock::new();
+    REFERENCE
+        .get_or_init(|| match ui::load_from(&reference_plugin::source()) {
+            PluginOutcome::Loaded(plugin) => Arc::new(plugin),
+            _ => unreachable!("the embedded reference plugin passes every rule"),
+        })
+        .clone()
+}
+
 /// The embedded reference plugin and the source its files come from.
 fn reference() -> (UiPlugin, Box<dyn Source>) {
-    match ui::load_from(&reference_plugin::source()) {
-        PluginOutcome::Loaded(plugin) => (plugin, Box::new(reference_plugin::source())),
-        _ => unreachable!("the embedded reference plugin passes every rule"),
-    }
+    (
+        embedded_reference().as_ref().clone(),
+        Box::new(reference_plugin::source()),
+    )
 }
 
 /// Every declared font the plugin ships, as an asset handle. A file that cannot

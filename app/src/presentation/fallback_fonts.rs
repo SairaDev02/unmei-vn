@@ -1,25 +1,27 @@
 //! The embedded Noto fallback faces and their per-script registration in the
 //! player's Parley/Fontique collection (`docs/language-pack-spec.md` §7).
 
+use std::sync::Arc;
+
 use bevy::prelude::*;
 use bevy::text::FontCx;
 use parley::fontique::{Blob, Collection, FallbackKey, FamilyId, Language, Script};
 
-pub(crate) const NOTO_SANS_REGULAR: &[u8] =
+pub(crate) static NOTO_SANS_REGULAR: &[u8] =
     include_bytes!("../../assets/fonts/NotoSans-Regular.ttf");
-pub(crate) const NOTO_SANS_CJK_JP: &[u8] =
+pub(crate) static NOTO_SANS_CJK_JP: &[u8] =
     include_bytes!("../../assets/fonts/NotoSansJP-Regular.otf");
-pub(crate) const NOTO_SANS_CJK_SC: &[u8] =
+pub(crate) static NOTO_SANS_CJK_SC: &[u8] =
     include_bytes!("../../assets/fonts/NotoSansSC-Regular.otf");
-pub(crate) const NOTO_SANS_CJK_TC: &[u8] =
+pub(crate) static NOTO_SANS_CJK_TC: &[u8] =
     include_bytes!("../../assets/fonts/NotoSansTC-Regular.otf");
-pub(crate) const NOTO_SANS_CJK_KR: &[u8] =
+pub(crate) static NOTO_SANS_CJK_KR: &[u8] =
     include_bytes!("../../assets/fonts/NotoSansKR-Regular.otf");
-pub(crate) const NOTO_SANS_THAI: &[u8] =
+pub(crate) static NOTO_SANS_THAI: &[u8] =
     include_bytes!("../../assets/fonts/NotoSansThai-Regular.ttf");
-pub(crate) const NOTO_SANS_DEVANAGARI: &[u8] =
+pub(crate) static NOTO_SANS_DEVANAGARI: &[u8] =
     include_bytes!("../../assets/fonts/NotoSansDevanagari-Regular.ttf");
-pub(crate) const NOTO_SANS_ARABIC: &[u8] =
+pub(crate) static NOTO_SANS_ARABIC: &[u8] =
     include_bytes!("../../assets/fonts/NotoSansArabic-Regular.ttf");
 
 /// Register the embedded Noto faces into [`FontCx`]'s collection as
@@ -66,9 +68,13 @@ pub(crate) fn register_in(collection: &mut Collection) {
     }
 }
 
-fn register_family(collection: &mut Collection, bytes: &[u8]) -> FamilyId {
+pub(super) fn static_blob(bytes: &'static [u8]) -> Blob<u8> {
+    Blob::new(Arc::new(bytes))
+}
+
+fn register_family(collection: &mut Collection, bytes: &'static [u8]) -> FamilyId {
     collection
-        .register_fonts(Blob::from(bytes.to_vec()), None)
+        .register_fonts(static_blob(bytes), None)
         .into_iter()
         .next()
         .map(|(family, _)| family)

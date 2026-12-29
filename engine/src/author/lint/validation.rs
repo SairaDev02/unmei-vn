@@ -208,16 +208,18 @@ fn banned_kind(
     file: &str,
     findings: &mut Vec<Finding>,
 ) -> Option<Kind> {
+    let words = list(
+        scope,
+        index,
+        rule.words.as_deref(),
+        "banned",
+        "words",
+        file,
+        findings,
+    )?;
     Some(Kind::Banned {
-        words: list(
-            scope,
-            index,
-            rule.words.as_deref(),
-            "banned",
-            "words",
-            file,
-            findings,
-        )?,
+        folded: words.iter().map(|word| word.to_lowercase()).collect(),
+        words,
         case_sensitive: rule.case_sensitive.unwrap_or(false),
         whole_words: rule.whole_words.unwrap_or(true),
     })

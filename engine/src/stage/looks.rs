@@ -10,11 +10,13 @@
 
 use std::collections::BTreeMap;
 
-use crate::finding::{rules, Finding};
+use crate::finding::rules;
 
 use super::backgrounds::Treatment;
 use super::caps::MAX_LOOK_ENTRIES;
-use super::motion::{entries, push};
+use crate::plugin_value::Report;
+
+use super::motion::entries;
 use super::treatment::{self, RawTreatment};
 
 /// The parsed `looks` map, keyed by the name an `fx` names. A name the map does
@@ -69,13 +71,11 @@ impl Looks {
     }
 }
 
-pub(super) fn parse(value: ron::Value, file: &str, findings: &mut Vec<Finding>) -> Option<Looks> {
-    let before = findings.len();
-    let raw = entries(value, "looks", file, findings, "a looks map")?;
+pub(super) fn parse(value: ron::Value, report: &mut Report) -> Option<Looks> {
+    let before = report.len();
+    let raw = entries(value, "looks", report, "a looks map")?;
     if raw.len() > MAX_LOOK_ENTRIES {
-        push(
-            findings,
-            file,
+        report.rule(
             "looks",
             rules::STAGE_CAP,
             format!(
@@ -88,21 +88,16 @@ pub(super) fn parse(value: ron::Value, file: &str, findings: &mut Vec<Finding>) 
     let mut looks = Looks::empty();
     let mut ok = true;
     for (name, value) in raw {
-        match look(value, &format!("looks.{name}"), file, findings) {
+        match look(value, &format!("looks.{name}"), report) {
             Some(treatment) => looks.insert(name, treatment),
             None => ok = false,
         }
     }
-    (ok && findings.len() == before).then_some(looks)
+    (ok && report.len() == before).then_some(looks)
 }
 
-fn look(
-    value: ron::Value,
-    path: &str,
-    file: &str,
-    findings: &mut Vec<Finding>,
-) -> Option<Treatment> {
-    let fields = entries(value, path, file, findings, "a look")?;
+fn look(value: ron::Value, path: &str, report: &mut Report) -> Option<Treatment> {
+    let fields = entries(value, path, report, "a look")?;
     let map = ron::Value::Map(
         fields
             .into_iter()
@@ -112,17 +107,11 @@ fn look(
     let raw: RawTreatment = match map.into_rust() {
         Ok(raw) => raw,
         Err(error) => {
-            push(
-                findings,
-                file,
-                path,
-                rules::STAGE_PARSE,
-                format!("invalid RON in a look: {error}"),
-            );
+            report.claim(path, format!("invalid RON in a look: {error}"));
             return None;
         }
     };
-    treatment::parse(raw, path, file, findings)
+    treatment::parse(raw, path, report)
 }
 
 #[cfg(test)]
@@ -145,7 +134,8 @@ mod tests {
             }"#,
         )
         .unwrap();
-        let looks = parse(value, "stage/stage.ron", &mut findings).expect("the looks parse");
+        let looks =
+            parse(value, &mut crate::stage::test_report(&mut findings)).expect("the looks parse");
         assert!(findings.is_empty(), "{findings:?}");
         let sepia = looks.get("sepia").expect("sepia is defined");
         assert_eq!((sepia.tint.r, sepia.tint.g, sepia.tint.b), (1.0, 0.9, 0.7));
@@ -160,7 +150,7 @@ mod tests {
     fn a_bad_look_field_reports_at_its_path() {
         let mut findings = Vec::new();
         let value = ron::from_str("{ \"sepia\": (vignette: 1.5, brightness: 0.5) }").unwrap();
-        assert!(parse(value, "stage/stage.ron", &mut findings).is_none());
+        assert!(parse(value, &mut crate::stage::test_report(&mut findings)).is_none());
         assert_eq!(findings.len(), 1, "{findings:?}");
         assert_eq!(findings[0].rule, rules::STAGE_PARSE);
         assert_eq!(
@@ -173,7 +163,7 @@ mod tests {
     fn an_unknown_property_in_a_look_is_a_parse_error() {
         let mut findings = Vec::new();
         let value = ron::from_str("{ \"sepia\": (glow: 1.0) }").unwrap();
-        assert!(parse(value, "stage/stage.ron", &mut findings).is_none());
+        assert!(parse(value, &mut crate::stage::test_report(&mut findings)).is_none());
         assert_eq!(findings.len(), 1, "{findings:?}");
         assert_eq!(findings[0].rule, rules::STAGE_PARSE);
         assert_eq!(findings[0].path, Location::Field("looks.sepia".to_string()));
@@ -186,7 +176,7 @@ mod tests {
             .collect();
         let value = ron::from_str(&format!("{{ {} }}", entries.join(", "))).unwrap();
         let mut findings = Vec::new();
-        assert!(parse(value, "stage/stage.ron", &mut findings).is_none());
+        assert!(parse(value, &mut crate::stage::test_report(&mut findings)).is_none());
         assert_eq!(findings.len(), 1, "{findings:?}");
         assert_eq!(findings[0].rule, rules::STAGE_CAP);
     }

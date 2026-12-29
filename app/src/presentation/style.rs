@@ -22,31 +22,35 @@ pub(crate) struct TextFaces {
 }
 
 /// IBM Plex Sans Regular — `app/assets/fonts/IBMPlexSans-Regular.ttf`.
-pub(crate) const IBMPLEXSANS_REGULAR: &[u8] =
+pub(crate) static IBMPLEXSANS_REGULAR: &[u8] =
     include_bytes!("../../assets/fonts/IBMPlexSans-Regular.ttf");
 /// IBM Plex Sans SemiBold.
-pub(crate) const IBMPLEXSANS_SEMIBOLD: &[u8] =
+pub(crate) static IBMPLEXSANS_SEMIBOLD: &[u8] =
     include_bytes!("../../assets/fonts/IBMPlexSans-SemiBold.ttf");
 /// IBM Plex Sans Bold.
-pub(crate) const IBMPLEXSANS_BOLD: &[u8] =
+pub(crate) static IBMPLEXSANS_BOLD: &[u8] =
     include_bytes!("../../assets/fonts/IBMPlexSans-Bold.ttf");
 /// Fira Mono Regular — `app/assets/fonts/FiraMono-Regular.ttf`.
-pub(crate) const FIRAMONO_REGULAR: &[u8] =
+pub(crate) static FIRAMONO_REGULAR: &[u8] =
     include_bytes!("../../assets/fonts/FiraMono-Regular.ttf");
 /// Fira Mono Medium.
-pub(crate) const FIRAMONO_MEDIUM: &[u8] = include_bytes!("../../assets/fonts/FiraMono-Medium.ttf");
+pub(crate) static FIRAMONO_MEDIUM: &[u8] = include_bytes!("../../assets/fonts/FiraMono-Medium.ttf");
 
 impl TextFaces {
     /// Insert the five embedded faces into `fonts` and return their handles.
     /// [`embed_text_faces`] calls this once `Assets<Font>` exists; no asset
     /// root, pack file or source directory is read.
     pub(crate) fn embed(fonts: &mut Assets<Font>) -> Self {
+        let face = |bytes: &'static [u8]| Font {
+            data: super::fallback_fonts::static_blob(bytes),
+            alias: String::new(),
+        };
         Self {
-            sans_regular: fonts.add(Font::from_bytes(IBMPLEXSANS_REGULAR.to_vec())),
-            sans_semibold: fonts.add(Font::from_bytes(IBMPLEXSANS_SEMIBOLD.to_vec())),
-            sans_bold: fonts.add(Font::from_bytes(IBMPLEXSANS_BOLD.to_vec())),
-            mono_regular: fonts.add(Font::from_bytes(FIRAMONO_REGULAR.to_vec())),
-            mono_medium: fonts.add(Font::from_bytes(FIRAMONO_MEDIUM.to_vec())),
+            sans_regular: fonts.add(face(IBMPLEXSANS_REGULAR)),
+            sans_semibold: fonts.add(face(IBMPLEXSANS_SEMIBOLD)),
+            sans_bold: fonts.add(face(IBMPLEXSANS_BOLD)),
+            mono_regular: fonts.add(face(FIRAMONO_REGULAR)),
+            mono_medium: fonts.add(face(FIRAMONO_MEDIUM)),
         }
     }
 

@@ -49,18 +49,8 @@ pub struct Manifest {
     pub sounds: BTreeMap<String, String>,
     /// The pace the plugin suggests to a player who has never set one
     /// (sounds and speaker style spec §8).
-    #[serde(default, deserialize_with = "some")]
+    #[serde(default, deserialize_with = "crate::pack_ron::some")]
     pub text_speed: Option<TextSpeed>,
-}
-
-/// Read the value an optional field holds, so the manifest authors
-/// `text_speed: "slow"` rather than RON's `Some("slow")` wrapper.
-fn some<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
-where
-    D: serde::Deserializer<'de>,
-    T: serde::Deserialize<'de>,
-{
-    T::deserialize(deserializer).map(Some)
 }
 
 /// The reveal pace a manifest may suggest: one step of the player's own ladder,

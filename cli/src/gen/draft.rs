@@ -12,7 +12,9 @@ use crate::provider::{
 use crate::retry::{self, Attempt, AttemptReport, ReportOutcome, RetryState, RETRY_LIMIT};
 use crate::target::{CheckedPack, SceneTarget, TargetError};
 
-use super::draft_prompt::{draft_prompt, draft_structured_schema, parse_structured};
+use super::draft_prompt::{
+    draft_prompt, draft_structured_schema, parse_structured, DraftPromptData,
+};
 
 /// Everything one drafting generation needs (contract §3).
 pub struct DraftInput<'a, C: AuthorChat> {
@@ -101,25 +103,41 @@ impl DraftCapability {
 /// `last_draft` is that preview's say-lines (so relative notes like "shorter,
 /// three lines" have a referent), and the embedded [`RetryState`] holds the
 /// validation errors from rejected regenerations; all are folded into the next
-/// completed attempt.
+/// completed attempt. `prompt` is the command's static prompt context.
 #[derive(Debug)]
-pub struct DraftSession {
+pub struct DraftSession<'a> {
     retry: RetryState,
     capability: DraftCapability,
     /// Free-text author feedback (`-i`) to apply on the next regeneration.
     feedback: Option<String>,
     /// The last accepted draft, rendered as say-lines.
     last_draft: Option<String>,
+    prompt: DraftPromptData,
+    checked: CheckedPack<'a>,
 }
 
-impl DraftSession {
-    /// A fresh session: structured output is attempted first (contract §7).
-    pub fn new() -> Self {
+impl<'a> DraftSession<'a> {
+    /// A session bound to one command: structured output is attempted first
+    /// (contract §7), and the command's prompt context — the target scene,
+    /// every NPC file, the glossary, the state vocabulary and the profile's
+    /// rules — is read here, once, before the retry loop.
+    pub fn for_input<C: AuthorChat>(input: &DraftInput<'_, C>, checked: CheckedPack<'a>) -> Self {
+        let prompt = DraftPromptData::from_checked(
+            &checked,
+            input.profile,
+            input.scene_id,
+            &input.run.handle,
+            input.scene_text,
+            input.allowed_speakers,
+            input.brief,
+        );
         DraftSession {
             retry: RetryState::new(),
             capability: DraftCapability::new(),
             feedback: None,
             last_draft: None,
+            prompt,
+            checked,
         }
     }
 
@@ -145,12 +163,6 @@ impl DraftSession {
     }
 }
 
-impl Default for DraftSession {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
 /// One complete drafting attempt (contract §3/§4/§5/§7): ask for JSON-schema
 /// output first, fall back to free text within the same attempt when the
 /// endpoint cannot honour it, run the reply through the layer-1 gate, judge the
@@ -168,8 +180,10 @@ struct DraftAttempt<'a, C: AuthorChat> {
     input: &'a DraftInput<'a, C>,
     /// The checked Scene target (`scenes/<id>.unmei`); joined, never re-derived.
     target: SceneTarget,
-    /// The checked inventory of every Pack key the staging copy consumes.
-    checked: CheckedPack<'a>,
+    /// The prompt context the session read before the retry loop.
+    prompt: &'a DraftPromptData,
+    /// The checked inventory the session's command built, for staged validation.
+    checked: &'a CheckedPack<'a>,
 
     /// The prose command's narrowly mutable capability state; every other
     /// input, including the corrections the driver hands in, is read-only.
@@ -185,8 +199,7 @@ impl<C: AuthorChat> DraftAttempt<'_, C> {
     /// The prompt under the session's current capability mode.
     fn messages(&self, corrections: &[String]) -> Vec<Message> {
         draft_prompt(
-            self.input,
-            &self.checked,
+            self.prompt,
             self.capability,
             corrections,
             self.feedback,
@@ -271,7 +284,7 @@ impl<C: AuthorChat> Attempt for DraftAttempt<'_, C> {
                     lines.iter().map(crate::draft::SayLine::render).collect();
                 let edited =
                     crate::draft::splice_run(self.input.scene_text, self.input.run, &replacement);
-                match crate::staging::validate_scene(&self.checked, &self.target, &edited) {
+                match crate::staging::validate_scene(self.checked, &self.target, &edited) {
                     Ok(()) => AttemptReport {
                         raw,
                         outcome: ReportOutcome::Accepted(DraftPayload {
@@ -307,15 +320,14 @@ impl<C: AuthorChat> Attempt for DraftAttempt<'_, C> {
 /// print the best output, write nothing and exit nonzero.
 pub async fn draft_with_session<C: AuthorChat>(
     input: &DraftInput<'_, C>,
-    session: &mut DraftSession,
+    session: &mut DraftSession<'_>,
 ) -> Result<DraftOutcome, DraftError> {
-    // Terminal preflight (contract §10): the raw Scene target, every Pack key
-    // and exact `pack.scenes` membership are checked before the driver, so a
-    // refusal never reaches a prompt, provider call, staging or the session's
+    // Terminal preflight (contract §10): the raw Scene target and exact
+    // `pack.scenes` membership are checked before the driver, so a refusal
+    // never reaches a prompt, provider call, staging or the session's
     // corrections/capability/remembered-draft state.
     let raw_target = SceneTarget::new(input.scene_id)?;
-    let checked = CheckedPack::new(input.pack)?;
-    let target = checked.require_scene(raw_target.id())?.clone();
+    let target = session.checked.require_scene(raw_target.id())?.clone();
     let rules = input
         .profile
         .map(|profile| Linter::new(profile, input.pack));
@@ -326,10 +338,13 @@ pub async fn draft_with_session<C: AuthorChat>(
             capability,
             feedback,
             last_draft,
+            prompt,
+            checked,
         } = session;
         let mut attempt = DraftAttempt {
             input,
             target,
+            prompt,
             checked,
             capability,
             feedback: feedback.as_deref(),
@@ -401,7 +416,8 @@ fn drafted_breaks(rules: &Linter<'_>, scene: &str, lines: &[crate::draft::SayLin
 pub async fn draft_once<C: AuthorChat>(
     input: &DraftInput<'_, C>,
 ) -> Result<DraftOutcome, DraftError> {
-    let mut session = DraftSession::new();
+    let checked = CheckedPack::new(input.pack)?;
+    let mut session = DraftSession::for_input(input, checked);
     draft_with_session(input, &mut session).await
 }
 

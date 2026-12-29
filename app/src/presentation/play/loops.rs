@@ -13,7 +13,7 @@ use std::collections::BTreeSet;
 
 use bevy::prelude::*;
 use unmei_engine::motion::{eased, Keyframe};
-use unmei_engine::stage::{ambient_z, Loop, Stage, Treatment, STAGE_HEIGHT, STAGE_WIDTH};
+use unmei_engine::stage::{ambient_z, Loop, Stage};
 
 use crate::core::StageLook;
 use crate::menu::MenuState;
@@ -22,7 +22,7 @@ use crate::Runtime;
 
 use super::placement::top_sprite_z;
 use super::staging::StageDraw;
-use super::state::NpcSprite;
+use super::state::{ambient_transform, look_tint, wanted_ambients, AppliedVisuals, NpcSprite};
 use super::sync::StageAssets;
 use crate::presentation::stage::StageMaterial;
 
@@ -62,41 +62,6 @@ impl AmbientOverlay {
     }
 }
 
-/// The ambient loops that should be running now, in name order: the current
-/// background's listed ambients plus the toggled ones the plugin defines.
-fn wanted_ambients(runtime: &Runtime, stage: &Stage) -> BTreeSet<String> {
-    let mut names = BTreeSet::new();
-    if let Some(id) = runtime.staging.background.as_deref() {
-        if let Some(style) = stage.backgrounds.get(id) {
-            for name in &style.ambient {
-                if stage.ambients.contains(name) {
-                    names.insert(name.clone());
-                }
-            }
-        }
-    }
-    for name in &runtime.staging.ambients {
-        if stage.ambients.contains(name) {
-            names.insert(name.clone());
-        }
-    }
-    names
-}
-
-fn ambient_transform(frame: Keyframe, z: f32) -> Transform {
-    Transform::from_xyz(frame.x, frame.y, z)
-        .with_scale(Vec3::new(
-            STAGE_WIDTH * frame.scale,
-            STAGE_HEIGHT * frame.scale,
-            1.0,
-        ))
-        .with_rotation(Quat::from_rotation_z(frame.rotation_deg.to_radians()))
-}
-
-fn look_tint(look: Treatment, opacity: f32) -> Color {
-    Color::srgba(look.tint.r, look.tint.g, look.tint.b, look.tint.a * opacity)
-}
-
 /// Draw, age and pose the ambient overlays. A new overlay is spawned at its
 /// first keyframe; an overlay whose background or toggle went away is removed
 /// with its material.
@@ -111,6 +76,7 @@ pub(crate) fn sync_ambient_loops(
     menu: Option<Res<MenuState>>,
     time: Option<Res<Time>>,
     settings: Option<Res<SettingsState>>,
+    mut applied: ResMut<AppliedVisuals>,
     mut assets: StageAssets,
     mut overlays: Query<
         (
@@ -126,6 +92,50 @@ pub(crate) fn sync_ambient_loops(
     let Some(runtime) = runtime else {
         return;
     };
+    if menu.as_deref().is_some_and(MenuState::title_surface_up) {
+        if applied.ambient.ready && applied.ambient.title && overlays.is_empty() {
+            return;
+        }
+        for (entity, _, _, material) in &mut overlays {
+            if let Some(materials) = assets.materials.as_deref_mut() {
+                materials.remove(material.0.id());
+            }
+            commands.entity(entity).despawn();
+        }
+        applied.ambient.ready = true;
+        applied.ambient.title = true;
+        applied.ambient.rest = false;
+        return;
+    }
+    let stage_id = stage
+        .as_deref()
+        .map(|look| look as *const StageLook as usize);
+    let reference;
+    let stage = match stage.as_deref() {
+        Some(look) => &look.0,
+        None => {
+            reference = Stage::reference();
+            &reference
+        }
+    };
+    let look_name = runtime.staging.look.as_deref();
+    let look = stage.looks.active(look_name);
+    let reduce_motion = settings
+        .as_deref()
+        .is_some_and(SettingsState::reduce_motion);
+    let layer_z = ambient_z(top_sprite_z(
+        sprites.iter().map(|transform| transform.translation.z),
+    ));
+    let needs_sync = !applied.ambient.ready
+        || applied.ambient.title
+        || applied.ambient.background.as_deref() != runtime.staging.background.as_deref()
+        || applied.ambient.toggles != runtime.staging.ambients
+        || applied.ambient.look.as_deref() != look_name
+        || applied.ambient.stage != stage_id
+        || applied.ambient.draw != assets.meshes.is_some();
+    if !needs_sync && reduce_motion && applied.ambient.rest && applied.ambient.layer_z == layer_z {
+        return;
+    }
     let mut draw = match (
         assets.meshes.as_deref_mut(),
         assets.materials.as_deref_mut(),
@@ -140,45 +150,70 @@ pub(crate) fn sync_ambient_loops(
         }),
         _ => None,
     };
-    if menu.as_deref().is_some_and(MenuState::title_surface_up) {
-        for (entity, _, _, material) in &mut overlays {
+    let wanted = needs_sync.then(|| wanted_ambients(&runtime, stage));
+    if let Some(wanted) = &wanted {
+        for (entity, overlay, _, _) in &mut overlays {
+            if wanted.contains(&overlay.name) {
+                continue;
+            }
             if let Some(draw) = draw.as_mut() {
-                draw.materials.remove(material.0.id());
+                draw.materials.remove(overlay.material.id());
             }
             commands.entity(entity).despawn();
         }
-        return;
+        let mut present: BTreeSet<String> = overlays
+            .iter()
+            .map(|(_, overlay, _, _)| overlay.name.clone())
+            .collect();
+        for name in wanted {
+            if present.remove(name) {
+                continue;
+            }
+            let Some(ambient) = stage.ambients.get(name) else {
+                continue;
+            };
+            let Some(draw) = draw.as_mut() else {
+                continue;
+            };
+            let Some(texture) =
+                draw.cache
+                    .stage_file(&runtime.pack_root, &ambient.image, draw.images)
+            else {
+                continue;
+            };
+            let frame = loop_frame(&ambient.motion, 0.0);
+            let mut material = StageMaterial::new(texture, look);
+            material.tint = look_tint(look, frame.opacity);
+            let material = draw.materials.add(material);
+            let quad = draw.cache.quad(draw.meshes);
+            commands.spawn((
+                AmbientOverlay {
+                    name: name.clone(),
+                    motion: ambient.motion.clone(),
+                    elapsed_ms: 0.0,
+                    material: material.clone(),
+                },
+                Mesh2d(quad),
+                MeshMaterial2d(material),
+                ambient_transform(frame, layer_z),
+            ));
+        }
+        applied.ambient.ready = true;
+        applied.ambient.title = false;
+        applied.ambient.background = runtime.staging.background.clone();
+        applied.ambient.toggles = runtime.staging.ambients.clone();
+        applied.ambient.look = runtime.staging.look.clone();
+        applied.ambient.stage = stage_id;
+        applied.ambient.draw = draw.is_some();
     }
-    let reference;
-    let stage = match stage.as_deref() {
-        Some(look) => &look.0,
-        None => {
-            reference = Stage::reference();
-            &reference
-        }
-    };
-    let wanted = wanted_ambients(&runtime, stage);
-    let look = stage.looks.active(runtime.staging.look.as_deref());
-    let layer_z = ambient_z(top_sprite_z(
-        sprites.iter().map(|transform| transform.translation.z),
-    ));
-    for (entity, overlay, _, _) in &mut overlays {
-        if wanted.contains(&overlay.name) {
-            continue;
-        }
-        if let Some(draw) = draw.as_mut() {
-            draw.materials.remove(overlay.material.id());
-        }
-        commands.entity(entity).despawn();
-    }
-    let reduce_motion = settings
-        .as_deref()
-        .is_some_and(SettingsState::reduce_motion);
     let delta_ms = time
         .as_deref()
         .map_or(0.0, |time| time.delta_secs() * 1000.0);
     for (_, mut overlay, mut transform, material) in &mut overlays {
-        if !wanted.contains(&overlay.name) {
+        if wanted
+            .as_ref()
+            .is_some_and(|wanted| !wanted.contains(&overlay.name))
+        {
             continue;
         }
         if !reduce_motion {
@@ -209,42 +244,11 @@ pub(crate) fn sync_ambient_loops(
             }
         }
     }
-    let mut present: BTreeSet<String> = overlays
-        .iter()
-        .map(|(_, overlay, _, _)| overlay.name.clone())
-        .collect();
-    for name in &wanted {
-        if present.remove(name) {
-            continue;
-        }
-        let Some(ambient) = stage.ambients.get(name) else {
-            continue;
-        };
-        let Some(draw) = draw.as_mut() else {
-            continue;
-        };
-        let Some(texture) = draw
-            .cache
-            .stage_file(&runtime.pack_root, &ambient.image, draw.images)
-        else {
-            continue;
-        };
-        let frame = loop_frame(&ambient.motion, 0.0);
-        let mut material = StageMaterial::new(texture, look);
-        material.tint = look_tint(look, frame.opacity);
-        let material = draw.materials.add(material);
-        let quad = draw.cache.quad(draw.meshes);
-        commands.spawn((
-            AmbientOverlay {
-                name: name.clone(),
-                motion: ambient.motion.clone(),
-                elapsed_ms: 0.0,
-                material: material.clone(),
-            },
-            Mesh2d(quad),
-            MeshMaterial2d(material),
-            ambient_transform(frame, layer_z),
-        ));
+    if applied.ambient.layer_z != layer_z {
+        applied.ambient.layer_z = layer_z;
+    }
+    if applied.ambient.rest != reduce_motion {
+        applied.ambient.rest = reduce_motion;
     }
 }
 
@@ -309,6 +313,9 @@ pub(crate) fn sync_idle_loops(
     let Some(stage) = stage else {
         return;
     };
+    if sprites.is_empty() {
+        return;
+    }
     let reduce_motion = settings
         .as_deref()
         .is_some_and(SettingsState::reduce_motion);
@@ -379,17 +386,37 @@ pub(crate) fn sync_idle_loops(
                 } else {
                     current_alpha
                 };
-                playback.motion = motion.clone();
                 let next = idle_transform(base, frame);
+                let next_alpha = base_alpha.map(|base| base * frame.opacity);
+                if reduce_motion
+                    && current == next
+                    && next == playback.written
+                    && next_alpha == playback.written_alpha
+                    && playback.base == base
+                    && playback.base_alpha == base_alpha
+                    && playback.motion == *motion
+                {
+                    continue;
+                }
+                if playback.motion != *motion {
+                    playback.motion = motion.clone();
+                }
                 if current != next {
                     *transform = next;
                 }
-                let next_alpha = base_alpha.map(|base| base * frame.opacity);
                 write_alpha(next_alpha, material, &mut materials, sprite.as_deref_mut());
-                playback.base = base;
-                playback.written = next;
-                playback.base_alpha = base_alpha;
-                playback.written_alpha = next_alpha;
+                if playback.base != base {
+                    playback.base = base;
+                }
+                if playback.written != next {
+                    playback.written = next;
+                }
+                if playback.base_alpha != base_alpha {
+                    playback.base_alpha = base_alpha;
+                }
+                if playback.written_alpha != next_alpha {
+                    playback.written_alpha = next_alpha;
+                }
             }
         }
     }

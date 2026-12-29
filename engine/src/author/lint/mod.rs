@@ -18,7 +18,6 @@ mod validation;
 
 pub use self::pattern::{MAX_MESSAGE_CHARS, MAX_REGEX_BYTES, MAX_REGEX_CHARS};
 
-use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 use crate::content::{Line, Pack, Speakers};
@@ -115,11 +114,12 @@ impl<'a> Linter<'a> {
         text: &str,
         keep: impl Fn(&ValidatedRule) -> bool,
     ) -> Vec<Break> {
+        let mut folded = None;
         self.rules
             .iter()
             .filter(|rule| keep(rule))
             .filter(|rule| rule.applies(&self.speakers, scene, speaker))
-            .filter_map(|rule| rule.judge(&self.speakers, speaker, text))
+            .filter_map(|rule| rule.judge(&self.speakers, speaker, text, &mut folded))
             .collect()
     }
 
@@ -168,14 +168,21 @@ impl ValidatedRule {
     }
 
     /// The message a break carries, when the line breaks this rule.
-    fn judge(&self, speakers: &Speakers, speaker: &str, text: &str) -> Option<Break> {
+    fn judge(
+        &self,
+        speakers: &Speakers,
+        speaker: &str,
+        text: &str,
+        folded: &mut Option<String>,
+    ) -> Option<Break> {
         let message = match &self.kind {
             Kind::MaxLength { max } => over_length(*max, text),
             Kind::Banned {
                 words,
+                folded: lowered,
                 case_sensitive,
                 whole_words,
-            } => banned(words, *case_sensitive, *whole_words, text),
+            } => banned(words, lowered, *case_sensitive, *whole_words, text, folded),
             Kind::Speakers { allowed } => speaker_not_allowed(allowed, speakers, speaker),
             Kind::Punctuation(settings) => settings.breaks(text),
             Kind::Pattern(pattern) => pattern.breaks(text),
@@ -195,6 +202,7 @@ enum Kind {
     },
     Banned {
         words: Vec<String>,
+        folded: Vec<String>,
         case_sensitive: bool,
         whole_words: bool,
     },
@@ -226,6 +234,7 @@ impl Kind {
                 words,
                 case_sensitive,
                 whole_words,
+                ..
             } => banned_instruction(words, *case_sensitive, *whole_words),
             Kind::Speakers { allowed } => format!(
                 "Never use a speaker other than {}; `Narrator` may always speak.",
@@ -379,12 +388,39 @@ fn over_length(max: usize, text: &str) -> Option<String> {
         .then(|| format!("the line holds {count} Unicode scalar values; the rule allows {max}"))
 }
 
-/// `banned`: the first entry the text carries, as the profile spells it.
-fn banned(words: &[String], case_sensitive: bool, whole_words: bool, text: &str) -> Option<String> {
+/// `banned`: the first entry the text carries, as the profile spells it. The
+/// line is folded once for the rule, however many entries it tests against it.
+fn banned(
+    words: &[String],
+    folded: &[String],
+    case_sensitive: bool,
+    whole_words: bool,
+    text: &str,
+    text_folded: &mut Option<String>,
+) -> Option<String> {
+    let lowered = if case_sensitive {
+        None
+    } else {
+        Some(
+            text_folded
+                .get_or_insert_with(|| text.to_lowercase())
+                .as_str(),
+        )
+    };
     words
         .iter()
-        .find(|word| occurs(word, case_sensitive, whole_words, text))
-        .map(|word| format!("the line contains the banned entry `{word}`"))
+        .zip(folded)
+        .find(|(spelled, entry)| {
+            occurs(
+                spelled.as_str(),
+                entry.as_str(),
+                case_sensitive,
+                whole_words,
+                text,
+                lowered,
+            )
+        })
+        .map(|(spelled, _)| format!("the line contains the banned entry `{spelled}`"))
 }
 
 /// The same rule as a prompt states it (spec §5). Only the settings that move
@@ -405,23 +441,28 @@ fn banned_instruction(words: &[String], case_sensitive: bool, whole_words: bool)
 
 /// Whether `word` occurs in `text`, at a word boundary when `whole_words` asks
 /// and ignoring case unless `case_sensitive` does. An empty entry occurs
-/// nowhere, since it would otherwise break every line.
-fn occurs(word: &str, case_sensitive: bool, whole_words: bool, text: &str) -> bool {
+/// nowhere, since it would otherwise break every line. `folded` is the entry
+/// lowercased and `lowered` the line lowercased, both ready for the match.
+fn occurs(
+    word: &str,
+    folded: &str,
+    case_sensitive: bool,
+    whole_words: bool,
+    text: &str,
+    lowered: Option<&str>,
+) -> bool {
     let (Some(first), Some(last)) = (word.chars().next(), word.chars().next_back()) else {
         return false;
     };
     let (text, word) = if case_sensitive {
-        (Cow::Borrowed(text), Cow::Borrowed(word))
+        (text, word)
     } else {
-        (
-            Cow::Owned(text.to_lowercase()),
-            Cow::Owned(word.to_lowercase()),
-        )
+        (lowered.unwrap_or(text), folded)
     };
     if !whole_words {
-        return text.contains(word.as_ref());
+        return text.contains(word);
     }
-    text.match_indices(word.as_ref()).any(|(offset, _)| {
+    text.match_indices(word).any(|(offset, _)| {
         let before = text[..offset].chars().next_back();
         let after = text[offset + word.len()..].chars().next();
         bounded(first, before) && bounded(last, after)

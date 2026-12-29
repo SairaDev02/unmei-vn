@@ -1,10 +1,12 @@
 //! Pack load and the boot park: the one place `Runtime` is created.
 
+use std::path::Path;
+
 use bevy::prelude::*;
 use unmei_engine::runner::RunnerError;
 use unmei_engine::save::StagingState;
 use unmei_engine::stage::{Stage, StageOutcome};
-use unmei_engine::{load_pack, ScriptRunner};
+use unmei_engine::ScriptRunner;
 
 use crate::failure::{Failure, FailureRow, Failures, StartupFailure};
 use crate::menu::MenuState;
@@ -37,6 +39,47 @@ impl StageLook {
     }
 }
 
+/// The pack load result a launch already produced, handed to `setup_pack` so
+/// boot reads the pack from disk once instead of loading it a second time.
+#[derive(Resource)]
+pub struct StartupPack(pub Option<Result<unmei_engine::LoadedPack, Vec<unmei_engine::Finding>>>);
+
+/// The folded speaker lookup of the loaded pack's NPCs, built once per pack load.
+#[derive(Resource)]
+pub(crate) struct CastIndex(pub(crate) unmei_engine::SpeakerIndex);
+
+/// A speaker match over `runtime`'s pack, borrowing the cached [`CastIndex`] when
+/// the app loaded one and folding the table only in hermetic tests that insert a
+/// `Runtime` without `setup_pack`.
+pub(crate) fn speakers<'a>(
+    cache: Option<&'a CastIndex>,
+    runtime: &'a Runtime,
+) -> unmei_engine::Speakers<'a> {
+    let npcs = &runtime.runner.pack().npcs;
+    match cache {
+        Some(cache) => unmei_engine::Speakers::from_index(&cache.0, npcs),
+        None => unmei_engine::Speakers::new(npcs),
+    }
+}
+
+#[cfg(test)]
+thread_local! {
+    static PACK_LOADS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+#[cfg(test)]
+pub(crate) fn take_pack_loads() -> usize {
+    PACK_LOADS.with(|count| count.replace(0))
+}
+
+pub(crate) fn load_pack(
+    pack_root: &Path,
+) -> Result<unmei_engine::LoadedPack, Vec<unmei_engine::Finding>> {
+    #[cfg(test)]
+    PACK_LOADS.with(|count| count.set(count.get() + 1));
+    unmei_engine::load_pack(pack_root)
+}
+
 /// Load the pack and start the runner. A bad pack no longer exits: record the
 /// canonicalised path, the whole error list and how the path was chosen for the
 /// startup error screen, report it once (row 1), and leave `Runtime` absent so
@@ -44,12 +87,20 @@ impl StageLook {
 pub(crate) fn setup_pack(
     mut commands: Commands,
     config: Res<RuntimeConfig>,
+    startup: Option<ResMut<crate::layout::StartupPack>>,
     mut failures: Failures,
     mut menu: ResMut<MenuState>,
     mut read_log: ResMut<crate::read_log::ReadLogState>,
     session_log: Option<Res<crate::failure::SessionLog>>,
 ) {
-    let loaded = match load_pack(&config.pack_root) {
+    let loaded = match startup {
+        Some(mut startup) => match startup.0.take() {
+            Some(result) => result,
+            None => load_pack(&config.pack_root),
+        },
+        None => load_pack(&config.pack_root),
+    };
+    let loaded = match loaded {
         Ok(loaded) => loaded,
         Err(errors) => {
             let pack_root = config
@@ -103,6 +154,7 @@ pub(crate) fn setup_pack(
     let stage = StageLook::choose(&loaded.stage);
     let pack_root = loaded.pack.root.clone();
     let asset_root = config.asset_root.clone();
+    let cast = unmei_engine::SpeakerIndex::new(&loaded.pack.npcs);
     let mut runtime = Runtime {
         runner: ScriptRunner::new(loaded.pack),
         staging: StagingState::default(),
@@ -136,6 +188,7 @@ pub(crate) fn setup_pack(
     crate::session_lines::title_ready();
 
     commands.insert_resource(runtime);
+    commands.insert_resource(CastIndex(cast));
     commands.insert_resource(super::DecisionChannel {
         resolver: config.decisions.clone(),
     });

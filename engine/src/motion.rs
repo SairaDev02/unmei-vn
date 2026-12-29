@@ -7,6 +7,13 @@
 //! pose it holds. The flash definition reads opacity only: consecutive steps
 //! in one direction join into one change, changes under the minimum step are
 //! dropped, and each pair of opposing changes is one flash.
+//!
+//! The authored forms of all three are read here too: a UI loop and a stage
+//! track spell their easing and keyframes the same way, so one parser serves
+//! both, and only the `x`/`y` reader is the format's own (a UI offset may name
+//! a spacing token, a stage track states a number).
+
+use crate::plugin_value::{self as value, Fields, Report};
 
 /// How a loop or track interpolates between its keyframes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -227,6 +234,90 @@ pub fn flashes_in_track(keyframes: &[Keyframe]) -> usize {
         kept.push(change);
     }
     kept.len() / 2
+}
+
+/// Read an authored easing name: `linear` or `ease-in-out`.
+pub(crate) fn parse_easing(value: ron::Value, path: &str, report: &mut Report) -> Option<Easing> {
+    value::variant(
+        value,
+        path,
+        &[
+            ("linear", Easing::Linear),
+            ("ease-in-out", Easing::EaseInOut),
+        ],
+        report,
+    )
+}
+
+/// An opacity from 0 to 1, the range a keyframe and a paint state both state it
+/// in.
+pub(crate) fn parse_opacity(value: ron::Value, path: &str, report: &mut Report) -> Option<f32> {
+    let number = value::number(value, path, report)?;
+    if !(0.0..=1.0).contains(&number) {
+        report.claim(path, format!("opacity runs from 0 to 1, found {number}"));
+        return None;
+    }
+    Some(number as f32)
+}
+
+/// Read one authored keyframe: the five properties, each left at its neutral
+/// value when the keyframe omits it. `length` reads an `x`/`y` offset.
+pub(crate) fn parse_keyframe(
+    value: ron::Value,
+    path: &str,
+    length: &mut dyn FnMut(ron::Value, &str, &mut Report) -> Option<f32>,
+    report: &mut Report,
+) -> Option<Keyframe> {
+    let mut fields = Fields::new(value, path, report)?;
+    let opacity = match fields.take("opacity") {
+        Some(value) => parse_opacity(value, &fields.path("opacity"), report)?,
+        None => 1.0,
+    };
+    let x = match fields.take("x") {
+        Some(value) => length(value, &fields.path("x"), report)?,
+        None => 0.0,
+    };
+    let y = match fields.take("y") {
+        Some(value) => length(value, &fields.path("y"), report)?,
+        None => 0.0,
+    };
+    let scale = match fields.take("scale") {
+        Some(value) => value::number(value, &fields.path("scale"), report)? as f32,
+        None => 1.0,
+    };
+    let rotation_deg = match fields.take("rotation_deg") {
+        Some(value) => value::number(value, &fields.path("rotation_deg"), report)? as f32,
+        None => 0.0,
+    };
+    if !fields.finish(report, " in a keyframe") {
+        return None;
+    }
+    Some(Keyframe {
+        opacity,
+        x,
+        y,
+        scale,
+        rotation_deg,
+    })
+}
+
+/// Read an authored list of keyframes, each reported at its own index path.
+pub(crate) fn parse_keyframes(
+    value: ron::Value,
+    path: &str,
+    length: &mut dyn FnMut(ron::Value, &str, &mut Report) -> Option<f32>,
+    report: &mut Report,
+) -> Option<Vec<Keyframe>> {
+    let items = value::seq(value, path, report)?;
+    let mut keyframes = Vec::with_capacity(items.len());
+    let mut ok = true;
+    for (index, item) in items.into_iter().enumerate() {
+        match parse_keyframe(item, &format!("{path}[{index}]"), length, report) {
+            Some(keyframe) => keyframes.push(keyframe),
+            None => ok = false,
+        }
+    }
+    ok.then_some(keyframes)
 }
 
 #[cfg(test)]

@@ -10,6 +10,7 @@
 //! — and re-exports the items callers and the app's tests already use.
 
 mod backgrounds;
+mod bind;
 mod blips;
 mod chrome;
 mod error_screen;

@@ -8,8 +8,8 @@
 //! is drop one the key declares or name one the key does not, because the engine
 //! fills a key's declared placeholders and the rest would reach the screen.
 
-use crate::copy;
-use crate::finding::{rules, Finding, Location};
+use crate::copy::{self, OverrideRules};
+use crate::finding::{rules, Finding};
 
 use super::caps::MAX_COPY_CHARS;
 use super::manifest::{self, Manifest};
@@ -17,75 +17,16 @@ use super::FOLDER;
 
 /// Judge every override the manifest holds.
 pub(super) fn check(manifest: &Manifest, findings: &mut Vec<Finding>) {
-    let file = FOLDER.display(manifest::FILE);
-    for (id, text) in &manifest.copy {
-        let path = format!("copy[\"{id}\"]");
-        let Some(key) = copy::key(id) else {
-            push(
-                &file,
-                &path,
-                rules::UI_COPY_UNKNOWN,
-                format!("the copy table has no key `{id}`"),
-                findings,
-            );
-            continue;
-        };
-        let length = text.chars().count();
-        if length > MAX_COPY_CHARS {
-            push(
-                &file,
-                &path,
-                rules::UI_CAP,
-                format!(
-                    "the override of `{id}` is {length} characters; the cap is {MAX_COPY_CHARS}"
-                ),
-                findings,
-            );
-        }
-        let found = placeholders(text);
-        for declared in key.placeholders {
-            if !found.contains(declared) {
-                push(
-                    &file,
-                    &path,
-                    rules::UI_COPY_PLACEHOLDER,
-                    format!("the override of `{id}` drops the placeholder `{{{declared}}}`"),
-                    findings,
-                );
-            }
-        }
-        for name in &found {
-            if !key.placeholders.contains(name) {
-                push(
-                    &file,
-                    &path,
-                    rules::UI_COPY_PLACEHOLDER,
-                    format!(
-                        "the override of `{id}` names the placeholder `{{{name}}}`, which the key does not declare"
-                    ),
-                    findings,
-                );
-            }
-        }
-    }
-}
-
-/// Every `{name}` `text` carries, in the order it carries them.
-fn placeholders(text: &str) -> Vec<&str> {
-    crate::placeholder::segments(text)
-        .into_iter()
-        .filter_map(|segment| match segment {
-            crate::placeholder::Segment::Reference(name) => Some(name),
-            _ => None,
-        })
-        .collect()
-}
-
-fn push(file: &str, path: &str, rule: &str, message: String, findings: &mut Vec<Finding>) {
-    findings.push(Finding::new(
-        file,
-        Location::Field(path.to_string()),
-        rule,
-        message,
-    ));
+    copy::check_overrides(
+        &FOLDER.display(manifest::FILE),
+        &manifest.copy,
+        &OverrideRules {
+            unknown: rules::UI_COPY_UNKNOWN,
+            cap: rules::UI_CAP,
+            placeholder: rules::UI_COPY_PLACEHOLDER,
+            max_chars: MAX_COPY_CHARS,
+            strict: false,
+        },
+        findings,
+    );
 }

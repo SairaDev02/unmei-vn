@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 
 use crate::content::{Line, Pack};
 use crate::finding::{rules, Finding, Location};
@@ -89,7 +89,20 @@ fn check_placeholders(
     file: &str,
     findings: &mut Vec<Finding>,
 ) {
-    let scene = pack.scenes.get(scene_id);
+    let says: HashSet<(&str, &str)> = pack
+        .scenes
+        .get(scene_id)
+        .map(|scene| {
+            scene
+                .lines
+                .iter()
+                .filter_map(|line| match line {
+                    Line::Say { speaker, text } => Some((speaker.as_str(), text.as_str())),
+                    _ => None,
+                })
+                .collect()
+        })
+        .unwrap_or_default();
     for ((speaker, source_text), translated) in &raw.say {
         let path = format!("say[\"{speaker}\", \"{source_text}\"]");
         let expected = placeholders(source_text).unwrap_or_default();
@@ -105,11 +118,7 @@ fn check_placeholders(
                 continue;
             }
         };
-        let matches_source = scene.is_some_and(|scene| {
-            scene.lines.iter().any(|line| {
-                matches!(line, Line::Say { speaker: s, text } if *s == *speaker && *text == *source_text)
-            })
-        });
+        let matches_source = says.contains(&(speaker.as_str(), source_text.as_str()));
         if !matches_source {
             continue;
         }

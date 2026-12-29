@@ -213,7 +213,8 @@ pub(super) use super::nodes::shows_now;
 /// The lookup and visibility pass live beside the renderer, and keep their paths
 /// here for every surface that asks for them.
 pub(crate) use super::nodes::{
-    hide_copy_text, slot_holder, slot_style, sync_visibility, SlotHolder,
+    hide_copy_text, slot_holder, slot_style, sync_image_fit, sync_visibility,
+    sync_visibility_with_root, SlotHolder,
 };
 
 /// What a node inside a list item inherits from the item's control.
@@ -493,36 +494,6 @@ fn dimension(value: Dimension) -> Val {
 
 fn offset(value: Option<f32>) -> Val {
     value.map_or(Val::Auto, Val::Px)
-}
-
-/// Size a cover or contain image against the box that holds it, after layout.
-pub(crate) fn sync_image_fit(
-    mut nodes: Query<(&UiImageFit, &ChildOf, &mut Node)>,
-    parents: Query<&ComputedNode>,
-) {
-    for (fit, child_of, mut node) in &mut nodes {
-        let Ok(parent) = parents.get(child_of.parent()) else {
-            continue;
-        };
-        let box_size = parent.size * parent.inverse_scale_factor;
-        let size = match fit.fit {
-            unmei_engine::ui::Fit::Cover => {
-                crate::presentation::style::cover_size(fit.size, box_size)
-            }
-            unmei_engine::ui::Fit::Contain => {
-                crate::presentation::style::contain_size(fit.size, box_size)
-            }
-            _ => continue,
-        };
-        if size.x <= 0.0 || size.y <= 0.0 {
-            continue;
-        }
-        node.position_type = PositionType::Absolute;
-        node.width = Val::Px(size.x);
-        node.height = Val::Px(size.y);
-        node.left = Val::Px((box_size.x - size.x) / 2.0);
-        node.top = Val::Px((box_size.y - size.y) / 2.0);
-    }
 }
 
 /// Register the renderer: nothing per frame but the image fits, which need the

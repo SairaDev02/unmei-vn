@@ -102,6 +102,18 @@ fn type_name_of(v: &ron::Value) -> &'static str {
     }
 }
 
+/// Read an optional field authored as its bare value: `tagline: "…"` rather
+/// than RON's `Some("…")` wrapper. A field that is not there takes its default,
+/// so a hand-written struct reads an authored value as `Some` without the file
+/// spelling the wrapper.
+pub fn some<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: serde::Deserialize<'de>,
+{
+    T::deserialize(deserializer).map(Some)
+}
+
 /// The content format's optional string: a plain string, unit `()`, `None`, or
 /// the legacy `Some("…")` wrapper. Omission stays absent, and serialization
 /// stays a plain string or omission.

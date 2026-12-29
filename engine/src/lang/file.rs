@@ -17,19 +17,14 @@ pub struct LanguageFile {
 }
 
 #[derive(serde::Deserialize)]
-struct VersionOnly {
-    format_version: u32,
-}
-
-#[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RawLanguage {
     #[allow(dead_code)]
     format_version: u32,
     name: String,
-    #[serde(default, deserialize_with = "some")]
+    #[serde(default, deserialize_with = "crate::pack_ron::some")]
     pack_name: Option<String>,
-    #[serde(default, deserialize_with = "some")]
+    #[serde(default, deserialize_with = "crate::pack_ron::some")]
     tagline: Option<String>,
     #[serde(default)]
     speakers: BTreeMap<String, String>,
@@ -37,14 +32,6 @@ struct RawLanguage {
     values: BTreeMap<String, BTreeMap<String, String>>,
     #[serde(default)]
     copy: BTreeMap<String, String>,
-}
-
-fn some<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
-where
-    D: serde::Deserializer<'de>,
-    T: serde::Deserialize<'de>,
-{
-    T::deserialize(deserializer).map(Some)
 }
 
 pub(super) fn parse(
@@ -57,28 +44,7 @@ pub(super) fn parse(
     }
     let value = folder.read_ron(source, FILE, "language file", findings)?;
     let file = source.display(FILE);
-    let version: VersionOnly = match value.clone().into_rust() {
-        Ok(version) => version,
-        Err(error) => {
-            findings.push(Finding::new(
-                file,
-                Location::File,
-                rules::LANG_PARSE,
-                format!("invalid RON: {error}"),
-            ));
-            return None;
-        }
-    };
-    if version.format_version != FORMAT_VERSION {
-        findings.push(Finding::new(
-            file,
-            Location::Field("format_version".to_string()),
-            rules::LANG_VERSION,
-            format!(
-                "format_version is {}; this build reads version {FORMAT_VERSION}",
-                version.format_version
-            ),
-        ));
+    if !folder.reads_version(&value, &file, FORMAT_VERSION, findings) {
         return None;
     }
     let raw: RawLanguage = match value.into_rust() {

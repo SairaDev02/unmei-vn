@@ -19,20 +19,20 @@ use bevy::prelude::*;
 use bevy::ui::Display;
 use unmei_engine::runner::Wait;
 
+use super::bind::{Choice, Frame};
 use super::reveal::{displayed_say, line_speed, say_parts, TextReveal, NARRATOR};
-use super::state::{AppliedUi, ChoiceButton, SayMemory};
+use super::state::{AppliedUi, ChoiceButton, PlayInputs, SayMemory};
 use crate::core::SkipState;
 use crate::language::RenderedSay;
-use crate::menu::{MenuAction, MenuState};
+use crate::menu::MenuState;
 use crate::presentation::render::numbered::numbered_item;
 use crate::presentation::render::tree::EffectiveOpacity;
 use crate::presentation::render::tree::Rendered;
-use crate::presentation::render::{Bind, ControlState, Surface, UiLook, UiStates, Words};
+use crate::presentation::render::{Bind, Surface, UiLook, UiStates};
 use crate::presentation::style::TextFaces;
 use crate::settings::SettingsState;
 use crate::{Runtime, RuntimeConfig};
 use unmei_engine::ui::SpeakerStyle;
-use unmei_engine::Speakers;
 
 /// The surface's id, as the plugin folder names it.
 const SURFACE: &str = "play";
@@ -57,22 +57,25 @@ pub(crate) struct PlayFrame {
     applied_style: Option<SpeakerStyle>,
     options: Vec<Entity>,
     option_texts: Vec<String>,
+    inputs: PlayInputs,
+    reveal_incomplete: bool,
+    shown_dirty: bool,
 }
 
 /// What the frame shows now: the whole of what the tree draws, so one answer
 /// decides which slots have anything to show.
 #[derive(Clone, Debug, Default, PartialEq)]
-struct PlayShown {
-    hidden: bool,
-    speaker: Option<String>,
-    prose: String,
-    advance: bool,
-    deciding: Option<String>,
-    scene_end: bool,
-    options: Vec<String>,
-    auto_lit: bool,
-    skip_lit: bool,
-    speaker_style: Option<SpeakerStyle>,
+pub(super) struct PlayShown {
+    pub(super) hidden: bool,
+    pub(super) speaker: Option<String>,
+    pub(super) prose: String,
+    pub(super) advance: bool,
+    pub(super) deciding: Option<String>,
+    pub(super) scene_end: bool,
+    pub(super) options: Vec<String>,
+    pub(super) auto_lit: bool,
+    pub(super) skip_lit: bool,
+    pub(super) speaker_style: Option<SpeakerStyle>,
 }
 
 impl PlayFrame {
@@ -94,95 +97,6 @@ impl PlayFrame {
     }
 }
 
-/// What the frame draws from: the answer, and the numbering its option badges
-/// follow.
-struct Frame<'a> {
-    shown: &'a PlayShown,
-}
-
-impl Bind for Frame<'_> {
-    fn words(&self, name: &str) -> Option<Words> {
-        match name {
-            "prose" => Some(Words::text(self.shown.prose.clone())),
-            "speaker" => self.shown.speaker.clone().map(Words::text),
-            "deciding" => self
-                .shown
-                .deciding
-                .as_deref()
-                .map(|npc| Words::with("play.deciding", &[("npc", npc)])),
-            "scene-end" => Some(Words::new("play.end-of-scene")),
-            "play.save" => Some(Words::new("play.quick.save")),
-            "play.load" => Some(Words::new("play.quick.load")),
-            "play.auto" => Some(Words::new("play.quick.auto")),
-            "play.skip" => Some(Words::new("play.quick.skip")),
-            "play.log" => Some(Words::new("play.quick.log")),
-            "play.menu" => Some(Words::new("play.quick.menu")),
-            _ => None,
-        }
-    }
-
-    fn shows(&self, name: &str) -> bool {
-        match name {
-            "prose" => !self.shown.prose.is_empty(),
-            "speaker" => self.shown.speaker.is_some(),
-            "advance-marker" => self.shown.advance,
-            "deciding" | "deciding-marker" => self.shown.deciding.is_some(),
-            "scene-end" => self.shown.scene_end,
-            _ => true,
-        }
-    }
-
-    fn action(&self, name: &str) -> Option<MenuAction> {
-        match name {
-            "play.save" => Some(MenuAction::QuickSave),
-            "play.load" => Some(MenuAction::QuickLoad),
-            "play.auto" => Some(MenuAction::QuickAuto),
-            "play.skip" => Some(MenuAction::QuickSkip),
-            "play.log" => Some(MenuAction::QuickLog),
-            "play.menu" => Some(MenuAction::QuickMenu),
-            _ => None,
-        }
-    }
-
-    fn state(&self, name: &str) -> ControlState {
-        match name {
-            "play.auto" => ControlState {
-                lit: self.shown.auto_lit,
-                ..default()
-            },
-            "play.skip" => ControlState {
-                lit: self.shown.skip_lit,
-                ..default()
-            },
-            _ => ControlState::default(),
-        }
-    }
-}
-
-/// One option's words and control: its number in the plugin's style, the
-/// script's own text, and the item control the list numbers for it
-/// (Default look §2, spec rule 46).
-struct Choice<'a> {
-    number: String,
-    text: &'a str,
-    index: usize,
-    control: &'a str,
-}
-
-impl Bind for Choice<'_> {
-    fn words(&self, name: &str) -> Option<Words> {
-        match name {
-            "choice.number" => Some(Words::text(self.number.clone())),
-            "choice.text" => Some(Words::text(self.text.to_string())),
-            _ => None,
-        }
-    }
-
-    fn action(&self, name: &str) -> Option<MenuAction> {
-        (name == self.control).then_some(MenuAction::Choice(self.index))
-    }
-}
-
 /// Spawn the play frame once the look is in place. A failed pack never gets a
 /// look, so its error screen draws with no frame behind it.
 pub(crate) fn spawn_play_frame(
@@ -194,8 +108,8 @@ pub(crate) fn spawn_play_frame(
     let (Some(look), Some(faces)) = (look, faces) else {
         return;
     };
-    let language = look.active_language().map(str::to_string);
-    if frame.bound.is_some() && frame.language == language {
+    let active = look.active_language();
+    if frame.bound.is_some() && frame.language.as_deref() == active {
         return;
     }
     if let Some(container) = frame.container.take() {
@@ -229,8 +143,9 @@ pub(crate) fn spawn_play_frame(
     });
     frame.bound = bound;
     frame.container = Some(container);
-    frame.language = language;
+    frame.language = active.map(str::to_string);
     frame.shown = shown;
+    frame.shown_dirty = true;
 }
 
 /// Read the parked wait into what the frame should show, arming the reveal on a
@@ -241,9 +156,13 @@ pub(crate) fn spawn_play_frame(
 /// surface hides the frame: the title's surfaces because they draw their own
 /// backdrop, and Default look §4's contents page because it is opaque and draws
 /// no play frame behind it.
-#[allow(clippy::too_many_arguments)]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the frame read takes the live state it compares: runtime, menu, settings, skip, look, config, reveal, applied bookkeeping, the frame and the cached speaker cast"
+)]
 pub(crate) fn read_play_frame(
     runtime: Option<Res<Runtime>>,
+    cast: Option<Res<crate::core::CastIndex>>,
     menu: Option<Res<MenuState>>,
     settings_state: Option<Res<SettingsState>>,
     skip: Option<Res<SkipState>>,
@@ -256,75 +175,91 @@ pub(crate) fn read_play_frame(
     let Some(runtime) = runtime.as_deref() else {
         return;
     };
-    let wait = runtime.runner.wait().cloned();
+    let wait = runtime.runner.wait();
     let styled = config.as_deref().is_none_or(|config| config.speaker_styles);
+    let skip_on = skip.as_deref().is_some_and(SkipState::is_on);
+    let hidden = menu.as_deref().is_some_and(|menu| menu.open);
+    let auto_lit = !skip_on && settings_state.as_deref().is_some_and(SettingsState::auto);
+    let speakers = crate::core::speakers(cast.as_deref(), runtime);
+    let speed = line_speed(settings_state.as_deref(), look.as_deref(), wait, &speakers);
+    if !applied.ready || applied.wait.as_ref() != wait {
+        let Some(reveal) = reveal.as_deref_mut() else {
+            return;
+        };
+        let armed = wait.cloned();
+        reveal.arm(&armed, speed);
+        applied.wait = armed;
+        applied.ready = true;
+    } else if reveal.as_deref().is_none() {
+        return;
+    }
+    let changed = frame.inputs.changed(
+        wait,
+        look.as_deref(),
+        runtime,
+        hidden,
+        skip_on,
+        auto_lit,
+        speed,
+        styled,
+    );
+    if !changed && !frame.reveal_incomplete {
+        return;
+    }
+    let Some(reveal) = reveal.as_deref() else {
+        return;
+    };
     let style = |speaker: &str| -> Option<SpeakerStyle> {
         let look = look.as_deref()?;
         if !styled {
             return None;
         }
-        let cast = Speakers::new(&runtime.runner.pack().npcs);
-        look.speaker_style(&cast, speaker).cloned()
+        look.speaker_style(&speakers, speaker).cloned()
     };
-    let Some(reveal) = reveal.as_deref_mut() else {
-        return;
-    };
-    let speed = line_speed(
-        settings_state.as_deref(),
-        look.as_deref(),
-        runtime,
-        wait.as_ref(),
-    );
-    if !applied.ready || applied.wait != wait {
-        reveal.arm(&wait, speed);
-        applied.wait = wait.clone();
-        applied.ready = true;
-    }
     let pack = runtime.runner.pack();
     let catalog = look.as_deref().and_then(UiLook::catalog);
     let active = look.as_deref().and_then(UiLook::active_language);
-    let rendered_say = displayed_say(look.as_deref(), runtime);
     let mut shown = PlayShown::default();
-    if menu.as_deref().is_some_and(|menu| menu.open) {
+    let mut reveal_incomplete = false;
+    if hidden {
         shown.hidden = true;
     } else {
-        match &wait {
+        match wait {
             Some(say @ Wait::Say { speaker, text }) => {
-                let rendered = rendered_say.unwrap_or_else(|| RenderedSay {
-                    raw_speaker: speaker.clone(),
-                    speaker_tab: (speaker != NARRATOR).then(|| speaker.clone()),
-                    prose: text.clone(),
-                });
+                let rendered =
+                    displayed_say(look.as_deref(), runtime).unwrap_or_else(|| RenderedSay {
+                        raw_speaker: speaker.clone(),
+                        speaker_tab: (speaker != NARRATOR).then(|| speaker.clone()),
+                        prose: text.clone(),
+                    });
                 let (tab, prose) = say_parts(say, &rendered, reveal, speed);
+                let total = rendered.prose.chars().count();
+                reveal_incomplete = reveal.is_current(say) && !reveal.is_complete_for(speed, total);
                 shown.speaker = tab;
                 shown.prose = prose;
-                shown.advance =
-                    reveal.is_whole_for_text(say, speed, rendered.prose.chars().count());
+                shown.advance = reveal.is_whole_for_text(say, speed, total);
                 shown.speaker_style = style(&rendered.raw_speaker);
-                let (scene_id, mem_speaker, source_template) = runtime
-                    .runner
-                    .source_say_line()
-                    .map(|(scene_id, speaker, template)| {
-                        (
-                            scene_id.to_string(),
-                            speaker.to_string(),
-                            template.to_string(),
-                        )
-                    })
-                    .unwrap_or_else(|| {
-                        (
-                            runtime.runner.scene_id().to_string(),
-                            speaker.clone(),
-                            text.clone(),
-                        )
+                let (scene_id, mem_speaker, source_template) =
+                    runtime.runner.source_say_line().unwrap_or_else(|| {
+                        (runtime.runner.scene_id(), speaker.as_str(), text.as_str())
                     });
-                applied.say = Some(SayMemory {
-                    scene_id,
-                    speaker: mem_speaker,
-                    source_template,
-                    state: runtime.runner.state().clone(),
-                    fallback: text.clone(),
+                let state = runtime.runner.state();
+                let same = applied.say.as_ref().is_some_and(|memory| {
+                    memory.scene_id == scene_id
+                        && memory.speaker == mem_speaker
+                        && memory.source_template == source_template
+                        && &memory.state == state
+                        && memory.fallback == *text
                 });
+                if !same {
+                    applied.say = Some(SayMemory {
+                        scene_id: scene_id.to_string(),
+                        speaker: mem_speaker.to_string(),
+                        source_template: source_template.to_string(),
+                        state: state.clone(),
+                        fallback: text.clone(),
+                    });
+                }
             }
             Some(Wait::Choice { options }) => {
                 shown.options = match (catalog, active) {
@@ -364,10 +299,15 @@ pub(crate) fn read_play_frame(
             None => shown.scene_end = true,
         }
     }
-    let skip_on = skip.as_deref().is_some_and(SkipState::is_on);
     shown.skip_lit = skip_on;
-    shown.auto_lit = settings_state.as_deref().is_some_and(SettingsState::auto) && !skip_on;
-    frame.shown = shown;
+    shown.auto_lit = auto_lit;
+    if frame.shown != shown {
+        frame.shown = shown;
+        frame.shown_dirty = true;
+    }
+    if frame.reveal_incomplete != reveal_incomplete {
+        frame.reveal_incomplete = reveal_incomplete;
+    }
 }
 
 /// Spawn, respawn or clear the option buttons, and keep the frame's own record.
@@ -384,10 +324,10 @@ pub(crate) fn sync_play_options(
     let (Some(look), Some(faces)) = (look, faces) else {
         return;
     };
-    let want = frame.shown.options.clone();
-    if frame.option_texts == want {
+    if frame.option_texts == frame.shown.options {
         return;
     }
+    let want = frame.shown.options.clone();
     for entity in frame.options.drain(..) {
         commands.entity(entity).despawn();
     }
@@ -448,6 +388,10 @@ pub(crate) fn sync_play_options(
 /// Write the words and the slots' visibility when the frame's answer changed,
 /// and the row's lit state, which the renderer's state pass repaints in the
 /// same frame.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "one frame sync reads the look, the spawned tree, its text and state slots in one pass"
+)]
 pub(crate) fn sync_play_frame(
     mut commands: Commands,
     look: Option<Res<UiLook>>,
@@ -455,13 +399,13 @@ pub(crate) fn sync_play_frame(
     mut frame: ResMut<PlayFrame>,
     opacities: Query<&EffectiveOpacity>,
     mut nodes: Query<&mut Node>,
+    mut texts: Query<&mut Text>,
     mut states: Query<&mut UiStates>,
 ) {
     let Some(look) = look else {
         return;
     };
-    let style = frame.shown.speaker_style.clone();
-    if frame.applied_style != style {
+    if frame.applied_style.as_ref() != frame.shown.speaker_style.as_ref() {
         if let (Some(faces), Some(bound)) = (faces.as_deref(), frame.bound.as_ref()) {
             crate::presentation::render::speaker::apply(
                 &mut commands,
@@ -469,51 +413,65 @@ pub(crate) fn sync_play_frame(
                 faces,
                 bound,
                 &opacities,
-                style.as_ref(),
+                frame.shown.speaker_style.as_ref(),
             );
-            frame.applied_style = style;
         }
+        frame.applied_style = frame.shown.speaker_style.clone();
     }
-    let Some(bound) = &frame.bound else {
+    if !frame.shown_dirty {
         return;
-    };
-    let bind = Frame {
-        shown: &frame.shown,
-    };
-    for (name, words) in [
-        ("prose", bind.words("prose")),
-        ("speaker", bind.words("speaker")),
-        ("deciding", bind.words("deciding")),
-        ("scene-end", bind.words("scene-end")),
-    ] {
-        let Some(entity) = bound.slots.get(name) else {
-            continue;
-        };
-        if let Some(words) = words {
-            commands
-                .entity(*entity)
-                .insert(Text::new(look.words(&words)));
-        }
-    }
-    crate::presentation::render::tree::sync_visibility(&mut nodes, bound, &bind);
-    for name in QUICK_ROW {
-        let lit = bind.state(name).lit;
-        for entity in [bound.controls.get(name), bound.slots.get(name)]
-            .into_iter()
-            .flatten()
-        {
-            if let Ok(mut drawn) = states.get_mut(*entity) {
-                drawn.lit = lit;
-            }
-        }
     }
     let hidden = frame.shown.hidden;
-    if let Some(root) = bound.root {
-        if let Ok(mut container) = nodes.get_mut(root) {
-            let want = if hidden { Display::None } else { Display::Flex };
-            if container.display != want {
-                container.display = want;
+    if let Some(bound) = frame.bound.as_ref() {
+        let bind = Frame {
+            shown: &frame.shown,
+        };
+        for (name, words) in [
+            ("prose", bind.words("prose")),
+            ("speaker", bind.words("speaker")),
+            ("deciding", bind.words("deciding")),
+            ("scene-end", bind.words("scene-end")),
+        ] {
+            let Some(entity) = bound.slots.get(name) else {
+                continue;
+            };
+            let Some(words) = words else {
+                continue;
+            };
+            let want = look.words(&words);
+            if let Ok(mut text) = texts.get_mut(*entity) {
+                if text.0 != want {
+                    text.0 = want;
+                }
+            }
+        }
+        crate::presentation::render::tree::sync_visibility_with_root(
+            &mut nodes,
+            bound,
+            &bind,
+            Some(!hidden),
+        );
+        for name in QUICK_ROW {
+            let lit = bind.state(name).lit;
+            for entity in [bound.controls.get(name), bound.slots.get(name)]
+                .into_iter()
+                .flatten()
+            {
+                if let Ok(mut drawn) = states.get_mut(*entity) {
+                    if drawn.lit != lit {
+                        drawn.lit = lit;
+                    }
+                }
+            }
+        }
+        if let Some(root) = bound.root {
+            if let Ok(mut container) = nodes.get_mut(root) {
+                let want = if hidden { Display::None } else { Display::Flex };
+                if container.display != want {
+                    container.display = want;
+                }
             }
         }
     }
+    frame.shown_dirty = false;
 }

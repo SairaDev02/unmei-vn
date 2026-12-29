@@ -54,6 +54,47 @@ pub(crate) fn discarded(terminal: &mut Terminal<'_>) -> Result<RunnerOutcome, Ru
     Ok(RunnerOutcome::Discarded)
 }
 
+/// What the author answered at the exhaustion prompt.
+pub(crate) enum Answer {
+    Feedback(String),
+    Finished(RunnerOutcome),
+}
+
+/// §5: after an exhausted round, ask for free-text feedback or `discard`,
+/// refusing `accept` while nothing has passed validation.
+pub(crate) fn ask_feedback(
+    terminal: &mut Terminal<'_>,
+    refuse_accept: bool,
+) -> Result<Answer, RunnerError> {
+    loop {
+        writeln!(
+            terminal.err,
+            "Give free-text feedback to regenerate, or 'discard' to write nothing:"
+        )?;
+        terminal.err.flush()?;
+        let Some(line) = read_line(terminal)? else {
+            return Ok(Answer::Finished(eof_discard(terminal)?));
+        };
+        let trimmed = line.trim();
+        if trimmed.eq_ignore_ascii_case("discard") {
+            return Ok(Answer::Finished(discarded(terminal)?));
+        }
+        if refuse_accept {
+            if trimmed.eq_ignore_ascii_case("accept") {
+                writeln!(
+                    terminal.err,
+                    "nothing has passed validation to accept — give feedback to regenerate, or 'discard'"
+                )?;
+                continue;
+            }
+            if trimmed.is_empty() {
+                continue;
+            }
+        }
+        return Ok(Answer::Feedback(trimmed.to_string()));
+    }
+}
+
 /// §3/§6: context is automatic, but warn when there is neither a brief nor a
 /// glossary to steer the command.
 pub(crate) fn warn_if_unsteered(
@@ -197,13 +238,9 @@ pub(crate) fn speakers_of(lines: &[draft::SayLine]) -> String {
 /// (the `✔ Generated and validated` line).
 pub(crate) fn describe_criteria(config: &unmei_engine::content::DecisionConfig) -> String {
     if let Some(map) = config.choice_criteria() {
-        let mut ids: Vec<&String> = map.keys().collect();
-        ids.sort();
-        return ids
-            .iter()
-            .map(|s| s.as_str())
-            .collect::<Vec<_>>()
-            .join(", ");
+        let mut ids: Vec<&str> = map.keys().map(String::as_str).collect();
+        ids.sort_unstable();
+        return ids.join(", ");
     }
     if let Some(levels) = config.score_criteria() {
         return format!("{} levels", levels.len());

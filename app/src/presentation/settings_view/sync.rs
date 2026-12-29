@@ -18,24 +18,76 @@ use crate::settings::{self, SettingsState};
 pub(crate) fn sync_settings_labels(
     settings: Option<Res<SettingsState>>,
     languages: Option<Res<PackLanguages>>,
-    mut labels: Query<(&SettingsLabel, &mut Text)>,
-    mut bars: Query<(&SettingsBar, &mut Node)>,
+    mut labels: Query<(Ref<SettingsLabel>, &mut Text)>,
+    mut bars: Query<(Ref<SettingsBar>, &mut Node)>,
+    mut cache: Local<LabelSignal>,
 ) {
     let Some(settings) = settings else {
         return;
     };
+    let catalog = languages
+        .as_deref()
+        .map(|languages| &*languages.catalog as *const _ as usize);
+    let language = settings.settings.play.language.as_deref();
+    let audio = [
+        settings.percent(settings::AudioControl::Master),
+        settings.percent(settings::AudioControl::Music),
+        settings.percent(settings::AudioControl::Sfx),
+    ];
+    let text_speed = settings.text_speed_percent();
+    let flags = u8::from(settings.muted())
+        | (u8::from(settings.voice_blips()) << 1)
+        | (u8::from(settings.auto()) << 2)
+        | (u8::from(settings.fullscreen()) << 3)
+        | (u8::from(settings.reduce_motion()) << 4);
+    let step = settings.text_speed_step();
+    let changed = !cache.ready
+        || cache.audio != audio
+        || cache.text_speed != text_speed
+        || cache.flags != flags
+        || cache.step != step
+        || cache.catalog != catalog
+        || cache.language.as_deref() != language;
+    if changed {
+        cache.ready = true;
+        cache.audio = audio;
+        cache.text_speed = text_speed;
+        cache.flags = flags;
+        cache.step = step;
+        cache.catalog = catalog;
+        if cache.language.as_deref() != language {
+            cache.language = language.map(str::to_string);
+        }
+    }
     for (label, mut text) in &mut labels {
+        if !changed && !label.is_added() {
+            continue;
+        }
         let want = settings_label_text(label.kind, &settings, languages.as_deref());
         if **text != want {
             **text = want;
         }
     }
     for (bar, mut node) in &mut bars {
+        if !changed && !bar.is_added() {
+            continue;
+        }
         let want = Val::Percent(bar.control.percent(&settings) as f32);
         if node.width != want {
             node.width = want;
         }
     }
+}
+
+#[derive(Default)]
+pub(crate) struct LabelSignal {
+    ready: bool,
+    audio: [u32; 3],
+    text_speed: u32,
+    flags: u8,
+    step: usize,
+    catalog: Option<usize>,
+    language: Option<String>,
 }
 
 /// What the tree's visibility reads once the body is spawned: whether the door

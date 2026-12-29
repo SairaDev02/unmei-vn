@@ -6,29 +6,29 @@
 //! signature. A plugin therefore fails at the check for the same reason the
 //! player would skip the texture at boot, so the check and the boot agree on
 //! every image (rule 25). The image cap is [`super::caps`]'s: it measures the
-//! header of every PNG in the folder, declared or not.
+//! header of every PNG in the folder, declared or not, and the signature this
+//! pass judges is the header the cap already read.
 
 use crate::finding::{rules, Finding, Location};
+use crate::plugin_folder::png;
 
+use super::caps::Headers;
 use super::manifest::Manifest;
-use super::source::{extension, Source};
-
-/// The eight bytes every PNG starts with, and the signature the cap reads.
-pub(super) const PNG_SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a];
-
-/// Whether a manifest path names a PNG.
-pub(super) fn is_png(path: &str) -> bool {
-    extension(path).is_some_and(|extension| extension.eq_ignore_ascii_case("png"))
-}
+use super::source::Source;
 
 /// Rule 39: every image the manifest declares has a `.png` name and PNG bytes.
 /// A declared file the folder does not hold is left to the renderer, which logs
 /// and skips it: the format rule speaks about the name and the bytes an author
 /// shipped, and a missing file has neither.
-pub(super) fn check(source: &dyn Source, manifest: &Manifest, findings: &mut Vec<Finding>) {
+pub(super) fn check(
+    source: &dyn Source,
+    manifest: &Manifest,
+    headers: &Headers,
+    findings: &mut Vec<Finding>,
+) {
     for image in &manifest.images {
         let file = image.file.as_str();
-        if !is_png(file) {
+        if !png::is_png(file) {
             findings.push(finding(
                 source,
                 file,
@@ -38,10 +38,10 @@ pub(super) fn check(source: &dyn Source, manifest: &Manifest, findings: &mut Vec
             ));
             continue;
         }
-        let Ok(bytes) = source.read(file) else {
+        let Some(header) = headers.get(file) else {
             continue;
         };
-        if !bytes.starts_with(&PNG_SIGNATURE) {
+        if !header.signature {
             findings.push(finding(
                 source,
                 file,
@@ -67,10 +67,10 @@ mod tests {
     /// The extension alone decides, in either case, and nothing else is a PNG.
     #[test]
     fn a_png_is_recognised_by_its_extension() {
-        assert!(is_png("ornament/arch.png"));
-        assert!(is_png("a/b/c/arch.PNG"));
-        assert!(!is_png("ornament/arch.jpg"));
-        assert!(!is_png("ornament/arch"));
-        assert!(!is_png("png"));
+        assert!(png::is_png("ornament/arch.png"));
+        assert!(png::is_png("a/b/c/arch.PNG"));
+        assert!(!png::is_png("ornament/arch.jpg"));
+        assert!(!png::is_png("ornament/arch"));
+        assert!(!png::is_png("png"));
     }
 }

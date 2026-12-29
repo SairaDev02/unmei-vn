@@ -62,6 +62,8 @@ pub(crate) struct UiStates {
     lines: [Option<LineHeight>; STATES],
     spacings: [Option<f32>; STATES],
     colors: [Option<Color>; STATES],
+    paint_state: Option<Option<usize>>,
+    text_state: Option<Option<usize>>,
 }
 
 impl UiStates {
@@ -104,6 +106,8 @@ impl UiStates {
             lines: std::array::from_fn(|_| None),
             spacings: std::array::from_fn(|_| None),
             colors: std::array::from_fn(|_| None),
+            paint_state: None,
+            text_state: None,
         };
         let authored = [
             states.focused.as_ref(),
@@ -134,8 +138,10 @@ impl UiStates {
 )]
 pub(crate) fn sync_paint_states(
     menu: Res<MenuState>,
+    look: Option<Res<UiLook>>,
+    mut last_focus: Local<Option<menu::MenuFocus>>,
     mut nodes: Query<(
-        &UiStates,
+        &mut UiStates,
         Option<&Text>,
         &mut Node,
         Option<&mut BackgroundColor>,
@@ -145,11 +151,23 @@ pub(crate) fn sync_paint_states(
         Option<&mut UiTransform>,
     )>,
 ) {
-    for (states, words, mut node, background, gradient, border, shadow, transform) in &mut nodes {
-        if words.is_some() {
+    let focus = menu.focus;
+    let forced = last_focus.replace(focus) != Some(focus)
+        || look.as_ref().is_some_and(|look| look.is_changed());
+    for (mut states, words, mut node, background, gradient, border, shadow, transform) in &mut nodes
+    {
+        let active_state = active(&menu, &states);
+        let cached = states.paint_state == Some(active_state);
+        if !forced && cached {
             continue;
         }
-        let overrides = active(&menu, states).and_then(|index| overrides_at(&states.states, index));
+        if words.is_some() {
+            if !cached {
+                states.paint_state = Some(active_state);
+            }
+            continue;
+        }
+        let overrides = active_state.and_then(|index| overrides_at(&states.states, index));
         let drawn = effective(&states.paint, overrides, states.inherited);
         let (fill_background, fill_gradient) = match &drawn.fill {
             Some(fill) => {
@@ -173,18 +191,25 @@ pub(crate) fn sync_paint_states(
             };
             component.set_if_neq(value);
         }
-        let mut next = node.clone();
-        next.border = match drawn.border {
+        let border_width = match drawn.border {
             Some(value) => UiRect::all(Val::Px(value.width)),
             None => UiRect::ZERO,
         };
-        next.border_radius = drawn.radius.map(paint::radius).unwrap_or_default();
-        node.set_if_neq(next);
+        let radius = drawn.radius.map(paint::radius).unwrap_or_default();
+        if node.border != border_width || node.border_radius != radius {
+            let mut next = node.clone();
+            next.border = border_width;
+            next.border_radius = radius;
+            node.set_if_neq(next);
+        }
         if let Some(mut component) = shadow {
             component.set_if_neq(paint::shadows(&drawn.shadows, drawn.opacity));
         }
         if let Some(mut component) = transform {
             component.set_if_neq(paint::transform(drawn.transform));
+        }
+        if !cached {
+            states.paint_state = Some(active_state);
         }
     }
 }
@@ -198,16 +223,25 @@ pub(crate) fn sync_paint_states(
 )]
 pub(crate) fn sync_text_states(
     menu: Res<MenuState>,
+    look: Option<Res<UiLook>>,
+    mut last_focus: Local<Option<menu::MenuFocus>>,
     mut labels: Query<(
-        &UiStates,
+        &mut UiStates,
         Option<&mut TextFont>,
         Option<&mut LineHeight>,
         Option<&mut LetterSpacing>,
         Option<&mut TextColor>,
     )>,
 ) {
-    for (states, font, line, spacing, color) in &mut labels {
-        let index = active(&menu, states);
+    let focus = menu.focus;
+    let forced = last_focus.replace(focus) != Some(focus)
+        || look.as_ref().is_some_and(|look| look.is_changed());
+    for (mut states, font, line, spacing, color) in &mut labels {
+        let index = active(&menu, &states);
+        let cached = states.text_state == Some(index);
+        if !forced && cached {
+            continue;
+        }
         let wanted_font = index
             .and_then(|index| states.fonts[index].clone())
             .or_else(|| states.base_font.clone());
@@ -232,6 +266,9 @@ pub(crate) fn sync_text_states(
             .or(states.base_color);
         if let (Some(mut component), Some(value)) = (color, wanted_color) {
             component.set_if_neq(TextColor::from(value));
+        }
+        if !cached {
+            states.text_state = Some(index);
         }
     }
 }

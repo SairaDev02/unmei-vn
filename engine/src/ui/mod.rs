@@ -38,7 +38,6 @@ mod surface;
 mod text;
 mod text_names;
 mod tokens;
-mod value;
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -181,7 +180,7 @@ pub fn load_from_with(source: &dyn Source, has_lang: bool) -> PluginOutcome {
     }
 
     let mut findings = Vec::new();
-    caps::check(source, &mut findings);
+    let headers = caps::check(source, &mut findings);
     // The passes after this one open files, and a folder over a cap is exactly
     // what the caps say not to open, so its content shapes no finding.
     if stops(&findings) {
@@ -210,7 +209,7 @@ pub fn load_from_with(source: &dyn Source, has_lang: bool) -> PluginOutcome {
     }
 
     fonts::check(source, &manifest, &tokens, &mut findings);
-    images::check(source, &manifest, &mut findings);
+    images::check(source, &manifest, &headers, &mut findings);
     sounds::check(source, &manifest, &mut findings);
     speakers::check_files(source, &tokens, &mut findings);
     if stops(&findings) {

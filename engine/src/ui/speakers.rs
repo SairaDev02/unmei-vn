@@ -18,8 +18,8 @@ use super::caps::MAX_SPEAKERS;
 use super::source::{check_relative, Source};
 use super::style;
 use super::tokens::{self, Color, Tokens, Typography};
-use super::value::{self, Fields, Report};
 use super::{sounds, UiPlugin, FOLDER};
+use crate::plugin_value::{self as value, Fields, Report};
 
 /// The token file, relative to the plugin folder: `speakers` is a group of it.
 pub(super) const FILE: &str = tokens::FILE;
@@ -254,11 +254,8 @@ pub fn speaker_findings(plugin: &UiPlugin, pack: &Pack) -> Vec<Finding> {
     let file = FOLDER.display(FILE);
     let keys: Vec<&String> = plugin.tokens.speakers.keys().collect();
     let mut findings = Vec::new();
-    for (index, key) in keys.iter().enumerate() {
-        if let Some(earlier) = keys[..index]
-            .iter()
-            .find(|earlier| cast.applies(key, earlier))
-        {
+    for (key, earlier) in keys.iter().zip(crate::content::collisions(&keys, &cast)) {
+        if let Some(earlier) = earlier {
             findings.push(Finding::new(
                 file.clone(),
                 Location::Field(format!("speakers.{key}")),

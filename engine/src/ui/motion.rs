@@ -15,7 +15,7 @@ use super::node::{Node, NodeKind};
 use super::paint;
 use super::surface::ORNAMENT_SLOTS;
 use super::tokens::Tokens;
-use super::value::{self, Fields, Report};
+use crate::plugin_value::{self as value, Fields, Report};
 
 /// The shortest period a loop may have (spec §6). The parser accepts less,
 /// because the floor is a rule about the loop rather than its syntax.
@@ -55,22 +55,18 @@ pub(super) fn parse(
         "easing",
         report,
     )?;
-    let easing = value::variant(
-        easing,
-        &fields.path("easing"),
-        &[
-            ("linear", Easing::Linear),
-            ("ease-in-out", Easing::EaseInOut),
-        ],
-        report,
-    )?;
+    let easing = motion::parse_easing(easing, &fields.path("easing"), report)?;
     let frames = value::require(
         fields.take("keyframes"),
         fields.path("keyframes"),
         "keyframes",
         report,
     )?;
-    let keyframes = keyframes(frames, &fields.path("keyframes"), tokens, report)?;
+    let mut length = |value: ron::Value, path: &str, report: &mut Report| {
+        paint::length(value, path, tokens, report)
+    };
+    let keyframes =
+        motion::parse_keyframes(frames, &fields.path("keyframes"), &mut length, report)?;
     if !fields.finish(report, " in a loop") {
         return None;
     }
@@ -78,64 +74,6 @@ pub(super) fn parse(
         period_ms: period,
         easing,
         keyframes,
-    })
-}
-
-fn keyframes(
-    value: ron::Value,
-    path: &str,
-    tokens: &Tokens,
-    report: &mut Report,
-) -> Option<Vec<Keyframe>> {
-    let items = value::seq(value, path, report)?;
-    let mut keyframes = Vec::with_capacity(items.len());
-    let mut ok = true;
-    for (index, item) in items.into_iter().enumerate() {
-        let frame_path = format!("{path}[{index}]");
-        match keyframe(item, &frame_path, tokens, report) {
-            Some(keyframe) => keyframes.push(keyframe),
-            None => ok = false,
-        }
-    }
-    ok.then_some(keyframes)
-}
-
-fn keyframe(
-    value: ron::Value,
-    path: &str,
-    tokens: &Tokens,
-    report: &mut Report,
-) -> Option<Keyframe> {
-    let mut fields = Fields::new(value, path, report)?;
-    let opacity = match fields.take("opacity") {
-        Some(value) => paint::opacity(value, &fields.path("opacity"), report)?,
-        None => 1.0,
-    };
-    let x = match fields.take("x") {
-        Some(value) => paint::length(value, &fields.path("x"), tokens, report)?,
-        None => 0.0,
-    };
-    let y = match fields.take("y") {
-        Some(value) => paint::length(value, &fields.path("y"), tokens, report)?,
-        None => 0.0,
-    };
-    let scale = match fields.take("scale") {
-        Some(value) => value::number(value, &fields.path("scale"), report)? as f32,
-        None => 1.0,
-    };
-    let rotation_deg = match fields.take("rotation_deg") {
-        Some(value) => value::number(value, &fields.path("rotation_deg"), report)? as f32,
-        None => 0.0,
-    };
-    if !fields.finish(report, " in a keyframe") {
-        return None;
-    }
-    Some(Keyframe {
-        opacity,
-        x,
-        y,
-        scale,
-        rotation_deg,
     })
 }
 

@@ -8,7 +8,9 @@ use unmei_engine::Pack;
 use super::{RunnerError, RunnerOutcome, Terminal};
 use crate::gen::{self, TranslateInput, TranslateSession};
 use crate::provider::AuthorChat;
-use crate::terminal::{discarded, eof_discard, print_exhausted, printable, read_line};
+use crate::terminal::{
+    ask_feedback, discarded, eof_discard, print_exhausted, printable, read_line, Answer,
+};
 use crate::translate::plan::{merge_meta, merge_scene};
 use crate::translate::{self, DraftEntry, TranslatePlan};
 
@@ -24,6 +26,9 @@ pub struct TranslateCommand<'a, C: AuthorChat> {
     pub dry_run: bool,
     pub client: &'a C,
     pub model: &'a str,
+    /// The copy table the pack load's `ui/` plugin already holds, so a metadata
+    /// plan enumerates its copy entries without loading the plugin again.
+    pub copies: &'a BTreeMap<String, String>,
 }
 
 pub async fn run_translate<C: AuthorChat>(
@@ -42,8 +47,14 @@ pub async fn run_translate<C: AuthorChat>(
             .map_err(RunnerError::Message)?,
         ),
         None => TranslatePlan::Meta(
-            translate::plan_meta(command.pack, command.tag, command.pack_root, command.all)
-                .map_err(RunnerError::Message)?,
+            translate::plan_meta(
+                command.pack,
+                command.tag,
+                command.pack_root,
+                command.all,
+                command.copies,
+            )
+            .map_err(RunnerError::Message)?,
         ),
     };
     if plan.targets().is_empty() {
@@ -71,24 +82,33 @@ fn target_label(plan: &TranslatePlan) -> String {
     }
 }
 
-async fn one_shot<C: AuthorChat>(
-    command: &TranslateCommand<'_, C>,
-    plan: &TranslatePlan,
-    terminal: &mut Terminal<'_>,
-) -> Result<RunnerOutcome, RunnerError> {
-    let input = TranslateInput {
+/// One round's drafting input over the command's resolved fields.
+fn translate_input<'a, C: AuthorChat>(
+    command: &'a TranslateCommand<'a, C>,
+    entries: &'a [DraftEntry],
+    previous: Option<&'a str>,
+) -> TranslateInput<'a, C> {
+    TranslateInput {
         pack: command.pack,
         pack_root: command.pack_root,
         profile: command.profile,
         tag: command.tag,
         scene_id: command.scene_id,
-        entries: plan.targets(),
-        previous: None,
+        entries,
+        previous,
         brief: command.brief,
         client: command.client,
         model: command.model,
-    };
-    let mut session = TranslateSession::new();
+    }
+}
+
+async fn one_shot<C: AuthorChat>(
+    command: &TranslateCommand<'_, C>,
+    plan: &TranslatePlan,
+    terminal: &mut Terminal<'_>,
+) -> Result<RunnerOutcome, RunnerError> {
+    let input = translate_input(command, plan.targets(), None);
+    let mut session = TranslateSession::for_input(&input);
     let outcome = match gen::translate_with_session(&input, &mut session).await {
         Ok(outcome) => outcome,
         Err(gen::TranslateError::AttemptsExhausted {
@@ -213,19 +233,8 @@ async fn interactive<C: AuthorChat>(
     plan: &TranslatePlan,
     terminal: &mut Terminal<'_>,
 ) -> Result<RunnerOutcome, RunnerError> {
-    let batch_input = TranslateInput {
-        pack: command.pack,
-        pack_root: command.pack_root,
-        profile: command.profile,
-        tag: command.tag,
-        scene_id: command.scene_id,
-        entries: plan.targets(),
-        previous: None,
-        brief: command.brief,
-        client: command.client,
-        model: command.model,
-    };
-    let mut session = TranslateSession::new();
+    let batch_input = translate_input(command, plan.targets(), None);
+    let mut session = TranslateSession::for_input(&batch_input);
     let outcome = loop {
         match gen::translate_with_session(&batch_input, &mut session).await {
             Ok(outcome) => break outcome,
@@ -234,31 +243,9 @@ async fn interactive<C: AuthorChat>(
                 errors,
             }) => {
                 print_exhausted(&raw_outputs, &errors, terminal)?;
-                loop {
-                    writeln!(
-                        terminal.err,
-                        "Give free-text feedback to regenerate, or 'discard' to write nothing:"
-                    )?;
-                    terminal.err.flush()?;
-                    let Some(line) = read_line(terminal)? else {
-                        return eof_discard(terminal);
-                    };
-                    let trimmed = line.trim();
-                    if trimmed.eq_ignore_ascii_case("discard") {
-                        return discarded(terminal);
-                    }
-                    if trimmed.eq_ignore_ascii_case("accept") {
-                        writeln!(
-                            terminal.err,
-                            "nothing has passed validation to accept — give feedback to regenerate, or 'discard'"
-                        )?;
-                        continue;
-                    }
-                    if trimmed.is_empty() {
-                        continue;
-                    }
-                    session.set_feedback(Some(trimmed.to_string()));
-                    break;
+                match ask_feedback(terminal, true)? {
+                    Answer::Feedback(line) => session.set_feedback(Some(line)),
+                    Answer::Finished(outcome) => return Ok(outcome),
                 }
             }
             Err(gen::TranslateError::Provider(error)) => {
@@ -272,7 +259,7 @@ async fn interactive<C: AuthorChat>(
     let mut accept_rest = false;
     'walk: for (index, entry) in plan.targets().iter().enumerate() {
         let mut valid = accepted.contains_key(entry);
-        let mut entry_session = TranslateSession::new();
+        let mut entry_session = session.for_regeneration();
         loop {
             if valid {
                 let candidate = accepted.get(entry).cloned().unwrap_or_default();
@@ -326,18 +313,7 @@ async fn interactive<C: AuthorChat>(
             }
             let previous = accepted.get(entry).cloned();
             let single = [entry.clone()];
-            let single_input = TranslateInput {
-                pack: command.pack,
-                pack_root: command.pack_root,
-                profile: command.profile,
-                tag: command.tag,
-                scene_id: command.scene_id,
-                entries: &single,
-                previous: previous.as_deref(),
-                brief: command.brief,
-                client: command.client,
-                model: command.model,
-            };
+            let single_input = translate_input(command, &single, previous.as_deref());
             entry_session.set_feedback(Some(trimmed.to_string()));
             match gen::translate_with_session(&single_input, &mut entry_session).await {
                 Ok(fresh) => {
@@ -367,25 +343,12 @@ async fn interactive<C: AuthorChat>(
     if accepted.is_empty() {
         return discarded(terminal);
     }
-    if command.dry_run {
-        writeln!(terminal.out, "--dry-run: nothing written")?;
-        return Ok(RunnerOutcome::Completed);
-    }
-    let path = write_plan(command, plan, &accepted, outcome.name.as_deref())?;
-    writeln!(
-        terminal.out,
-        "✔ Generated and validated: {} (attempt {})",
-        target_label(plan),
-        outcome.attempt
-    )?;
-    writeln!(
-        terminal.out,
-        "  {} translation(s)",
-        accepted
-            .iter()
-            .filter(|(entry, _)| plan.targets().contains(entry))
-            .count()
-    )?;
-    writeln!(terminal.out, "Wrote {path}")?;
-    Ok(RunnerOutcome::Completed)
+    finish(
+        command,
+        plan,
+        &accepted,
+        outcome.name.as_deref(),
+        outcome.attempt,
+        terminal,
+    )
 }

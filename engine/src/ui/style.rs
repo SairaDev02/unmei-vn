@@ -11,7 +11,7 @@
 use super::motion::{self, Motion};
 use super::paint::{self, Border, Fill, Paint, Radius, Shadow, Transform};
 use super::tokens::{self, Color, Tokens, Typography};
-use super::value::{self, Fields, Report};
+use crate::plugin_value::{self as value, Fields, Report};
 
 /// The properties a component sets and a node may override. Nothing here is
 /// structural: `kind`, `children`, `item`, the content fields and a control's

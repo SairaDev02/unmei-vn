@@ -257,7 +257,12 @@ impl ScriptRunner {
         let mut landings: HashMap<(String, usize), Vec<HashMap<String, StateValue>>> =
             HashMap::new();
         loop {
-            let Some(line) = self.current_line() else {
+            let Some(line) = self
+                .pack
+                .scenes
+                .get(&self.scene_id)
+                .and_then(|scene| scene.lines.get(self.pc))
+            else {
                 return Ok(RunOutcome {
                     staged,
                     wait: None,
@@ -270,8 +275,8 @@ impl ScriptRunner {
                     self.decision_landings.clear();
                     self.chained_decisions = 0;
                     let wait = Wait::Say {
-                        speaker,
-                        text: interpolate(&text, &self.state),
+                        speaker: speaker.clone(),
+                        text: interpolate(text, &self.state),
                     };
                     self.wait = Some(wait.clone());
                     return Ok(RunOutcome {
@@ -283,7 +288,9 @@ impl ScriptRunner {
                 Line::Choice(options) => {
                     self.decision_landings.clear();
                     self.chained_decisions = 0;
-                    let wait = Wait::Choice { options };
+                    let wait = Wait::Choice {
+                        options: options.clone(),
+                    };
                     self.wait = Some(wait.clone());
                     return Ok(RunOutcome {
                         staged,
@@ -305,9 +312,9 @@ impl ScriptRunner {
                     }
                     self.chained_decisions += 1;
                     let wait = Wait::Decision {
-                        npc_id,
-                        question,
-                        prefix,
+                        npc_id: npc_id.clone(),
+                        question: question.clone(),
+                        prefix: prefix.clone(),
                     };
                     self.wait = Some(wait.clone());
                     return Ok(RunOutcome {
@@ -317,14 +324,14 @@ impl ScriptRunner {
                     });
                 }
                 Line::Set { name, value } => {
-                    self.state.insert(name, value.into());
+                    self.state.insert(name.clone(), value.clone().into());
                 }
                 Line::If {
                     condition,
                     else_index,
                     end_index,
                 } => {
-                    if !condition_holds(&condition, &self.state) {
+                    if !condition_holds(condition, &self.state) {
                         // Skip the then arm (and the else marker); resume after
                         // the block, or at the else arm's first line.
                         self.pc = match else_index {
@@ -340,6 +347,7 @@ impl ScriptRunner {
                 Line::Label(_) => {}
                 Line::Jump(target) => {
                     let from = self.scene_id.clone();
+                    let target = target.clone();
                     if let Some(scene) = self.jump_to(&target) {
                         entered_scene = Some(scene);
                     }
@@ -354,21 +362,27 @@ impl ScriptRunner {
                     }
                     seen.push(self.state.clone());
                 }
-                Line::Bg { id, transition } => staged.push(StageCommand::Bg { id, transition }),
+                Line::Bg { id, transition } => staged.push(StageCommand::Bg {
+                    id: id.clone(),
+                    transition: transition.clone(),
+                }),
                 Line::Sprite {
                     npc_id,
                     pose,
                     position,
                 } => staged.push(StageCommand::Sprite {
-                    npc_id,
-                    pose,
-                    position,
+                    npc_id: npc_id.clone(),
+                    pose: pose.clone(),
+                    position: *position,
                 }),
-                Line::Hide(id) => staged.push(StageCommand::Hide(id)),
+                Line::Hide(id) => staged.push(StageCommand::Hide(id.clone())),
                 Line::HideAll => staged.push(StageCommand::HideAll),
-                Line::Fx { name, args } => staged.push(StageCommand::Fx { name, args }),
-                Line::Play(id) => staged.push(StageCommand::Play(id)),
-                Line::Stop(id) => staged.push(StageCommand::Stop(id)),
+                Line::Fx { name, args } => staged.push(StageCommand::Fx {
+                    name: name.clone(),
+                    args: args.clone(),
+                }),
+                Line::Play(id) => staged.push(StageCommand::Play(id.clone())),
+                Line::Stop(id) => staged.push(StageCommand::Stop(id.clone())),
             }
         }
     }
@@ -386,16 +400,18 @@ impl ScriptRunner {
     /// Pick a `choice` option; its target resolves exactly like `jump` (local
     /// label first, then a scene file).
     pub fn choose(&mut self, index: usize) -> Result<(), RunnerError> {
-        let Some(Wait::Choice { options }) = self.wait.clone() else {
-            return Err(RunnerError::NotWaiting);
+        let target = match &self.wait {
+            Some(Wait::Choice { options }) => {
+                let Some((_, target)) = options.get(index) else {
+                    return Err(RunnerError::BadChoice {
+                        index,
+                        len: options.len(),
+                    });
+                };
+                target.clone()
+            }
+            _ => return Err(RunnerError::NotWaiting),
         };
-        let Some((_, target)) = options.get(index) else {
-            return Err(RunnerError::BadChoice {
-                index,
-                len: options.len(),
-            });
-        };
-        let target = target.clone();
         self.wait = None;
         self.chosen_scene = self.jump_to(&target);
         Ok(())
@@ -408,10 +424,10 @@ impl ScriptRunner {
     /// programming error, not a player-facing surprise: pack load already
     /// enforces label closure for every criterion and the fallback.
     pub fn resolve_decision(&mut self, action: &str) -> Result<(), RunnerError> {
-        let Some(Wait::Decision { prefix, .. }) = self.wait.clone() else {
-            return Err(RunnerError::NotWaiting);
+        let label = match &self.wait {
+            Some(Wait::Decision { prefix, .. }) => format!("{prefix}.{action}"),
+            _ => return Err(RunnerError::NotWaiting),
         };
-        let label = format!("{prefix}.{action}");
         let idx = self
             .pack
             .scenes
@@ -441,15 +457,6 @@ impl ScriptRunner {
                 scene: self.scene_id.clone(),
             }),
         }
-    }
-
-    fn current_line(&self) -> Option<Line> {
-        self.pack
-            .scenes
-            .get(&self.scene_id)?
-            .lines
-            .get(self.pc)
-            .cloned()
     }
 
     /// The single transition rule (`docs/content-format.md` §5): local label

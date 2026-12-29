@@ -23,12 +23,11 @@ struct Selection {
 }
 
 impl Selection {
-    /// The upstream plugin group without Bevy's own audio plugin: player audio
-    /// is Kira's, so no composition needs Bevy's audio device (which also
-    /// prints ALSA errors to stderr on headless machines).
+    /// The upstream plugin group: Bevy's 3D and audio plugins are not compiled
+    /// in, so player audio is Kira's alone.
     fn upstream() -> Self {
         Self {
-            group: DefaultPlugins.build().disable::<bevy::audio::AudioPlugin>(),
+            group: DefaultPlugins.build(),
         }
     }
 
@@ -55,10 +54,8 @@ impl Selection {
     // Supported Windows/Linux features guarantee these slots in the locked
     // upstream group. `disable` preserves their ordering positions.
     //
-    // Exclude extras the curated gate never installed: in particular Light
-    // registers gizmo systems even without GizmoPlugin's required assets.
-    // Sprite/Animation must stay excluded to keep the private upstream
-    // IgnoreAmbiguitiesPlugin's acceptance branches inactive. Audit its source
+    // Sprite must stay excluded to keep the private upstream
+    // IgnoreAmbiguitiesPlugin's acceptance branch inactive. Audit its source
     // and the slot/feature census on dependency upgrades.
     fn headless_subtraction(self) -> Self {
         Self {
@@ -74,26 +71,14 @@ impl Selection {
                 .disable::<bevy::render::RenderPlugin>()
                 .disable::<bevy::render::pipelined_rendering::PipelinedRenderingPlugin>()
                 .disable::<bevy::core_pipeline::CorePipelinePlugin>()
-                .disable::<bevy::post_process::PostProcessPlugin>()
-                .disable::<bevy::anti_alias::AntiAliasPlugin>()
                 .disable::<bevy::sprite::SpritePlugin>()
                 .disable::<bevy::sprite_render::SpriteRenderPlugin>()
                 .disable::<bevy::ui_render::UiRenderPlugin>()
-                .disable::<bevy::gltf::GltfPlugin>()
-                .disable::<bevy::pbr::PbrPlugin>()
-                .disable::<bevy::gilrs::GilrsPlugin>()
-                .disable::<bevy::animation::AnimationPlugin>()
-                .disable::<bevy::gizmos::GizmoPlugin>()
-                .disable::<bevy::gizmos_render::GizmoRenderPlugin>()
                 // Text re-adds ClipboardPlugin when absent, retaining the
                 // curated gate's relative order and upstream prerequisites.
                 .disable::<bevy::clipboard::ClipboardPlugin>()
                 .disable::<bevy::mesh::MeshPlugin>()
-                .disable::<bevy::camera::CameraPlugin>()
-                .disable::<bevy::light::LightPlugin>()
-                .disable::<bevy::world_serialization::WorldSerializationPlugin>()
-                .disable::<bevy::scene::ScenePlugin>()
-                .disable::<bevy::state::app::StatesPlugin>(),
+                .disable::<bevy::camera::CameraPlugin>(),
         }
     }
 
@@ -107,7 +92,6 @@ impl Selection {
                 .group
                 .disable::<bevy::winit::WinitPlugin>()
                 .disable::<bevy::render::pipelined_rendering::PipelinedRenderingPlugin>()
-                .disable::<bevy::gilrs::GilrsPlugin>()
                 // As in the windowless take, the global logger stays out, so
                 // the renderer's console lines never reach stderr. A take's
                 // `<pack>.log` holds its version header only; its log

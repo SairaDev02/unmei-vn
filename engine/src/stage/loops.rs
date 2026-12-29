@@ -6,11 +6,12 @@
 //! judged here, so the floor, the cap and the flash rule cannot drift between
 //! the two places a stage file authors a loop.
 
-use crate::finding::{rules, Finding};
+use crate::finding::rules;
 use crate::motion::{Easing, Keyframe};
+use crate::plugin_value::Report;
 
 use super::caps;
-use super::motion::{self, entries, push};
+use super::motion::{self, entries};
 
 /// The shortest period a stage loop may have (spec §9).
 pub const MIN_PERIOD_MS: u32 = 400;
@@ -28,36 +29,25 @@ pub struct Loop {
 /// field. The floor, the keyframe cap and the flash cap are judged by
 /// [`check`], so a shape error and a loop rule are never reported for one
 /// field.
-pub(super) fn parse(
-    value: ron::Value,
-    path: &str,
-    file: &str,
-    findings: &mut Vec<Finding>,
-) -> Option<Loop> {
-    let mut fields = entries(value, path, file, findings, "a loop")?;
-    let period_ms = period(&mut fields, path, file, findings)?;
-    let easing = motion::easing(&mut fields, path, file, findings)?;
+pub(super) fn parse(value: ron::Value, path: &str, report: &mut Report) -> Option<Loop> {
+    let mut fields = entries(value, path, report, "a loop")?;
+    let period_ms = period(&mut fields, path, report)?;
+    let easing = motion::easing(&mut fields, path, report)?;
     let frames = match fields.remove("keyframes") {
         Some(value) => value,
         None => {
-            push(
-                findings,
-                file,
+            report.claim(
                 &format!("{path}.keyframes"),
-                rules::STAGE_PARSE,
                 "missing `keyframes`".to_string(),
             );
             return None;
         }
     };
-    let keyframes = motion::keyframes(frames, &format!("{path}.keyframes"), file, findings)?;
+    let keyframes = motion::keyframes(frames, &format!("{path}.keyframes"), report)?;
     let mut ok = true;
     for name in fields.keys() {
-        push(
-            findings,
-            file,
+        report.claim(
             &format!("{path}.{name}"),
-            rules::STAGE_PARSE,
             format!("unknown property `{name}` in a loop"),
         );
         ok = false;
@@ -73,17 +63,9 @@ pub(super) fn parse(
 /// `stage.cap`, a period under the 400 ms floor is `stage.parse`, and a flash
 /// rate over §10's cap is `stage.motion.flash`. A loop under the floor is not
 /// also judged for flashes, as the UI plugin's period rule leaves it.
-pub(super) fn check(
-    subject: &str,
-    motion: &Loop,
-    path: &str,
-    file: &str,
-    findings: &mut Vec<Finding>,
-) {
+pub(super) fn check(subject: &str, motion: &Loop, path: &str, report: &mut Report) {
     if motion.keyframes.len() > caps::MAX_KEYFRAMES {
-        push(
-            findings,
-            file,
+        report.rule(
             path,
             rules::STAGE_CAP,
             format!(
@@ -94,11 +76,8 @@ pub(super) fn check(
         );
     }
     if motion.period_ms < MIN_PERIOD_MS {
-        push(
-            findings,
-            file,
+        report.claim(
             &format!("{path}.period_ms"),
-            rules::STAGE_PARSE,
             format!(
                 "loop `{subject}` has a period of {} ms; the floor is {MIN_PERIOD_MS} ms",
                 motion.period_ms
@@ -109,47 +88,31 @@ pub(super) fn check(
     let flashes = crate::motion::flashes_in_one_period(&motion.keyframes);
     if crate::motion::exceeds_loop_flash_cap(flashes, motion.period_ms) {
         let rate = crate::motion::flash_rate(flashes, motion.period_ms);
-        push(
-            findings,
-            file,
-            path,
-            rules::STAGE_MOTION_FLASH,
-            format!(
+        report.rule(path, rules::STAGE_MOTION_FLASH, format!(
                 "loop `{subject}` flashes {flashes} times in its {} ms period, {rate:.1} a second; the cap is {}",
                 motion.period_ms,
                 crate::motion::MAX_FLASHES_PER_SECOND
-            ),
-        );
+            ));
     }
 }
 
 fn period(
     fields: &mut std::collections::BTreeMap<String, ron::Value>,
     path: &str,
-    file: &str,
-    findings: &mut Vec<Finding>,
+    report: &mut Report,
 ) -> Option<u32> {
     let field = format!("{path}.period_ms");
     let value = match fields.remove("period_ms") {
         Some(value) => value,
         None => {
-            push(
-                findings,
-                file,
-                &field,
-                rules::STAGE_PARSE,
-                "missing `period_ms`".to_string(),
-            );
+            report.claim(&field, "missing `period_ms`".to_string());
             return None;
         }
     };
-    let number = motion::number(value, &field, file, findings)?;
+    let number = motion::number(value, &field, report)?;
     if number < 0.0 || number.fract() != 0.0 || number > f64::from(u32::MAX) {
-        push(
-            findings,
-            file,
+        report.claim(
             &field,
-            rules::STAGE_PARSE,
             format!("period_ms must be a whole number of milliseconds from 0, found {number}"),
         );
         return None;
@@ -182,8 +145,12 @@ mod tests {
             "(period_ms: 1200, easing: \"ease-in-out\", keyframes: [(opacity: 0.5), ()])",
         )
         .unwrap();
-        let motion = parse(value, "ambients.rain", "stage/stage.ron", &mut findings)
-            .expect("the loop parses");
+        let motion = parse(
+            value,
+            "ambients.rain",
+            &mut crate::stage::test_report(&mut findings),
+        )
+        .expect("the loop parses");
         assert!(findings.is_empty(), "{findings:?}");
         assert_eq!(motion.period_ms, 1200);
         assert_eq!(motion.easing, Easing::EaseInOut);
@@ -201,8 +168,7 @@ mod tests {
             "rain",
             &fast,
             "ambients.rain",
-            "stage/stage.ron",
-            &mut findings,
+            &mut crate::stage::test_report(&mut findings),
         );
         assert_eq!(findings.len(), 1, "{findings:?}");
         assert_eq!(findings[0].rule, rules::STAGE_MOTION_FLASH);
@@ -217,8 +183,7 @@ mod tests {
             "rain",
             &slow,
             "ambients.rain",
-            "stage/stage.ron",
-            &mut slow_findings,
+            &mut crate::stage::test_report(&mut slow_findings),
         );
         assert!(slow_findings.is_empty(), "{slow_findings:?}");
     }
@@ -231,8 +196,7 @@ mod tests {
             "idle",
             &short,
             "npcs.ace.idle",
-            "stage/stage.ron",
-            &mut findings,
+            &mut crate::stage::test_report(&mut findings),
         );
         assert_eq!(findings.len(), 1, "{findings:?}");
         assert_eq!(findings[0].rule, rules::STAGE_PARSE);
@@ -243,7 +207,12 @@ mod tests {
 
         let mut many = Vec::new();
         let over = loop_of(1000, &vec![1.0; caps::MAX_KEYFRAMES + 1]);
-        check("idle", &over, "npcs.ace.idle", "stage/stage.ron", &mut many);
+        check(
+            "idle",
+            &over,
+            "npcs.ace.idle",
+            &mut crate::stage::test_report(&mut many),
+        );
         assert_eq!(many.len(), 1, "{many:?}");
         assert_eq!(many[0].rule, rules::STAGE_CAP);
     }

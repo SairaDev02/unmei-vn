@@ -18,14 +18,15 @@
 
 use std::collections::BTreeMap;
 
-use crate::finding::{rules, Finding};
+use crate::finding::rules;
 use crate::motion::Keyframe;
+use crate::plugin_value::Report;
 
 use super::ambients::Ambients;
 use super::backgrounds::Color;
 use super::caps::MAX_EFFECT_ENTRIES;
 use super::looks::Looks;
-use super::motion::{self, entries, keyframed, kind, push};
+use super::motion::{self, entries, keyframed, kind};
 use super::tracks::Track;
 
 /// What a `fx` entry does (stage plugin spec §8).
@@ -120,17 +121,14 @@ impl Default for Effects {
 
 pub(super) fn parse(
     value: ron::Value,
-    file: &str,
     ambients: &Ambients,
     looks: &Looks,
-    findings: &mut Vec<Finding>,
+    report: &mut Report,
 ) -> Option<Effects> {
-    let before = findings.len();
-    let raw = entries(value, "effects", file, findings, "an effects map")?;
+    let before = report.len();
+    let raw = entries(value, "effects", report, "an effects map")?;
     if raw.len() > MAX_EFFECT_ENTRIES {
-        push(
-            findings,
-            file,
+        report.rule(
             "effects",
             rules::STAGE_CAP,
             format!(
@@ -147,54 +145,39 @@ pub(super) fn parse(
             value,
             &format!("effects.{id}"),
             id.as_str(),
-            file,
             ambients,
             looks,
-            findings,
+            report,
         ) {
             Some(effect) => effects.insert(id, effect),
             None => ok = false,
         }
     }
-    (ok && findings.len() == before).then_some(effects)
+    (ok && report.len() == before).then_some(effects)
 }
 
-#[allow(
-    clippy::too_many_arguments,
-    reason = "one effect names its path, subject and file beside the stage's ambient and look tables its toggle kinds are judged against"
-)]
 fn effect(
     value: ron::Value,
     path: &str,
     id: &str,
-    file: &str,
     ambients: &Ambients,
     looks: &Looks,
-    findings: &mut Vec<Finding>,
+    report: &mut Report,
 ) -> Option<Effect> {
-    let mut fields = entries(value, path, file, findings, "an effect")?;
+    let mut fields = entries(value, path, report, "an effect")?;
     let kind_field = format!("{path}.kind");
     let kind_value = match fields.remove("kind") {
         Some(value) => value,
         None => {
-            push(
-                findings,
-                file,
-                &kind_field,
-                rules::STAGE_PARSE,
-                "missing `kind`".to_string(),
-            );
+            report.claim(&kind_field, "missing `kind`".to_string());
             return None;
         }
     };
     let kind_name = match kind_value {
         ron::Value::String(name) => name,
         other => {
-            push(
-                findings,
-                file,
+            report.claim(
                 &kind_field,
-                rules::STAGE_PARSE,
                 format!("expected a kind name, found {}", kind(&other)),
             );
             return None;
@@ -202,11 +185,8 @@ fn effect(
     };
     let color_field = format!("{path}.color");
     if kind_name != "stage" && fields.remove("color").is_some() {
-        push(
-            findings,
-            file,
+        report.claim(
             &color_field,
-            rules::STAGE_PARSE,
             "`color` applies to a `stage` effect only".to_string(),
         );
         return None;
@@ -216,36 +196,22 @@ fn effect(
         "ambient_on" | "ambient_off" | "look_on" | "look_off"
     );
     if toggle {
-        return toggle_effect(
-            kind_name.as_str(),
-            fields,
-            path,
-            file,
-            ambients,
-            looks,
-            findings,
-        );
+        return toggle_effect(kind_name.as_str(), fields, path, ambients, looks, report);
     }
     let kind = match kind_name.as_str() {
         "stage" => EffectKind::Stage,
         "sprite" => EffectKind::Sprite,
         other => {
-            push(
-                findings,
-                file,
-                &kind_field,
-                rules::STAGE_PARSE,
-                format!(
+            report.claim(&kind_field, format!(
                     "`{other}` is not an effect kind; the kinds are `stage`, `sprite`, `ambient_on`, `ambient_off`, `look_on` and `look_off`"
-                ),
-            );
+                ));
             return None;
         }
     };
     let mut ok = true;
     let color = match fields.remove("color") {
         None => None,
-        Some(value) => match color(value, &color_field, file, findings) {
+        Some(value) => match color(value, &color_field, report) {
             Some(parsed) => Some(parsed),
             None => {
                 ok = false;
@@ -257,9 +223,9 @@ fn effect(
     for (name, value) in fields {
         map.insert(ron::Value::String(name), value);
     }
-    let track = keyframed(ron::Value::Map(map), path, file, findings)?;
-    motion::check_track_limits(id, &track, path, file, findings);
-    motion::check_ends_at_rest(id, &track, path, file, findings);
+    let track = keyframed(ron::Value::Map(map), path, report)?;
+    motion::check_track_limits(id, &track, path, report);
+    motion::check_ends_at_rest(id, &track, path, report);
     ok.then_some(Effect {
         kind,
         track: Some(track),
@@ -274,10 +240,9 @@ fn toggle_effect(
     kind_name: &str,
     fields: BTreeMap<String, ron::Value>,
     path: &str,
-    file: &str,
     ambients: &Ambients,
     looks: &Looks,
-    findings: &mut Vec<Finding>,
+    report: &mut Report,
 ) -> Option<Effect> {
     let target_field = match kind_name {
         "ambient_on" | "ambient_off" => Some(("ambient", "ambient loop")),
@@ -291,21 +256,15 @@ fn toggle_effect(
             let target = match fields.remove(field) {
                 Some(ron::Value::String(name)) => name,
                 Some(other) => {
-                    push(
-                        findings,
-                        file,
+                    report.claim(
                         &field_path,
-                        rules::STAGE_PARSE,
                         format!("expected a {subject} name, found {}", kind(&other)),
                     );
                     return None;
                 }
                 None => {
-                    push(
-                        findings,
-                        file,
+                    report.claim(
                         &field_path,
-                        rules::STAGE_PARSE,
                         format!("missing `{field}` in a `{kind_name}` effect"),
                     );
                     return None;
@@ -316,11 +275,8 @@ fn toggle_effect(
                 _ => looks.get(&target).is_some(),
             };
             if !known {
-                push(
-                    findings,
-                    file,
+                report.claim(
                     &field_path,
-                    rules::STAGE_PARSE,
                     format!("`{target}` names no {subject} of the stage"),
                 );
                 return None;
@@ -335,11 +291,8 @@ fn toggle_effect(
     };
     let mut ok = true;
     for name in fields.keys() {
-        push(
-            findings,
-            file,
+        report.claim(
             &format!("{path}.{name}"),
-            rules::STAGE_PARSE,
             format!("`{name}` does not belong to a `{kind_name}` effect"),
         );
         ok = false;
@@ -351,8 +304,8 @@ fn toggle_effect(
     })
 }
 
-fn color(value: ron::Value, path: &str, file: &str, findings: &mut Vec<Finding>) -> Option<Color> {
-    let mut fields = entries(value, path, file, findings, "a colour")?;
+fn color(value: ron::Value, path: &str, report: &mut Report) -> Option<Color> {
+    let mut fields = entries(value, path, report, "a colour")?;
     let mut ok = true;
     let mut color = Color::default();
     for (channel, slot) in [
@@ -363,26 +316,17 @@ fn color(value: ron::Value, path: &str, file: &str, findings: &mut Vec<Finding>)
     ] {
         let field = format!("{path}.{channel}");
         let value = match fields.remove(channel) {
-            Some(value) => number(value, &field, file, findings),
+            Some(value) => motion::number(value, &field, report),
             None => {
-                push(
-                    findings,
-                    file,
-                    &field,
-                    rules::STAGE_PARSE,
-                    format!("missing `{channel}` in a colour"),
-                );
+                report.claim(&field, format!("missing `{channel}` in a colour"));
                 None
             }
         };
         match value {
             Some(value) if (0.0..=1.0).contains(&value) => *slot = value as f32,
             Some(value) => {
-                push(
-                    findings,
-                    file,
+                report.claim(
                     &field,
-                    rules::STAGE_PARSE,
                     format!("a colour channel runs from 0 to 1, found {value}"),
                 );
                 ok = false;
@@ -391,46 +335,13 @@ fn color(value: ron::Value, path: &str, file: &str, findings: &mut Vec<Finding>)
         }
     }
     for name in fields.keys() {
-        push(
-            findings,
-            file,
+        report.claim(
             &format!("{path}.{name}"),
-            rules::STAGE_PARSE,
             format!("unknown property `{name}` in a colour"),
         );
         ok = false;
     }
     ok.then_some(color)
-}
-
-fn number(value: ron::Value, path: &str, file: &str, findings: &mut Vec<Finding>) -> Option<f64> {
-    match value {
-        ron::Value::Number(number) => {
-            let number = number.into_f64();
-            if number.is_finite() {
-                Some(number)
-            } else {
-                push(
-                    findings,
-                    file,
-                    path,
-                    rules::STAGE_PARSE,
-                    format!("expected a finite number, found {number}"),
-                );
-                None
-            }
-        }
-        other => {
-            push(
-                findings,
-                file,
-                path,
-                rules::STAGE_PARSE,
-                format!("expected a number, found {}", kind(&other)),
-            );
-            None
-        }
-    }
 }
 
 /// A flash keyframe's opacity is the inverse of the colour layer's alpha, so a

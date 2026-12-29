@@ -1,31 +1,11 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use serde::Serializer;
 use serde::{Deserialize, Serialize};
 use unmei_engine::lang::FORMAT_VERSION;
 use unmei_engine::read_pack_text;
 
 use crate::splice::{write_atomic, write_atomic_keeping_bom};
-
-fn some<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
-where
-    D: serde::Deserializer<'de>,
-    T: serde::Deserialize<'de>,
-{
-    T::deserialize(deserializer).map(Some)
-}
-
-fn option_plain<S, T>(value: &Option<T>, serializer: S) -> Result<S::Ok, S::Error>
-where
-    S: Serializer,
-    T: Serialize,
-{
-    match value {
-        Some(inner) => inner.serialize(serializer),
-        None => serializer.serialize_none(),
-    }
-}
 
 #[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -43,15 +23,15 @@ pub struct MetaFile {
     pub name: String,
     #[serde(
         default,
-        deserialize_with = "some",
-        serialize_with = "option_plain",
+        deserialize_with = "unmei_engine::pack_ron::some",
+        serialize_with = "unmei_engine::pack_ron::content_optional_string::serialize",
         skip_serializing_if = "Option::is_none"
     )]
     pub pack_name: Option<String>,
     #[serde(
         default,
-        deserialize_with = "some",
-        serialize_with = "option_plain",
+        deserialize_with = "unmei_engine::pack_ron::some",
+        serialize_with = "unmei_engine::pack_ron::content_optional_string::serialize",
         skip_serializing_if = "Option::is_none"
     )]
     pub tagline: Option<String>,
@@ -127,22 +107,32 @@ fn with_newline(mut text: String) -> String {
     text
 }
 
-pub fn render_scene(file: &SceneFile, label: &str) -> Result<String, String> {
+/// Render a translation file and read it straight back, so a file the CLI
+/// writes is one the CLI's own reader accepts.
+fn render<T>(file: &T, label: &str) -> Result<String, String>
+where
+    T: Serialize + for<'de> Deserialize<'de>,
+{
     let rendered = ron::ser::to_string_pretty(file, ron::ser::PrettyConfig::default())
         .map_err(|e| format!("cannot render {label}: {e}"))?;
     let text = with_newline(rendered);
-    ron::from_str::<SceneFile>(&text)
-        .map_err(|e| format!("rendered {label} is not valid RON: {e}"))?;
+    ron::from_str::<T>(&text).map_err(|e| format!("rendered {label} is not valid RON: {e}"))?;
     Ok(text)
 }
 
-pub fn render_meta(file: &MetaFile, label: &str) -> Result<String, String> {
-    let rendered = ron::ser::to_string_pretty(file, ron::ser::PrettyConfig::default())
-        .map_err(|e| format!("cannot render {label}: {e}"))?;
-    let text = with_newline(rendered);
-    ron::from_str::<MetaFile>(&text)
-        .map_err(|e| format!("rendered {label} is not valid RON: {e}"))?;
-    Ok(text)
+/// Create the file's folder and land `text` whole: keeping the UTF-8 BOM when
+/// the file the author edited already carried one.
+fn write_translation(path: &Path, text: &str, original_text: Option<&str>) -> Result<(), String> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)
+            .map_err(|e| format!("cannot create {}: {e}", parent.display()))?;
+    }
+    let written = if original_text.is_some() {
+        write_atomic_keeping_bom(path, text)
+    } else {
+        write_atomic(path, text)
+    };
+    written.map_err(|e| format!("cannot write {}: {e}", path.display()))
 }
 
 fn expect_unchanged(path: &Path, original: Option<&str>, label: &str) -> Result<(), String> {
@@ -173,23 +163,12 @@ pub fn write_scene_file(
             "lang/{tag}/lang.ron appeared while drafting — nothing was written"
         ));
     }
-    let text = render_scene(contents, &relative)?;
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)
-            .map_err(|e| format!("cannot create {}: {e}", parent.display()))?;
-    }
+    let text = render(contents, &relative)?;
     if create_lang {
-        let minimal = MetaFile::minimal(tag);
-        let lang_text = render_meta(&minimal, &format!("lang/{tag}/lang.ron"))?;
-        write_atomic(&lang_path, &lang_text)
-            .map_err(|e| format!("cannot write {}: {e}", lang_path.display()))?;
+        let lang_text = render(&MetaFile::minimal(tag), &format!("lang/{tag}/lang.ron"))?;
+        write_translation(&lang_path, &lang_text, None)?;
     }
-    let written = if original_text.is_some() {
-        write_atomic_keeping_bom(&path, &text)
-    } else {
-        write_atomic(&path, &text)
-    };
-    written.map_err(|e| format!("cannot write {}: {e}", path.display()))?;
+    write_translation(&path, &text, original_text)?;
     Ok(relative)
 }
 
@@ -202,16 +181,7 @@ pub fn write_meta_file(
     let relative = format!("lang/{tag}/lang.ron");
     let path = lang_ron_path(root, tag);
     expect_unchanged(&path, original_text, &relative)?;
-    let text = render_meta(contents, &relative)?;
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)
-            .map_err(|e| format!("cannot create {}: {e}", parent.display()))?;
-    }
-    let written = if original_text.is_some() {
-        write_atomic_keeping_bom(&path, &text)
-    } else {
-        write_atomic(&path, &text)
-    };
-    written.map_err(|e| format!("cannot write {}: {e}", path.display()))?;
+    let text = render(contents, &relative)?;
+    write_translation(&path, &text, original_text)?;
     Ok(relative)
 }

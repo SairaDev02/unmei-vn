@@ -1,7 +1,7 @@
-//! The hand-walked RON values every plugin file shares: a field map that
-//! reports unknown and missing properties where the author wrote them, the
-//! scalar readers the token and node parsers build on, and the `{group.name}`
-//! reference form.
+//! The hand-walked RON values every plugin file shares, the UI plugin's and the
+//! stage plugin's alike: a field map that reports unknown and missing
+//! properties where the author wrote them, the scalar readers the token, node,
+//! track and look parsers build on, and the `{group.name}` reference form.
 //!
 //! The plugin files are walked by hand rather than derived, because a finding
 //! must carry the field path and an unknown property must never be dropped
@@ -12,24 +12,38 @@ use std::collections::BTreeMap;
 
 use crate::finding::{rules, Finding, Location};
 
-/// Where one plugin file's parser reports, and the findings it adds.
-pub(super) struct Report<'a> {
+/// Where one plugin file's parser reports, and the findings it adds: the
+/// format's `parse` rule for a malformed field and its `cap` rule for a file
+/// over one.
+pub(crate) struct Report<'a> {
     file: &'a str,
     findings: &'a mut Vec<Finding>,
+    parse: &'static str,
+    cap: &'static str,
 }
 
 impl<'a> Report<'a> {
-    pub(super) fn new(file: &'a str, findings: &'a mut Vec<Finding>) -> Self {
-        Report { file, findings }
+    pub(crate) fn new(
+        file: &'a str,
+        findings: &'a mut Vec<Finding>,
+        parse: &'static str,
+        cap: &'static str,
+    ) -> Self {
+        Report {
+            file,
+            findings,
+            parse,
+            cap,
+        }
     }
 
-    /// A `ui.parse` finding at a field path. The token file's root has no path,
-    /// so an empty one is the file itself.
-    pub(super) fn claim(&mut self, path: &str, message: impl Into<String>) {
-        self.rule(path, rules::UI_PARSE, message);
+    /// A `parse` finding at a field path. A file's root has no path, so an
+    /// empty one is the file itself.
+    pub(crate) fn claim(&mut self, path: &str, message: impl Into<String>) {
+        self.rule(path, self.parse, message);
     }
 
-    pub(super) fn rule(&mut self, path: &str, rule: &str, message: impl Into<String>) {
+    pub(crate) fn rule(&mut self, path: &str, rule: &str, message: impl Into<String>) {
         let location = if path.is_empty() {
             Location::File
         } else {
@@ -39,20 +53,22 @@ impl<'a> Report<'a> {
             .push(Finding::new(self.file, location, rule, message));
     }
 
-    /// A `ui.cap` finding, which is about the file rather than one field.
-    pub(super) fn cap(&mut self, message: impl Into<String>) {
-        self.findings.push(Finding::new(
-            self.file,
-            Location::File,
-            rules::UI_CAP,
-            message,
-        ));
+    /// How many findings the parser has added so far: a pass that reports
+    /// beside nothing reads the count before and after its entries.
+    pub(crate) fn len(&self) -> usize {
+        self.findings.len()
+    }
+
+    /// A `cap` finding, which is about the file rather than one field.
+    pub(crate) fn cap(&mut self, message: impl Into<String>) {
+        self.findings
+            .push(Finding::new(self.file, Location::File, self.cap, message));
     }
 
     /// A warning at a field path: a real finding that keeps the plugin loaded, so
     /// a style written ahead of its scenes never changes a player's look (sounds
     /// and speaker style spec §10).
-    pub(super) fn warn(&mut self, path: &str, rule: &str, message: impl Into<String>) {
+    pub(crate) fn warn(&mut self, path: &str, rule: &str, message: impl Into<String>) {
         let location = if path.is_empty() {
             Location::File
         } else {
@@ -63,7 +79,7 @@ impl<'a> Report<'a> {
     }
 
     /// A reference that is written as one but names no token the group holds.
-    pub(super) fn unknown_token(&mut self, path: &str, reference: &str, expected: &str) {
+    pub(crate) fn unknown_token(&mut self, path: &str, reference: &str, expected: &str) {
         self.rule(
             path,
             rules::UI_TOKEN_UNKNOWN,
@@ -72,7 +88,7 @@ impl<'a> Report<'a> {
     }
 
     /// A reference chain that returns to a token it is already resolving.
-    pub(super) fn cycle(&mut self, path: &str, chain: &str) {
+    pub(crate) fn cycle(&mut self, path: &str, chain: &str) {
         self.rule(
             path,
             rules::UI_TOKEN_CYCLE,
@@ -84,44 +100,24 @@ impl<'a> Report<'a> {
 /// One RON struct or map, split into named fields. Known fields are taken as
 /// their parser reads them, so whatever is left over is a property the format
 /// does not have there.
-pub(super) struct Fields {
+pub(crate) struct Fields {
     path: String,
     entries: BTreeMap<String, ron::Value>,
 }
 
 impl Fields {
-    pub(super) fn new(value: ron::Value, path: &str, report: &mut Report) -> Option<Fields> {
-        // RON reads `()` as the unit value, not an empty struct, and it is how
-        // an author writes a file with no fields (an empty token file, for
-        // one). Every other non-map is the wrong shape.
-        let map = match value {
-            ron::Value::Map(map) => map,
-            ron::Value::Unit => {
-                return Some(Fields {
-                    path: path.to_string(),
-                    entries: BTreeMap::new(),
-                });
+    pub(crate) fn new(value: ron::Value, path: &str, report: &mut Report) -> Option<Fields> {
+        let entries = match named_fields(value) {
+            Ok(entries) => entries,
+            Err(FieldError::NotAMap(kind)) => {
+                report.claim(path, format!("expected a map, found {kind}"));
+                return None;
             }
-            other => {
-                report.claim(path, format!("expected a map, found {}", kind_name(&other)));
+            Err(FieldError::KeyNotString(kind)) => {
+                report.claim(path, format!("a field name must be a string, found {kind}"));
                 return None;
             }
         };
-        let mut entries = BTreeMap::new();
-        for (key, value) in map {
-            match key {
-                ron::Value::String(name) => {
-                    entries.insert(name, value);
-                }
-                other => {
-                    report.claim(
-                        path,
-                        format!("a field name must be a string, found {}", kind_name(&other)),
-                    );
-                    return None;
-                }
-            }
-        }
         Some(Fields {
             path: path.to_string(),
             entries,
@@ -129,7 +125,7 @@ impl Fields {
     }
 
     /// The path of one field, such as `root.padding.top`.
-    pub(super) fn path(&self, name: &str) -> String {
+    pub(crate) fn path(&self, name: &str) -> String {
         if self.path.is_empty() {
             name.to_string()
         } else {
@@ -137,18 +133,18 @@ impl Fields {
         }
     }
 
-    pub(super) fn take(&mut self, name: &str) -> Option<ron::Value> {
+    pub(crate) fn take(&mut self, name: &str) -> Option<ron::Value> {
         self.entries.remove(name)
     }
 
-    pub(super) fn has(&self, name: &str) -> bool {
+    pub(crate) fn has(&self, name: &str) -> bool {
         self.entries.contains_key(name)
     }
 
     /// Report every field nobody took as an unknown property. `context` names
     /// the shape (`on a \`text\` node`, `in a colour`) so the message says why
     /// the property is not there.
-    pub(super) fn finish(&mut self, report: &mut Report, context: &str) -> bool {
+    pub(crate) fn finish(&mut self, report: &mut Report, context: &str) -> bool {
         let mut clear = true;
         for name in self.entries.keys() {
             report.claim(
@@ -162,7 +158,7 @@ impl Fields {
 }
 
 /// A required field that was not written.
-pub(super) fn require(
+pub(crate) fn require(
     value: Option<ron::Value>,
     path: String,
     name: &str,
@@ -177,7 +173,7 @@ pub(super) fn require(
     }
 }
 
-pub(super) fn string(value: ron::Value, path: &str, report: &mut Report) -> Option<String> {
+pub(crate) fn string(value: ron::Value, path: &str, report: &mut Report) -> Option<String> {
     match value {
         ron::Value::String(text) => Some(text),
         other => {
@@ -191,7 +187,7 @@ pub(super) fn string(value: ron::Value, path: &str, report: &mut Report) -> Opti
 }
 
 /// A finite number, authored as an integer or a float.
-pub(super) fn number(value: ron::Value, path: &str, report: &mut Report) -> Option<f64> {
+pub(crate) fn number(value: ron::Value, path: &str, report: &mut Report) -> Option<f64> {
     match value {
         ron::Value::Number(number) => {
             let number = number.into_f64();
@@ -214,7 +210,7 @@ pub(super) fn number(value: ron::Value, path: &str, report: &mut Report) -> Opti
 
 /// A number that must be whole, such as a weight or a z-index, within the
 /// range its field stores.
-pub(super) fn whole(
+pub(crate) fn whole(
     value: ron::Value,
     path: &str,
     min: f64,
@@ -232,7 +228,7 @@ pub(super) fn whole(
     Some(number as i64)
 }
 
-pub(super) fn seq(value: ron::Value, path: &str, report: &mut Report) -> Option<Vec<ron::Value>> {
+pub(crate) fn seq(value: ron::Value, path: &str, report: &mut Report) -> Option<Vec<ron::Value>> {
     match value {
         ron::Value::Seq(items) => Some(items),
         other => {
@@ -247,7 +243,7 @@ pub(super) fn seq(value: ron::Value, path: &str, report: &mut Report) -> Option<
 
 /// One of the format's lowercase kebab-case names: `"column"`, `"cover"`,
 /// `"ease-in-out"`. The message lists every name the field does take.
-pub(super) fn variant<T: Copy>(
+pub(crate) fn variant<T: Copy>(
     value: ron::Value,
     path: &str,
     options: &[(&str, T)],
@@ -268,7 +264,7 @@ pub(super) fn variant<T: Copy>(
 
 /// The `group.name` inside `{group.name}`. `None` for text that is not a
 /// reference, which the caller reports as the wrong type for the field.
-pub(super) fn reference(text: &str) -> Option<(&str, &str)> {
+pub(crate) fn reference(text: &str) -> Option<(&str, &str)> {
     let inner = text.strip_prefix('{')?.strip_suffix('}')?;
     let (group, name) = inner.split_once('.')?;
     if group.is_empty() || name.is_empty() {
@@ -279,11 +275,40 @@ pub(super) fn reference(text: &str) -> Option<(&str, &str)> {
 
 /// Whether the author wrote a reference at all. A malformed one or one naming
 /// no token is an unknown token, never a silently accepted string.
-pub(super) fn is_reference(text: &str) -> bool {
+pub(crate) fn is_reference(text: &str) -> bool {
     text.starts_with('{')
 }
 
-pub(super) fn kind_name(value: &ron::Value) -> &'static str {
+/// Why a parsed struct or map could not be split into its named fields: it is
+/// not one, or a field name is not a string. Both carry what the value is.
+pub(crate) enum FieldError {
+    NotAMap(&'static str),
+    KeyNotString(&'static str),
+}
+
+/// One RON struct or map split into its named fields, or the reason it is not
+/// one. RON reads `()` as the unit value, not an empty struct, and it is how an
+/// author writes a value with no fields; every other non-map is the wrong shape.
+pub(crate) fn named_fields(value: ron::Value) -> Result<BTreeMap<String, ron::Value>, FieldError> {
+    let ron::Value::Map(map) = value else {
+        return match value {
+            ron::Value::Unit => Ok(BTreeMap::new()),
+            other => Err(FieldError::NotAMap(kind_name(&other))),
+        };
+    };
+    let mut entries = BTreeMap::new();
+    for (key, value) in map {
+        match key {
+            ron::Value::String(name) => {
+                entries.insert(name, value);
+            }
+            other => return Err(FieldError::KeyNotString(kind_name(&other))),
+        }
+    }
+    Ok(entries)
+}
+
+pub(crate) fn kind_name(value: &ron::Value) -> &'static str {
     match value {
         ron::Value::Bool(_) => "a bool",
         ron::Value::Char(_) => "a character",

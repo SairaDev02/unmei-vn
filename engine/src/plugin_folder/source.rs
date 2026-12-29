@@ -9,6 +9,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use crate::finding::Finding;
@@ -30,6 +31,14 @@ pub trait Source {
 
     /// The pack-relative name a finding gives this file.
     fn display(&self, path: &str) -> String;
+
+    /// Read at most `max_bytes` from the start of `path`.
+    /// Default delegates to `read` and truncates; `DirSource` reads only the prefix.
+    fn read_prefix(&self, path: &str, max_bytes: usize) -> Result<Vec<u8>, String> {
+        let mut bytes = self.read(path)?;
+        bytes.truncate(max_bytes);
+        Ok(bytes)
+    }
 }
 
 /// Reject a path that is not confined to the plugin folder: the one rule every
@@ -102,26 +111,9 @@ impl DirSource {
     /// listed. A walk that cannot complete returns its findings, because a
     /// partial file list is not a plugin: no rule runs over one.
     pub fn open(folder: &Folder, dir: &Path) -> Result<DirSource, Vec<Finding>> {
-        let root = fs::canonicalize(dir).map_err(|error| {
-            vec![folder.read_finding(
-                folder.display(""),
-                format!("cannot open the folder: {error}"),
-            )]
-        })?;
-        if !root.is_dir() {
-            return Err(vec![folder.read_finding(
-                folder.display(""),
-                "the folder is not a folder".to_string(),
-            )]);
-        }
         // A folder that links out of the pack would put another folder in its
         // place, so confinement is decided before anything inside it is read.
-        if !inside_pack(dir, &root) {
-            return Err(vec![folder.escape_finding(
-                folder.display(""),
-                "the folder resolves outside the pack",
-            )]);
-        }
+        let root = super::children::root(folder, dir).map_err(|finding| vec![finding])?;
 
         let mut walk = Walk {
             folder: folder.clone(),
@@ -151,18 +143,6 @@ impl DirSource {
     }
 }
 
-/// Whether the canonical plugin folder lies inside the canonical pack folder,
-/// which is its parent by a pack's layout of `<pack>/<folder>/`.
-fn inside_pack(folder: &Path, root: &Path) -> bool {
-    let pack = match folder.parent() {
-        Some(parent) if !parent.as_os_str().is_empty() => parent,
-        _ => Path::new("."),
-    };
-    // A pack folder that cannot be resolved cannot prove confinement either, so
-    // the folder is not opened.
-    fs::canonicalize(pack).is_ok_and(|pack| root.starts_with(pack))
-}
-
 impl Source for DirSource {
     fn paths(&self) -> &[String] {
         &self.paths
@@ -174,6 +154,19 @@ impl Source for DirSource {
             .get(path)
             .ok_or_else(|| format!("`{path}` is not a file in the folder"))?;
         fs::read(&entry.file).map_err(|error| error.to_string())
+    }
+
+    fn read_prefix(&self, path: &str, max_bytes: usize) -> Result<Vec<u8>, String> {
+        let entry = self
+            .entries
+            .get(path)
+            .ok_or_else(|| format!("`{path}` is not a file in the folder"))?;
+        let file = fs::File::open(&entry.file).map_err(|error| error.to_string())?;
+        let mut bytes = Vec::new();
+        file.take(max_bytes as u64)
+            .read_to_end(&mut bytes)
+            .map_err(|error| error.to_string())?;
+        Ok(bytes)
     }
 
     fn size(&self, path: &str) -> u64 {
@@ -374,6 +367,14 @@ impl Source for MemorySource {
             .get(path)
             .cloned()
             .ok_or_else(|| format!("`{path}` is not a file in the folder"))
+    }
+
+    fn read_prefix(&self, path: &str, max_bytes: usize) -> Result<Vec<u8>, String> {
+        let bytes = self
+            .files
+            .get(path)
+            .ok_or_else(|| format!("`{path}` is not a file in the folder"))?;
+        Ok(bytes[..bytes.len().min(max_bytes)].to_vec())
     }
 
     fn size(&self, path: &str) -> u64 {

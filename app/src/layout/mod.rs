@@ -24,6 +24,7 @@ use std::path::Path;
 use unmei_engine::ui::PluginOutcome;
 use unmei_engine::{Finding, Pack};
 
+pub use crate::core::StartupPack;
 pub(crate) use rules::findings;
 
 use crate::states::Fixture;
@@ -55,9 +56,10 @@ pub fn plugin_language_findings(
 ) -> Vec<Finding> {
     let mut out = plugin.findings().to_vec();
     if matches!(plugin, PluginOutcome::Loaded(_)) && pack_root.join("ui").is_dir() {
+        let mut session = crate::keiko::take::Session::new();
         let mut laid = Vec::new();
         for fixtures in slates {
-            laid.extend(states::judge_states(pack_root, pack, fixtures).0);
+            laid.extend(states::judge_states_in(&mut session, pack_root, pack, fixtures).0);
         }
         out.extend(states::dedupe(laid));
     }
@@ -71,9 +73,13 @@ pub fn plugin_language_findings(
 /// and a pack that passes the check never shows the Notice (rule 25). A pack
 /// that does not load draws no surface at all: the error screen owns it.
 pub fn boot_findings(pack_root: &Path) -> Vec<Finding> {
-    let Ok(loaded) = unmei_engine::load_pack(pack_root) else {
-        return Vec::new();
-    };
+    match crate::core::load_pack(pack_root) {
+        Ok(loaded) => boot_findings_of(pack_root, &loaded),
+        Err(_) => Vec::new(),
+    }
+}
+
+fn boot_findings_of(pack_root: &Path, loaded: &unmei_engine::LoadedPack) -> Vec<Finding> {
     let stage_backgrounds: Vec<String> = loaded
         .stage
         .stage()
@@ -93,8 +99,24 @@ pub fn boot_findings(pack_root: &Path) -> Vec<Finding> {
     plugin_findings(pack_root, &loaded.pack, &loaded.plugin, fixtures)
 }
 
+/// Load the pack once for a launch: the [`PluginFailure`](crate::failure::PluginFailure)
+/// the look needs and the load result `setup_pack` consumes from [`StartupPack`].
+pub fn judge_pack_for_launch(
+    pack_root: &Path,
+) -> (
+    Option<crate::failure::PluginFailure>,
+    Result<unmei_engine::LoadedPack, Vec<Finding>>,
+) {
+    let loaded = crate::core::load_pack(pack_root);
+    let failure = match &loaded {
+        Ok(loaded) => crate::failure::PluginFailure::of(boot_findings_of(pack_root, loaded)),
+        Err(_) => None,
+    };
+    (failure, loaded)
+}
+
 /// Load the pack and judge its plugin the way a launch does: what `main` hands
 /// to [`PluginFailure`](crate::failure::PluginFailure) before the app exists.
 pub fn judge_pack(pack_root: &Path) -> Option<crate::failure::PluginFailure> {
-    crate::failure::PluginFailure::of(boot_findings(pack_root))
+    judge_pack_for_launch(pack_root).0
 }

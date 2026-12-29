@@ -17,7 +17,7 @@ use super::style::{
     self, AlignItems, Component, Direction, JustifyContent, Padding, Style, TextStyle,
 };
 use super::tokens::{self, Tokens};
-use super::value::{self, Fields, Report};
+use crate::plugin_value::{self as value, Fields, Report};
 
 /// The most characters a glyph may hold (spec §4, rule 11).
 pub const MAX_GLYPH_CHARS: usize = 8;
@@ -169,7 +169,7 @@ pub(super) fn parse_tree(
     file: &str,
     findings: &mut Vec<Finding>,
 ) -> Option<Node> {
-    let mut report = Report::new(file, findings);
+    let mut report = Report::new(file, findings, rules::UI_PARSE, rules::UI_CAP);
     let mut budget = Budget::default();
     let node = parse_node(
         value,
