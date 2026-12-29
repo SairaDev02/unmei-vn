@@ -317,10 +317,16 @@ pub(crate) fn fit_title_backdrop(
             continue;
         };
         let cover = cover_size(image.size_f32(), target);
-        node.width = Val::Px(cover.x);
-        node.height = Val::Px(cover.y);
-        node.left = Val::Px((target.x - cover.x) / 2.0);
-        node.top = Val::Px((target.y - cover.y) / 2.0);
+        let width = Val::Px(cover.x);
+        let height = Val::Px(cover.y);
+        let left = Val::Px((target.x - cover.x) / 2.0);
+        let top = Val::Px((target.y - cover.y) / 2.0);
+        if node.width != width || node.height != height || node.left != left || node.top != top {
+            node.width = width;
+            node.height = height;
+            node.left = left;
+            node.top = top;
+        }
     }
 }
 

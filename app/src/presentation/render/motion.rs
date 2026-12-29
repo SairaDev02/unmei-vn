@@ -27,6 +27,7 @@ pub(crate) struct UiLoop {
     /// The node's own transform, which each frame's loop pose composes with.
     base: Transform,
     elapsed_ms: f32,
+    resting: bool,
     text: Option<Color>,
     background: Option<Color>,
     border: Option<Color>,
@@ -48,6 +49,7 @@ impl UiLoop {
             motion: motion.clone(),
             base,
             elapsed_ms: 0.0,
+            resting: false,
             text,
             background,
             border,
@@ -128,7 +130,11 @@ pub(crate) fn sync_loops(
 ) {
     let reduce_motion = settings.is_some_and(|state| state.reduce_motion());
     for (mut motion, mut transform, text, background, border, shadow) in &mut loops {
+        if reduce_motion && motion.resting {
+            continue;
+        }
         if !reduce_motion {
+            motion.resting = false;
             motion.elapsed_ms += time.delta_secs() * 1000.0;
         }
         let period = motion.motion.period_ms.max(1) as f32;
@@ -141,20 +147,35 @@ pub(crate) fn sync_loops(
         let pose = motion.pose(progress);
         transform.set_if_neq(paint::transform(pose));
         if let (Some(mut tone), Some(base)) = (text, motion.text) {
-            tone.0 = base.with_alpha(base.alpha() * opacity);
+            let next = base.with_alpha(base.alpha() * opacity);
+            if tone.0 != next {
+                tone.0 = next;
+            }
         }
         if let (Some(mut fill), Some(base)) = (background, motion.background) {
-            fill.0 = base.with_alpha(base.alpha() * opacity);
+            let next = base.with_alpha(base.alpha() * opacity);
+            if fill.0 != next {
+                fill.0 = next;
+            }
         }
         if let (Some(mut edge), Some(base)) = (border, motion.border) {
-            *edge = BorderColor::all(base.with_alpha(base.alpha() * opacity));
+            let next = BorderColor::all(base.with_alpha(base.alpha() * opacity));
+            if *edge != next {
+                *edge = next;
+            }
         }
         if let Some(mut drawn) = shadow {
             for (index, colour) in motion.shadows.iter().enumerate() {
                 if let Some(style) = drawn.0.get_mut(index) {
-                    style.color = colour.with_alpha(colour.alpha() * opacity);
+                    let next = colour.with_alpha(colour.alpha() * opacity);
+                    if style.color != next {
+                        style.color = next;
+                    }
                 }
             }
+        }
+        if reduce_motion {
+            motion.resting = true;
         }
     }
 }

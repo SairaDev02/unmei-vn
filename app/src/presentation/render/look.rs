@@ -107,6 +107,17 @@ impl UiLook {
             .find_map(|(key, style)| cast.applies(key, speaker).then_some(style))
     }
 
+    pub(crate) fn speaker_style_for(
+        &self,
+        npcs: &std::collections::HashMap<String, unmei_engine::content::Npc>,
+        speaker: &str,
+    ) -> Option<&SpeakerStyle> {
+        if self.plugin.tokens.speakers.is_empty() {
+            return None;
+        }
+        self.speaker_style(&Speakers::new(npcs), speaker)
+    }
+
     /// Every `blip` file the plugin in force's `speakers` entries name, in key
     /// order and each once: the files its voice blips play (sounds and speaker
     /// style spec §6).

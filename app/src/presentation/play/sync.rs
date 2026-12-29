@@ -99,10 +99,15 @@ pub(crate) fn sync_staging_visuals(
     // frame: the world sprites are removed while one is up, and the applied
     // bookkeeping is reset so entering play rebuilds them.
     if menu.as_deref().is_some_and(MenuState::title_surface_up) {
-        backgrounds::despawn_all(&mut commands, &mut draw, &mut backgrounds, &vignettes);
-        if let Some(cue) = inputs.cue.as_deref_mut() {
-            cue.clear();
+        if inputs.cue.as_deref().is_some_and(BackgroundCue::is_pending) {
+            if let Some(cue) = inputs.cue.as_deref_mut() {
+                cue.clear();
+            }
         }
+        if applied.title_clean {
+            return;
+        }
+        backgrounds::despawn_all(&mut commands, &mut draw, &mut backgrounds, &vignettes);
         {
             let mut npcs = npc_queries.p0();
             for (entity, _, _, _, _, material) in npcs.iter_mut() {
@@ -118,7 +123,11 @@ pub(crate) fn sync_staging_visuals(
         applied.look = None;
         applied.force = false;
         applied.initialized = false;
+        applied.title_clean = true;
         return;
+    }
+    if applied.title_clean {
+        applied.title_clean = false;
     }
 
     let reference;
@@ -144,11 +153,23 @@ pub(crate) fn sync_staging_visuals(
     } else {
         None
     };
-    let request = inputs.cue.as_deref_mut().and_then(BackgroundCue::take);
-    let finish_running = inputs
+    let request = if inputs.cue.as_deref().is_some_and(BackgroundCue::is_pending) {
+        inputs.cue.as_deref_mut().and_then(BackgroundCue::take)
+    } else {
+        None
+    };
+    let finish_running = if inputs
         .track_requests
-        .as_deref_mut()
-        .is_some_and(StageTrackRequests::take_finish_running);
+        .as_deref()
+        .is_some_and(StageTrackRequests::is_pending)
+    {
+        inputs
+            .track_requests
+            .as_deref_mut()
+            .is_some_and(StageTrackRequests::take_finish_running)
+    } else {
+        false
+    };
     let reduce_motion = inputs
         .settings
         .as_deref()
@@ -205,7 +226,9 @@ pub(crate) fn sync_staging_visuals(
     if look_changed {
         applied.look = runtime.staging.look.clone();
     }
-    applied.force = false;
+    if applied.force {
+        applied.force = false;
+    }
 }
 
 /// Apply the stored mix to the two app channels. Master scales each channel
@@ -335,28 +358,27 @@ pub(crate) fn advance_reveal(
     if menu.open {
         return;
     }
-    let Some(wait) = runtime.runner.wait().cloned() else {
+    let Some(wait) = runtime.runner.wait() else {
         return;
     };
-    let speed = line_speed(settings.as_deref(), look.as_deref(), &runtime, Some(&wait));
+    let speed = line_speed(settings.as_deref(), look.as_deref(), &runtime, Some(wait));
+    if !reveal.is_revealing(wait, speed) {
+        return;
+    }
     let rendered = displayed_say(look.as_deref(), &runtime);
     let display_text = rendered
         .as_ref()
-        .map(|rendered| rendered.prose.clone())
-        .unwrap_or_else(|| match &wait {
-            unmei_engine::runner::Wait::Say { text, .. } => text.clone(),
-            _ => String::new(),
+        .map(|rendered| rendered.prose.as_str())
+        .unwrap_or_else(|| match wait {
+            unmei_engine::runner::Wait::Say { text, .. } => text.as_str(),
+            _ => "",
         });
     let total = display_text.chars().count();
-    let revealing = reveal.is_revealing(&wait, speed);
     let before = reveal.chars_shown_for(speed, total);
-    reveal.advance(delta, &wait, speed);
-    if !revealing {
-        return;
-    }
+    reveal.advance(delta, wait, speed);
     let blip = reveal_blip(
-        &wait,
-        &display_text,
+        wait,
+        display_text,
         before..reveal.chars_shown_for(speed, total),
         skip.as_deref(),
         settings.as_deref(),

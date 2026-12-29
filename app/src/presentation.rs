@@ -101,6 +101,38 @@ pub(crate) fn sync_menu_ui(
     mut built: ResMut<MenuBuilt>,
     roots: Query<Entity, With<MenuRoot>>,
 ) {
+    let active_language = look.as_deref().and_then(|look| look.active_language());
+    let backlog_revision = backlog.as_deref().map_or(0, |state| state.revision);
+    let matches = |built: &MenuBuilt, ignoring_confirm: bool| {
+        (ignoring_confirm || built.confirm == menu.confirm)
+            && built.open == menu.open
+            && built.view == Some(menu.view)
+            && built.mode == Some(menu.mode)
+            && built.picker == menu.picker
+            && built.slots == menu.slots
+            && built.legacy_importable == menu.legacy_importable
+            && built.continue_line == menu.continue_line
+            && built.continue_enabled == menu.continue_enabled
+            && built.settings_origin == Some(menu.settings_origin)
+            && built.gallery_origin == Some(menu.gallery_origin)
+            && built.gallery_still == menu.gallery_still
+            && built.backlog_revision == backlog_revision
+            && built.language.as_deref() == active_language
+    };
+    if matches(&built, false) {
+        return;
+    }
+
+    // Opening or cancelling a confirm rebuilds the overlay. Only that change
+    // carries the Timeline body's offset across the rebuild; any other rebuild
+    // starts at the top (`docs/title-and-menu.md` § Timeline §3, `### Layout`).
+    // The capture and the restore share this one run: the old body is still in
+    // the world while the new tree is spawned through deferred commands.
+    let restored_scroll = if matches(&built, true) && built.confirm != menu.confirm {
+        bodies.iter().next().map(|position| position.0)
+    } else {
+        None
+    };
     let signature = MenuBuilt {
         open: menu.open,
         view: Some(menu.view),
@@ -114,26 +146,8 @@ pub(crate) fn sync_menu_ui(
         settings_origin: Some(menu.settings_origin),
         gallery_origin: Some(menu.gallery_origin),
         gallery_still: menu.gallery_still,
-        backlog_revision: backlog.as_deref().map_or(0, |state| state.revision),
-        language: look
-            .as_deref()
-            .and_then(|look| look.active_language().map(str::to_string)),
-    };
-    if *built == signature {
-        return;
-    }
-
-    // Opening or cancelling a confirm rebuilds the overlay. Only that change
-    // carries the Timeline body's offset across the rebuild; any other rebuild
-    // starts at the top (`docs/title-and-menu.md` § Timeline §3, `### Layout`).
-    // The capture and the restore share this one run: the old body is still in
-    // the world while the new tree is spawned through deferred commands.
-    let mut without_confirm = signature.clone();
-    without_confirm.confirm = built.confirm;
-    let restored_scroll = if without_confirm == *built && built.confirm != signature.confirm {
-        bodies.iter().next().map(|position| position.0)
-    } else {
-        None
+        backlog_revision,
+        language: active_language.map(str::to_string),
     };
 
     for entity in &roots {

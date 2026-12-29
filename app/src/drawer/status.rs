@@ -1,14 +1,25 @@
 //! The panel-local status footer.
 
-use bevy::prelude::*;
-use bevy::window::PrimaryWindow;
+use bevy::prelude::{Entity, Local, Query, Res, Text, With};
 
-use crate::monitor::{MonitorCapture, MonitorHistory};
+use crate::monitor::{MonitorCapture, MonitorCounters, MonitorHistory};
 
 use super::components::MonitorStatusText;
-use super::geometry::{reader_columns, reader_metrics};
-use super::projection::{reader_frame, MonitorProjection};
-use super::state::MonitorPanel;
+use super::projection::MonitorProjection;
+use super::state::{MonitorPanel, MonitorView};
+
+#[derive(PartialEq, Eq)]
+pub(crate) struct StatusKey {
+    entity: Option<Entity>,
+    view: MonitorView,
+    retained: usize,
+    shown: usize,
+    counters: MonitorCounters,
+    updating: bool,
+    unavailable: bool,
+    expired: bool,
+    following: bool,
+}
 
 /// The panel-local status footer: the active view, the retained/shown readout,
 /// the three saturating counters, the truthful in-progress and unavailable
@@ -19,15 +30,12 @@ pub(crate) fn sync_panel_status(
     projection: Res<MonitorProjection>,
     history: Option<Res<MonitorHistory>>,
     capture: Option<Res<MonitorCapture>>,
-    windows: Query<&Window, With<PrimaryWindow>>,
-    mut status: Query<&mut Text, With<MonitorStatusText>>,
+    mut status: Query<(Entity, &mut Text), With<MonitorStatusText>>,
+    mut last: Local<Option<StatusKey>>,
 ) {
     if !panel.open {
         return;
     }
-    let metrics = reader_metrics(reader_columns(&windows));
-    let frame = reader_frame(&projection, history.as_deref(), metrics);
-    let view = panel.reader.view(&frame);
     let retained = history
         .as_deref()
         .map(MonitorHistory::retained)
@@ -36,6 +44,23 @@ pub(crate) fn sync_panel_status(
         .as_deref()
         .map(MonitorCapture::counters)
         .unwrap_or_default();
+    let updating = projection.is_updating();
+    let unavailable = capture.as_deref().is_some_and(MonitorCapture::unavailable);
+    let key = StatusKey {
+        entity: status.iter_mut().next().map(|(entity, _)| entity),
+        view: panel.view,
+        retained,
+        shown: projection.shown(),
+        counters,
+        updating,
+        unavailable,
+        expired: panel.reader.is_expired(),
+        following: panel.reader.is_following(),
+    };
+    if last.as_ref() == Some(&key) {
+        return;
+    }
+    *last = Some(key);
     let mut parts = vec![
         panel.view.label().to_string(),
         format!("retained {retained} · shown {}", projection.shown()),
@@ -44,19 +69,19 @@ pub(crate) fn sync_panel_status(
             counters.evicted, counters.lost, counters.truncated
         ),
     ];
-    if projection.is_updating() {
+    if updating {
         parts.push("updating view".to_string());
     }
-    if capture.as_deref().is_some_and(MonitorCapture::unavailable) {
+    if unavailable {
         parts.push("capture unavailable".to_string());
     }
-    if view.expired {
+    if panel.reader.is_expired() {
         // Panel-local acknowledgement of retention loss: never a row, tracing
         // event, Notice or failure class.
         parts.push("older lines expired".to_string());
     }
     parts.push(
-        match view.following {
+        match panel.reader.is_following() {
             true => "following latest",
             false => "reading older lines",
         }
@@ -64,7 +89,7 @@ pub(crate) fn sync_panel_status(
     );
     parts.push("F3/Esc close · Tab cycles controls".to_string());
     let want = parts.join(" · ");
-    for mut text in &mut status {
+    for (_, mut text) in &mut status {
         if text.as_str() != want {
             **text = want.clone();
         }
