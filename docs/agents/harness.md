@@ -13,7 +13,7 @@ Top-level entry index for Unmei's pre-action Guides, post-action Sensors, worktr
 
 ## Guides (Pre-Action Steering)
 
-- **Canonical instructions:** [`AGENTS.md`](../../AGENTS.md) ([`CLAUDE.md`](../../CLAUDE.md) points to `@AGENTS.md`). Contribution rules live in [`CONTRIBUTING.md`](../../CONTRIBUTING.md).
+- **Canonical instructions:** [`AGENTS.md`](../../AGENTS.md). Contribution rules live in [`CONTRIBUTING.md`](../../CONTRIBUTING.md).
 - **Domain & decisions:**
   - Glossary (shared domain terms only): [`GLOSSARY.md`](../../GLOSSARY.md) via [domain.md](domain.md)
   - Decisions & boundaries: [`.ael/`](../../.ael/kcl.mod) (`engine/`, `cli/`, and `app/` contracts), [`docs/adr/`](../adr/INDEX.md), and [`docs/architecture.md`](../architecture.md) (`engine/`, `cli/`, `app/` crate contracts)
@@ -101,7 +101,7 @@ Authoritative worktree and build rules live in [tooling.md](tooling.md) and [bra
 - **`max_parallel_worktrees`:** `2`
 - **`serialize_cold_builds`:** `true`
 - **`never_share_build_dir`:** `true`
-- **Local-only excluded paths (`.git/info/exclude`):** `.cargo/`, `.scratch/`, `.claude/`, `.claude/worktrees/`, `.evidence/` (never delete `.evidence/`; see [temp-files.md § Cited evidence](temp-files.md#cited-evidence))
+- **Local-only excluded paths (`.git/info/exclude`):** `.cargo/`, `.scratch/`, `.evidence/` (never delete `.evidence/`; see [temp-files.md § Cited evidence](temp-files.md#cited-evidence))
 
 ## Known Gaps (Backlog for `saira-retro`)
 
