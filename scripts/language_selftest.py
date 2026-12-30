@@ -369,6 +369,9 @@ def run_self_test(
     results.append(
         ("rejects bare --root", bool(parse_cli_args(["--root", "--staged"]).get("error")), "")
     )
+    results.append(
+        ("rejects unknown flag", bool(parse_cli_args(["--stged"]).get("error")), "")
+    )
     parsed_cli = parse_cli_args(["--root", "repo", "--staged", "--audit"])
     results.append(
         (

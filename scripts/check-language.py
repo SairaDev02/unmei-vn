@@ -100,8 +100,7 @@ def check_meta(
         p1_line, p1_val = p1_rec
         for doc in config.get("docs") or ():
             doc_path = str(doc["path"]).replace("\\", "/")
-            base_name = os.path.basename(doc_path)
-            if doc_path not in p1_val and base_name not in p1_val:
+            if doc_path not in p1_val:
                 err(
                     "Major",
                     p1_line,
@@ -131,18 +130,21 @@ def check_meta(
 
 
 def run_checks(
-    root_dir: Path, config: dict[str, Any], staged: bool = False
+    root_dir: Path,
+    config: dict[str, Any],
+    staged: bool = False,
+    snapshot: Snapshot | None = None,
 ) -> tuple[list[Finding], list[str], list[str]]:
     """Run META and per-document checks; return (findings, config_errors, unapplied)."""
-    snapshot = Snapshot(root_dir, staged=staged)
+    snap = snapshot if snapshot is not None else Snapshot(root_dir, staged=staged)
     findings: list[Finding] = []
-    config_errors, compiled = compile_config(snapshot, config, findings)
+    config_errors, compiled = compile_config(snap, config, findings)
     if config_errors:
         return [], config_errors, []
     heading_cache: dict[str, set[str] | None] = {}
-    check_meta(snapshot, config, findings)
+    check_meta(snap, config, findings)
     for doc in config.get("docs") or ():
-        check_document(snapshot, doc, config, compiled, findings, heading_cache)
+        check_document(snap, doc, config, compiled, findings, heading_cache)
     unapplied: list[str] = []
     if not compiled.avoided_terms:
         unapplied.append("C1 (no glossary.avoidedTerms)")
@@ -157,25 +159,42 @@ def parse_cli_args(args: list[str]) -> dict[str, Any]:
     """Parse CLI flags without exiting so callers and self-tests can inspect errors."""
     config_rel = ".harness/language-config.json"
     root_arg: str | None = None
-    for flag in ("--config", "--root"):
-        if flag in args:
-            idx = args.index(flag)
-            next_arg = args[idx + 1] if idx + 1 < len(args) else None
+    staged = False
+    self_test = False
+    strict_audit = False
+    audit = False
+    i = 0
+    while i < len(args):
+        arg = args[i]
+        if arg in ("--config", "--root"):
+            next_arg = args[i + 1] if i + 1 < len(args) else None
             if not next_arg or next_arg.startswith("-"):
-                return {"error": f"{flag} requires a path"}
-            if flag == "--config":
+                return {"error": f"{arg} requires a path"}
+            if arg == "--config":
                 config_rel = next_arg
             else:
                 root_arg = next_arg
-    strict_audit = "--strict-audit" in args
+            i += 2
+            continue
+        if arg == "--staged":
+            staged = True
+        elif arg == "--self-test":
+            self_test = True
+        elif arg == "--strict-audit":
+            strict_audit = True
+        elif arg == "--audit":
+            audit = True
+        else:
+            return {"error": f"unknown argument: {arg}"}
+        i += 1
     return {
         "error": None,
         "config_rel": config_rel,
         "root_arg": root_arg,
-        "staged": "--staged" in args,
-        "self_test": "--self-test" in args,
+        "staged": staged,
+        "self_test": self_test,
         "strict_audit": strict_audit,
-        "show_audit": strict_audit or "--audit" in args,
+        "show_audit": strict_audit or audit,
     }
 
 
@@ -211,7 +230,11 @@ def main(argv: list[str] | None = None) -> int:
     if raw_cfg is None:
         disk_cfg = (root_dir / cli["config_rel"]).resolve()
         if disk_cfg.is_file():
-            raw_cfg = disk_cfg.read_text(encoding="utf-8")
+            try:
+                raw_cfg = disk_cfg.read_text(encoding="utf-8")
+            except (OSError, UnicodeDecodeError) as exc:
+                print(f'ERROR: cannot read {cli["config_rel"]}: {exc}', file=sys.stderr)
+                return 1
         else:
             print(
                 f'ERROR: missing {cli["config_rel"]}. Run saira-setup to generate it.',
@@ -225,7 +248,9 @@ def main(argv: list[str] | None = None) -> int:
         print(f'ERROR: malformed JSON in {cli["config_rel"]}: {exc}', file=sys.stderr)
         return 1
 
-    findings, config_errors, unapplied = run_checks(root_dir, config, staged=cli["staged"])
+    findings, config_errors, unapplied = run_checks(
+        root_dir, config, staged=cli["staged"], snapshot=snapshot
+    )
     if config_errors:
         for err in config_errors:
             print(f"ERROR: {err}", file=sys.stderr)
