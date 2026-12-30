@@ -198,8 +198,6 @@ jobs:
       # file contents alone. Ruff takes the whole `scripts/` folder, so a new
       # script is linted without a change to this step.
       # ShellCheck runs the hook as POSIX `sh`, the shell its shebang declares.
-      #
-      # Measured on a Windows host: Ruff 28 ms and ShellCheck 71 ms warm.
       - name: Lint the scripts and the commit hook
         run: |
           "$RUNNER_TEMP/ruff-x86_64-unknown-linux-gnu/ruff" check \
@@ -234,21 +232,17 @@ jobs:
       - name: Documentation structure checks
         run: python3 scripts/check-docs.py structure
 
+      - name: Language standards sensor (self-test and P1 gate)
+        run: |
+          python3 scripts/check-language.py --self-test
+          python3 scripts/check-language.py
+
       - name: Docs gate driver logic tests
         run: python3 scripts/test-check-docs.py
 
-      # The packaging script's logic suite needs no cargo, rustup, node or
-      # network: it loads `scripts/package.py` and exercises its pure helpers.
-      # The full archive build stays out of CI: the packaging rehearsal proves
-      # it, so no build job is added here.
       - name: Packaging script logic tests
         run: python3 scripts/test-package.py
 
-      # The candidate-record script's logic suite is the same shape: standard
-      # library only, a throwaway repository as `origin`, and no network, cargo
-      # or rustup. It proves each eligibility refusal, the immutable record and
-      # its slot resets, every `verify` mismatch and each appendix header, so a
-      # regression shows here rather than in the candidate coordinator.
       - name: Candidate record script logic tests
         run: python3 scripts/test-candidate-record.py
 

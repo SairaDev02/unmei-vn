@@ -11,7 +11,7 @@ This file only routes a coding agent to the pages that hold its operating instru
    - **Small** (bounded, test-verifiable): `saira-verify` or `saira-implement` -> `saira-review`.
    - **Medium** (multi-file, single slice): `saira-grill` -> `saira-spec` (issue or `.scratch/<slug>/spec.md`) -> `saira-implement` -> `saira-review`.
    - **Large** (cross-cutting, multi-slice, High risk): optional `wayfinder` or `saira-grill` -> `saira-spec` -> `saira-tickets` -> `saira-implement-spec` -> `saira-close-spec`.
-3. **Pointers:** [`docs/agents/harness.md`](docs/agents/harness.md) (Guides, Sensors, Worktrees, Known Gaps) and [`docs/agents/issue-tracker.md`](docs/agents/issue-tracker.md).
+3. **Pointers:** [`docs/agents/harness.md`](docs/agents/harness.md) (Guides, Sensors, Worktrees, Known Gaps), [`docs/agents/issue-tracker.md`](docs/agents/issue-tracker.md), and [`LANGUAGE.md`](LANGUAGE.md) (reader-facing docs standards).
 
 ## Operating Guides
 

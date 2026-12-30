@@ -1,0 +1,75 @@
+{
+  "languageDoc": "LANGUAGE.md",
+  "expectedVersion": "8.0.0",
+  "requiredLinksFrom": ["AGENTS.md", "CONTRIBUTING.md", "docs/agents/harness.md"],
+  "docs": [
+    { "path": "README.md", "public": true, "timeStamped": false },
+    { "path": "docs/guide/README.md", "public": true, "timeStamped": false, "allowImages": false },
+    { "path": "docs/guide/play-the-demo.md", "public": true, "timeStamped": false, "allowImages": false },
+    { "path": "docs/guide/live-decisions.md", "public": true, "timeStamped": false, "allowImages": false },
+    { "path": "docs/guide/troubleshooting.md", "public": true, "timeStamped": false, "allowImages": false },
+    { "path": "docs/guide/install-the-cli.md", "public": true, "timeStamped": false, "allowImages": false },
+    { "path": "docs/guide/write-your-first-pack.md", "public": true, "timeStamped": false, "allowImages": false },
+    { "path": "docs/guide/author-with-the-cli.md", "public": true, "timeStamped": false, "allowImages": false },
+    { "path": "docs/guide/format-overview.md", "public": true, "timeStamped": false, "allowImages": false },
+    { "path": "docs/guide/test-your-pack.md", "public": true, "timeStamped": false, "allowImages": false },
+    { "path": "docs/ui-plugin-format.md", "public": true, "timeStamped": false },
+    { "path": "docs/stage-plugin-format.md", "public": true, "timeStamped": false },
+    { "path": "docs/language-pack-format.md", "public": true, "timeStamped": false },
+    { "path": "docs/architecture.md", "public": true, "timeStamped": false },
+    { "path": "docs/release-runbook.md", "public": true, "timeStamped": false },
+    { "path": "docs/testing.md", "public": true, "timeStamped": false },
+    { "path": "docs/maintaining.md", "public": true, "timeStamped": false },
+    { "path": "packaging/player-README.md", "public": true, "timeStamped": false },
+    { "path": "packaging/author-README.md", "public": true, "timeStamped": false },
+    { "path": "engine/README.md", "public": true, "timeStamped": false },
+    { "path": "cli/README.md", "public": true, "timeStamped": false },
+    { "path": "CONTRIBUTING.md", "public": true, "timeStamped": false },
+    { "path": "SECURITY.md", "public": true, "timeStamped": false }
+  ],
+  "glossary": {
+    "path": "GLOSSARY.md",
+    "autoParse": true,
+    "avoidedTerms": []
+  },
+  "style": {
+    "maxEmDashesPerParagraph": 2,
+    "allowContractions": false,
+    "allowImages": true,
+    "maxProcedureSteps": 7,
+    "maxSentenceWords": 25,
+    "allowedFenceTags": [
+      "console",
+      "powershell",
+      "sh",
+      "ron",
+      "unmei",
+      "mermaid",
+      "text"
+    ]
+  },
+  "publicHygiene": {
+    "privatePatterns": ["\\bsaira-[a-z-]+\\b"],
+    "internalTerms": [
+      "ticket",
+      "spec number",
+      "scope number",
+      "wayfinder",
+      "claude",
+      "codex",
+      "antigravity",
+      "subagent",
+      "mattpocock"
+    ],
+    "forbidIssueNumbers": true,
+    "forbidMovingBranches": ["main", "master"],
+    "repoUrlPrefix": "https://github.com/SairaDev02/unmei-vn",
+    "tokenPattern": "@@[A-Z0-9_]+@@",
+    "allowedTokensByFile": {
+      "packaging/player-README.md": ["@@VERSION@@"],
+      "packaging/author-README.md": ["@@VERSION@@"]
+    },
+    "retiredTokens": ["@@WIKI_URL@@"]
+  },
+  "strictRules": []
+}

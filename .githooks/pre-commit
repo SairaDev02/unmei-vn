@@ -22,6 +22,7 @@ fi
 # validate the staged documentation snapshot with that same implementation.
 "$python" scripts/docs_guard.py
 "$python" scripts/docs.py check --staged
+"$python" scripts/check-language.py --staged
 
 # Rust formatting is checked only when Rust source files are staged.
 if git diff --cached --name-only --diff-filter=ACMR -- '*.rs' | grep -q .; then

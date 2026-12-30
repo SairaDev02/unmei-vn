@@ -242,6 +242,8 @@ For a 0.x release, skip the stranger run. The contract [defers it to 1.0.0](rele
 
 Run these commands in the clone, with `$SHA` checked out and no changes to tracked files.
 
+### 6.1 Package, verify and upload the engine
+
 1. Create the token at <https://crates.io/settings/tokens>: scope `publish-new`, patterns `unmei-engine` and `unmei`, seven-day expiry.
 
 2. Log in to the registry:
@@ -282,7 +284,11 @@ Run these commands in the clone, with `$SHA` checked out and no changes to track
    cargo publish -p unmei-engine --locked
    ```
 
-7. Prove what crates.io received. Fetch the sparse-index entry and verify its checksum. The check also requires the saved file's path to end in the sparse-index path, `un/me/unmei-engine`:
+   `cargo publish` exits `0` once crates.io accepts the upload.
+
+### 6.2 Verify the published engine on crates.io
+
+1. Prove what crates.io received. Fetch the sparse-index entry and verify its checksum. The check also requires the saved file's path to end in the sparse-index path, `un/me/unmei-engine`:
 
    ```sh
    mkdir -p registry/index/un/me
@@ -294,7 +300,7 @@ Run these commands in the clone, with `$SHA` checked out and no changes to track
      --index-file registry/index/un/me/unmei-engine --name unmei-engine
    ```
 
-8. Download the published `.crate` and verify it. The check also requires the file name `unmei-engine-$VERSION.crate`:
+2. Download the published `.crate` and verify it. The check also requires the file name `unmei-engine-$VERSION.crate`:
 
    ```sh
    curl -fsSL "https://static.crates.io/crates/unmei-engine/unmei-engine-$VERSION.crate" \
@@ -305,7 +311,7 @@ Run these commands in the clone, with `$SHA` checked out and no changes to track
      --crate "registry/unmei-engine-$VERSION.crate" --name unmei-engine
    ```
 
-The index and the download lag an upload, so retry steps 7 and 8 for up to 2 minutes, as `publish.yml` does, before you treat a failure as real.
+The index and the download lag an upload, so retry steps 1 and 2 of this group for up to 2 minutes, as `publish.yml` does, before you treat a failure as real. Both `verify` commands print `ok` lines and exit `0` when crates.io serves the staged bytes.
 
 ## 7. Publish the CLI
 
@@ -347,7 +353,7 @@ The CLI's own registry check could not run before the engine existed, so it runs
    cargo publish -p unmei --locked
    ```
 
-6. Repeat the index and download checks of § 6 steps 7 and 8 for `unmei`, with the same retry:
+6. Repeat the index and download checks of [§ 6.2 Verify the published engine on crates.io](#62-verify-the-published-engine-on-cratesio) for `unmei`, with the same retry:
 
    ```sh
    curl -fsSL "https://index.crates.io/un/me/unmei" -o registry/index/un/me/unmei
@@ -375,6 +381,8 @@ The CLI's own registry check could not run before the engine existed, so it runs
    The install is advisory and cannot block the release. If it fails, record an issue before you sign anything.
 
 ## 8. Release assets
+
+### 8.1 Create and verify the draft release
 
 1. Write `notes.md` from [§ 13 Release notes](#13-release-notes).
 
@@ -426,19 +434,23 @@ The CLI's own registry check could not run before the engine existed, so it runs
      --dir published --dir registry --sums published/SHA256SUMS
    ```
 
-7. Publish the release. This step makes the draft and its assets public:
+   Every check line prints `ok` and the command exits `0`.
+
+### 8.2 Publish and verify the public release
+
+1. Publish the release. This step makes the draft and its assets public:
 
    ```sh
    gh release edit "v$VERSION" --repo "$REPO" --draft=false
    ```
 
-8. Download the release from its public URLs, not from your own upload, so that you check the bytes a stranger gets. `--clobber` overwrites any file already in `public/`:
+2. Download the release from its public URLs, not from your own upload, so that you check the bytes a stranger gets. `--clobber` overwrites any file already in `public/`:
 
    ```sh
    gh release download "v$VERSION" --repo "$REPO" --dir public --clobber
    ```
 
-9. Verify the public download, with the `.crate` files from `registry/` as in step 6:
+3. Verify the public download, with the `.crate` files from `registry/` as in [§ 8.1 Create and verify the draft release](#81-create-and-verify-the-draft-release) step 6:
 
    ```sh
    python3 scripts/candidate_record.py verify release-assets \
@@ -446,6 +458,8 @@ The CLI's own registry check could not run before the engine existed, so it runs
      --appendix release-assets.md \
      --dir public --dir registry --sums public/SHA256SUMS
    ```
+
+   Every check line prints `ok` and the command exits `0`.
 
 ## 9. Close out
 
