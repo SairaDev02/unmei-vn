@@ -32,7 +32,7 @@ Write it after the work is committed. When a pull request closes the issue, post
 
    *Done when* the number of lines equals the number of criteria, with no paraphrase and no omission.
 
-5. **Record the validation.** List the exact commands and the result you observed, including new test counts, `oracle-sha` (when Medium or High risk `saira-verify` froze an oracle commit), and `ael check` when `.ael/`-governed files changed.
+5. **Record the validation.** List the exact commands and the result you observed, including new test counts, `oracle-sha` (when Medium or High risk `saira-verify` froze an oracle commit), `ael check` when `.ael/`-governed files changed, `python3 scripts/check-language.py` (plus every re-run doc command per `LANGUAGE.md` `B3`) when `P1` reader-facing docs changed, and remote CI status (`gh pr checks <n>`) when handing off a PR.
 
    *Done when* every command can be copied and run, and its result is the one you saw.
 
@@ -64,6 +64,8 @@ Implemented in `<sha>` on `<branch>`.
 - `cargo clippy --locked --workspace --all-targets -- -D warnings`: clean.
 - `cargo fmt --all -- --check`: clean.
 - `ael check`: clean (when touching `.ael/`-governed files; otherwise omit).
+- `python3 scripts/check-language.py`: clean (when touching `P1` reader-facing docs, plus re-run doc commands per `LANGUAGE.md` `B3`; otherwise omit).
+- `gh pr checks <n>`: green on `<head-sha>` (or `PENDING / UNVERIFIED` if remote CI could not complete).
 - `oracle-sha`: `<sha>` verified immutable (Medium/High risk only; `N/A (non-code change)` for docs/workflows).
 
 ## Deferrals and residuals

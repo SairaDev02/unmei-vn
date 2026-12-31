@@ -119,6 +119,7 @@ The hook runs these checks:
 - A size limit on staged, authored production source files: it rejects a file larger than 5,000 tokens, where tokens = staged Git blob bytes / 4, so at most 20,000 bytes per file. The hook inspects only staged additions, copies, modifications, renames and type changes. Unstaged edits, untracked files, deletions, symlinks and submodules do not count.
 - `cargo fmt --all -- --check`, when the staged additions, copies, modifications or renames include a `.rs` file. A commit with no staged `.rs` file, such as a documentation-only commit, skips Cargo.
 - The documentation structure checks in [Documentation structure checks](#documentation-structure-checks). First a bootstrap rejects a validator whose working-tree copy differs from the staged one. Then the hook validates the staged snapshot with that same implementation. Neither step writes to the index or the working tree.
+- The [`LANGUAGE.md`](LANGUAGE.md) mechanical check (`python3 scripts/check-language.py --staged`) against the staged snapshot of `.harness/language-config.json` and the `P1` reader-facing docs.
 
 The checks do not edit files or stage changes. Fix the reported issues and retry the commit.
 

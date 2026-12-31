@@ -22,12 +22,13 @@ Never pass multi-line markdown inline or through shell heredocs. Write each body
 
 - **Read an issue:** `gh issue view <number> --json number,title,state,labels,body,url,comments` ([github.md](github.md) holds common field sets).
 - **List issues:** `gh issue list --state open --json number,title,labels,url` (add `body,comments`, `--label`, or `--state` as needed).
-- **View a PR:** `gh pr view <number> --json number,title,state,headRefName,headRefOid,baseRefName,body,url,mergeStateStatus`.
+- **View a PR:** `gh pr view <number> --json number,title,state,headRefName,headRefOid,baseRefName,body,url,mergeStateStatus,statusCheckRollup`.
+- **Check PR CI status:** `gh pr checks <number>` (or `gh pr checks <number> --watch` before hand-off; confirm remote CI on the pushed PR head SHA before stopping).
 - **Create an issue:** `gh issue create --title "<title>" --label "<label>" --body-file .scratch/<file>.md`.
 - **Comment on an issue or PR:** `gh issue comment <number> --body-file .scratch/<file>.md`.
 - **Edit an issue body:** `gh issue edit <number> --body-file .scratch/<file>.md`.
 - **Create a PR:** `gh pr create --base main --head <branch> --title "<title>" --body-file .scratch/<file>.md`.
-- **Edit a PR body or existing comment** (1-cycle watch: prefer REST `PATCH` until `gh pr edit --body-file` is verified on a write):
+- **Edit a PR body or existing comment** (avoid `gh pr edit`, which hits GitHub's retired `projectCards` GraphQL error):
   - `gh api -X PATCH repos/SairaDev02/unmei-vn/pulls/<number> -F body=@.scratch/<file>.md`
   - `gh api -X PATCH repos/SairaDev02/unmei-vn/issues/comments/<comment-id> -F body=@.scratch/<file>.md`
 - **Mark a PR ready:** `gh pr ready <number>`.
@@ -37,13 +38,13 @@ Never pass multi-line markdown inline or through shell heredocs. Write each body
 
 ## Ticket decomposition
 
-When an issue is split into tickets, link each ticket to its parent as a **native GitHub sub-issue** using `gh issue create --parent <parent> ...` or `gh issue edit <parent> --add-sub-issue <child>`.
+On `gh` >= `2.103.3`, link each ticket to its parent as a **native GitHub sub-issue** using `gh issue create --parent <parent> ...` or `gh issue edit <parent> --add-sub-issue <child>` (fallback on older `gh`: look up numeric `.id` via `gh api repos/<owner>/<repo>/issues/<child> --jq .id` and POST `sub_issue_id=<child-db-id>` to `repos/<owner>/<repo>/issues/<parent>/sub_issues`).
 
 Read `gh api repos/<owner>/<repo>/issues/<parent>/sub_issues` to confirm the link. A `## Parent` line in the body is not a sub-issue link.
 
 ## Blocking dependencies
 
-Use GitHub's native issue dependencies with `gh issue create --blocked-by <n>,<n> ...` or `gh issue edit <child> --add-blocked-by <blocker>`.
+On `gh` >= `2.103.3`, use GitHub's native issue dependencies with `gh issue create --blocked-by <n>,<n> ...` or `gh issue edit <child> --add-blocked-by <blocker>` (fallback on older `gh`: POST `issue_id=<blocker-db-id>` to `repos/<owner>/<repo>/issues/<child>/dependencies/blocked_by`).
 
 Count open blockers with `gh api repos/<owner>/<repo>/issues/<n> --jq .issue_dependencies_summary.blocked_by`. Zero means unblocked. `gh issue view <n> --json blockedBy` can include closed blockers; to count only open ones, add `--jq '[.blockedBy.nodes[] | select(.state == "OPEN")] | length'`.
 

@@ -295,7 +295,7 @@ A tree places the rows as one list, and the five row controls in its item templa
 
 Settings opened from the title: the pack backdrop under a panel that draws the shared Settings body and the door's own back control. The body's viewport and where `settings.back` has to sit are in [`settings`](#settings), which owns the body both doors draw.
 
-**The player does not draw this surface yet.** The id, its spec and its table below are the contract the door will mount; today the title's door draws the [`settings`](#settings) tree inside its own 720px panel, so a pack's `title-settings.ron` loads and passes every rule but has no effect on what a player sees. The one thing it still does is fail a rule: a broken `title-settings.ron` is a broken plugin, so `--check` reports it and the whole plugin is dropped. *(Added 2026-12-03, with the slice-2 build (#121).)*
+**The player does not draw this surface yet.** The id, its spec and its table below are the contract the door will mount; today the title's door draws the [`settings`](#settings) tree inside its own 720px panel, so a pack's `title-settings.ron` loads and passes every rule but has no effect on what a player sees. The one thing it still does is fail a rule: a broken `title-settings.ron` is a broken plugin, so `--check` reports it and the whole plugin is dropped. *(Added 2026-12-03, with the slice-2 build.)*
 
 | Kind | Name | In list | Placeholders | Shows |
 | --- | --- | --- | --- | --- |
@@ -627,11 +627,11 @@ The legacy-save target picker.
 | copy key | `legacy-picker.cancel` | — | — | `Cancel` |
 | copy key | `legacy-picker.target.overwrite` | — | `slot` | `{slot}  (overwrite)` |
 
-A row's label draws in the panel's `label` typography, 16 px sans: the reference plugin's picker is one step larger than the hand-built picker it replaced, whose rows drew at 15 px. *(Added 2026-12-03, with the slice-2 build (#121).)*
+A row's label draws in the panel's `label` typography, 16 px sans: the reference plugin's picker is one step larger than the hand-built picker it replaced, whose rows drew at 15 px. *(Added 2026-12-03, with the slice-2 build.)*
 
 ### `confirm`
 
-One tree for every confirm kind. The kind's prompt, detail and accept label are engine content, so one tree serves all of them. The accept is the ordinary primary tone, and a tree marks the one destructive accept — the Timeline's jump — with the accept control's `lit` state, which is the state [the spec](ui-plugin-spec.md#4-node-kinds-r2-r4) gives the engine's destructive accept. *(Amended 2026-12-03, with the slice-2 build (#121).)*
+One tree for every confirm kind. The kind's prompt, detail and accept label are engine content, so one tree serves all of them. The accept is the ordinary primary tone, and a tree marks the one destructive accept — the Timeline's jump — with the accept control's `lit` state, which is the state [the spec](ui-plugin-spec.md#4-node-kinds-r2-r4) gives the engine's destructive accept. *(Amended 2026-12-03, with the slice-2 build.)*
 
 | Kind | Name | In list | Placeholders | Shows |
 | --- | --- | --- | --- | --- |
@@ -676,7 +676,7 @@ One tree for every confirm kind. The kind's prompt, detail and accept label are 
 
 ## 10. Known limits
 
-The format leaves these gaps. Each is recorded here rather than built, and none changes format version 1 ([spec §14](ui-plugin-spec.md#14-amendments)). *(Added 2026-12-03, with the slice-2 build (#121).)*
+The format leaves these gaps. Each is recorded here rather than built, and none changes format version 1 ([spec §14](ui-plugin-spec.md#14-amendments)). *(Added 2026-12-03, with the slice-2 build.)*
 
 - **The Gallery's title door is drawn partly outside a tree.** Opened from the title, the Gallery is the reference plugin's `gallery` tree over three nodes the player builds itself: the pack's `title_backdrop` (or the default gradient), the gallery's radial scrim and `← Back to title` ([Default look](title-and-menu.md#default-look) §3, [Gallery](title-and-menu.md#gallery) § Layout). The format has no surface for that arrangement, because a door is not a surface, so a pack's plugin cannot restyle those three. The maintainer accepted this on 2026-12-12 as a limit rather than a code change ([spec §14](ui-plugin-spec.md#14-amendments)). Whether a door becomes a surface of its own is open. *(Added 2026-12-12, with the UI plugin build's close-out.)*
 - **A `fill` beside fixed siblings in a row.** A `fill` node claims the row's whole width, so the columns beside it must state their own widths or their words wrap ([`contents`](#contents)'s ledger does). Whether a `fill` should mean "the rest of the row", or the format should gain `flex_grow`, is open.
