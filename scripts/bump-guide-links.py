@@ -28,7 +28,7 @@ FILES = (
 VERSION = re.compile(r"\d+\.\d+\.\d+")
 LINK = re.compile(
     rb"(/SairaDev02/unmei-vn/blob/v)(\d+\.\d+\.\d+)"
-    rb"(?=/docs/|/[^/\s)#]+\.md(?![A-Za-z0-9._-]))"
+    rb"(?=/docs/|/[^/\s)#]+\.md(?![A-Za-z0-9_-]|\.[A-Za-z0-9]))"
 )
 
 
