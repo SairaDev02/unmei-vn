@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.4.0 - 2027-01-01
+
+### Fixes
+
+- **app,cli:** Stop release sound-request leak, drop Bevy AudioPlugin, and trim unused cli network feature ([#392](https://github.com/SairaDev02/unmei-vn/pull/392))
+
+### Documentation
+
+- Apply LANGUAGE.md 8.0.0 audit rewrites and clear rustdoc warnings ([#405](https://github.com/SairaDev02/unmei-vn/pull/405))
+- Record the release facts and fix the first-time doc gaps (#333) ([#384](https://github.com/SairaDev02/unmei-vn/pull/384))
+
+### CI
+
+- Bump the github-actions group with 2 updates ([#403](https://github.com/SairaDev02/unmei-vn/pull/403))
+- Bump the github-actions group with 2 updates ([#385](https://github.com/SairaDev02/unmei-vn/pull/385))
+- **ael:** Enforce pinned ael check and diff workflow ([#387](https://github.com/SairaDev02/unmei-vn/pull/387))
+
+### Chores
+
+- **docs:** Remove tracked Claude references and reject CLAUDE.md ([#401](https://github.com/SairaDev02/unmei-vn/pull/401))
+- **harness:** Add LANGUAGE.md 8.0.0 sensor and implement-spec updates ([#402](https://github.com/SairaDev02/unmei-vn/pull/402))
+- **harness:** Harden AEL/engine Send+Sync guards and prune redundant agent docs ([#399](https://github.com/SairaDev02/unmei-vn/pull/399))
+- Code-level debloat and optimization ([#398](https://github.com/SairaDev02/unmei-vn/pull/398))
+- **harness:** Expand AEL coverage, shard comment baseline, and add formal DST gates ([#389](https://github.com/SairaDev02/unmei-vn/pull/389))
+- **app:** Split credentials module and retire source-size exception ([#388](https://github.com/SairaDev02/unmei-vn/pull/388))
+- **agents:** Migrate harness, AEL pilot, and guides to saira-dev-skills ([#386](https://github.com/SairaDev02/unmei-vn/pull/386))
+
+
 ## 0.3.1 - 2026-12-20
 
 ### Fixes
