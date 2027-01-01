@@ -136,7 +136,7 @@ This stage is complete when `$RECORD_DIR/candidate-record.json` exists locally, 
 
 ## 2. Tag the frozen candidate
 
-Tag before any evidence run (§ 3 to § 5). The documentation links shipped in the archives are `blob/v<version>/docs/…` and repository-root docs such as `blob/v<version>/GLOSSARY.md`. A reader who follows a link to an untagged branch reads a moving target.
+Tag before any evidence run (§ 3 to § 5). The documentation links shipped in the archives are `blob/v<version>/docs/…` and links to repository-root docs such as `blob/v<version>/GLOSSARY.md`. A reader who follows a link to an untagged branch reads a moving target.
 
 This step pushes a tag to the public repository. Create the annotated tag at `$SHA` and push it:
 

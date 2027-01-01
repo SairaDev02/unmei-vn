@@ -23,7 +23,7 @@ ROOT = SCRIPT.resolve().parent.parent
 REPO = "https://github.com/SairaDev02/unmei-vn"
 REPO_DOCS_LINK = re.compile(rf"{re.escape(REPO)}/blob/v([^/\s)#]+)/docs/")
 REPO_ROOT_DOC_LINK = re.compile(
-    rf"{re.escape(REPO)}/blob/v([^/\s)#]+)/[^/\s)#]+\.md(?![A-Za-z0-9_-]|\.[A-Za-z0-9])"
+    rf"{re.escape(REPO)}/blob/v([^/\s)#]+)/[^/\s)#]+\.md(?![A-Za-z0-9_/-]|\.[A-Za-z0-9])"
 )
 
 
@@ -201,6 +201,21 @@ class BumpGuideLinks(unittest.TestCase):
         self.assertEqual(
             (self.root / "engine/README.md").read_text(encoding="utf-8"),
             f"see {REPO}/blob/v0.3.0/GLOSSARY.md. Next\n",
+        )
+
+    def test_leaves_similar_root_suffixes_and_md_directories_alone(self):
+        mdx = f"{REPO}/blob/v0.2.0/GLOSSARY.mdx"
+        md_bak = f"{REPO}/blob/v0.2.0/GLOSSARY.md.bak"
+        md_old = f"{REPO}/blob/v0.2.0/GLOSSARY.md_old"
+        md_dir = f"{REPO}/blob/v0.2.0/dir.md/file"
+        text = f"{mdx}\n{md_bak}\n{md_old}\n{md_dir}\n"
+        self.write("engine/README.md", text)
+        self.seed_others("engine/README.md")
+        code, _, _ = self.run_main("0.3.0")
+        self.assertEqual(code, 0)
+        self.assertEqual(
+            (self.root / "engine/README.md").read_text(encoding="utf-8"),
+            text,
         )
 
     def test_no_tag_pinned_link_exits_non_zero(self):
