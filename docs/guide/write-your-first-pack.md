@@ -34,7 +34,7 @@ Copy-Item -Recurse demo-pack my-pack
 cp -r demo-pack my-pack
 ```
 
-`my-pack` is now a pack in the shape of
+`my-pack` is a pack in the shape of
 [`docs/content-format.md` § 2 Pack layout](../content-format.md#2-pack-layout):
 `pack.ron`, `state.ron`, one file per scene, one file per NPC and `assets/`.
 [`format-overview.md`](format-overview.md) maps each part.
@@ -121,9 +121,8 @@ Change `letter_found` back to `letters_found` before step 6.
 
 ## 6. Check the whole pack
 
-The player's `--check` mode reports every problem it finds in the pack in one run, without opening a window: every load finding and every Keiko case finding, each with its file, its line where it has one and a rule id, then a summary line. It writes nothing, and it reads no saved game, settings or key.
-
-Open a terminal in the player's folder and pass the path to `my-pack`. With `my-pack` beside the player executable:
+Open a terminal in the player's folder and run `--check` on `my-pack`. With `my-pack` beside the
+player executable:
 
 ```powershell
 .\unmei-play my-pack --check
@@ -133,28 +132,44 @@ Open a terminal in the player's folder and pass the path to `my-pack`. With `my-
 ./unmei-play my-pack --check
 ```
 
-Otherwise pass the full path to `my-pack`, as in step 7. A pack with no error prints only the summary:
+Otherwise pass the full path to `my-pack`, as in step 7.
+
+`--check` reports every finding in one run without opening a window. It checks pack loading, missing
+or undecodable referenced assets, flow lint warnings, Keiko cases and optional plugin folders
+(`author/`, `ui/`, `stage/` and `lang/`). Each finding lists its file, its path or line where it has
+one and a rule id, followed by a summary line. It writes nothing and reads no save slot, settings
+file, read log or API key
+([`docs/check-preview-spec.md` § 1 Commands](../check-preview-spec.md#1-commands-c1)). Add
+`--format json` for one machine-readable document, and see
+[`docs/check-preview-spec.md` § 8 Output and exit codes](../check-preview-spec.md#8-output-and-exit-codes-c3)
+for exit codes (warnings alone exit `0`).
+
+A pack with no findings prints only the summary line and exits `0`:
 
 ```console
 $ unmei-play my-pack --check
 check: 0 errors, 0 warnings
 ```
 
-Exit `0` means no error finding, `1` means at least one error and `2` means the command line was wrong. Warnings alone still exit `0`. Add `--format json` for one machine-readable document.
-
 ## 7. Play it
 
-The player takes the pack folder as its one argument. With no argument it runs the `demo-pack` beside the player executable, so the path is what selects your pack
+Launch `unmei-play` from the player's folder and pass the full path to `my-pack`, the folder you
+copied in step 1 inside the extracted CLI folder. The player takes the pack folder as its one
+argument. With no argument it runs the `demo-pack` beside the player executable
 ([`docs/runtime-hardening.md` § Dev mode](../runtime-hardening.md#dev-mode), under Launch grammar).
 
-This step can send data to NanoGPT and cost money. If you stored a key in the player's Settings, or if `NANOGPT_API_KEY` is set to a non-empty value in the terminal you launch from, the demo's decision point calls the model on your account
+This step can send data to NanoGPT and cost money. If you stored a key in the player's Settings, or
+if `NANOGPT_API_KEY` is set to a non-empty value in the terminal you launch from, the demo's decision
+point calls the model on your account
 ([`live-decisions.md` § Paste the key in Settings](live-decisions.md#paste-the-key-in-settings);
 [`live-decisions.md` § The environment override](live-decisions.md#the-environment-override)).
 The decision point is the `decide` line in the `reunion` scene
-([`GLOSSARY.md` § Decisions](../../GLOSSARY.md#decisions)). With neither a stored key nor the variable, playing needs no API key, and the decision point takes its fallback
+([`GLOSSARY.md` § Decisions](../../GLOSSARY.md#decisions)). With neither a stored key nor the
+variable, playing needs no API key, and the decision point takes its fallback
 ([`live-decisions.md` § With no key](live-decisions.md#with-no-key)).
 
-To play your pack, open a terminal in the player's folder and pass the path to `my-pack`: the folder you copied in step 1, inside the CLI folder you extracted. Replace the example path in the command with the full path to your `my-pack`.
+Open a terminal in the player's folder and replace the example path with the full path to your
+`my-pack`:
 
 ```powershell
 .\unmei-play C:\Users\you\Downloads\unmei-cli\my-pack
@@ -164,12 +179,14 @@ To play your pack, open a terminal in the player's folder and pass the path to `
 ./unmei-play /home/you/Downloads/unmei-cli/my-pack
 ```
 
-The title screen opens. Choose **New Game** to start `first_meeting`, the entry scene, with your changes: it opens on your new narration line, and its choice lists three options.
+The title screen opens. Choose **New Game** to start `first_meeting`, the entry scene, with your
+changes: it opens on your new narration line, and its choice lists three options.
 
 ## Next
 
 - [`format-overview.md`](format-overview.md): the map of a pack, part by part.
-- [`author-with-the-cli.md`](author-with-the-cli.md): generate decision configs and draft prose.
+- [`author-with-the-cli.md`](author-with-the-cli.md): generate decision configs, draft prose and
+  draft translations.
 - [`install-the-cli.md`](install-the-cli.md): the key and model the CLI needs.
 
 Guide home: [`README.md`](README.md), with the routes for players, authors and contributors.

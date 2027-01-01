@@ -66,7 +66,7 @@ Implemented in `<sha>` on `<branch>`.
 - `ael check`: clean (when touching `.ael/`-governed files; otherwise omit).
 - `python3 scripts/check-language.py`: clean (when touching `P1` reader-facing docs, plus re-run doc commands per `LANGUAGE.md` `B3`; otherwise omit).
 - `gh pr checks <n>`: green on `<head-sha>` (or `PENDING / UNVERIFIED` if remote CI could not complete).
-- `oracle-sha`: `<sha>` verified immutable (Medium/High risk only; `N/A (non-code change)` for docs/workflows).
+- `oracle-sha`: `<sha>` verified immutable (Medium/High risk only; `N/A (non-code change)` for doc-only or non-`check.yml` workflow changes).
 
 ## Deferrals and residuals
 

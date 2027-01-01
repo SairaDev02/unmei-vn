@@ -1,8 +1,10 @@
 # unmei-engine
 
 `unmei-engine` is the shared core of [Unmei](https://github.com/SairaDev02/unmei-vn), a visual-novel
-engine. It loads and validates content packs, parses `.unmei` scenes and runs
-them, with no rendering, windowing or audio dependency of its own. Both the
+engine. It loads and validates
+[content packs](https://github.com/SairaDev02/unmei-vn/blob/v0.3.1/GLOSSARY.md#content--packs)
+(the directories holding everything one game needs), parses `.unmei` scenes and
+runs them, with no rendering, windowing or audio dependency of its own. Both the
 Bevy player and the authoring CLI are built on this crate.
 
 ## What it does

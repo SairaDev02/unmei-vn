@@ -21,7 +21,7 @@ pub struct HttpKeyCheck {
 }
 
 impl std::fmt::Debug for HttpKeyCheck {
-    /// Opaque for the same reason as [`DecisionsClient`]: HTTP-client internals
+    /// Opaque for the same reason as [`super::DecisionsClient`]: HTTP-client internals
     /// are configuration, and the key travels in a request header.
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("HttpKeyCheck").finish_non_exhaustive()

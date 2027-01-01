@@ -27,7 +27,7 @@ impl From<TypeArg> for QuestionType {
 /// `unmei author npc`'s parsed flags.
 #[derive(Args)]
 pub struct NpcArgs {
-    /// NPC id (filename stem of npcs/<id>.ron).
+    /// NPC id (filename stem of `npcs/<id>.ron`).
     pub npc_id: String,
     /// Decision config to generate or replace.
     #[arg(long)]
@@ -58,7 +58,7 @@ pub struct NpcArgs {
     /// (default: `decision_model` in unmei.author.ron, else typesafe/jev-1.14).
     #[arg(long, value_name = "MODEL", requires = "create")]
     pub decision_model: Option<String>,
-    /// OpenAI-compatible endpoint (default: https://api.nano-gpt.com/api).
+    /// OpenAI-compatible endpoint (default: `https://api.nano-gpt.com/api`).
     #[arg(long)]
     pub base_url: Option<String>,
     /// Print the generated RON; write nothing.
@@ -69,7 +69,7 @@ pub struct NpcArgs {
 /// `unmei author draft`'s parsed flags.
 #[derive(Args)]
 pub struct DraftArgs {
-    /// Scene id (filename stem of scenes/<id>.unmei).
+    /// Scene id (filename stem of `scenes/<id>.unmei`).
     pub scene_id: String,
     /// The run to address: `start`, a label name, or either with a `#n`
     /// ordinal, exactly as printed by --list.
@@ -94,7 +94,7 @@ pub struct DraftArgs {
     /// Authoring chat model (required unless set in unmei.author.ron).
     #[arg(long)]
     pub model: Option<String>,
-    /// OpenAI-compatible endpoint (default: https://api.nano-gpt.com/api).
+    /// OpenAI-compatible endpoint (default: `https://api.nano-gpt.com/api`).
     #[arg(long)]
     pub base_url: Option<String>,
     /// Print the drafted run; write nothing.
@@ -110,7 +110,7 @@ pub struct TranslateArgs {
     /// Target language tag.
     #[arg(long, value_name = "TAG")]
     pub lang: Option<String>,
-    /// Draft lang/<TAG>/lang.ron metadata instead of a scene.
+    /// Draft `lang/<TAG>/lang.ron` metadata instead of a scene.
     #[arg(long)]
     pub meta: bool,
     /// Report completeness, missing and stale entries; writes nothing.

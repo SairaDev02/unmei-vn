@@ -122,7 +122,7 @@ impl Style {
 ///
 /// Either half may be absent on a node that shows no text, because the value
 /// still flows to its children; a node that shows text must resolve both, which
-/// [`super::text`] judges.
+/// `super::text` judges.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct TextStyle {
     pub typography: Option<Typography>,

@@ -38,7 +38,7 @@ Before you delete or rewrite a comment, inspect the behavior it describes and th
 - **Rustdoc:** `///` and `//!` describe item and module APIs. Keep useful public contracts, safety requirements, examples and links. Changing one is a documentation change, not a mechanical cleanup.
 - **Clap derive:** doc comments on derived commands and arguments can supply `about`, `help` or long help. Treat a change as user-facing, and compare the generated `--help` output if you edit one.
 - **Correctness and safety:** keep ordering, lifetime, concurrency, serialization, wire-format, fallback, security, platform and interoperability constraints until you have verified their meaning and how they are enforced. Respect every `unsafe` safety explanation.
-- **Lint suppressions:** explain each intentional local `allow` or `expect`, and verify its feature or configuration conditions. Consider an attribute `reason` where it fits. Do not delete a justified suppression only to remove prose.
+- **Lint suppressions:** explain each intentional local `allow` or `expect`, and verify its feature or configuration conditions. Optionally add an attribute `reason` where it fits. Do not delete a justified suppression only to remove prose.
 - **Owned content:** keep license and legal notices, required generator markers, tested fixture content and meaningful examples. This policy does not apply to prose documentation or to authored `.unmei` scene content.
 
 For Unmei behavior, use [domain.md](domain.md), the specs, the ADRs and the tests. For dependency behavior, use [documentation.md](documentation.md) and version-matched upstream references.
@@ -55,7 +55,7 @@ Edit comments only after the requester authorizes the change. Deleting an ambigu
 
 [`scripts/no-new-comments.py`](../../scripts/no-new-comments.py) runs in the per-push gate against the sharded `.comment-baseline/` digests ([ADR 0016](../adr/0016-comment-baseline-holds-digests.md)). Rustdoc, Python docstrings, tool directives, and trailing version-tag YAML comments (such as `# v2.9.3` on a pinned `uses:` line) are exempt.
 
-The baseline only shrinks; run `python3 scripts/no-new-comments.py` before pushing, and follow the exact `--tighten`, `--reword`, or `--admit` commands the script prints when comments are removed, shortened, or added in a new file. This gate enforces the budget, not the judgement above: a comment the policy protects still belongs in the code. Markdown prose is governed by [`LANGUAGE.md`](../../LANGUAGE.md) and the docs checks; [`scripts/test-comments.py`](../../scripts/test-comments.py) verifies the gate's behavior.
+The baseline only shrinks; run `python3 scripts/no-new-comments.py` before pushing. Plain execution exits `0` without printing `--tighten` when comments are removed; run `python3 scripts/no-new-comments.py --tighten` to shrink the baseline, and pass `--reword <path>` or `--admit <path>` alongside `--tighten` when rewording or admitting comments in a new file (the script prints `--tighten --reword <path>` when it finds unbaselined comments). This gate enforces the budget, not the judgment in [Policy](#policy) and [Classification](#classification): a comment the policy protects still belongs in the code. Markdown prose is governed by [`LANGUAGE.md`](../../LANGUAGE.md) and the docs checks; [`scripts/test-comments.py`](../../scripts/test-comments.py) verifies the gate's behavior.
 
 ## References
 

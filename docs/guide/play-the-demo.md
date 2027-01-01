@@ -9,8 +9,8 @@ keywords:
 # Play the Unmei demo
 
 This page takes you from the download to a running demo: choose the player archive for your platform,
-extract it, launch it, then save, load and quit. There is no installer. One archive holds
-`unmei-play`, the three-scene demo pack and the texts that ship with them.
+extract it, launch it, then save, load and quit. One archive holds `unmei-play`, the three-scene
+demo pack and the texts that ship with them.
 
 ## Before you start
 
@@ -23,7 +23,7 @@ extract it, launch it, then save, load and quit. There is no installer. One arch
   your release, with a one-line install command:
   [`packaging/player-README.md` § Linux requirements](../../packaging/player-README.md#linux-requirements).
 
-You need no Rust toolchain and no API key.
+There is no installer. You need no Rust toolchain and no API key.
 
 ## 1. Choose the archive
 
@@ -35,9 +35,12 @@ The version and platform are in the file name:
 | Windows x64 | `unmei-play-0.1.0-x86_64-windows.zip` |
 | Linux x64 | `unmei-play-0.1.0-x86_64-linux.tar.gz` |
 
-The version in a file name is the release you download. This page shows 0.1.0. Each release carries four archives: a player archive and
-a CLI archive for each of those two platforms. The CLI archives are for authors: see
-[`install-the-cli.md`](install-the-cli.md).
+The version in a file name is the release you download. This page shows 0.1.0. Each release carries
+four archives: a player archive and a CLI archive for each of those two platforms. The CLI archives
+are for authors: see [`install-the-cli.md`](install-the-cli.md).
+
+When this step is done, the player archive (`.zip` on Windows or `.tar.gz` on Linux) is saved on
+your machine.
 
 ## 2. Extract it into its own folder
 
@@ -46,12 +49,38 @@ Inside it are the executable, `demo-pack/`, `README`, `LICENSE`, `THIRD-PARTY-LI
 bundled font licenses.
 
 Extract that folder to a location that your own account can write to, such as Desktop, Documents or
-a folder you make for it. The location must be outside the archive and outside `Program Files`.
-The reason: the player writes your saves, settings, read log and session log into that folder, beside
+a folder you make for it. The location must be outside the archive and outside `Program Files`,
+because the player writes your save slots, settings, read log and session log into that folder beside
 `demo-pack/`. With one folder per version, you can keep the version you are playing while you try the
 next one.
 
+When extraction finishes, the extracted folder holds `unmei-play.exe` (Windows) or `unmei-play`
+(Linux) beside `demo-pack/`.
+
 ## 3. Launch the demo
+
+The demo needs no API key. It plays fully offline when no key is stored and `NANOGPT_API_KEY` is
+unset or empty in the environment you launch from: every decision point then takes the fallback the
+pack author wrote. With a stored key, or with the variable set, each decision point sends one request
+that NanoGPT bills to your account
+([`docs/title-and-menu.md` § Decisions settings](../title-and-menu.md#decisions-settings);
+[`live-decisions.md` § What a live decision sends](live-decisions.md#what-a-live-decision-sends);
+[`live-decisions.md` § The environment override](live-decisions.md#the-environment-override)).
+
+Optional: before launching, check which release you extracted by running `--version` from a terminal
+in the extracted folder. In PowerShell:
+
+```powershell
+.\unmei-play --version
+```
+
+On Linux:
+
+```sh
+./unmei-play --version
+```
+
+Both print `unmei-play` and the release version, `unmei-play 0.1.0` for the 0.1.0 release.
 
 Start the player from the extracted folder:
 
@@ -66,60 +95,43 @@ The demo opens on the title screen, with the first scene's opening frame frozen 
 buttons start play ([`docs/title-and-menu.md` § Title](../title-and-menu.md#title)):
 
 - **Continue** resumes your live session, the play you entered since launching the player. Without a
-  live session, it loads the autosave, the one save the game writes for you. With no autosave yet,
+  live session, it loads the autosave, the one save slot the game writes for you. With no autosave yet,
   it is disabled and says why.
 - **New Game** starts from the first scene. It asks first only when a live session is in progress.
 
-Optional: to check which release you extracted, run the player with `--version` from a terminal in
-that folder. In PowerShell:
-
-```powershell
-.\unmei-play --version
-```
-
-On Linux:
-
-```sh
-./unmei-play --version
-```
-
-Both print `unmei-play` and the release version, `unmei-play 0.1.0` for the 0.1.0 release.
-
-The demo needs no API key. It plays fully offline when no key is stored and `NANOGPT_API_KEY` is
-unset or empty in the environment you launch from: every decision point then takes the fallback the
-pack author wrote. With a stored key, or with the variable set, each decision point sends one request
-that NanoGPT bills to your account
-([`docs/title-and-menu.md` § Decisions settings](../title-and-menu.md#decisions-settings);
-[`live-decisions.md` § What a live decision sends](live-decisions.md#what-a-live-decision-sends);
-[`live-decisions.md` § The environment override](live-decisions.md#the-environment-override)).
-
 ## 4. Save and load in the app
 
-**Esc** opens the menu overlay over a frozen frame: the contents page. Its left column lists what the
-page holds — Save, Load, Backlog, Timeline, Gallery and Settings — with the open one marked, and `Resume
-reading` and `Exit to title` at the foot. The right column shows the open section: the save and load
-ledger, or the Backlog, Timeline, Gallery or Settings view. The overlay works from the mouse or the keyboard,
-and its keys are in
+**Esc** opens the menu overlay over a frozen frame: the contents page. Its section column lists Save,
+Load, Backlog, Timeline, Gallery and Settings, with the open one marked. **Resume reading** and
+**Exit to title** sit at the foot of that column. The detail column shows the open section: the save
+and load ledger, or the Backlog, Timeline, Gallery or Settings view. The overlay works from the mouse
+or the keyboard, and its keys are in
 [`docs/runtime-hardening.md` § Menu overlay § 6](../runtime-hardening.md#6-interaction-model). A
 gamepad and key rebinding are not supported.
 
 ### Save
 
 1. Press **Esc**. The page opens on **Save**.
-2. Choose a slot row in the ledger: three that you write yourself, and the autosave, which only the
-   game writes. An empty slot is written at once. An occupied slot asks once before it is overwritten.
-   The autosave row cannot be overwritten from here.
+2. Choose a slot row in the ledger: three manual save slots that you write yourself, and the autosave,
+   which only the game writes. An empty slot is written at once. An occupied slot asks once before it is
+   overwritten. The autosave row cannot be overwritten from here.
 
-The game writes the autosave itself: at a scene crossing, when a choice you make resolves and when a
-model answers a decision point. A decision that takes its fallback does not write it, and neither do
-loading a save or quitting
-([`docs/runtime-hardening.md` § Save slots § 4](../runtime-hardening.md#4-slot-semantics-and-autosave)).
+When the save finishes, the slot row updates to show the scene id, timestamp and **Overwrite**.
 
 ### Load
 
 1. Press **Esc**.
-2. Choose **Load** in the page's left column.
-3. Choose a slot row in the ledger. Load asks once, then picks up from where the slot was written.
+2. Choose **Load** in the contents page's section column.
+3. Choose a slot row in the ledger and confirm.
+
+When the load finishes, the menu overlay closes and play resumes from where the slot was written.
+
+### Slot rules and autosave
+
+The game writes the autosave itself: at a scene crossing, when a choice you make resolves and when a
+model answers a decision point. A decision that takes its fallback does not write the autosave, and
+neither do loading a save slot or quitting
+([`docs/runtime-hardening.md` § Save slots § 4](../runtime-hardening.md#4-slot-semantics-and-autosave)).
 
 A slot that this version cannot read stays listed, with the reason, and is never deleted.
 
@@ -132,34 +144,33 @@ read. For the rows, their states, what each confirmation means and what a load r
 [`docs/runtime-hardening.md` § Menu overlay](../runtime-hardening.md#menu-overlay). For the slot files
 beside the pack, see
 [`docs/runtime-hardening.md` § Save slots § 1](../runtime-hardening.md#1-files-on-disk). For the rule
-that refuses a save written by a newer version, see
+that refuses a save slot written by a newer version, see
 [`docs/runtime-hardening.md` § Save slots § 3](../runtime-hardening.md#3-version-policy).
 
 ## 5. Quit the demo
 
 The demo ends with the `— end of scene —` marker. That marker is the finish, not an error
 ([`docs/runtime-hardening.md` § Runtime failure posture](../runtime-hardening.md#runtime-failure-posture),
-row 22). Quitting drops the play since your last save. Your slots and the last autosave stay on disk
+row 22). Quitting drops the play since your last save. Your save slots and the last autosave stay on disk
 ([`docs/title-and-menu.md` § Title](../title-and-menu.md#title)). To leave the game, use one of
 these:
 
 - On the title, choose **Quit**. It asks you to confirm when a live session is in progress.
 - From play, go back to the title first: press **Esc**, choose **Exit to title** at the foot of the
-  page's left column, and confirm. With the keyboard, **↓** walks past the slot rows and **Resume
-  reading** to it.
+  contents page's section column, and confirm. With the keyboard, **↓** walks past the slot rows and
+  **Resume reading** to reach **Exit to title**.
 - Close the window.
 
-## 6. Everything else
-
-The `README` file inside the archive has the rest offline: the controls table, the Linux
-requirements, moving your saves to a newer release and how to report a problem. The specs own the
-controls: [`docs/runtime-hardening.md` § Player comfort](../runtime-hardening.md#player-comfort) and
-[§ Text skip](../runtime-hardening.md#text-skip). [`troubleshooting.md`](troubleshooting.md) covers
-what to do when something fails.
+When you quit, the game window closes and your save slots and autosave stay on disk.
 
 ## Next
 
 - [`live-decisions.md`](live-decisions.md): let a model decide how Ace, the demo's NPC, greets you.
 - [`write-your-first-pack.md`](write-your-first-pack.md): point the player at a pack of your own.
+- [`troubleshooting.md`](troubleshooting.md): fix a failed launch or load and report a problem.
+- [`docs/runtime-hardening.md` § Player comfort](../runtime-hardening.md#player-comfort) and
+  [§ Text skip](../runtime-hardening.md#text-skip): the controls specification. The `README` file inside
+  the archive also lists the controls table, Linux requirements, moving save slots to a newer release
+  and bug-reporting steps offline.
 
 Guide home: [`README.md`](README.md), with the routes for players, authors and contributors.

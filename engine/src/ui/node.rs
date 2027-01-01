@@ -95,7 +95,7 @@ pub struct TextNode {
 ///
 /// A slot that shows text takes the face and the tone the engine's own text is
 /// drawn in, because the words are the engine's and only their look is the
-/// plugin's (spec §4, "Engine text"). [`super::text`] judges that, and the
+/// plugin's (spec §4, "Engine text"). `super::text` judges that, and the
 /// resolved pair lives on [`Node::style`].
 #[derive(Clone, Debug, PartialEq)]
 pub struct SlotNode {

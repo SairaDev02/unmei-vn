@@ -1,9 +1,9 @@
 # Unmei @@VERSION@@ (beta): author CLI
 
 This page takes you from the extracted CLI archive to a first run of `unmei`, the authoring CLI for
-Unmei content packs. `unmei` drafts scene prose and generates NPC decision configs through any
-OpenAI-compatible chat endpoint (NanoGPT by default), validates the whole pack before every write
-and leaves every other file untouched
+Unmei content packs. `unmei` drafts scene prose, generates NPC decision configs and drafts
+language-pack translations through any OpenAI-compatible chat endpoint (NanoGPT by default). It
+validates the whole pack before every write and leaves every other file untouched
 ([`docs/author-cli.md` § 3 Validation gate](https://github.com/SairaDev02/unmei-vn/blob/v@@VERSION@@/docs/author-cli.md#3-validation-gate-before-any-write),
 [§ 2 Generation unit and write surface](https://github.com/SairaDev02/unmei-vn/blob/v@@VERSION@@/docs/author-cli.md#2-generation-unit-and-write-surface)).
 You do not need Rust or Cargo.
@@ -82,8 +82,8 @@ The first command is offline.
    A failure prints a `✖` line and exits with code 1.
 2. Preview a regenerated decision config without writing it.
 
-   This command needs the key from step 4 of Set up and a model. It calls the model endpoint, even
-   with `--dry-run`, and sends your `--brief`, `pack.glossary.md` when present, the `state.ron`
+   This command needs the key from step 4 of Set up and a model. It calls the model endpoint even
+   with `--dry-run`. It sends your `--brief`, `pack.glossary.md` when present, the `state.ron`
    vocabulary and, when replacing, the existing config for that question
    ([`docs/author-cli.md` § 6 Prompt inputs](https://github.com/SairaDev02/unmei-vn/blob/v@@VERSION@@/docs/author-cli.md#6-prompt-inputs-what-the-model-sees)).
    With the default NanoGPT endpoint, NanoGPT bills the request to your NanoGPT
@@ -131,15 +131,15 @@ Copy `demo-pack/` and edit the copy. The parts of a pack are
 - `assets/` holds the art and audio.
 
 To play your pack, pass its folder to the player, which is a separate download from
-[releases](https://github.com/SairaDev02/unmei-vn/releases). Run the player from its own folder and replace `<PACK_DIR>`
+[releases](https://github.com/SairaDev02/unmei-vn/releases). Run the player from its own folder and replace `PACK_DIR`
 with the path of your pack folder:
 
 ```powershell
-.\unmei-play <PACK_DIR>
+.\unmei-play PACK_DIR
 ```
 
 ```sh
-./unmei-play <PACK_DIR>
+./unmei-play PACK_DIR
 ```
 
 The Guide has step-by-step pages:

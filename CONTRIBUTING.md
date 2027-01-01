@@ -71,7 +71,7 @@ By contributing, you agree that your contributions are licensed under the [MIT L
 
 ## Requirements for the local checks
 
-Run the commands on this page from the repository root, in a POSIX shell. On Windows, use Git Bash. You need Git and Python 3. The scripts use only the Python standard library. The commands call Python as `python3`. If your system has no `python3` command, use `python`. Commands that build or test also need the Rust toolchain that `rust-toolchain.toml` pins. Running the workspace tests also needs [`cargo-nextest`](https://nexte.st). [`.github/workflows/check.yml`](.github/workflows/check.yml) pins version 0.9.152 and installs its published release binary after a SHA-256 check; install that version from the [nextest releases](https://github.com/nextest-rs/nextest/releases) or with `cargo install cargo-nextest --locked --version 0.9.152`, so a local run uses the version the gate does. The [Local environment doctor](#local-environment-doctor) checks the toolchain only.
+Run the commands on this page from the repository root, in a POSIX shell. On Windows, use Git Bash. You need Git and Python 3. The scripts use only the Python standard library. The commands call Python as `python3`. If your system has no `python3` command, use `python`. Commands that build or test also need the Rust toolchain that `rust-toolchain.toml` pins. Running the workspace tests also needs [`cargo-nextest`](https://nexte.st). [`.github/workflows/check.yml`](.github/workflows/check.yml) pins version 0.9.152 and installs its published release binary after a SHA-256 check. Install that version from the [nextest releases](https://github.com/nextest-rs/nextest/releases) or with `cargo install cargo-nextest --locked --version 0.9.152`, so a local run uses the version the gate does. The [Local environment doctor](#local-environment-doctor) checks the toolchain only.
 
 ## Local environment doctor
 
@@ -131,13 +131,13 @@ The size limit exempts test code, documentation, and generated or vendored files
 
 These exemptions affect only the token-size check, not the staged whitespace check or Rust formatting. The precise patterns live in `scripts/check-staged-token-limit.py`. Production files that are already oversized are not checked until you stage them. The whole-tree counterpart is `scripts/audit-source-size.py`.
 
-The hook is a local early warning, not the gate. CI runs the same check with the same exemptions and exception list over the files each change touches: the merge base with the base branch for a pull request, and the pushed commits for a push to `main`. A change made without the hook installed, or committed with `--no-verify`, therefore still fails. The step names the file, its size and the recorded ceiling when one applies. To run it against a change locally, pass the base revision:
+The hook is a local early warning, not the gate. CI runs the same check with the same exemptions and exception list over the files each change touches. For a pull request that means the merge base with the base branch, and for a push to `main` it means the pushed commits. A change made without the hook installed, or committed with `--no-verify`, therefore still fails. The step names the file, its size and the recorded ceiling when one applies. To run it against a change locally, pass the base revision:
 
 ```sh
 python3 scripts/check-staged-token-limit.py --base origin/main
 ```
 
-A file may exceed the limit only when a maintainer decision is recorded in `scripts/source-size-exceptions.json`. The record holds the file path, the byte count the decision authorized and a reason. The hook and the audit read that one list. In CI the check reads the list from the merge base, so an exception takes effect only after a separate pull request has added it, and each entry there needs a non-empty `authorization`. The recorded count is a **ceiling**: a file that grows past it is rejected again. The audit reports an exception that no longer describes an oversized file, so that you can remove it.
+A file may exceed the limit only when a maintainer decision is recorded in `scripts/source-size-exceptions.json`. The record holds the file path, the byte count the decision authorized and a reason. The hook and the audit read that one list. In CI the check reads the list from the merge base, so an exception takes effect only after a separate pull request has added it. Each entry there needs a non-empty `authorization`. The recorded count is a **ceiling**: a file that grows past it is rejected again. The audit reports an exception that no longer describes an oversized file, so that you can remove it.
 
 A violation lists each file, its staged size and its estimated tokens. It then explains how to extract cohesive source modules, update imports and tests, stage the resulting files and retry. To run the focused regression suites for the size checks, run:
 
@@ -176,7 +176,7 @@ python3 scripts/check-docs.py structure    # the tooling's test suites, then doc
 python3 scripts/check-docs.py report       # the advisory complexity report's suite and report
 ```
 
-`scripts/check-docs.py structure` runs every `scripts/test-docs-*.py` suite in glob order except `scripts/test-docs-report.py`, stops at the first failing suite and then runs `docs.py check --checkout`, which reads HEAD. `scripts/test-docs-report.py` needs the report's hash-pinned parser, which the report step installs, so `scripts/check-docs.py report` runs that suite there and ends with its status while the report's own status stays advisory. The parser is installed in the report step only, so the hook and the suites `structure` runs use the standard library alone.
+`scripts/check-docs.py structure` runs every `scripts/test-docs-*.py` suite in glob order except `scripts/test-docs-report.py`, stops at the first failing suite and then runs `docs.py check --checkout`, which reads HEAD. `scripts/test-docs-report.py` needs the report's hash-pinned parser, which the report step installs. `scripts/check-docs.py report` therefore runs that suite there and ends with its status, while the report's own status stays advisory. The parser is installed in the report step only, so the hook and the suites `structure` runs use the standard library alone.
 
 To author a document, follow these steps in order:
 

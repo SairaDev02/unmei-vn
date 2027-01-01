@@ -150,7 +150,7 @@ pub fn flash_rate(flashes: usize, span_ms: u32) -> f64 {
 /// The list is a ring, because a loop repeats from its last keyframe back to
 /// its first. Consecutive steps in one direction join into one change, so a
 /// fade drawn as many small steps is one change rather than many; a change
-/// under [`MIN_FLASH_STEP`] is dropped; and each pair of opposing changes is
+/// under `MIN_FLASH_STEP` is dropped; and each pair of opposing changes is
 /// one flash. That is why a fade written as `[0, 1]` and one written as
 /// `[0, 1, 0]` both count once: the implied closing keyframe adds no change.
 pub fn flashes_in_one_period(keyframes: &[Keyframe]) -> usize {
@@ -197,7 +197,7 @@ pub fn flashes_in_one_period(keyframes: &[Keyframe]) -> usize {
 /// The keyframes are a line, not a ring: no closing step joins the last
 /// keyframe back to the first, so a single fade from `1` to `0` is one change
 /// and no flash. Consecutive steps in one direction join into one change, a
-/// change under [`MIN_FLASH_STEP`] is dropped and any same-direction changes
+/// change under `MIN_FLASH_STEP` is dropped and any same-direction changes
 /// it separated join, and each pair of opposing changes is one flash: `n`
 /// alternating changes are `n ÷ 2` flashes, rounded down.
 pub fn flashes_in_track(keyframes: &[Keyframe]) -> usize {

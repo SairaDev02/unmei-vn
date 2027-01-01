@@ -20,10 +20,10 @@ be decided at play time.
 
 ## Write with an AI coding agent
 
-Use this section to have your own AI coding agent set up Unmei on your system, so you can start
-writing a [content pack](GLOSSARY.md#content--packs): the folder that holds everything one game
-needs to play. The agent installs the authoring CLI,
-`unmei`, and gives you a copy of the demo pack to change.
+Use this section to have your own AI coding agent set up Unmei on your system. You can then start
+writing a [content pack](GLOSSARY.md#content--packs), the folder that holds everything one game
+needs to play. The agent installs the authoring CLI, `unmei`, and gives you a copy of the demo pack
+to change.
 
 The agent gets the CLI over the network, copies the demo pack and writes an `AGENTS.md` note in
 the folder you start it in.
@@ -94,7 +94,9 @@ To play the demo:
 
 1. Download the player archive for your platform from [releases](https://github.com/SairaDev02/unmei-vn/releases).
 2. Extract the whole archive into a folder of its own.
-3. Start `unmei-play` (on Windows, `unmei-play.exe`).
+3. Start `unmei-play` (on Windows, `unmei-play.exe`; if Windows shows **Windows protected your PC**, choose **More info**, then **Run anyway**).
+
+The demo opens on the title screen with **Continue** and **New Game**.
 
 For more help:
 
@@ -180,7 +182,8 @@ Set up the Unmei repository for development in this folder. Clone https://github
    ```
 
    Pass the pack path after `--`. `cargo run` builds the executable into `target/`, which has no
-   `demo-pack` beside it, so without the path the player cannot find its default pack.
+   `demo-pack` beside it, so without the path the player cannot find its default pack. The demo
+   opens on the title screen.
 
 3. Optional: list the runs of the demo pack's `first_meeting` scene with the authoring CLI's
    `--list`. It needs no API key, makes no network call and writes nothing
@@ -189,6 +192,8 @@ Set up the Unmei repository for development in this folder. Clone https://github
    ```sh
    cargo run -p unmei -- author draft first_meeting --list --pack examples/demo-pack
    ```
+
+   The command prints the scene's prose runs and exits with code `0`.
 
 Unmei has three crates: the engine, the authoring CLI and the player. The engine does not depend
 on [Bevy](https://bevyengine.org), which the player is built on.

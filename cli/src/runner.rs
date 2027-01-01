@@ -83,7 +83,7 @@ fn missing_pin_notes(pack: &Pack) -> Vec<String> {
         .collect()
 }
 
-/// Write [`missing_pin_notes`] to the terminal's error stream, which main
+/// Write `missing_pin_notes` to the terminal's error stream, which main
 /// builds on the masked stderr like every other diagnostic.
 pub fn write_missing_pin_notes(pack: &Pack, err: &mut dyn Write) -> std::io::Result<()> {
     for note in missing_pin_notes(pack) {

@@ -13,6 +13,7 @@ Unmei is in beta through 0.x. Only the commit at the tip of `main`, the developm
 1. Go to the **Security** tab of this repository.
 2. Select **Report a vulnerability**.
 3. Provide a description, reproduction steps and any affected components.
+4. Submit the form. GitHub opens a private security advisory for your report.
 
 ## What to expect
 

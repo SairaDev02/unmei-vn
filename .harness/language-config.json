@@ -16,6 +16,7 @@
     { "path": "docs/ui-plugin-format.md", "public": true, "timeStamped": false },
     { "path": "docs/stage-plugin-format.md", "public": true, "timeStamped": false },
     { "path": "docs/language-pack-format.md", "public": true, "timeStamped": false },
+    { "path": "examples/demo-pack/AGENT-GUIDE.md", "public": true, "timeStamped": false },
     { "path": "docs/architecture.md", "public": true, "timeStamped": false },
     { "path": "docs/release-runbook.md", "public": true, "timeStamped": false },
     { "path": "docs/testing.md", "public": true, "timeStamped": false },

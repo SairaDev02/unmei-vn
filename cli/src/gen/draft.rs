@@ -101,7 +101,7 @@ impl DraftCapability {
 ///
 /// `feedback` is the author's free-text note from the last accepted preview,
 /// `last_draft` is that preview's say-lines (so relative notes like "shorter,
-/// three lines" have a referent), and the embedded [`RetryState`] holds the
+/// three lines" have a referent), and the embedded `RetryState` holds the
 /// validation errors from rejected regenerations; all are folded into the next
 /// completed attempt. `prompt` is the command's static prompt context.
 #[derive(Debug)]
@@ -427,7 +427,7 @@ pub async fn draft_once<C: AuthorChat>(
 ///
 /// The raw public adapter keeps its signature and vector result (contract §10):
 /// an unsafe Scene id or an absent Scene becomes one target/membership refusal
-/// diagnostic. Shipping attempts call [`crate::staging::validate_scene`]
+/// diagnostic. Shipping attempts call `crate::staging::validate_scene`
 /// directly, so a terminal refusal never becomes a retryable correction.
 pub fn validate_edited_scene(pack: &Pack, scene_id: &str, edited: &str) -> Result<(), Vec<String>> {
     let target = match SceneTarget::new(scene_id) {

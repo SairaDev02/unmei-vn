@@ -81,10 +81,14 @@ wrote the pack, the author CLI prints the same errors and points at the same fil
 ([`install-the-cli.md`](install-the-cli.md)). The rules behind the screen are
 [`docs/runtime-hardening.md` § Runtime failure posture, 4. The startup error screen](../runtime-hardening.md#4-the-startup-error-screen).
 
-## A save will not load
+## A save slot will not load
 
-An older version refuses a save slot that a newer version wrote. The menu overlay, which **Esc** opens, lists
-such a slot with the reason and does not delete it. To load the slot:
+An older version refuses a save slot that a newer version wrote. The menu overlay, which **Esc**
+opens, lists such a slot with the reason and does not delete it. The version rule and the other
+reasons a slot is unreadable are in
+[`docs/runtime-hardening.md` § Save slots, 3. Version policy](../runtime-hardening.md#3-version-policy).
+
+To load the slot:
 
 1. Extract the newer release into its own folder.
 2. Copy your `demo-pack.*` files into that folder, beside `demo-pack/`. The archive `README` names the
@@ -93,8 +97,7 @@ such a slot with the reason and does not delete it. To load the slot:
 3. Load the slot there from the menu overlay
    ([`play-the-demo.md` § Load](play-the-demo.md#load)).
 
-The version rule, and the other reasons a slot is unreadable, are
-[`docs/runtime-hardening.md` § Save slots, 3. Version policy](../runtime-hardening.md#3-version-policy).
+When the load succeeds, the menu overlay closes and play resumes at the saved line.
 
 ## Where the log is
 
