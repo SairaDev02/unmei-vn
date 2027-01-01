@@ -13,7 +13,7 @@ keywords:
 
 **Status (2026-11-18).** Slices 1 and 2 are **built**, on the integration branch `spec/28-keiko`. A case may carry `frame` and `click`: both draw the player's own composition at 1280×720 on wgpu's fallback adapter ([`app/src/keiko/render.rs`](../app/src/keiko/render.rs)), and a machine without one fails them with `keiko.render.unavailable`. This page turns the accepted [Keiko requirements](keiko.md) (K1–K31) into a build-ready spec. The decisions §10 of the requirements left open were settled with the maintainer on 2026-11-17 and are recorded where they apply. Each section names the requirement it implements. When this page and the requirements disagree, the requirements win and this page is wrong.
 
-**Slice 3 (specified 2026-11-27, issue #179).** Slice 3 is built on the branch `claude/keiko-improvements-d652c3`. It adds planned routes for `activate` (§3.1), layout assertions (§3.5, §13), the always-on focus check (§4.3), the menu walk (§9.5) and fixture packs for menu states the demo pack cannot reach (§14).
+**Slice 3 (specified 2026-11-27, issue #179).** Slice 3 adds planned routes for `activate` (§3.1), layout assertions (§3.5, §13), the always-on focus check (§4.3), the menu walk (§9.5) and fixture packs for menu states the demo pack cannot reach (§14).
 
 **Slices.** The build ships in three slices. Each slice is complete and mergeable on its own.
 

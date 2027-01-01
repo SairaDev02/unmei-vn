@@ -50,7 +50,7 @@ class ClassificationTests(unittest.TestCase):
         # A scratch note stays local and untracked, and CODE_OF_CONDUCT.md is not part
         # of this repository. Neither is a tracked document, so tracking either must
         # fail coverage.
-        for name in ("NOTES.md", "CODE_OF_CONDUCT.md"):
+        for name in ("NOTES.md", "CODE_OF_CONDUCT.md", "CLAUDE.md"):
             self.assertClass(name, "unclassified")
 
     def test_only_the_listed_template_is_a_template(self):

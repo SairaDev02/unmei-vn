@@ -57,8 +57,7 @@
       "CHANGELOG.md",
       "GLOSSARY.md",
       "LANGUAGE.md",
-      "AGENTS.md",
-      "CLAUDE.md"
+      "AGENTS.md"
     ],
     "templates": [".github/PULL_REQUEST_TEMPLATE.md"],
     "asset_notes": [
