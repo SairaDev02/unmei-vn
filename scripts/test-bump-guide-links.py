@@ -22,6 +22,9 @@ SCRIPT = Path(__file__).with_name("bump-guide-links.py")
 ROOT = SCRIPT.resolve().parent.parent
 REPO = "https://github.com/SairaDev02/unmei-vn"
 REPO_DOCS_LINK = re.compile(rf"{re.escape(REPO)}/blob/v([^/\s)#]+)/docs/")
+REPO_ROOT_DOC_LINK = re.compile(
+    rf"{re.escape(REPO)}/blob/v([^/\s)#]+)/[^/\s)#]+\.md(?![A-Za-z0-9_/-]|\.[A-Za-z0-9])"
+)
 
 
 def load_module():
@@ -153,6 +156,68 @@ class BumpGuideLinks(unittest.TestCase):
             (self.root / "README.md").read_text(encoding="utf-8"), expected
         )
 
+    def test_bumps_root_level_doc_links_and_leaves_non_root_or_non_docs_paths_alone(self):
+        glossary = f"{REPO}/blob/v0.2.0/GLOSSARY.md#content--packs"
+        root_readme = f"{REPO}/blob/v0.2.0/README.md"
+        nested_doc = f"{REPO}/blob/v0.2.0/examples/demo-pack/AGENT-GUIDE.md"
+        root_non_doc = f"{REPO}/blob/v0.2.0/Cargo.toml"
+        self.write(
+            "engine/README.md",
+            f"{glossary}\n{root_readme}\n{nested_doc}\n{root_non_doc}\n",
+        )
+        self.seed_others("engine/README.md")
+        code, _, _ = self.run_main("0.3.0")
+        self.assertEqual(code, 0)
+        expected = "\n".join([
+            f"{REPO}/blob/v0.3.0/GLOSSARY.md#content--packs",
+            f"{REPO}/blob/v0.3.0/README.md",
+            nested_doc,
+            root_non_doc,
+            "",
+        ])
+        self.assertEqual(
+            (self.root / "engine/README.md").read_text(encoding="utf-8"), expected
+        )
+
+    def test_root_level_doc_link_alone_counts_as_tag_pinned(self):
+        for name in self.module.FILES:
+            self.write(name, "")
+        self.write("engine/README.md", f"{REPO}/blob/v0.2.0/GLOSSARY.md#content--packs\n")
+        code, _, err = self.run_main("0.3.0")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(
+            (self.root / "engine/README.md").read_text(encoding="utf-8"),
+            f"{REPO}/blob/v0.3.0/GLOSSARY.md#content--packs\n",
+        )
+
+    def test_bumps_root_level_doc_link_before_sentence_punctuation(self):
+        self.write(
+            "engine/README.md",
+            f"see {REPO}/blob/v0.2.0/GLOSSARY.md. Next\n",
+        )
+        self.seed_others("engine/README.md")
+        code, _, _ = self.run_main("0.3.0")
+        self.assertEqual(code, 0)
+        self.assertEqual(
+            (self.root / "engine/README.md").read_text(encoding="utf-8"),
+            f"see {REPO}/blob/v0.3.0/GLOSSARY.md. Next\n",
+        )
+
+    def test_leaves_similar_root_suffixes_and_md_directories_alone(self):
+        mdx = f"{REPO}/blob/v0.2.0/GLOSSARY.mdx"
+        md_bak = f"{REPO}/blob/v0.2.0/GLOSSARY.md.bak"
+        md_old = f"{REPO}/blob/v0.2.0/GLOSSARY.md_old"
+        md_dir = f"{REPO}/blob/v0.2.0/dir.md/file"
+        text = f"{mdx}\n{md_bak}\n{md_old}\n{md_dir}\n"
+        self.write("engine/README.md", text)
+        self.seed_others("engine/README.md")
+        code, _, _ = self.run_main("0.3.0")
+        self.assertEqual(code, 0)
+        self.assertEqual(
+            (self.root / "engine/README.md").read_text(encoding="utf-8"),
+            text,
+        )
+
     def test_no_tag_pinned_link_exits_non_zero(self):
         for name in self.module.FILES:
             self.write(name, f"only {REPO}/blob/v@@VERSION@@/docs/guide/x.md\n")
@@ -202,6 +267,19 @@ class RepositoryLinks(unittest.TestCase):
         versions = REPO_DOCS_LINK.findall(text)
         self.assertTrue(versions)
         self.assertEqual(set(versions), {version})
+
+    def test_listed_files_use_workspace_version_for_root_level_doc_links(self):
+        version = workspace_version((ROOT / "Cargo.toml").read_text(encoding="utf-8"))
+        for name in load_module().FILES:
+            text = (ROOT / name).read_text(encoding="utf-8")
+            for found in REPO_ROOT_DOC_LINK.findall(text):
+                self.assertEqual(found, version, name)
+        root_links = [
+            found
+            for name in load_module().FILES
+            for found in REPO_ROOT_DOC_LINK.findall((ROOT / name).read_text(encoding="utf-8"))
+        ]
+        self.assertTrue(root_links)
 
 
 if __name__ == "__main__":
