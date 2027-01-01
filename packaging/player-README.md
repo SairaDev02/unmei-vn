@@ -92,9 +92,9 @@ The keys in this table are fixed by
 [`docs/runtime-hardening.md` § Menu overlay](https://github.com/SairaDev02/unmei-vn/blob/v@@VERSION@@/docs/runtime-hardening.md#menu-overlay) and
 [`docs/title-and-menu.md` § Backlog](https://github.com/SairaDev02/unmei-vn/blob/v@@VERSION@@/docs/title-and-menu.md#backlog).
 
-The menu overlay works with the mouse or the keyboard. It opens on the contents page: its left column
-lists Save, Load, Backlog, Timeline, Gallery and Settings, with Resume reading and Exit to title at the foot.
-These keys work in the overlay:
+The menu overlay works with the mouse or the keyboard. It opens on the contents page: its section
+column lists Save, Load, Backlog, Timeline, Gallery and Settings, with Resume reading and Exit to
+title at the foot. These keys work in the overlay:
 
 - `↑` and `↓` move focus; `←` and `→` adjust a slider, and in the Gallery and the Timeline they step
   the cards.
@@ -158,8 +158,9 @@ slot:
 
 1. On the title screen, choose **Continue**, or **New Game** when Continue is disabled.
 2. Press **Esc**.
-3. Choose **Load** in the contents page's left column, then choose the slot's row in the ledger. The
-   menu overlay asks once to confirm
+3. Choose **Load** in the contents page's section column, then choose the slot's row in the ledger.
+4. Confirm the prompt when the menu overlay asks. The overlay closes and play resumes at the saved
+   position
    ([`docs/runtime-hardening.md` § Menu overlay](https://github.com/SairaDev02/unmei-vn/blob/v@@VERSION@@/docs/runtime-hardening.md#menu-overlay)).
 
 Quitting discards play since the last save. Your slots and the last autosave stay. To quit, do one
@@ -175,17 +176,18 @@ To move to a newer release:
 
 1. Extract the newer release into a **new** folder.
 2. Copy the `demo-pack.*` files from the old folder into the new folder, beside `demo-pack/`.
-3. Keep the old folder until the new release works. If the newer release changes the save format,
+3. Start `unmei-play` from the new folder and confirm the title screen opens and your saves load.
+4. Keep the old folder until the new release works. If the newer release changes the save format,
    the older release cannot read the save slots that the newer release wrote.
 
 ## Checking a pack without a window
 
 `unmei-play` also runs without opening a window, for authors and for automated tests:
 
-- `unmei-play <pack> --check` reports every problem it finds in the pack and exits.
-- `unmei-play <pack> --preview <folder>` draws the pack's surfaces as PNG files.
-- `unmei-play <pack> --take` runs the pack's play-test cases, and `--explore` walks every choice.
-  This is Keiko, the agent test harness.
+- `unmei-play PACK_DIR --check` reports every problem it finds in the pack and exits.
+- `unmei-play PACK_DIR --preview DIR` draws the pack's surfaces as PNG files.
+- `unmei-play PACK_DIR --take` runs the pack's play-test cases, and `--explore` walks every choice.
+  This is Keiko, the end-to-end testing framework.
 
 `unmei-play --help` lists every mode. The Guide's
 [Test your pack with Keiko](https://github.com/SairaDev02/unmei-vn/blob/v@@VERSION@@/docs/guide/test-your-pack.md)

@@ -20,8 +20,9 @@
 //! During 0.x the pack, save and settings formats are not frozen: any of them
 //! may change. A build refuses a save whose format version is newer than the
 //! build supports ([`save::SAVE_VERSION`]). [`load_pack`] returns an error for a
-//! pack it cannot load correctly, instead of loading it wrongly. Read the
-//! documentation of the release you use.
+//! pack it cannot load correctly, instead of loading it wrongly. See
+//! [`docs/release-certification.md` § Compatibility during 0.x](https://github.com/SairaDev02/unmei-vn/blob/v0.3.1/docs/release-certification.md#compatibility-during-0x-decided-2026-11-10)
+//! for the release compatibility contract.
 //!
 //! # Documentation
 //!

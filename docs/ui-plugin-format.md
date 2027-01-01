@@ -8,9 +8,9 @@ keywords:
 ---
 # UI plugin format reference
 
-A pack restyles its player with a UI plugin: a folder of RON files holding design tokens and one node tree per surface. This page is the reference for that format, and it owns each surface's interface: the slots a tree places, the controls it must place, the lists with their item slots and item controls, and the copy keys the surface may show.
+A pack restyles its player with a UI plugin: a folder of RON files holding design tokens and one node tree per surface. This page is the reference for that format and owns each surface's interface. Each surface table lists its slots, required controls, lists (with item slots and item controls) and copy keys.
 
-The engine holds the same interface tables in [`engine/src/ui/interface.rs`](../engine/src/ui/interface.rs), and a test compares that page with those tables, so the two cannot disagree. The rules and the reasons behind them are [the UI plugin spec](ui-plugin-spec.md)'s; this page says what to write and what the engine checks.
+The engine holds the same interface tables in [`engine/src/ui/interface.rs`](../engine/src/ui/interface.rs). A test compares this page with those tables so the two cannot disagree. [The UI plugin spec](ui-plugin-spec.md) owns the rules and their reasons. This page states what to write and what the engine checks.
 
 A plugin that breaks a static rule changes nothing a player sees. The pack keeps the reference look on every surface, still plays, and the check reports the findings.
 
@@ -27,9 +27,9 @@ A plugin lives in `ui/`, beside the pack's `pack.ron`.
 
 The ten surface ids are `title`, `title-settings`, `play`, `contents`, `settings`, `gallery`, `still`, `timeline`, `legacy-picker` and `confirm`. A tree file for any other id is `ui.surface.unknown`.
 
-Every path the plugin names is relative and stays inside `ui/`. A path that is empty, absolute, names `..`, or leaves the folder once symlinks are followed is `ui.path.escape`, and no file outside `ui/` is read.
+Every path the plugin names is relative and stays inside `ui/`. An empty path, an absolute path, a path naming `..` or a symlink that leaves the folder is `ui.path.escape`. No file outside `ui/` is read.
 
-Every image the manifest declares is a PNG: its file name ends `.png`, in either case, and its bytes are a PNG, the one image format the player decodes. Any other name, or a `.png` file whose bytes are not a PNG, is `ui.image.format`, and the message names the file.
+Every image the manifest declares must be a PNG, the one image format the player decodes. Its file name must end with `.png` (in any case) and its bytes must be PNG data. Any other name, or a `.png` file whose bytes are not PNG, is `ui.image.format`, and the message names the file.
 
 Each cap is an error whose limit is inclusive, so a value at the limit passes:
 
@@ -43,7 +43,7 @@ Each cap is an error whose limit is inclusive, so a value at the limit passes:
 | Depth of one surface tree | 32, the root counted as 1 |
 | One copy override | 512 characters |
 | Entries in `speakers` | 128 |
-| Sound and blip files | `.ogg` inside `ui/`, counted in the file caps above |
+| Sound and blip files | `.ogg` inside `ui/`, counted in the file caps in this table |
 
 ## 2. The manifest
 
@@ -72,9 +72,9 @@ Each cap is an error whose limit is inclusive, so a value at the limit passes:
 | `sounds` | no | The interface sound for each event the plugin names: a key per interface event, an `.ogg` file inside `ui/` as its value. |
 | `text_speed` | no | The ladder step a player who has never set a text speed starts at: `instant`, `fast`, `normal`, `slow` or `slowest`. Any other value is `ui.parse`. The player's own choice always wins. |
 
-The `sounds` keys are the eleven interface events: `choice.pick`, `focus.move`, `control.press`, `menu.open`, `menu.close`, `menu.back`, `confirm.show`, `line.advance`, `decision.resolve`, `save.done` and `load.done` ([UI sounds and speaker style spec §1](ui-sounds-speaker-style-spec.md#1-interface-events-u1-u3-u4)). Any other key is `ui.sound.unknown`. A sound or blip file is `.ogg` inside `ui/` with Ogg Vorbis bytes, otherwise `ui.sound.format`; sound files count toward the file caps in section 1. An unset `choice.pick` plays the pack's `assets/audio/sfx_select.ogg` when that file exists, and every other unset event is silent.
+The `sounds` keys are the eleven interface events: `choice.pick`, `focus.move`, `control.press`, `menu.open`, `menu.close`, `menu.back`, `confirm.show`, `line.advance`, `decision.resolve`, `save.done` and `load.done` ([UI sounds and speaker style spec §1](ui-sounds-speaker-style-spec.md#1-interface-events-u1-u3-u4)). Any other key is `ui.sound.unknown`. A sound or blip file must be an `.ogg` file inside `ui/` with Ogg Vorbis bytes, or it fails with `ui.sound.format`. Sound files count toward the file caps in section 1. An unset `choice.pick` plays the pack's `assets/audio/sfx_select.ogg` when that file exists, and every other unset event is silent.
 
-The engine embeds five faces, and a pack addresses them by family and weight with no file of its own: `IBM Plex Sans` at 400, 600 and 700, and `Fira Mono` at 400 and 500. Any other face belongs to a font file the plugin ships and declares, and an undeclared or unlicensed face is `ui.font.unknown` or `ui.font.license`.
+The engine embeds five faces: `IBM Plex Sans` at 400, 600 and 700, and `Fira Mono` at 400 and 500. A pack addresses them by family and weight with no file of its own. Any other face belongs to a font file the plugin ships and declares. An undeclared face is `ui.font.unknown`, and an unlicensed face is `ui.font.license`.
 
 ## 3. Numbering
 
@@ -116,11 +116,11 @@ The field is optional and defaults to `"arabic"`. Any other value, and a value t
 
 A `{group.name}` reference resolves inside `colors`, `typography`, `rounded` and `spacing`. A reference that names no token is `ui.token.unknown`, and one that closes a chain back onto itself is `ui.token.cycle`.
 
-A `colors` or `typography` token is a literal. A `typography` token is a `face`, a `weight`, a `size_px` and a `line_height_px`, and may add `tracking_px`: the space in pixels added after each letter, 0 when absent and negative to tighten. A `rounded` or `spacing` value may name another token in its own group. A component is a set of node properties; `component: "panel"` applies it, the node's own properties override it, and a component may name another component. A `{components.x}` value reference is `ui.token.unknown`, because a component is named by the `component` property.
+A `colors` or `typography` token is a literal. A `typography` token sets `face`, `weight`, `size_px` and `line_height_px`. It may also add `tracking_px`: the space in pixels added after each letter, 0 when absent and negative to tighten. A `rounded` or `spacing` value may name another token in its own group. A component is a set of node properties. Setting `component: "panel"` applies it, the node's own properties override it, and a component may name another component. A `{components.x}` value reference is `ui.token.unknown`, because a component is named by the `component` property.
 
 ### Speaker styles
 
-A `speakers` entry restyles one speaker's name and prose. Its key is matched the way every speaker key is: an NPC's id, else its `name`, else the raw speaker text, ignoring case, so `Narrator` and a one-off `Teacher` each name themselves. Every field is optional, and an unset one keeps the slot's own token.
+A `speakers` entry restyles one speaker's name and prose. Its key uses the engine's speaker match: an NPC's id, else its `name`, else the raw speaker text, ignoring case. `Narrator` and a one-off `Teacher` each name themselves. Every field is optional, and an unset field keeps the slot's own token.
 
 ```ron
 speakers: {
@@ -139,15 +139,15 @@ speakers: {
 
 | Field | Takes | Restyles |
 | --- | --- | --- |
-| `name_color` | a `{colors.name}` token | The `speaker` slot's colour. |
+| `name_color` | a `{colors.name}` token | The `speaker` slot's color. |
 | `name_face` | a `{typography.name}` token | The `speaker` slot's typography. |
 | `tab` | a `components` token name | The name tab's fill, border, radius and shadows, in place of the component the tree draws the name tab with. |
-| `prose_color` | a `{colors.name}` token | The `prose` slot's colour. |
+| `prose_color` | a `{colors.name}` token | The `prose` slot's color. |
 | `prose_face` | a `{typography.name}` token | The `prose` slot's typography. |
 | `pace` | a number from 0.5 to 2.0 | The time per character, multiplied by it: 2.0 reveals at half speed, 0.5 at twice it, and the default is 1.0. |
 | `blip` | an `.ogg` file inside `ui/` | The sound a revealed character plays, under the same format, confinement and caps as a sound. |
 
-A reference that names no token is `ui.token.unknown`, `tab` naming no component included. A `pace` outside 0.5 to 2.0, and two keys that name one speaker, are `ui.speaker.invalid`. `Narrator` has no name tab, so a `name_color`, `name_face` or `tab` on it is the warning `ui.speaker.no_tab` and has no effect. A key no say-line's speaker matches in any scene is the warning `ui.speaker.unmatched`, and its style stays live, so it may be written ahead of its scenes. More than 128 entries is `ui.cap`. Both warnings leave the plugin loaded. A v1 `components` token has no image property, so `tab` restyles the tab's paint and not an image.
+A reference that names no token is `ui.token.unknown`, `tab` naming no component included. A `pace` outside 0.5 to 2.0, and two keys that name one speaker, are `ui.speaker.invalid`. `Narrator` has no name tab, so a `name_color`, `name_face` or `tab` on it is the warning `ui.speaker.no_tab` and has no effect. A key no say-line's speaker matches in any scene produces the warning `ui.speaker.unmatched`. Its style stays live, so you can write it ahead of its scenes. More than 128 entries is `ui.cap`. Both warnings leave the plugin loaded. A v1 `components` token has no image property, so `tab` restyles the tab's paint and not an image.
 
 ## 5. Node trees
 
@@ -178,27 +178,27 @@ A complete tree for `still`, whose interface is one list, looks like this:
 )
 ```
 
-A `box` lays its children out: `direction` (`row` or `column`), `gap`, `padding` (a length, or `top`, `right`, `bottom` and `left`), `align_items` (`start`, `center`, `end` or `stretch`), `justify_content` (`start`, `center`, `end` or `space-between`), and `children`. It may also set `typography` and `color`, the text style every text inside it inherits. The nearest enclosing `box` that sets either property wins, so one box styles a whole group of rows.
+A `box` lays out its `children` with `direction` (`row` or `column`), `gap`, `padding`, `align_items` and `justify_content`. `padding` takes one length or `top`, `right`, `bottom` and `left`. `align_items` takes `start`, `center`, `end` or `stretch`, and `justify_content` takes `start`, `center`, `end` or `space-between`. A `box` may also set `typography` and `color`, which text inside it inherits. The nearest enclosing `box` that sets either property wins, so one box styles a whole group of rows.
 
-Any node takes `width`, `height` (a length, `auto` or `fill`), `position` (`relative` or `absolute`), `left`, `top`, `right` and `bottom` for an absolute node, `z_index`, `opacity`, `transform` (`x`, `y`, `scale`, `rotation_deg`) and `loop`.
+Any node takes `width` and `height` (a length, `auto` or `fill`), `position` (`relative` or `absolute`), `z_index`, `opacity`, `transform` and `loop`. An absolute node also takes `left`, `top`, `right` and `bottom`. `transform` takes `x`, `y`, `scale` and `rotation_deg`.
 
-A `box`, `image` or `glyph` also takes paint: `fill` (a colour, a `{colors.key}` token, or a `linear` or `radial` gradient), `border` (`width` and `color`), `radius` (a number of pixels, a `{rounded.key}` or `{spacing.key}` token, or one per corner) and `shadow` (a list of `x`, `y`, `blur`, `spread` and `color`). A `linear` gradient is `(angle_deg: 0.0, stops: [...])`, where 0 runs left to right and 90 top to bottom, and a stop is `(at: 0.0, color: ...)` with `at` from 0 to 1. A `radial` gradient is `(center: (x: 0.5, y: 0.28), stops: [...])`, where the centre is a fraction of the node's width and height — 0 its left or top edge, 1 its right or bottom edge, and the middle when `center` is absent — and the gradient reaches the node's farthest corner. A `radius` rounds the node, so a filled box that draws no border rounds the same way. A `text` or `glyph` takes `typography` and `fill`.
+A `box`, `image` or `glyph` also takes paint properties: `fill`, `border`, `radius` and `shadow`. `fill` takes a color, a `{colors.key}` token or a `linear` or `radial` gradient. `border` takes `width` and `color`, and `shadow` is a list of `x`, `y`, `blur`, `spread` and `color`. `radius` takes a pixel count, a `{rounded.key}` or `{spacing.key}` token or one value per corner, and rounds a filled box even with no border. A `linear` gradient is `(angle_deg: 0.0, stops: [...])`, where 0 runs left to right and 90 runs top to bottom. Each stop is `(at: 0.0, color: ...)` with `at` from 0 to 1. A `radial` gradient is `(center: (x: 0.5, y: 0.28), stops: [...])` and reaches the node's farthest corner. Its `center` is a fraction of the node's width and height. Use 0 for the left or top edge, 1 for the right or bottom edge or omit it for the middle. A `text` or `glyph` takes `typography` and `fill`.
 
-A `loop` repeats one ornament's motion forever, from the moment its surface appears: `(period_ms: 400, easing: "ease-in-out", keyframes: [...])`. The period is at least 400 ms, and the easing is `linear` or `ease-in-out`. A keyframe takes `opacity`, `x`, `y`, `scale` and `rotation_deg`, the names a node's `transform` uses; a property it leaves out stays neutral, with opacity 1, no offset, scale 1 and no rotation. Keyframes are evenly spaced over the period, and the last one closes the ring back to the first. A loop's transform composes with the node's own: the offsets add, the scales multiply and the rotations add. The retired scalar `offset` fails with `ui.parse` at the field that names it.
+A `loop` repeats one ornament's motion forever, from the moment its surface appears: `(period_ms: 400, easing: "ease-in-out", keyframes: [...])`. The period is at least 400 ms, and the easing is `linear` or `ease-in-out`. A keyframe takes `opacity`, `x`, `y`, `scale` and `rotation_deg`, the names a node's `transform` uses. Any omitted property stays neutral (opacity 1, no offset, scale 1 and no rotation). Keyframes are evenly spaced over the period, and the last one closes the ring back to the first. A loop's transform composes with the node's own: the offsets add, the scales multiply and the rotations add. The retired scalar `offset` fails with `ui.parse` at the field that names it.
 
-Only a `box`, `image` or `glyph` ornament on `title` or `play`, and the content of the two marker slots, may carry a loop. One anywhere else, or under a 400 ms period, is `ui.motion.forbidden`; a loop that flashes more than 3 times a second is `ui.motion.flash`. A loop runs on real time, so it keeps running under the presentation pause, never gates input or delays a frame. While the player's Reduce motion setting is on, every loop is held at its first keyframe.
+Only a `box`, `image` or `glyph` ornament on `title` or `play`, and the content of the two marker slots, may carry a loop. One anywhere else, or with a period under 400 ms, is `ui.motion.forbidden`. A loop that flashes more than 3 times a second is `ui.motion.flash`. A loop runs on real time, so it keeps running under the presentation pause, never gates input or delays a frame. While the player's Reduce motion setting is on, every loop is held at its first keyframe.
 
-A length is a number of pixels or a `{spacing.key}` token. A colour is `(r: 0.0, g: 0.0, b: 0.0, a: 1.0)` with channels from 0 to 1, or a `{colors.key}` token. A number may be written as an integer or a float. A name the format knows is a lowercase kebab-case string, for example `"ease-in-out"`; never a RON identifier.
+A length is a number of pixels or a `{spacing.key}` token. A color is `(r: 0.0, g: 0.0, b: 0.0, a: 1.0)` with channels from 0 to 1, or a `{colors.key}` token. A number may be written as an integer or a float. Every format name is a lowercase kebab-case string such as `"ease-in-out"`, never a RON identifier.
 
-A `slot` names engine content. Its name is one of the surface's slots, or a Keiko control id. A control may carry the four state overrides `focused`, `disabled`, `lit` and `current`, each a set of paint and text properties, and so may a `list`. Every node inside a list item may carry them too, and they follow the state of the item's control — the engine's current one, so a slot the item shows for another row still follows the focused row — and a row's label can turn white when its control is focused. A node outside a list item carries them only as a control slot or a `list`. A state that is not authored keeps the node's own paint.
+A `slot` names engine content: one of the surface's slots or a Keiko control id. A control or a `list` may carry the four state overrides `focused`, `disabled`, `lit` and `current`, each a set of paint and text properties. Nodes inside a list item may carry them too. Inside a list item, they follow the item's current control. A slot for another row still follows focus, and a row's label can turn white when focused. Outside a list item, only a control slot or a `list` may carry state overrides. Any unauthored state keeps the node's own paint.
 
-A `slot` or control that shows text takes `typography` (a `{typography.key}` token) and `color`, the tone the engine's words are drawn in; the words are the engine's and only their look is the plugin's. One that sets neither takes the nearest enclosing `box` that does. A `text` or `glyph` node inherits the same way: its tone is the nearest enclosing `box`'s `color` when there is one, and its own `fill` otherwise. A node that shows text and finds no face or no tone, on itself or on an enclosing `box`, fails with `ui.text.unstyled`: every word has a look before the layout rules measure it. State overrides may change both, so a `lit` label can change tone while its text stays the engine's.
+A `slot` or control that shows text takes `typography` (a `{typography.key}` token) and `color` for the text tone. The words remain the engine's and only their look comes from the plugin. One that sets neither inherits from the nearest enclosing `box` that does. A `text` or `glyph` node inherits the same way: it uses the nearest enclosing `box`'s `color` when present, and its own `fill` otherwise. A text-showing node with no face or tone on itself or an enclosing `box` fails with `ui.text.unstyled`. Every word must have a look before the layout rules measure it. State overrides may change both, so a `lit` label can change tone while its text stays the engine's.
 
 Two slots carry the plugin's own nodes instead of engine content: `advance-marker` and `deciding-marker` on `play`. A slot other than those two takes no content, and content inside one is `ui.slot.unknown`.
 
-The engine draws a slot it has nothing to show in as absent, and a `box` whose children are all absent draws nothing either: that is how the name tab goes away with a narration line and how a marker appears only when the engine says so. An optional slot your tree places is therefore always in the tree and sometimes not on screen.
+The engine treats a slot with nothing to show as absent, and a `box` whose children are all absent draws nothing either. That is how the name tab hides during narration and how a marker appears only when needed. An optional slot your tree places is therefore always in the tree and sometimes not on screen.
 
-An unknown property, a property the node kind does not take, and a `glyph` of more than 8 characters are each `ui.parse` at the field that holds them.
+An unknown property, a property the node kind rejects or a `glyph` over 8 characters fails with `ui.parse` at that field.
 
 ## 6. Copy overrides
 
@@ -243,7 +243,7 @@ Every finding carries one of these ids and the plugin file, plus the RON field p
 
 ## 8. The interface, surface by surface
 
-One table per surface lists what a tree for that surface places. A row whose `Shows` column is words rather than art names a slot or control that needs a face and a tone: section 5 says how a box passes them down, and `ui.text.unstyled` names one that finds neither.
+One table per surface lists what a tree for that surface places. A row whose `Shows` column is words rather than art names a slot or control that needs a face and a tone. Section 5 explains how a box passes them down, and `ui.text.unstyled` flags one that finds neither.
 
 | Kind | Meaning |
 | --- | --- |
@@ -256,7 +256,7 @@ One table per surface lists what a tree for that surface places. A row whose `Sh
 | `item control` | A control each item places: the engine shows the item's own and lays every control out in the template. |
 | `copy key` | A copy key the surface may show. The row gives the placeholders its text carries, and the copy table's default text. A `text` node may name the key and an override may replace its text. |
 
-Three item controls name an indexed family. `gallery.card.<n>`, `timeline.card.<n>` and `play.choice.<n>` are declared as a family, and the template places one member, for example `gallery.card.1` or `play.choice.1`: the engine numbers the member for each item, starting at 1.
+Three item controls name an indexed family: `gallery.card.<n>`, `timeline.card.<n>` and `play.choice.<n>`. The template places one member, such as `gallery.card.1` or `play.choice.1`. The engine numbers the member for each item starting at 1.
 
 ### `title`
 
@@ -295,15 +295,15 @@ A tree places the rows as one list, and the five row controls in its item templa
 
 Settings opened from the title: the pack backdrop under a panel that draws the shared Settings body and the door's own back control. The body's viewport and where `settings.back` has to sit are in [`settings`](#settings), which owns the body both doors draw.
 
-**The player does not draw this surface yet.** The id, its spec and its table below are the contract the door will mount; today the title's door draws the [`settings`](#settings) tree inside its own 720px panel, so a pack's `title-settings.ron` loads and passes every rule but has no effect on what a player sees. The one thing it still does is fail a rule: a broken `title-settings.ron` is a broken plugin, so `--check` reports it and the whole plugin is dropped. *(Added 2026-12-03, with the slice-2 build.)*
+**The player does not mount this surface.** The id, its spec and the following table define the contract for `title-settings`. The title's door mounts the [`settings`](#settings) tree inside its own 720px panel instead, so a valid `title-settings.ron` loads without changing what a player sees. A broken `title-settings.ron` still fails the plugin, so `--check` reports it and the whole plugin is dropped.
 
 | Kind | Name | In list | Placeholders | Shows |
 | --- | --- | --- | --- | --- |
 | required slot | `pack.name` | — | — | The pack's name. |
 | required slot | `title.backdrop` | — | — | The pack's title backdrop art, behind the panel. |
-| required slot | `settings.key-state` | — | — | The key row's state line: not set, set, checking, invalid, or from the environment. |
+| required slot | `settings.key-state` | — | — | The key row's state line: not set, set, checking, invalid or from the environment. |
 | required slot | `settings.key-path` | — | — | Where the credential file is stored. |
-| optional slot | `settings.key-placeholder` | — | — | The key field's placeholder, shown while the field is empty and no key is stored. |
+| optional slot | `settings.key-placeholder` | — | — | The key row's placeholder, shown while the key row is empty and no key is stored. |
 | optional slot | `settings.copy-path-label` | — | — | The Copy path control's label, which becomes its copied confirmation for a moment. |
 | required control | `settings.back` | — | — | Closes Settings and returns to the title. |
 | required control | `settings.master` | — | — | The master volume slider. |
@@ -408,7 +408,7 @@ The contents page: the section column, the ledger, Resume and Exit to title.
 | Kind | Name | In list | Placeholders | Shows |
 | --- | --- | --- | --- | --- |
 | optional slot | `pack.name` | — | — | The pack's name. |
-| optional slot | `contents.scene` | — | — | The heading line: `Save your place — you are in <scene>`, `Return to a page — you are in <scene>` in the Load section, or `What came before — you are in <scene>` in the Backlog section. |
+| optional slot | `contents.scene` | — | — | The heading line: `Save your place — you are in <scene>`, `Return to a page — you are in <scene>` in the Load section or `What came before — you are in <scene>` in the Backlog section. |
 | optional slot | `backlog.empty` | — | — | The Backlog's empty-history line. |
 | optional slot | `backlog.legend` | — | — | The Backlog's walk legend. |
 | required control | `overlay.resume` | — | — | Closes the page and resumes reading. |
@@ -431,9 +431,9 @@ The contents page: the section column, the ledger, Resume and Exit to title.
 | item slot | `contents.ledger.label` | `contents.ledger` | — | The slot's label. |
 | optional item slot | `contents.ledger.kind` | `contents.ledger` | — | Whether the engine or the game writes the slot: manual or game-written. |
 | optional item slot | `contents.ledger.status` | `contents.ledger` | — | The slot's status: ok, empty or unreadable. |
-| item slot | `contents.ledger.detail` | `contents.ledger` | — | The scene the save holds, the reason it cannot be read, or the empty mark. |
+| item slot | `contents.ledger.detail` | `contents.ledger` | — | The scene the save holds, the reason it cannot be read or the empty mark. |
 | item slot | `contents.ledger.saved-at` | `contents.ledger` | — | When the save was written. |
-| item slot | `contents.ledger.action` | `contents.ledger` | — | What activating the row does: save here, overwrite, load, or load only. |
+| item slot | `contents.ledger.action` | `contents.ledger` | — | What activating the row does: save here, overwrite, load or load only. |
 | item control | `overlay.slot.1` | `contents.ledger` | — | The row's control; the engine shows the row's own. |
 | item control | `overlay.slot.2` | `contents.ledger` | — | The row's control; the engine shows the row's own. |
 | item control | `overlay.slot.3` | `contents.ledger` | — | The row's control; the engine shows the row's own. |
@@ -479,24 +479,24 @@ The contents page: the section column, the ledger, Resume and Exit to title.
 | copy key | `backlog.empty` | — | — | `Nothing to look back on yet.` |
 | copy key | `backlog.legend` | — | — | `↑/↓ scroll · PgUp/PgDn page · Home/End ends · Esc resume` |
 
-Two of the copy keys keep the names of the pieces §4 replaced: `contents.rail.scene` (the deleted rail's scene line) and `contents.card.legacy-import` (the deleted card grid's entry, which the ledger's legacy row draws). Both stay at format version 1; nothing draws the first.
+Two copy keys stay in format version 1 under legacy names: `contents.rail.scene` and `contents.card.legacy-import`. The ledger's legacy row draws `contents.card.legacy-import`. Nothing draws `contents.rail.scene`.
 
 ### `settings`
 
 Settings opened from the contents page: the shared Settings body.
 
-The box that holds `settings.heading` is the view's scroll viewport. The player mounts it as one, setting `width`, `flex_grow`, `min_height` and `overflow` on it in place of the authored values, so a tree must not depend on those four properties. `settings.back` stays pinned only when it sits outside that box — a sibling of the body, not a child of it — because anything inside scrolls with the rest; a tree that puts the heading directly in its root makes the root the viewport, and the back control scrolls away with it.
+The box that holds `settings.heading` is the view's scroll viewport. The player mounts it by overriding `width`, `flex_grow`, `min_height` and `overflow`, so a tree must not depend on those four properties. To keep `settings.back` pinned, place it outside that box as a sibling of the body. Anything inside the viewport box scrolls with the body. Putting `settings.heading` directly in the root makes the root the viewport, so the back control scrolls away with it.
 
-Each track's filled part is the player's: its width is the control's value, and it draws the plugin's `colors.focus`. The empty part is the tree's box, so the plugin sizes and paints it; a box with no size leaves nothing to drag. A plugin that names no `focus` colour draws the reference plugin's.
+Each track's filled part is the player's: its width matches the control's value and it draws `colors.focus`. The empty part is the tree's box, which the plugin sizes and paints. A box with no size leaves nothing to drag. A plugin that names no `focus` color uses the reference plugin's.
 
-The `settings.language` row is required only when the pack has a `lang/` folder; a single-language pack keeps its plugin valid without it. The player hides the row and skips it in the focus walk when the pack has no valid `lang/<tag>/` translation. Its label is copy key `settings.control.language` and a partial language's value renders through `settings.language.partial`. *(Added 2026-12-19, with language-pack spec §6.)*
+The `settings.language` row is required only when the pack has a `lang/` folder. A single-language pack stays valid without it. When the pack has no valid `lang/<tag>/` translation, the player hides the row and skips it in the focus walk. Its label uses copy key `settings.control.language`, and a partial language renders through `settings.language.partial` ([language-pack spec §6](language-pack-spec.md#6-settings-file-and-settings-ui-l4)).
 
 | Kind | Name | In list | Placeholders | Shows |
 | --- | --- | --- | --- | --- |
 | required slot | `settings.heading` | — | — | The view's heading. |
-| required slot | `settings.key-state` | — | — | The key row's state line: not set, set, checking, invalid, or from the environment. |
+| required slot | `settings.key-state` | — | — | The key row's state line: not set, set, checking, invalid or from the environment. |
 | required slot | `settings.key-path` | — | — | Where the credential file is stored. |
-| optional slot | `settings.key-placeholder` | — | — | The key field's placeholder, shown while the field is empty and no key is stored. |
+| optional slot | `settings.key-placeholder` | — | — | The key row's placeholder, shown while the key row is empty and no key is stored. |
 | optional slot | `settings.copy-path-label` | — | — | The Copy path control's label, which becomes its copied confirmation for a moment. |
 | required control | `settings.back` | — | — | The way out of the view, back to the contents page. |
 | required control | `settings.master` | — | — | The master volume slider. |
@@ -627,11 +627,11 @@ The legacy-save target picker.
 | copy key | `legacy-picker.cancel` | — | — | `Cancel` |
 | copy key | `legacy-picker.target.overwrite` | — | `slot` | `{slot}  (overwrite)` |
 
-A row's label draws in the panel's `label` typography, 16 px sans: the reference plugin's picker is one step larger than the hand-built picker it replaced, whose rows drew at 15 px. *(Added 2026-12-03, with the slice-2 build.)*
+A row's label draws in the panel's `label` typography (16 px sans).
 
 ### `confirm`
 
-One tree for every confirm kind. The kind's prompt, detail and accept label are engine content, so one tree serves all of them. The accept is the ordinary primary tone, and a tree marks the one destructive accept — the Timeline's jump — with the accept control's `lit` state, which is the state [the spec](ui-plugin-spec.md#4-node-kinds-r2-r4) gives the engine's destructive accept. *(Amended 2026-12-03, with the slice-2 build.)*
+One tree serves every confirm kind, because the engine supplies each kind's prompt, detail and accept label. The accept control uses the primary tone by default. For the destructive Timeline jump confirm, the engine sets the accept control's `lit` state ([UI plugin spec §4](ui-plugin-spec.md#4-node-kinds-r2-r4)).
 
 | Kind | Name | In list | Placeholders | Shows |
 | --- | --- | --- | --- | --- |
@@ -670,24 +670,24 @@ One tree for every confirm kind. The kind's prompt, detail and accept label are 
 
 ## 9. Names the format reserves
 
-- Two clicks are the player's own and no plugin places them: the Gallery's back control, which only the title's door draws (the overlay's door leaves through the contents page's column, [Default look](title-and-menu.md#default-look) §4), and the view that closes the still. They have no Keiko id, so the tables above leave them out and those two clicks stay the player's. *(Amended 2026-12-12, with the UI plugin build's close-out: the Timeline draws no back control either, so two clicks stay the player's rather than three.)*
-- **The Gallery's title door draws its backdrop and its scrim, beside that back control.** Both are the player's nodes, under the `gallery` tree, and neither has a Keiko id ([Default look](title-and-menu.md#default-look) §3). [Known limits](#10-known-limits) records why they are not the tree's. *(Added 2026-12-12, with the UI plugin build's close-out.)*
+- **Two clicks stay the player's own.** No plugin places the Gallery's title-door back control or the view that closes the still. The overlay's Gallery door leaves through the contents page's column ([Default look](title-and-menu.md#default-look) §4), and the Timeline draws no back control either. Neither click has a Keiko id, so the preceding [surface tables](#8-the-interface-surface-by-surface) leave them out.
+- **The Gallery's title door draws its backdrop and scrim.** Both draw beside its back control under `gallery` with no Keiko id ([Default look](title-and-menu.md#default-look) §3). [Known limits](#10-known-limits) explains why they stay outside the tree.
 - The error screen, the Notice and the developer Monitor are not surfaces. A plugin does not restyle them.
 
 ## 10. Known limits
 
-The format leaves these gaps. Each is recorded here rather than built, and none changes format version 1 ([spec §14](ui-plugin-spec.md#14-amendments)). *(Added 2026-12-03, with the slice-2 build.)*
+The format leaves these gaps. Each is recorded here rather than built, and none changes format version 1 ([UI plugin spec §14](ui-plugin-spec.md#14-amendments)).
 
-- **The Gallery's title door is drawn partly outside a tree.** Opened from the title, the Gallery is the reference plugin's `gallery` tree over three nodes the player builds itself: the pack's `title_backdrop` (or the default gradient), the gallery's radial scrim and `← Back to title` ([Default look](title-and-menu.md#default-look) §3, [Gallery](title-and-menu.md#gallery) § Layout). The format has no surface for that arrangement, because a door is not a surface, so a pack's plugin cannot restyle those three. The maintainer accepted this on 2026-12-12 as a limit rather than a code change ([spec §14](ui-plugin-spec.md#14-amendments)). Whether a door becomes a surface of its own is open. *(Added 2026-12-12, with the UI plugin build's close-out.)*
-- **A `fill` beside fixed siblings in a row.** A `fill` node claims the row's whole width, so the columns beside it must state their own widths or their words wrap ([`contents`](#contents)'s ledger does). Whether a `fill` should mean "the rest of the row", or the format should gain `flex_grow`, is open.
+- **The Gallery's title door is drawn partly outside a tree.** When opened from the title, the player mounts the `gallery` tree over three built-in nodes. Those nodes are the pack's `title_backdrop` (or default gradient), the gallery's radial scrim and `← Back to title` ([Default look](title-and-menu.md#default-look) §3, [Gallery](title-and-menu.md#gallery) § Layout). Because a door is not a surface, a plugin cannot restyle those three nodes ([UI plugin spec §14](ui-plugin-spec.md#14-amendments)). Whether a door becomes a surface of its own is open.
+- **A `fill` beside fixed siblings in a row.** A `fill` node claims the row's whole width. Sibling columns must state their own widths or their words wrap, as in [`contents`](#contents). Whether `fill` should mean the rest of the row or the format should gain `flex_grow` is open.
 - **A `list` has no `gap`.** An item's own padding above and below carries the gap, which is why a list's items state their spacing ([`settings`](#settings)'s audio rows).
-- **Scroll and grid hosts are mounted by the player.** The scroll viewport and the auto-fill grid are not properties: the player mounts the scroll viewport on the surface's body and the grid on its list, and a plugin can only place the body and size the cards.
-- **The empty-state box's `flex_grow` comes from the player.** A centred empty-state line is a box the tree authors, and the player grows it to the body's height ([`gallery`](#gallery)).
-- **There is no hosted-surface flag for the double inset.** A surface a host places inside an already-inset column repeats the padding unless its tree leaves one side out ([`title-settings`](#title-settings) and [`settings`](#settings)).
-- **There are no conditional `text` nodes.** A `text` node shows one copy key; it cannot ask `shows()` the way a slot can, so a tree that needs "one of two lines" places both slots and lets the engine show one.
+- **Scroll and grid hosts are mounted by the player.** The scroll viewport and auto-fill grid are not authored properties. The player mounts the scroll viewport on the surface's body and the grid on its list. A plugin can only place the body and size the cards.
+- **The empty-state box's `flex_grow` comes from the player.** The tree authors the centered empty-state box. The player grows it to the body's height ([`gallery`](#gallery)).
+- **There is no hosted-surface flag for double insets.** A surface placed inside an already-inset column repeats the padding unless its tree omits one side ([`title-settings`](#title-settings) and [`settings`](#settings)).
+- **There are no conditional `text` nodes.** A `text` node shows one copy key and cannot toggle visibility the way a slot can. A tree that needs one of two lines places both slots and lets the engine show one.
 - **A `slot` takes neither `padding` nor `align_items`.** Padding around engine words is the enclosing box's, and a control laid over its row is the absolute slot's.
-- **A control's ring moves the words inside it.** A state's `border` is drawn inside the node, so a focused control that draws its own label shifts it by the ring's width; a tree cannot reserve the ring at base, because a `slot` takes no base `border` and the player repaints the node's border from the tree each frame. The reference plugin's rows live with the 2px shift (`docs/title-and-menu.md` § Title layout §5).
-- **A control whose words the player draws inside it cannot ring its whole row.** A control can cover its row only when the words are a separate slot beside it, as Copy path's are; the player draws "Clear key" inside the control, so its ring frames the words and not the panel. The format has no inset for engine words inside a control, which is why this row — and every other row in the same shape — keeps the smaller ring.
-- **A state's `opacity` does not reach a text node's tone.** A `focused` or `lit` override of `opacity` dims a box's paint but not the words inside it; a tone change is the override's `color`, and the effective opacity product covers nesting, not a state.
-- **The format has no fill property.** A track's filled part is the player's, so a plugin cannot paint it separately; [`settings`](#settings) records what the player draws and what the tree paints. An authored fill box would add the property and change the format, which version 1 does not.
-- **A gradient blends its stops' colours as written.** Alpha interpolates, but the colour channels do not premultiply, so a fade to `(0, 0, 0, 0)` passes through grey instead of vanishing; a fade to clear needs a clear stop of the same colour, as Aero's glosses and rail band do. Premultiplied blending would be a renderer change and a separate follow-up.
+- **A control's ring moves the words inside it.** A state's `border` draws inside the node. A focused control that draws its own label therefore shifts it by the ring's width. A tree cannot reserve that ring at base because a `slot` takes no base `border`. The player also repaints the node's border from the tree each frame. The reference plugin's rows accept the 2px shift ([Title layout](title-and-menu.md#title-layout) §5).
+- **Controls with internal labels cannot ring the whole row.** Only a separate word slot, like Copy path's, lets a control cover its row. The player draws "Clear key" inside the control, so its ring frames only the words and not the panel. Because the format has no inset for engine words inside a control, rows with that shape keep the smaller ring.
+- **A state's `opacity` does not reach a text node's tone.** A `focused` or `lit` override of `opacity` dims a box's paint, not the words inside it. Change text tone through the override's `color`. Effective opacity multiplies across nested nodes, not state overrides.
+- **The format has no fill property.** A track's filled part is drawn by the player, so a plugin cannot paint it separately. [`settings`](#settings) records what the player draws and what the tree paints. An authored fill box would change format version 1.
+- **A gradient blends its stops' colors as written.** Alpha interpolates, but color channels do not premultiply. A fade to `(0, 0, 0, 0)` therefore passes through gray instead of vanishing. To fade cleanly to transparent, use a transparent stop of the same color. Premultiplied blending would require a renderer change.

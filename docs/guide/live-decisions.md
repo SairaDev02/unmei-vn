@@ -15,8 +15,8 @@ and what each request sends and costs.
 
 A pack can write an NPC's (non-player character's) reaction in advance. It can also leave the
 reaction to a decision point, which asks a model what the NPC does, given the game state. A decision
-point that a model answers is a **live decision**. Live decisions are optional: with no key, every decision point takes
-the branch the pack author wrote as the fallback, and the demo plays end to end
+point that a model answers is a **live decision**. Live decisions are optional: with no key, every
+decision point takes the fallback the pack author wrote, and the demo plays end to end
 ([With no key](#with-no-key)).
 
 Before you start, extract the player and check that it runs, as in
@@ -31,11 +31,10 @@ request to NanoGPT directly.
 1. Sign in at [nano-gpt.com](https://nano-gpt.com), or create an account.
 2. Adding funds costs your own money, and decisions spend them ([What it costs](#what-it-costs)). Add
    funds to the account.
-3. Create an API key at [nano-gpt.com/api](https://nano-gpt.com/api) and copy it. It looks like
-   `sk-nano-…`. Keep the copy for [Paste the key in Settings](#paste-the-key-in-settings).
+3. Create an API key at [nano-gpt.com/api](https://nano-gpt.com/api) and copy it.
 
-A key that starts with `sk-or-` is an OpenRouter key. The player never sends it
-([If you stored an OpenRouter key](#if-you-stored-an-openrouter-key)).
+When this step is done, you have a copied NanoGPT key starting with `sk-nano-` ready for
+[Paste the key in Settings](#paste-the-key-in-settings).
 
 ## What a live decision sends
 
@@ -55,7 +54,7 @@ moderation, data-retention or routing options, so the pinned model and the setti
 account decide how the request is handled.
 
 The model does not write text. It names one action, and the script continues at that action's
-branch. The demo's question is Ace's greeting. Its actions are `warm` and `cold`, plus `none` for
+label. The demo's question is Ace's greeting. Its actions are `warm` and `cold`, plus `none` for
 when neither description fits, and `cold` is the fallback. If the model refuses the question, the
 script also takes the fallback, and the session log says that the model refused.
 
@@ -67,9 +66,9 @@ How the player sends the request is
 ## What it costs
 
 NanoGPT bills each request to your own account, and it bills decisions on input tokens only. The
-demo has a single decision point, so one playthrough makes one request, plus one each time you load a
-save that is parked on it. Unmei charges no subscription and no fee, so the only money involved is
-the funds on your NanoGPT account.
+demo has a single decision point, so one session through the demo makes one request, plus one each
+time you load a save slot that is parked on it. Unmei charges no subscription and no fee, so the
+only money involved is the funds on your NanoGPT account.
 
 The price depends on the pinned model and on the size of the request. This page gives no amount. For
 each decision that a model answers, the session log records the model and, when the response reports
@@ -84,9 +83,10 @@ one, the cost in US dollars as NanoGPT recorded the charge. The log is beside th
 3. Enter the key row: press **Enter** on it, or click the field. The row takes no typing until you
    enter it. With no key stored, its state line reads `Not set` and the field is empty.
 4. Committing replaces any key already stored and sends the new key to NanoGPT to check it. Paste
-   the key and press **Enter** to commit. The player writes the key to the credential file first,
-   then checks it against NanoGPT. To leave the field and discard what you typed, press **Esc**.
-5. Read the state line. `Checking…` means the check is still running, and the field takes no input
+   the NanoGPT key you copied in [Get a NanoGPT key](#get-a-nanogpt-key), step 3, and press **Enter**
+   to commit. The player writes the key to the credential file first, then checks it against NanoGPT.
+   To leave the key row and discard what you typed, press **Esc**.
+5. Read the state line. `Checking…` means the check is still running, and the key row takes no input
    until it answers. The check gives up after 5 seconds. Then the state line reads one of the
    following. In these lines, `sk-nano-…a1b2` shows the start of your key, and `a1b2` stands for its
    last four characters.
@@ -95,16 +95,20 @@ one, the cost in US dollars as NanoGPT recorded the charge. The log is beside th
    - `Set — sk-nano-…a1b2 · not checked (see the log)`: the check could not reach NanoGPT, so the
      key is set but unverified. The session log says why.
    - `Invalid — does not look like a key`: the text cannot be a key, so nothing was written and no
-     check ran. The field keeps your text. Correct it and press **Enter** again.
+     check ran. The key row keeps your text. Correct it and press **Enter** again.
    - `Invalid — rejected by NanoGPT`: NanoGPT refused the key. It stays on disk, and play
      resolves decisions as it did before the commit. To replace it, paste another key.
    - `Invalid — an OpenRouter key; enter a NanoGPT key`: the text starts with `sk-or-`, so nothing
-     was written and no check ran. The field is empty. Paste a NanoGPT key and press **Enter**
+     was written and no check ran. The key row is empty. Paste a NanoGPT key and press **Enter**
      again.
 
-A key that shows `Set` applies in the same session, with no relaunch. To remove the key, choose
-**Clear key**, then **Yes** in the confirmation. This deletes the stored key and returns play to the
-offline fallback.
+When the state line reads `Set — sk-nano-…a1b2`, the key is saved and applies in the same session,
+with no relaunch.
+
+### Clearing and storing the key
+
+To remove a stored key, choose **Clear key**, then **Yes** in the confirmation. This deletes the
+stored key and returns play to the offline fallback.
 
 The key is stored for your user account only, never in the pack folder, so a pack can be shared
 without carrying it. The group, the row's states, where the key is stored and how it is validated are
@@ -123,12 +127,12 @@ decisions take the fallback. To fix it, set the variable to a NanoGPT key, or un
 
 ## If you stored an OpenRouter key
 
-If you stored an OpenRouter key with an earlier build, the key row reads
-`Invalid — an OpenRouter key; enter a NanoGPT key`, and decisions take the fallback. The player
-never sends an OpenRouter key to NanoGPT. Paste a NanoGPT key in the field, as in
-[Paste the key in Settings](#paste-the-key-in-settings). The old key stays in the credential file
-until the new key replaces it. The player does not convert or delete it on its own. To remove it
-without a replacement, choose **Clear key**.
+A key that starts with `sk-or-` is an OpenRouter key, and the player never sends it to NanoGPT. If
+you stored an OpenRouter key with an earlier build, the key row reads
+`Invalid — an OpenRouter key; enter a NanoGPT key`, and decisions take the fallback. Paste a NanoGPT
+key in the key row, as in [Paste the key in Settings](#paste-the-key-in-settings). The old key stays
+in the credential file until the new key replaces it. The player does not convert or delete it on its
+own. To remove it without a replacement, choose **Clear key**.
 
 ## With no key
 

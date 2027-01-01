@@ -8,10 +8,9 @@ keywords:
 ---
 # Install the Unmei authoring CLI
 
-This page installs the `unmei` CLI, then gives it an API key and an authoring model. `unmei` is the
-authoring tool for a [content pack](../../GLOSSARY.md#content--packs) on your disk. It drafts scene
-prose and generates NPC decision configs through any OpenAI-compatible chat endpoint, validates the
-whole pack before it writes and leaves every other file untouched.
+This page installs the `unmei` CLI, then gives it an API key and an authoring model. `unmei` generates
+NPC decision configs, drafts scene prose and drafts translations for a
+[content pack](../../GLOSSARY.md#content--packs) on your disk, validating each output before it writes.
 
 ## Before you start
 
@@ -39,6 +38,9 @@ Choose one route.
   unsigned, and the `README` inside the archive covers the warning screens. The Guide's
   [Smart App Control section](troubleshooting.md#smart-app-control) covers the case where Windows
   refuses to start an unsigned program without a prompt.
+
+  When extraction finishes, the extracted folder contains `unmei.exe` (Windows) or `unmei` (Linux)
+  beside `demo-pack/`.
 - **`cargo install --locked unmei`**: needs a Rust toolchain and works on any platform Cargo
   supports. This is the route for macOS, which has no archive. `unmei-play` is not tested on macOS
   ([`docs/release-certification.md` § Platform support](../release-certification.md#platform-support)).
@@ -49,29 +51,44 @@ Choose one route.
   cargo install --locked unmei
   ```
 
+  When the install finishes, `unmei` is installed in your Cargo bin directory and available on `PATH`.
+
 ## Check that it runs
 
+When you run the archive's executable from its folder, type `.\unmei` in PowerShell or `./unmei` in
+`sh` where these pages show `unmei`. Neither shell searches the current folder for programs by
+default.
+
+Every command also takes `-h` / `--help`. The command surfaces are
+[`docs/author-cli.md` § 1 Command surface](../author-cli.md#1-command-surface) (`npc`),
+[`docs/author-cli-drafting.md` § 1 Command surface](../author-cli-drafting.md#1-command-surface)
+(`draft`) and
+[`docs/language-pack-spec.md` § 11 Translation guidance and `unmei author translate`](../language-pack-spec.md#11-translation-guidance-and-unmei-author-translate-a2-a4-l10-l11)
+(`translate`).
+
 To check the install, open a terminal in the extracted folder (archive route) or in any folder
-(Cargo route). The command needs no key. It prints `unmei` and the version of the release you installed:
+(Cargo route) and run `--version`. The command needs no key and prints `unmei` followed by the
+installed release version (for example, `0.3.1`):
 
 ```console
 $ unmei --version
-unmei <version>
+unmei 0.3.1
 ```
-
-Neither shell searches the current folder for programs by default. When you run the archive's
-executable from its folder, type `.\unmei` in PowerShell or `./unmei` in `sh` where these pages show
-`unmei`.
-
-Every command also takes `-h` / `--help`. The full command surface and its rules are
-[`docs/author-cli.md` § 1 Command surface](../author-cli.md#1-command-surface). The drafting
-subcommand's own surface is
-[`docs/author-cli-drafting.md` § 1 Command surface](../author-cli-drafting.md#1-command-surface).
 
 ## Set the API key
 
 The CLI reads the key from the environment only, never from a flag or a file, so a key cannot end up
-committed with a pack. In the terminal where you run the CLI, set the variable:
+committed with a pack. `NANOGPT_API_KEY` works too, and `UNMEI_API_KEY` wins when both are set. The
+precedence, the exact names and what a missing key does are in
+[`docs/author-cli.md` § 4 Provider configuration](../author-cli.md#4-provider-configuration).
+
+The CLI never sends an OpenRouter key, which starts with `sk-or-`. If the key it resolves is an
+OpenRouter key, for example because `UNMEI_API_KEY` still holds one from an earlier build, the CLI
+stops before any request and names the variable. Set that variable to a NanoGPT key.
+`OPENROUTER_API_KEY` is not read.
+
+In the terminal where you run the CLI, set the variable. The variable lasts for that terminal
+session only, so set it again in each new terminal before a command that calls the model:
 
 ```powershell
 $env:UNMEI_API_KEY = "sk-nano-..."
@@ -81,22 +98,38 @@ $env:UNMEI_API_KEY = "sk-nano-..."
 export UNMEI_API_KEY=sk-nano-...
 ```
 
-The variable lasts for that terminal session: closing the terminal forgets it. Set it again in each
-new terminal before a command that calls the model.
+To confirm the variable is set in the active terminal session without printing the key, check whether
+it is non-empty:
 
-`NANOGPT_API_KEY` works too, and `UNMEI_API_KEY` wins when both are set. The precedence, the exact
-names and what a missing key does are in
-[`docs/author-cli.md` § 4 Provider configuration](../author-cli.md#4-provider-configuration).
+```powershell
+[bool]$env:UNMEI_API_KEY
+```
 
-The CLI never sends an OpenRouter key, which starts with `sk-or-`. If the key it resolves is an
-OpenRouter key, for example because `UNMEI_API_KEY` still holds one from an earlier build, the CLI
-stops before any request and names the variable. Set that variable to a NanoGPT key.
-`OPENROUTER_API_KEY` is not read.
+```sh
+test -n "$UNMEI_API_KEY" && echo set
+```
+
+PowerShell prints `True` and `sh` prints `set`.
 
 ## Give it a model
 
-There is no default authoring model. The authoring model is the chat model that generates decision
-configs and drafts prose. Give the CLI one in either of two ways:
+There is no default authoring model. `unmei.author.ron` configures the authoring model, which
+generates decision configs, drafts scene prose and drafts translations. The decision model, which
+answers decision points during play, is pinned per NPC in `npcs/<id>.ron`, and the two are
+deliberately separate. See
+[`docs/author-cli.md` § 4 Provider configuration](../author-cli.md#4-provider-configuration) and, for
+the per-NPC pin,
+[`docs/content-format.md` § 4 Decision configs and decision points](../content-format.md#4-decision-configs-and-decision-points).
+
+With neither a key nor a model the CLI stops before any request. On the archive route, running a
+model command with no model prints:
+
+```console
+$ unmei author npc ace --question greet --pack demo-pack
+✖ no authoring model set — pass --model <id> or set `model` in unmei.author.ron; the authoring model must serve OpenAI chat/completions (decision models like typesafe/jev reject that endpoint)
+```
+
+Give the CLI an authoring model in either of two ways:
 
 - Pass `--model <MODEL>` on the command.
 - Put the model in an optional `unmei.author.ron` at the pack root, the folder that holds
@@ -112,26 +145,14 @@ configs and drafts prose. Give the CLI one in either of two ways:
 A flag beats the same setting in that file. Both are in
 [`docs/author-cli.md` § 4 Provider configuration](../author-cli.md#4-provider-configuration).
 
-With neither a key nor a model the CLI stops before any request. On the archive route, you can see
-this: in the extracted folder, which holds `demo-pack/`, run:
-
-```console
-$ unmei author npc ace --question greet --pack demo-pack
-✖ no authoring model set — pass --model <id> or set `model` in unmei.author.ron; the authoring model must serve OpenAI chat/completions (decision models like typesafe/jev reject that endpoint)
-```
-
-`unmei.author.ron` configures the authoring model, which generates decision configs. The decision
-model, which answers decision points during play, is pinned per NPC in `npcs/<id>.ron`, and the two
-are deliberately separate. See
-[`docs/author-cli.md` § 4 Provider configuration](../author-cli.md#4-provider-configuration) and, for
-the per-NPC pin,
-[`docs/content-format.md` § 4 Decision configs and decision points](../content-format.md#4-decision-configs-and-decision-points).
+When a model is configured, `unmei.author.ron` exists beside `pack.ron` (or you pass `--model <MODEL>`
+on each command), and a model command no longer stops with `no authoring model set`.
 
 ## Next
 
 - [`write-your-first-pack.md`](write-your-first-pack.md): copy `demo-pack/` and validate an edit.
-- [`author-with-the-cli.md`](author-with-the-cli.md): the worked `author npc` and `author draft`
-  flows.
+- [`author-with-the-cli.md`](author-with-the-cli.md): the worked `author npc`, `author draft` and
+  `author translate` flows.
 - [`format-overview.md`](format-overview.md): what each part of a pack is.
 
 Guide home: [`README.md`](README.md), with the routes for players, authors and contributors.

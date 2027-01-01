@@ -1,7 +1,7 @@
 //! The `unmei` binary: the authoring CLI for Unmei content packs.
 //!
-//! `unmei author npc <NPC_ID> --question <QID>` generates or replaces one NPC
-//! decision config through an OpenAI-compatible chat endpoint, NanoGPT's by
+//! `unmei author npc <NPC_ID> --question <QUESTION>` generates or replaces one
+//! NPC decision config through an OpenAI-compatible chat endpoint, NanoGPT's by
 //! default (`https://api.nano-gpt.com/api`; example authoring model
 //! `deepseek/deepseek-v4.1-flash`). It validates
 //! the config against the whole content pack, then writes it, or prints it
@@ -11,10 +11,15 @@
 //! scene. A run is a block of consecutive say-lines (`Speaker: text` lines),
 //! and `--list` prints the runs of the scene.
 //!
+//! `unmei author translate` drafts missing entries for a language pack under
+//! `lang/<tag>/` (`<SCENE_ID> --lang <TAG>`, `--meta --lang <TAG>`, or
+//! `--status --lang <TAG>`).
+//!
 //! Authoring is offline in one sense: it happens in this tool, never while the
 //! game runs. A command that calls the model still reaches the chat endpoint
-//! over the network. The repository's `docs/author-cli.md` § 1 Command surface
-//! and `docs/author-cli-drafting.md` § 1 Command surface own the full command
+//! over the network. The repository's `docs/author-cli.md` § 1 Command surface,
+//! `docs/author-cli-drafting.md` § 1 Command surface and
+//! `docs/language-pack-spec.md` § 11 Authoring CLI own the full command
 //! surface.
 
 use std::io::Write;

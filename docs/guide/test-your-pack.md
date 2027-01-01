@@ -28,7 +28,7 @@ the commands and every rule on this page; when the two disagree, the spec is rig
 
 Where a command on this page shows `unmei-play`, type `.\unmei-play` in PowerShell or `./unmei-play`
 in `sh`, in the folder that holds the executable. A Keiko mode opens no window, and it reads and
-writes none of your saves, settings, read log, session log or API key: every take runs on a throwaway
+writes none of your save slots, settings, read log, session log or API key: every take runs on a throwaway
 copy of the pack ([`docs/keiko-spec.md` § 4.2](../keiko-spec.md#42-the-sandbox-k17)). Automated
 Windows and Linux checks test Keiko and the other headless modes. Desktop play on Linux is
 unverified on desktop hardware
@@ -73,7 +73,8 @@ expect line "You're not from around here, are you?"
 ## 2. Run your cases
 
 1. Run every case in the pack. With no id, `--take` runs every case under `tests/`, saved findings
-   included, in byte order of their relative paths:
+   included, in byte order of their relative paths. Pass an id after `--take`, such as `--take opening`,
+   to run one case:
 
    ```powershell
    .\unmei-play my-pack --take
@@ -83,8 +84,19 @@ expect line "You're not from around here, are you?"
    ./unmei-play my-pack --take
    ```
 
-2. Read each result. A passing case prints `PASS <id>`, its last surface and the observation it
-   finished on. This is the demo pack's case, played offline:
+2. Read each result and the exit code. A passing case prints `PASS <id>`, its last surface and the
+   observation it finished on. A failing case prints `FAIL <id>`, a rule id, the line and the value
+   it expected and the one it observed
+   ([`docs/keiko-spec.md` § 10.2](../keiko-spec.md#102-rule-ids)). The three exit codes are the same
+   for every Keiko mode ([`docs/keiko-spec.md` § 10.3](../keiko-spec.md#103-exit-codes)):
+
+   | Code | Meaning |
+   |---|---|
+   | 0 | Every take passed. |
+   | 1 | A take failed or a case was invalid. |
+   | 2 | The command line was wrong, such as two modes in one command. |
+
+   This is the demo pack's case, played offline, which exits `0`:
 
    ```console
    $ ./unmei-play demo-pack --take
@@ -96,32 +108,18 @@ expect line "You're not from around here, are you?"
      slots: autosave=ok:epilogue
    ```
 
-   A failing case prints `FAIL <id>`, a rule id, the line and the value it expected and the one it
-   observed. The rule ids are in
-   [`docs/keiko-spec.md` § 10.2](../keiko-spec.md#102-rule-ids).
+### Options for `--take`
 
-3. Run one case by naming its id after `--take`, for example `--take opening`.
-
-4. Read the exit code when a script runs the cases. The three codes are the same for every Keiko
-   mode ([`docs/keiko-spec.md` § 10.3](../keiko-spec.md#103-exit-codes)):
-
-   | Code | Meaning |
-   |---|---|
-   | 0 | Every take passed. |
-   | 1 | A take failed or a case was invalid. |
-   | 2 | The command line was wrong, such as two modes in one command. |
-
-5. For a script or a report, add `--format json`. Every mode then prints one JSON document to stdout.
-   A take document holds one entry per case with its `result`, its `failure` or `null`, and its
-   `observation` ([`docs/keiko-spec.md` § 10.1](../keiko-spec.md#101-text-and-json)). The same case
-   run twice gives byte-identical output.
-
-6. When a failure depends on the throwaway copy a take ran on, add `--keep`: the take folder is kept
-   and its path is printed, so you can read the sandbox's sidecars.
+- Add `--format json` for a script or a report. Every mode then prints one JSON document to stdout.
+  A take document holds one entry per case with its `result`, its `failure` or `null` and its
+  `observation` ([`docs/keiko-spec.md` § 10.1](../keiko-spec.md#101-text-and-json)). The same case
+  run twice gives byte-identical output.
+- Add `--keep` when a failure depends on the throwaway copy a take ran on: the take folder is kept
+  and its path is printed, so you can read the sandbox's sidecars.
 
 ## 3. The steps and assertions you write
 
-Each step does one thing. These are the four kinds a case uses most:
+Each step does one thing. These are the five kinds a case uses most:
 
 | Kind | Steps |
 |---|---|
@@ -213,7 +211,12 @@ Two commands build a case without editing it by hand, and both replay it from th
 one lands where the last one stopped.
 
 1. Print what the player sees. `--observe` replays a case and prints the observation. It never writes
-   the case file, and a `frame` step in the case still writes its PNG (§ 13):
+   the case file, and a `frame` step in the case still writes its PNG
+   ([`docs/keiko-spec.md` § 13](../keiko-spec.md#13-slice-2-frames-and-position-clicks-k14-k9)):
+
+   ```powershell
+   .\unmei-play my-pack --observe opening
+   ```
 
    ```sh
    ./unmei-play my-pack --observe opening
@@ -222,6 +225,10 @@ one lands where the last one stopped.
 2. Apply one step and keep it. `--step` replays the case, applies the step and appends it to the file
    only when it passed, then prints the observation
    ([`docs/keiko-spec.md` § 8](../keiko-spec.md#8-stepping-k21-k22)):
+
+   ```powershell
+   .\unmei-play my-pack --step opening 'expect notice none'
+   ```
 
    ```sh
    ./unmei-play my-pack --step opening 'expect notice none'
@@ -238,6 +245,10 @@ The result is an ordinary case: `--take` runs it unchanged.
 `--explore` walks the pack by itself. From New Game it takes every choice option and every landing
 key of every decision point, depth first, replaying each branch as its own take. A park it already
 reached is not expanded again.
+
+```powershell
+.\unmei-play my-pack --explore --budget 10000
+```
 
 ```sh
 ./unmei-play my-pack --explore --budget 10000
@@ -276,13 +287,17 @@ On the play surface it only presses `Esc`, so it reaches the pause menu without 
   express it.
 - Coverage names, per surface, the controls the walk focused out of the controls listed.
 
-## 7. Draw a line or a scene without a case
+## 8. Draw a line or a scene without a case
 
 A preview draws the pack on the software rasterizer and writes each frame as a 1280×720 PNG, so you
 can look at a line or a whole scene without playing to it. It opens no window, needs no key, and reads
-and writes none of your saves, settings, reading progress, session log or API key
+and writes none of your save slots, settings, read log, session log or API key
 ([`docs/check-preview-spec.md` § 9](../check-preview-spec.md#9-the-preview-c4-c5-c7--slice-2)). Write the
 frames to a folder outside the pack.
+
+Prerequisite: a preview needs a software rasterizer, WARP on Windows and Mesa's llvmpipe on Linux. A
+machine without one fails with `keiko.render.unavailable` before any frame, as the `frame` step does
+([`docs/keiko-spec.md` § 13](../keiko-spec.md#13-slice-2-frames-and-position-clicks-k14-k9)).
 
 1. Draw one line. `--at SCENE:LINE` writes `at-<scene>-<line>.png` at the park that line produces:
 
@@ -300,6 +315,10 @@ frames to a folder outside the pack.
 2. Draw a scene. `--scene` writes one PNG at every park the default picks meet, from the scene's first
    line until it leaves the scene:
 
+   ```powershell
+   .\unmei-play my-pack --preview preview --scene first_meeting
+   ```
+
    ```sh
    ./unmei-play my-pack --preview preview --scene first_meeting
    ```
@@ -307,12 +326,19 @@ frames to a folder outside the pack.
    The files are `preview/scene-first_meeting-7.png`, `preview/scene-first_meeting-10.png` and so on,
    one per park, including a `choice` and a `decide`.
 
-3. Reach the branch you mean. `--pick 2` takes the second option at the first choice and `--pick 2,1`
-   the second and then the first; a choice past the end of the list takes option 1. `--state FILE`
-   merges a RON map over `state.ron`, so a line only one state reaches can be drawn:
+3. Reach the path you mean. `--pick 2` takes the second option at the first choice and `--pick 2,1`
+   takes the second and then the first. Any choice reached after the `--pick` list ends takes option
+   `1`. A `--pick` value outside `1..=min(9, options)` for the choice it reaches fails with
+   `keiko.case.reference` and writes no frame
+   ([`docs/check-preview-spec.md` § 9.1 What it renders](../check-preview-spec.md#91-what-it-renders)).
+   `--state FILE` merges a RON map over `state.ron`, so a line only one state reaches can be drawn:
 
    ```ron
    (affinity_level: "high",)
+   ```
+
+   ```powershell
+   .\unmei-play my-pack --preview preview --at epilogue:10 --state high.ron
    ```
 
    ```sh
@@ -349,10 +375,6 @@ frames to a folder outside the pack.
    error. A rerun overwrites the files it names and leaves every other file in the folder alone. Exit
    `0` means every frame was written, or only `preview.state.unreachable` warnings occurred, `1` a
    finding or a pack that does not load, and `2` a usage error.
-
-A preview needs a software rasterizer, WARP on Windows and Mesa's llvmpipe on Linux. A machine
-without one fails with `keiko.render.unavailable` before any frame, as the `frame` step does
-([`docs/keiko-spec.md` § 13](../keiko-spec.md#13-slice-2-frames-and-position-clicks-k14-k9)).
 
 ## Next
 

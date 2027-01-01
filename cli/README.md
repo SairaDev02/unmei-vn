@@ -1,9 +1,10 @@
 # unmei
 
 The authoring CLI for [Unmei](https://github.com/SairaDev02/unmei-vn), a visual-novel engine. It
-generates the NPC decision configs of a content pack (`unmei author npc`) and
-drafts scene prose (`unmei author draft`). Both commands use an
-OpenAI-compatible chat endpoint, [NanoGPT](https://nano-gpt.com)'s by default.
+generates the NPC decision configs of a content pack (`unmei author npc`),
+drafts scene prose (`unmei author draft`) and drafts language-pack translations
+(`unmei author translate`). These commands use an OpenAI-compatible chat
+endpoint, [NanoGPT](https://nano-gpt.com)'s by default.
 The CLI writes plain `.ron` and `.unmei` files that you can read and edit by
 hand.
 
@@ -29,21 +30,20 @@ Windows x64 and Linux x64, which need no Rust toolchain.
 
 ## API key
 
-A command that calls the model needs a NanoGPT API key. Before you run such a
-command, set the key in the environment: `UNMEI_API_KEY`, with `NANOGPT_API_KEY`
-as the fallback when `UNMEI_API_KEY` is unset or empty. The CLI reads the key
-from the environment only. A command that does not call the model needs no key,
-such as `unmei author draft <SCENE_ID> --list` or `--help`.
+A command that calls the model needs a NanoGPT API key and a configured model
+([`docs/author-cli.md` § 4 Provider configuration](https://github.com/SairaDev02/unmei-vn/blob/v0.3.1/docs/author-cli.md#4-provider-configuration)).
+Set `UNMEI_API_KEY` (or `NANOGPT_API_KEY` as fallback) in your environment; the
+CLI reads the key from the environment only and never sends an OpenRouter key
+starting with `sk-or-`. Offline inspection commands such as
+`unmei author draft <SCENE_ID> --list`, `unmei author translate --status` and
+`--help` need no key
+([`docs/author-cli.md` § 1 Command surface](https://github.com/SairaDev02/unmei-vn/blob/v0.3.1/docs/author-cli.md#1-command-surface)).
 
-The CLI refuses a key that starts with `sk-or-` before it makes any request,
-because that is the format of an OpenRouter key and Unmei never sends one.
-
-Name the authoring model with `--model`, for example
-`--model deepseek/deepseek-v4.1-flash`, or with `model` in the pack's
-`unmei.author.ron`. There is no default authoring model. `unmei author npc
---create` also writes a decision model pin into the new NPC file: pass
-`--decision-model <MODEL>`, set `decision_model` in `unmei.author.ron` or take
-the default, `typesafe/jev-1.14`.
+Select an authoring model with `--model` or `model` in `unmei.author.ron`; there
+is no default authoring model. For `unmei author npc --create`, set the NPC's
+decision model pin with `--decision-model <MODEL>` or `decision_model` in
+`unmei.author.ron`
+([`docs/author-cli.md` § 4 Provider configuration](https://github.com/SairaDev02/unmei-vn/blob/v0.3.1/docs/author-cli.md#4-provider-configuration)).
 
 The `.ron` and `.unmei` files that `unmei` writes need no network to read, edit
 or play.

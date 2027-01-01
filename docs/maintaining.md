@@ -20,9 +20,9 @@ A pull request passes both gates, in this order, before it is merged. Both gates
 
 Gate 1 is a checklist about the pull request that needs no reading of the code. Every item must hold, and a failed item closes the pull request with that item cited.
 
-- It links an issue labelled `ready-for-agent` or `ready-for-human`.
+- It links an issue labeled `ready-for-agent` or `ready-for-human`.
 - It changes only what the issue requires.
-- The required checks pass. These are the jobs in [`.github/workflows/check.yml`](../.github/workflows/check.yml).
+- The required checks pass: the jobs in [`.github/workflows/check.yml`](../.github/workflows/check.yml), `advisories, licenses, sources` in [`.github/workflows/deny.yml`](../.github/workflows/deny.yml) and `pr title` in [`.github/workflows/pr-title.yml`](../.github/workflows/pr-title.yml).
 - It includes a test that fails without the change, or states the reason no test applies.
 - The description states what the author ran and observed, and names any check the author did not run.
 - The pull request template is filled in.
@@ -41,18 +41,21 @@ A pull request that fails the last item is declined even when the other items pa
 
 ## Checking the evidence
 
+Prerequisite: check out the pull request branch locally in a clean working tree.
+
 When Gate 1 passes and the Validation section is in doubt, check the evidence and do not question the author:
 
-1. Run one command from the Validation section and compare its result with the one stated.
-2. Keep the change on another branch, because the revert overwrites it.
-3. Revert the fix and keep the test.
-4. Run the test and confirm it fails.
+1. Select one command from the pull request's Validation section, run it and compare its output with the stated result. If Gate 1 accepted a stated reason with no automated test, verify that reason against the diff and stop here.
+2. Create a temporary branch from the pull request branch so reverting the fix does not overwrite the pull request branch.
+3. On the temporary branch, revert the fix while keeping the test added by the pull request.
+4. Run the test command you selected in step 1 (or the pull request's new test command) and confirm it fails without the fix.
+5. Switch back to the pull request branch and delete the temporary branch created in step 2.
 
-A result that does not match closes the pull request with the checklist item cited.
+The check passes when the command in step 1 reproduces the stated output and the test in step 4 fails without the fix (or, when no test applies, the diff confirms the stated reason). If any result does not match, close the pull request and cite the failed Gate 1 checklist item.
 
 ## Triage
 
-An issue arrives carrying `needs-triage`. Triage ends in one of three ways: accept the issue, ask for the information it lacks, or close it as `wontfix`. [CONTRIBUTING.md § Contribution paths](../CONTRIBUTING.md#contribution-paths) states what acceptance requires and which labels it applies.
+An issue arrives carrying `needs-triage`. Triage ends in one of three ways: accept the issue, ask for the information it lacks or close it as `wontfix`. [CONTRIBUTING.md § Contribution paths](../CONTRIBUTING.md#contribution-paths) states what acceptance requires and which labels it applies.
 
 An issue opened through the [question form](../.github/ISSUE_TEMPLATE/question.yml) is answered in the issue and then closed. It is not accepted as work. When the answer shows a defect or a request, the maintainer asks the reporter to open a bug report or a feature request.
 
@@ -64,7 +67,7 @@ For a bug report or a feature request, triage reads these signals:
 - for a request, the problem it states and the solution it proposes, which the
   [feature form](../.github/ISSUE_TEMPLATE/feature_request.yml) requires.
 
-When a signal is missing, ask the one question that decides acceptance, apply `needs-info`, and send the information reply in [Saved replies](#saved-replies).
+When a signal is missing, ask the one question that decides acceptance, apply `needs-info` and send the information reply in [Saved replies](#saved-replies).
 
 ### Pull-request signals
 

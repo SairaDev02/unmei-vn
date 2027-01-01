@@ -81,7 +81,7 @@ Top-level entry index for Unmei's pre-action Guides, post-action Sensors, worktr
   - [`.github/workflows/ael.yml`](../../.github/workflows/ael.yml): pinned `ael` v0.3.0 (`ael --no-daemon check --allow-spec-edit --strict` plus `ael diff --fail-on-breaking` against base when `.ael/kcl.mod` exists there)
   - [`.github/workflows/pr-title.yml`](../../.github/workflows/pr-title.yml): Conventional Commit PR title check
   - [`.github/workflows/deny.yml`](../../.github/workflows/deny.yml): `cargo-deny` license, advisory, and ban checks
-  - [`.github/workflows/drawn-menu-walk.yml`](../../.github/workflows/drawn-menu-walk.yml): 90-minute drawn focus walk across Settings, Gallery, and Timeline
+  - [`.github/workflows/drawn-menu-walk.yml`](../../.github/workflows/drawn-menu-walk.yml): drawn focus walk (90-minute timeout) across Settings, Gallery, and Timeline
   - [`.github/workflows/mood-previews.yml`](../../.github/workflows/mood-previews.yml): `each_mood_previews_every_reachable_state` across all three mood plugins
   - [`.github/workflows/boot.yml`](../../.github/workflows/boot.yml): on-demand real-binary boot under `xvfb-run` and Mesa `llvmpipe`
   - [`.github/workflows/coverage.yml`](../../.github/workflows/coverage.yml): candidate `cargo-llvm-cov` slot (plus `candidate.yml`, `publish.yml`, `release.yml`)
