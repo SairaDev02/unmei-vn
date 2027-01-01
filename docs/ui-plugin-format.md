@@ -313,7 +313,7 @@ Settings opened from the title: the pack backdrop under a panel that draws the s
 | required control when blipping | `settings.voice-blips` | — | — | Voice blips on or off. Required only when a `speakers` entry sets `blip`; optional otherwise. |
 | required control | `settings.reset-audio` | — | — | Resets the audio settings, after a confirm. |
 | required control | `settings.text-speed` | — | — | The text-speed step. |
-| required control when the pack has a lang/ folder | `settings.language` | — | — | The Language row. Required only when the pack has a `lang/` folder; optional otherwise. |
+| required control when the pack has a `lang/` folder | `settings.language` | — | — | The Language row. Required only when the pack has a `lang/` folder; optional otherwise. |
 | required control | `settings.auto` | — | — | Auto on or off. |
 | required control | `settings.fullscreen` | — | — | Fullscreen on or off. |
 | required control | `settings.reduce-motion` | — | — | Reduce motion on or off. |
@@ -506,7 +506,7 @@ The `settings.language` row is required only when the pack has a `lang/` folder.
 | required control when blipping | `settings.voice-blips` | — | — | Voice blips on or off. Required only when a `speakers` entry sets `blip`; optional otherwise. |
 | required control | `settings.reset-audio` | — | — | Resets the audio settings, after a confirm. |
 | required control | `settings.text-speed` | — | — | The text-speed step. |
-| required control when the pack has a lang/ folder | `settings.language` | — | — | The Language row. Required only when the pack has a `lang/` folder; optional otherwise. |
+| required control when the pack has a `lang/` folder | `settings.language` | — | — | The Language row. Required only when the pack has a `lang/` folder; optional otherwise. |
 | required control | `settings.auto` | — | — | Auto on or off. |
 | required control | `settings.fullscreen` | — | — | Fullscreen on or off. |
 | required control | `settings.reduce-motion` | — | — | Reduce motion on or off. |

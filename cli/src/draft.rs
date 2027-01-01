@@ -252,7 +252,7 @@ pub fn gate(candidates: &[String], allowed: &HashSet<String>) -> Result<Vec<SayL
 /// item is rendered back to `Speaker: text` by [`SayLine::render`], so a colon
 /// inside the text and escaped quotes/backslashes survive deserialisation
 /// untouched; a newline would break the one-line DSL rule, so it is rejected.
-/// The speaker/text rules are shared with the free-text gate ([`check_item`]).
+/// The speaker/text rules are shared with the free-text gate (`check_item`).
 pub fn gate_items(
     items: &[(String, String)],
     allowed: &HashSet<String>,

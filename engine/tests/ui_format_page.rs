@@ -151,7 +151,7 @@ fn check_surface(spec: &SurfaceSpec, rows: &[Row]) {
         spec.id
     );
     assert_eq!(
-        names(rows, "required control when the pack has a lang/ folder"),
+        names(rows, "required control when the pack has a `lang/` folder"),
         sorted(spec.lang_controls),
         "`{}`: the page's controls a language-pack's tree must place",
         spec.id
@@ -232,7 +232,7 @@ fn the_page_lists_every_surface_s_interface() {
                         | "optional slot"
                         | "required control"
                         | "required control when blipping"
-                        | "required control when the pack has a lang/ folder"
+                        | "required control when the pack has a `lang/` folder"
                         | "list"
                         | "item slot"
                         | "optional item slot"

@@ -1,7 +1,7 @@
 //! Opaque checked authoring targets and the checked Pack-key inventory
 //! (author-cli contract §10).
 //!
-//! [`filename`] owns the lexical policy and its terminal refusal, [`checked`]
+//! `filename` owns the lexical policy and its terminal refusal, `checked`
 //! the target types and the checked inventory; each module states the rules it
 //! owns.
 //!

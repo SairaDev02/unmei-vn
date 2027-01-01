@@ -107,7 +107,7 @@ Results from the 0.3.0 and 0.3.1 releases (2026-12-20): fact 5 holds, because th
 
 ## 8. Changes to existing pages
 
-- **[Release runbook](release-runbook.md) § Later versions:** step 1 becomes "merge the release pull request"; § 2 (tagging) and the version bump move to the bot. § Failure paths: the tag ruleset blocks moving a tag, so a candidate that fails before publication is fixed on `main` and released as the next patch.
+- **[Release runbook](release-runbook.md) § Publish later versions:** step 1 becomes "merge the release pull request"; § 2 (tagging) and the version bump move to the bot. § Failure paths: the tag ruleset blocks moving a tag, so a candidate that fails before publication is fixed on `main` and released as the next patch.
 - **[CONTRIBUTING.md](../CONTRIBUTING.md) § Development workflow:** state the title format and point to the type list in §1.
 - **[docs/agents/branching.md](agents/branching.md):** the branch types stay a subset of the title types.
 - **[Release certification](release-certification.md):** the GitHub inspection bullet says branch protection is off; the "main protection" ruleset is active with required checks. Correct the bullet.

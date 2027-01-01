@@ -33,7 +33,7 @@ pub struct Voice {
 /// in any scene is one warning. An error reports alone, so nothing is guessed
 /// beside it (spec §11 rule 10).
 ///
-/// [`key_collisions`] is the profile's own rule, which [`super::load`] runs
+/// `key_collisions` is the profile's own rule, which [`super::load`] runs
 /// whenever it is given the pack, so a profile that reaches here has already
 /// passed it. A load without a pack passes `None` and cannot resolve a key that
 /// names an NPC by its display name, so the check, which holds the pack,
