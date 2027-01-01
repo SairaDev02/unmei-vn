@@ -3,7 +3,8 @@
 
 Usage: bump-guide-links.py MAJOR.MINOR.PATCH [--root DIR]
 
-Rewrites `/blob/v<old>/docs/` to `/blob/v<new>/docs/` in the files it lists.
+Rewrites tag-pinned links to `/blob/v<old>/docs/` paths and to root-level
+Markdown docs such as `GLOSSARY.md` in the files it lists.
 Archive READMEs use `blob/v@@VERSION@@/` and are not in the set.
 
 Exit status: 0 when links moved, or when every link is already at the new
@@ -25,7 +26,10 @@ FILES = (
 )
 
 VERSION = re.compile(r"\d+\.\d+\.\d+")
-LINK = re.compile(rb"(/SairaDev02/unmei-vn/blob/v)(\d+\.\d+\.\d+)(?=/docs/)")
+LINK = re.compile(
+    rb"(/SairaDev02/unmei-vn/blob/v)(\d+\.\d+\.\d+)"
+    rb"(?=/docs/|/[^/\s)#]+\.md(?![A-Za-z0-9._-]))"
+)
 
 
 def main(argv=None):
