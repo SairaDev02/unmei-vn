@@ -26,14 +26,20 @@ gh issue list --state all --search <term> --json number,title,state,labels,comme
 Read a pull request:
 
 ```sh
-gh pr view <n> --json number,title,state,isDraft,baseRefName,headRefName,mergeable,url,body
+gh pr view <n> --json number,title,state,isDraft,baseRefName,headRefName,mergeable,url,body,statusCheckRollup
+```
+
+Check remote CI status on a pull request:
+
+```sh
+gh pr checks <n>
 ```
 
 When you need a raw field that `gh` does not model, `gh api` reaches it directly.
 
 ## Editing after creation
 
-For editing PR bodies or existing comments (1-cycle watch: keep REST `PATCH` until `gh pr edit --body-file` is verified on a write with `gh 2.103.3+`):
+For editing PR bodies or existing comments (avoid `gh pr edit`, which hits GitHub's retired `projectCards` GraphQL error):
 
 ```sh
 gh api -X PATCH repos/<owner>/<repo>/pulls/<n> -F body=@<body-file>

@@ -17,6 +17,7 @@ Top-level entry index for Unmei's pre-action Guides, post-action Sensors, worktr
 - **Domain & decisions:**
   - Glossary (shared domain terms only): [`GLOSSARY.md`](../../GLOSSARY.md) via [domain.md](domain.md)
   - Decisions & boundaries: [`.ael/`](../../.ael/kcl.mod) (`engine/`, `cli/`, and `app/` contracts), [`docs/adr/`](../adr/INDEX.md), and [`docs/architecture.md`](../architecture.md) (`engine/`, `cli/`, `app/` crate contracts)
+  - Reader-facing docs standard: [`LANGUAGE.md`](../../LANGUAGE.md) (rules and § 2 settings; config in [`.harness/language-config.json`](../../.harness/language-config.json))
 - **Operating guides:**
   - Dependency docs: [documentation.md](documentation.md) (resolve exact versions and features from `Cargo.lock` and crate `Cargo.toml` before `docs.rs`)
   - Comment policy & budget: [comments.md](comments.md)
@@ -42,6 +43,7 @@ Top-level entry index for Unmei's pre-action Guides, post-action Sensors, worktr
   - Comment budget gate (ADR 0016): `python3 scripts/no-new-comments.py` against the sharded `.comment-baseline/` baseline
   - Repository invariants: `python3 scripts/check-invariants.py` (`engine`, `eol`, `licenses`, `paths`) and `python3 scripts/check-invariants.py --self-test`
   - Environment doctor: `python3 scripts/doctor.py`
+- **Language standards sensor (fail-closed):** `python3 scripts/check-language.py` (and `--staged` in `.githooks/pre-commit`; verifies `LANGUAGE.md` metadata/links and all `P1` mechanical rules from [`.harness/language-config.json`](../../.harness/language-config.json))
 - **Quick tests:**
   - `NEXTEST_PROFILE=quick cargo nextest run --workspace --locked` (defined in [`.config/nextest.toml`](../../.config/nextest.toml); skips `preview_gate`, `keiko_gate`, `keiko_rules`, `keiko_fixtures`, menu walks, and `each_mood_previews`)
   - Focused crate checks routed by [testing.md](testing.md) and [`.agents/skills/unmei-verify/SKILL.md`](../../.agents/skills/unmei-verify/SKILL.md) (`cargo test --locked -p unmei-engine`, `-p unmei`, `-p unmei-app`)
@@ -59,11 +61,12 @@ Top-level entry index for Unmei's pre-action Guides, post-action Sensors, worktr
   - Headless player E2E & check gates: `app/tests/keiko_gate.rs`, `app/tests/keiko_fixtures.rs`, `app/tests/check_gate.rs` (included in full nextest run)
   - Software-rasterizer preview gate: `app/tests/preview_gate.rs` (pixel tolerance: up to 16 pixels may differ by up to 2 levels per channel across software-rasterizer runs; see [`docs/testing.md`](../testing.md))
 - **AEL compliance check (fail-closed):** `ael check` (and `ael check --strict` when verifying clean pins). Because `.ael/kcl.mod` is committed, downstream `saira-*` skills report `BLOCKED` if the `ael` binary is missing rather than skipping the check.
+- **Language standards sensor (fail-closed):** `python3 scripts/check-language.py --audit` (resolve hard errors and inspect `[AUDIT]` triggers on touched `P1` docs before review; `python3 scripts/check-language.py --self-test` runs in Layer 3 and CI).
 - **Dependency policy parity (local & CI):** `cargo-deny --locked check advisories licenses sources` (pinned v0.20.2 matching [`.github/workflows/deny.yml`](../../.github/workflows/deny.yml))
 - **Cross-target `cargo tree` & numeric spec gates:** Any `cargo tree` dependency test or gate must pass explicit `--target` triples for both supported targets (`x86_64-pc-windows-msvc` and `x86_64-unknown-linux-gnu`) instead of testing only the host target. Before locking a hard numeric performance, size, crate-count, or LOC gate in a spec, verify a baseline and feasibility ceiling first; otherwise pair deterministic invariants with a measured receipt and non-regression rule.
 - **Layer 3 (Diff-scoped mutation OR sensitivity `--self-test` opt-out):**
   - Policy: `sensitivity-self-test` (mutation testing is explicitly excluded per [`docs/testing.md` § Test Design and Maintenance](../testing.md#test-design-and-maintenance); sensitivity is proven via fault injection, strict schedule-ambiguity checks, and `--self-test` suites)
-  - Command: `python3 scripts/check-invariants.py --self-test`, `python3 scripts/doctor.py --self-test`, `python3 scripts/test-staged-token-limit.py`, `python3 scripts/test-audit-source-size.py`, `python3 scripts/test-comments.py`, `python3 scripts/test-check-docs.py`
+  - Command: `python3 scripts/check-invariants.py --self-test`, `python3 scripts/check-language.py --self-test`, `python3 scripts/doctor.py --self-test`, `python3 scripts/test-staged-token-limit.py`, `python3 scripts/test-audit-source-size.py`, `python3 scripts/test-comments.py`, `python3 scripts/test-check-docs.py`
 - **Layer 4 (Selective formal verification, High-risk core only):**
   - Tooling: TLA+ (`tlc` shim invoking `tla2tools.jar` v1.8.0 on local Java 25 JRE; native on Windows without WSL2). Kept as a local Hand-Off sensor; there is no CI workflow for it.
   - Scope: High-risk core state machines and protocols (~5% to 15% of repo: save-slot durability/recovery, decision lifecycle, menu/live-session ownership transitions), paired with black-box holdout scenarios in `saira-close-spec`.
@@ -72,8 +75,9 @@ Top-level entry index for Unmei's pre-action Guides, post-action Sensors, worktr
 
 ### 3. CI-Only Sensors
 
+- **CI target platform(s):** `ubuntu-latest` (`check.yml`, `ael.yml`, `deny.yml`, `drawn-menu-walk.yml`, `mood-previews.yml`, `boot.yml`), `ubuntu-24.04` (`pr-title.yml`, `coverage.yml`, `publish.yml`, `release.yml`), and `ubuntu-24.04` + `windows-2025` (`candidate.yml`)
 - **Workflows:**
-  - [`.github/workflows/check.yml`](../../.github/workflows/check.yml): `actionlint` (`actionlint` + `ruff` + `shellcheck` + Python gate logic suites + docs + invariants + comment budget + source size) and `check` (`fmt`, `clippy`, `cargo nextest run --workspace --locked`)
+  - [`.github/workflows/check.yml`](../../.github/workflows/check.yml): `actionlint` (`actionlint` + `ruff` + `shellcheck` + Python gate logic suites + docs + language standards `--self-test` and hard gate + invariants + comment budget + source size) and `check` (`fmt`, `clippy`, `cargo nextest run --workspace --locked`)
   - [`.github/workflows/ael.yml`](../../.github/workflows/ael.yml): pinned `ael` v0.3.0 (`ael --no-daemon check --allow-spec-edit --strict` plus `ael diff --fail-on-breaking` against base when `.ael/kcl.mod` exists there)
   - [`.github/workflows/pr-title.yml`](../../.github/workflows/pr-title.yml): Conventional Commit PR title check
   - [`.github/workflows/deny.yml`](../../.github/workflows/deny.yml): `cargo-deny` license, advisory, and ban checks
@@ -97,11 +101,16 @@ Top-level entry index for Unmei's pre-action Guides, post-action Sensors, worktr
 Authoritative worktree and build rules live in [tooling.md](tooling.md) and [branching.md](branching.md). Structured constraints for multi-worktree orchestrators:
 
 - **Bootstrap command:** `none` (Rust toolchain pinned in `rust-toolchain.toml`; verify with `python3 scripts/doctor.py`)
+- **Worktree hydrate files (`.git/info/exclude` to copy from primary worktree):** `.cargo/config.toml`
+- **Worktree teardown command (before plain `git worktree remove`):** `cargo clean` before plain `git worktree remove <path>` (never assume `--force` is permitted)
+- **Pre-commit hook policy:** never bypass with `--no-verify` unless explicitly authorized; RED oracle test commits pass `.githooks/pre-commit` as long as staged Rust tests are formatted (`cargo fmt`)
 - **`parallel_worktrees`:** `true`
 - **`max_parallel_worktrees`:** `2`
 - **`serialize_cold_builds`:** `true`
 - **`never_share_build_dir`:** `true`
-- **Local-only excluded paths (`.git/info/exclude`):** `.cargo/`, `.scratch/`, `.evidence/` (never delete `.evidence/`; see [temp-files.md § Cited evidence](temp-files.md#cited-evidence))
+- **Worktree `.codegraph/` handling:** run `codegraph sync` when `.codegraph/` is available; fall back to standard code search (`rg`) in unindexed worktrees
+- **Protected retained paths (never delete during cleanup):** `.evidence/` (see [temp-files.md § Cited evidence](temp-files.md#cited-evidence))
+- **Local-only excluded paths (`.git/info/exclude`):** `.cargo/`, `.scratch/`, `.evidence/`
 
 ## Known Gaps (Backlog for `saira-retro`)
 

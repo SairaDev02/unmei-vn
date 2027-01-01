@@ -5,7 +5,7 @@ keywords:
   - verification
   - ci
 ---
-# Testing Policy
+# Testing policy for the engine, CLI and player
 
 This page is the test-selection authority for the workspace. It states what to test in `engine/`, `cli/` and `app/`, how to replace an external dependency, and which checks a change must pass before it is called done. It states no behavioral contract of its own: [the contract map](architecture.md#contract-map) names the page that owns each one.
 
@@ -86,7 +86,7 @@ binary run over the demo pack also asserts §12's whole fixture slate, and
 one over `app/tests/preview/sparse/` asserts that a state the pack cannot reach is a warning that
 leaves the exit code at 0. A pack copied beside a legacy save previews the import dialog, and a pack
 lent the `app/tests/preview/play-only/ui/` fixture plugin draws its own play frames while every other
-frame matches the same pack previewed without a `ui/` (rule 18). The match is pixel for pixel, except that up to 16 pixels may differ by up to 2 levels per channel, because the software rasterizer can draw a text edge one level apart between two runs (#273). It runs inside the same existing workspace test step, so `check.yml` gains
+frame matches the same pack previewed without a `ui/` (rule 18). The match is pixel for pixel, except that up to 16 pixels may differ by up to 2 levels per channel, because the software rasterizer can draw a text edge one level apart between two runs. It runs inside the same existing workspace test step, so `check.yml` gains
 no job ([check and preview spec §11](check-preview-spec.md#11-the-gate-and-the-docs)).
 
 The slice-3 moods' half of rule 26, `each_mood_previews_every_reachable_state`, renders all three

@@ -20,6 +20,7 @@ Testing, comment, domain and recovery rules live on their own pages. This page d
 | Delegating an independent part of the work | a subagent tool | Do the work yourself. Say which you did. |
 | Codebase topology, callers, and blast-radius lookup | CodeGraph (`codegraph` CLI or `codegraph_explore` MCP) | Fall back gracefully to standard code search (`rg`/grep) in CI and unindexed worktrees. Skip competing knowledge-graph skills (`understand*`) while CodeGraph is active. |
 | Checking `.ael/` architectural contracts and pins | `ael` CLI (`ael contract <file>`, `ael check`) | **No fallback (fail-closed):** when `.ael/kcl.mod` governs the edited files and `ael` is missing, report `BLOCKED` instead of skipping the check. |
+| Checking `LANGUAGE.md` `P1` reader-facing docs | `python3 scripts/check-language.py` (and `--audit`) | **No fallback (fail-closed):** when `LANGUAGE.md` or any `P1` doc changes, run the deterministic `P3` sensor rather than skipping mechanical checks. |
 | Evidence that the player renders or responds correctly | the player itself | [`docs/testing.md` § Shipped Path](../testing.md#shipped-path) owns this evidence. |
 
 A missing tool never relaxes a validation or safety requirement. Missing rendered, interaction or external-API evidence stays a named blocker. The `gh` CLI and `ael` (on `.ael/`-governed files) have no supported substitute: without them, report the blocker instead of improvising another route.
