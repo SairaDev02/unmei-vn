@@ -15,6 +15,7 @@ import importlib
 import importlib.util
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -1043,6 +1044,79 @@ def workflow_step_run(text, step_name):
     return textwrap.dedent("\n".join(body))
 
 
+def workflow_jobs(text):
+    """Each job body keyed by id, without the key line, in document order."""
+    lines = text.splitlines()
+    start = next(i for i, line in enumerate(lines) if line.rstrip() == "jobs:")
+    jobs = {}
+    name = None
+    body = []
+    for line in lines[start + 1:]:
+        stripped = line.strip()
+        if stripped and not stripped.startswith("#") and not line.startswith(" "):
+            break
+        if (line.startswith("  ") and not line.startswith("   ")
+                and stripped.endswith(":") and not stripped.startswith("#")):
+            if name is not None:
+                jobs[name] = "\n".join(body)
+            name = stripped[:-1].strip()
+            body = []
+        elif name is not None:
+            body.append(line)
+    if name is not None:
+        jobs[name] = "\n".join(body)
+    return jobs
+
+
+def workflow_job_condition(block):
+    match = re.search(r"^    if:\s*(.+)$", block, re.M)
+    return None if match is None else match.group(1).strip()
+
+
+def workflow_steps(block):
+    steps = []
+    current = None
+    for line in block.splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        indent = len(line) - len(line.lstrip())
+        if indent == 6 and stripped.startswith("- "):
+            if current is not None:
+                steps.append(current)
+            item = stripped[2:].strip()
+            current = {"name": None, "if": None, "lines": [item]}
+            if item.startswith("name:"):
+                current["name"] = item.split(":", 1)[1].strip()
+        elif current is not None and indent >= 8:
+            current["lines"].append(stripped)
+            if indent == 8 and stripped.startswith("name:"):
+                current["name"] = stripped.split(":", 1)[1].strip()
+            if indent == 8 and stripped.startswith("if:"):
+                current["if"] = stripped.split(":", 1)[1].strip()
+    if current is not None:
+        steps.append(current)
+    return [{"name": step["name"], "if": step["if"],
+             "text": "\n".join(step["lines"])} for step in steps]
+
+
+def workflow_job_steps(text, block):
+    alias = re.search(r"^    steps:\s*\*([A-Za-z0-9_-]+)\s*$", block, re.M)
+    if alias is None:
+        return workflow_steps(block)
+    anchor = re.search(rf"^    steps:\s*&{re.escape(alias.group(1))}\n", text, re.M)
+    if anchor is None:
+        raise AssertionError(f"steps alias *{alias.group(1)} has no anchor")
+    picked = []
+    for line in text[anchor.end():].splitlines():
+        stripped = line.strip()
+        if (stripped and not stripped.startswith("#")
+                and len(line) - len(line.lstrip()) <= 4):
+            break
+        picked.append(line)
+    return workflow_steps("\n".join(picked))
+
+
 class DocumentedCommandTests(unittest.TestCase):
     """The runbook's and publish.yml's download checks, run as written.
 
@@ -1135,6 +1209,85 @@ class DocumentedCommandTests(unittest.TestCase):
         self.write_appendix("engine-publication", "appendix.md")
         self.run_block(block, CRATE="unmei-engine",
                        RECORD_DIR=self.root.as_posix() + "/")
+
+    def test_the_publish_workflow_appendix_records_the_environment(self) -> None:
+        block = workflow_step_run(PUBLISH_WORKFLOW.read_text(encoding="utf-8"),
+                                  "Start the publication appendix")
+        for dry_run, expected in (("true", "no environment"),
+                                  ("false", "environment crates-io")):
+            with self.subTest(dry_run=dry_run):
+                appendix = self.root / "appendix.md"
+                if appendix.exists():
+                    appendix.unlink()
+                self.run_block(block, RECORD_DIR=self.root.as_posix() + "/",
+                               CRATE="unmei-engine", DRY_RUN=dry_run,
+                               GITHUB_ACTOR="Jesse",
+                               GITHUB_REPOSITORY="SairaDev02/unmei-vn",
+                               GITHUB_RUN_ID="77")
+                text = appendix.read_text(encoding="utf-8")
+                self.assertIn(
+                    f"- Environment: GitHub Actions SairaDev02/unmei-vn, "
+                    f"{expected}, run 77", text)
+
+
+class PublishWorkflowTests(unittest.TestCase):
+    """The dry-run path has no crates-io environment or OIDC permission."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.text = PUBLISH_WORKFLOW.read_text(encoding="utf-8")
+        cls.jobs = workflow_jobs(cls.text)
+
+    def job(self, dry_run):
+        matches = []
+        for name, block in self.jobs.items():
+            condition = workflow_job_condition(block) or ""
+            if "inputs.dry_run" not in condition:
+                continue
+            if ("!" in condition) == dry_run:
+                continue
+            matches.append((name, block))
+        self.assertEqual(len(matches), 1, f"dry_run={dry_run}: {list(self.jobs)}")
+        return matches[0]
+
+    def test_dry_run_job_has_no_environment_or_oidc_permission(self) -> None:
+        _, block = self.job(True)
+        self.assertNotIn("id-token", self.text.split("jobs:", 1)[0])
+        self.assertIsNone(re.search(r"(?m)^    environment:", block))
+        self.assertIsNone(re.search(r"(?m)^\s+id-token:", block))
+
+    def test_publish_job_owns_environment_and_oidc_permission(self) -> None:
+        _, block = self.job(False)
+        self.assertRegex(block, r"(?m)^    environment: crates-io$")
+        self.assertRegex(block, r"(?m)^      id-token: write$")
+
+    def test_both_paths_verify_before_the_token_and_upload_the_appendix(self) -> None:
+        required = (
+            "Refuse a dispatch from a branch other than main",
+            "Download the record and the staged payload",
+            "Refuse a record that is not this candidate's release record",
+            "Start the publication appendix",
+            "Verify the staged crate against the record",
+            "Package and verify both crates without uploading",
+            "Verify the bytes this run would upload",
+            "Upload the publication appendix",
+        )
+        for dry_run in (True, False):
+            with self.subTest(dry_run=dry_run):
+                _, block = self.job(dry_run)
+                steps = workflow_job_steps(self.text, block)
+                names = [step["name"] for step in steps]
+                for name in required:
+                    self.assertIn(name, names)
+                auth = names.index("Authenticate with crates.io")
+                for name in required[:-1]:
+                    self.assertLess(names.index(name), auth)
+                verified = names.index("Verify the bytes this run would upload")
+                uploaded = names.index("Upload the publication appendix")
+                self.assertEqual(steps[uploaded]["if"], "${{ always() }}")
+                for step in steps[verified + 1:uploaded]:
+                    self.assertEqual(step["if"], "${{ ! inputs.dry_run }}",
+                                     step["name"])
 
 
 if __name__ == "__main__":
