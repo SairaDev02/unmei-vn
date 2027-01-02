@@ -546,7 +546,7 @@ Open one issue per release attempt in the public tracker. Record each step's tim
 
 ## Publish later versions
 
-0.1.0 is published by hand, as § 6 and § 7 describe. A later version publishes through `publish.yml`, one crate per run, under the `crates-io` environment that `publish.yml` declares. A Free-plan repository cannot have required reviewers on an environment, so the approval gate and the real OIDC exchange stay open items: the `publish-environment-oidc` residual confirms the gate before the first real run, and a rehearsal records what GitHub does with a declared environment and no reviewer.
+0.1.0 is published by hand, as § 6 and § 7 describe. A later version publishes through `publish.yml`, one crate per run, under the `crates-io` environment for real publication. The `publish-environment-oidc` residual confirms the gate and records the OIDC exchange of the first real run.
 
 1. Merge the release pull request. The `release` workflow opens it and updates it after each merge to `main`. It holds three changes for the proposed version: the version in the root `Cargo.toml`, the tag-pinned documentation links (`<repository URL>/blob/v<version>/…`) moved to that version, and the version's section in `CHANGELOG.md`. Check the proposed version and the section before you merge. [ADR 0017](adr/0017-release-pr-bot-and-conventional-commits.md) records this flow, and [`release-automation-spec.md` § 6 Version rules](release-automation-spec.md#6-version-rules-r6) say how the version is chosen. The archive `README`s need no edit: their links use `blob/v@@VERSION@@/`, which `scripts/package.py` fills with the version.
 
@@ -561,9 +561,9 @@ Open one issue per release attempt in the public tracker. Record each step's tim
      -f sha="$SHA" -f crate=unmei-engine -f coordinator_run_id="$RUN" -f dry_run=true
    ```
 
-   `publish.yml` takes `sha`, `crate` (`unmei-engine`, then `unmei`), `coordinator_run_id` and `dry_run`. It refuses a dispatch from any ref but `main`. It downloads that run's record and staged payload, then refuses a record for another commit, and refuses a rehearsal record unless `dry_run` is true. It verifies the staged `.crate` against the record, packages both crates through the local overlay and verifies the bytes it would upload. Only then does it mint a crates.io token through OIDC.
+   `publish.yml` takes `sha`, `crate` (`unmei-engine`, then `unmei`), `coordinator_run_id` and `dry_run`. It refuses a dispatch from any ref but `main`. It downloads that run's record and staged payload, then refuses a record for another commit, and refuses a rehearsal record unless `dry_run` is true. It verifies the staged `.crate` against the record, packages both crates through the local overlay and verifies the bytes it would upload.
 
-   A `dry_run` stops before the token.
+   A `dry_run=true` dispatch runs those checks with no environment or OIDC permission, so it never waits for `crates-io` approval. A `dry_run=false` dispatch runs the same checks in the `crates-io` environment, then mints a crates.io token through OIDC only after they pass.
 
 4. Read the appendix the dry run in step 3 uploads and confirm both `local-crate` checks read `ok`. Then dispatch the same command with `-f dry_run=false` for `unmei-engine`, approve the `crates-io` environment gate and repeat steps 3 and 4 for `unmei`. A real run also checks the published `cksum` and the download against the staged hash, so its appendix proves what crates.io received.
 

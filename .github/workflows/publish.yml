@@ -6,11 +6,8 @@ name: publish
 # The run publishes nothing that the candidate coordinator did not stage: it
 # reads the coordinator run's `candidate-record.json`, verifies the staged
 # `.crate` against the record's hash, and only then mints a crates.io token.
-# `crates-io` is declared as the environment so a protected one is enforced
-# wherever it exists. A repository on the Free plan cannot have required
-# reviewers on an environment, so the approval gate and the real OIDC exchange
-# stay open items (the `publish-environment-oidc` residual): a rehearsal dry run
-# here records what GitHub does with a declared environment and no reviewer.
+# The `publish` job declares `crates-io` because only that job mints a token;
+# the `dry-run` job runs the same checks with no environment or OIDC token.
 #
 # Artifact-name contract with `candidate.yml`, consumed below as-is:
 #   - `candidate-record-<sha>-attempt<N>` holds `candidate-record.json` at its
@@ -57,6 +54,7 @@ permissions:
 jobs:
   publish:
     name: publish ${{ inputs.crate }}
+    if: ${{ ! inputs.dry_run }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     environment: crates-io
@@ -65,13 +63,13 @@ jobs:
       actions: read
       # The crates.io token is exchanged through OIDC on this job alone.
       id-token: write
-    env:
+    env: &publish-env
       GH_TOKEN: ${{ github.token }}
       CANDIDATE_SHA: ${{ inputs.sha }}
       CRATE: ${{ inputs.crate }}
       COORDINATOR_RUN_ID: ${{ inputs.coordinator_run_id }}
       DRY_RUN: ${{ inputs.dry_run }}
-    steps:
+    steps: &publish-steps
       # The publishing repository is this one, at `main`: a dispatch from a
       # branch could publish bytes from an unreviewed commit, and the
       # environment's branch rule that should refuse it is unavailable here.
@@ -168,11 +166,15 @@ jobs:
             unmei-engine) stage=engine-publication ;;
             *) stage=cli-publication ;;
           esac
+          environment="GitHub Actions ${GITHUB_REPOSITORY}, no environment, run ${GITHUB_RUN_ID}"
+          if [ "$DRY_RUN" != "true" ]; then
+            environment="GitHub Actions ${GITHUB_REPOSITORY}, environment crates-io, run ${GITHUB_RUN_ID}"
+          fi
           python3 scripts/candidate_record.py appendix new "$stage" \
             --record "${RECORD_DIR}candidate-record.json" \
             --out appendix.md \
             --tester "$GITHUB_ACTOR" \
-            --environment "GitHub Actions ${GITHUB_REPOSITORY}, environment crates-io, run ${GITHUB_RUN_ID}"
+            --environment "$environment"
 
       - name: Verify the staged crate against the record
         run: |
@@ -262,3 +264,11 @@ jobs:
           path: appendix.md
           retention-days: 90
           if-no-files-found: warn
+
+  dry-run:
+    name: dry run ${{ inputs.crate }}
+    if: ${{ inputs.dry_run }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env: *publish-env
+    steps: *publish-steps
