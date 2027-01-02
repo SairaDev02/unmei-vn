@@ -24,6 +24,13 @@
         }
       }
     },
+    "invariant.cli_internal_library_surface": {
+      "verifier_files": {
+        "cli/tests/library_posture.rs": {
+          "content_hash": "558a7d9d33a21d88869bc1c4f87f7f6c43d8dffb78f283eebbb9c12a9b2c866a"
+        }
+      }
+    },
     "invariant.cli_nanogpt_single_provider": {
       "verifier_files": {
         "cli/tests/provider_test.rs": {

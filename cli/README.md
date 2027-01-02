@@ -59,6 +59,6 @@ MIT, as stated in `LICENSE`.
 
 ## Library
 
-The package also contains a library beside the binary. The library is an
-implementation detail of the binary and makes no stability promise. See the
-crate documentation on docs.rs.
+The package also contains a library beside the binary. Its exports are hidden
+from docs.rs, serve as an implementation detail of the binary and carry no
+stability promise.

@@ -24,6 +24,7 @@ ael.Component("unmei_cli") {
         ref.invariant("cli_nanogpt_single_provider"),
         ref.invariant("confined_authoring_target"),
         ref.invariant("staged_validation_atomic_write"),
+        ref.invariant("cli_internal_library_surface"),
     ]
 }
 
@@ -158,5 +159,35 @@ ael.Decision("cli_staged_single_file_write") {
     rejected_alternatives = {
         in_place_edit_and_reload = "Editing the real pack before the candidate validates risks leaving an invalid pack on disk.",
         file_only_validation = "Judging the candidate alone misses whole-pack cross-references and semantic errors.",
+    }
+}
+
+ael.Invariant("cli_internal_library_surface") {
+    category = "consistency"
+    title = "CLI library exports stay doc-hidden and unchecked by SemVer"
+    statement = "Every public export in cli/src/lib.rs is marked #[doc(hidden)], and release-plz.toml disables semver_check on unmei while keeping semver_check enabled on unmei-engine and keeping both in version_group unmei."
+    description = "Honors the binary-first CLI boundary: internal CLI modules stay reachable to integration tests without acting as a supported public library API or forcing workspace-wide minor bumps."
+    scope = [ref.component("unmei_cli")]
+}
+
+impl.Bind(ref.invariant("cli_internal_library_surface")) {
+    verified_by = [
+        impl.file("cli/tests/library_posture.rs", purpose = "Asserts every pub export in cli/src/lib.rs is #[doc(hidden)] and release-plz.toml disables semver_check only for unmei while keeping version_group"),
+    ]
+}
+
+ael.Decision("cli_internal_library_and_semver_posture") {
+    title = "Doc-hidden internal CLI library with workspace-coupled versions"
+    statement = "The unmei package keeps its internal library for integration tests, hides all lib.rs exports with #[doc(hidden)], sets semver_check = false on unmei in release-plz.toml, and stays coupled with unmei-engine in version_group = unmei."
+    rationale = "cli/src/lib.rs exists solely so cli/tests/* can exercise internal modules while staying excluded from the published crate tarball. Hiding its exports and disabling semver_check on unmei prevents internal CLI refactors from forcing minor bumps on unmei-engine while preserving the single workspace version."
+    governs = [
+        ref.component("unmei_cli"),
+        ref.invariant("cli_internal_library_surface"),
+    ]
+    rejected_alternatives = {
+        visible_unchecked_lib = "Disabling semver_check alone would leave internal modules visible on docs.rs and still flag breaks on manual cargo-semver-checks runs.",
+        binary_only_crate = "Removing cli/src/lib.rs would require relocating over 6,000 lines of integration tests into cli/src/ and rewriting AEL verified_by anchors and crate packaging exclusions.",
+        public_semver_checked_cli_lib = "Treating the CLI internals as a stable library API contradicts cli/src/lib.rs and forces workspace-wide minor bumps on internal fixes.",
+        decoupled_workspace_versions = "Splitting unmei and unmei-engine versions would break the single-version assumption across ADR 0017, packaging, link bumping, and candidate certification.",
     }
 }

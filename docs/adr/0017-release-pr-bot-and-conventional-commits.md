@@ -40,3 +40,5 @@ Unmei has two releases, 0.1.0 and 0.2.0, each cut by hand with the [release runb
 - **CHANGELOG.md is a new tracked Markdown file**, so the docs check must classify it.
 
 **Amended 2026-12-17 (#336).** release-plz's own changelog lists only commits that change a released crate's directory, so it left out player-only, docs and CI changes. git-cliff, with `cliff.toml` at the root, writes each section over every commit since the last tag, and release-plz's changelog is off.
+
+**Amended 2027-01-02 (#412).** `cargo-semver-checks` governs `unmei-engine`'s public library API, not `unmei`'s internal library half. `unmei` marks its `cli/src/lib.rs` exports `#[doc(hidden)]`, sets `semver_check = false` in `release-plz.toml`, and remains coupled with `unmei-engine` in `version_group = "unmei"` so internal CLI refactors do not force workspace-wide minor bumps.

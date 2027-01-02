@@ -56,7 +56,7 @@ The App gets no bypass in any ruleset. The release workflow mints a token with `
 - `publish = false` and `git_release_enable = false` for every package: release-plz never runs `cargo publish` and never creates the GitHub release.
 - Exactly one package creates the tag, named `v{{ version }}`, so the tag form stays `v0.2.0`. The other has `git_tag_enable = false`.
 - `release_always = false`, so `release-plz release` acts only on the merge of its own release pull request.
-- `semver_check = true` for both crates. `features_always_increment_minor` stays `false`.
+- `semver_check = true` at the workspace level for `unmei-engine`, and `semver_check = false` on `unmei` *(amended 2027-01-02, #412: `cli/src/lib.rs` exports are `#[doc(hidden)]` binary-internal test seams, not a supported library API)*. `features_always_increment_minor` stays `false`.
 - `changelog_update = false`: release-plz writes no changelog. git-cliff writes it (§5).
 
 ## 4. The release workflow (R4)
