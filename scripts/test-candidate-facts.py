@@ -252,6 +252,16 @@ class FactsTests(unittest.TestCase):
                          {"packaging-linux"})
         self.assertEqual(built["slots"]["keiko-linux"]["detail"]["runs"], runs)
 
+    def test_keiko_take_documents_with_slot_in_pack_name_are_not_read_as_slot_files(self) -> None:
+        artifact = self.root / f"keiko-linux-{SHA}-attempt1"
+        artifact.mkdir()
+        (artifact / "keiko-linux-slot.json").write_text(json.dumps(
+            {"slot": "keiko-linux", "status": "passed", "reason": None}))
+        (artifact / "take-linux-save-slot.json").write_text(json.dumps(
+            {"takes": [{"case": "a", "result": "pass"}]}))
+        written = facts.slot_files(self.root, 1)
+        self.assertEqual(written["keiko-linux"]["status"], "passed")
+
     def test_job_conclusions_map_to_slot_statuses(self) -> None:
         self.assertEqual(facts.conclusion_slot("success")["status"], "passed")
         self.assertEqual(facts.conclusion_slot("skipped")["status"], "not-run")

@@ -157,7 +157,7 @@ takes supply the functional outcomes on both operating systems. The two Windows 
 that the distributed Windows executable starts on real desktop hardware
 ([`release-certification.md` § Keiko replaces the human walks](release-certification.md#keiko-replaces-the-human-walks-decided-2026-11-17)).
 
-### 3.1 Run Keiko over the extracted archives
+### 3.1 Collect the Keiko take results
 
 The coordinator runs Keiko over the exact player archive it built for each operating system. Its
 `accept-linux` and `accept-windows` jobs extract that archive and run the archived player from its

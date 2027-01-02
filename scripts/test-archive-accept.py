@@ -611,6 +611,35 @@ class KeikoReleaseTests(unittest.TestCase):
         slot = json.loads((out / "keiko-linux-slot.json").read_text(encoding="utf-8"))
         self.assertEqual(slot["status"], "passed")
 
+    def test_runner_decodes_utf8_subprocess_output(self) -> None:
+        payload = '{"line":"\u65e5\u672c\u8a9e\u2014caf\u00e9"}'
+        code = (
+            "import json, sys; "
+            "sys.stdout.buffer.write("
+            "json.dumps({'line': '\\u65e5\\u672c\\u8a9e\\u2014caf\\u00e9'}, "
+            "ensure_ascii=False, separators=(',', ':')).encode('utf-8'))"
+        )
+        completed = accept.Runner().run([sys.executable, "-c", code], self.root, None, 30.0)
+        self.assertEqual(completed.returncode, 0)
+        self.assertEqual(completed.stdout, payload)
+
+    def test_summarize_handles_malformed_documents_and_failed_takes(self) -> None:
+        self.assertIsNone(keiko.summarize("take", "not json"))
+        self.assertIsNone(keiko.summarize("take", "[1, 2]"))
+        self.assertIsNone(keiko.summarize("take", json.dumps({"takes": "bad"})))
+        self.assertEqual(
+            keiko.summarize("take", json.dumps({"takes": [
+                {"case": "a", "result": "pass"},
+                {"case": "b", "result": "fail"},
+            ]})),
+            {"takes": 2, "passed": 1, "failed": 1},
+        )
+        self.assertIsNone(keiko.summarize("explore", json.dumps({"findings": "bad"})))
+        self.assertEqual(
+            keiko.summarize("explore", json.dumps({"findings": [{"id": 1}]})),
+            {"findings": 1},
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

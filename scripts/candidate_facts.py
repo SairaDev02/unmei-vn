@@ -209,12 +209,21 @@ def slot_file_entries(path):
     return entries
 
 
+def is_slot_file(path):
+    name = path.name
+    if name == "slot.json":
+        return True
+    if name.startswith(("take-", "explore-")):
+        return False
+    return name.endswith(("-slot.json", "-slots.json"))
+
+
 def slot_files(directory, attempt):
-    """Every slot the newest attempt of each job wrote, from its `*slot*.json` files.
+    """Every slot the newest attempt of each job wrote, from its slot JSON files.
 
     A replaced job's older slot file is skipped; a reused job's still counts.
     """
-    paths = sorted(Path(directory).rglob("*slot*.json"))
+    paths = sorted(path for path in Path(directory).rglob("*.json") if is_slot_file(path))
     keep = newest_attempts({path.relative_to(directory).parts[0] for path in paths}, attempt)
     slots = {}
     for path in paths:

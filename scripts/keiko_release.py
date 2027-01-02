@@ -36,7 +36,7 @@ from package_lib import BINARY_EXE, Refusal, write_json  # noqa: E402
 
 FIXTURE_ROOT = Path("app/tests/keiko")
 EXPLORE_BUDGET = 10000
-COMMAND_SECONDS = 1800.0
+COMMAND_SECONDS = 600.0
 
 
 class Run(NamedTuple):

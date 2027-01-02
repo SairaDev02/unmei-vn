@@ -152,8 +152,8 @@ class Runner:
 
     def run(self, argv, cwd, env, timeout):
         return subprocess.run(argv, cwd=str(cwd), env=env, timeout=timeout,
-                              text=True, stdout=subprocess.PIPE,
-                              stderr=subprocess.PIPE)
+                              text=True, encoding="utf-8", errors="replace",
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE)
 
     def extract(self, archive, into):
         return extract(archive, into)
