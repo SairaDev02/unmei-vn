@@ -46,7 +46,7 @@ Done when §9's rules pass.
 3. Install it on `SairaDev02/unmei-vn` only.
 4. Store the App ID and the private key as the Actions secrets `RELEASE_APP_ID` and `RELEASE_APP_PRIVATE_KEY`, then delete the downloaded key file.
 
-The App gets no bypass in any ruleset. The release workflow mints a token with `actions/create-github-app-token`, pinned by SHA like the other actions.
+The App gets no bypass in any ruleset. The release workflow mints a token with `actions/create-github-app-token`, pinned by SHA like the other actions, passing `RELEASE_APP_ID` to its `client-id` input (which accepts the App ID alongside `private-key`).
 
 ## 3. release-plz configuration (R3)
 
