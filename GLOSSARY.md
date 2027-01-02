@@ -71,8 +71,16 @@ The `<state key> <op> <literal>` test a conditional evaluates.
 _Avoid_: predicate, expression
 
 **State map**:
-The flat key-value map declared in `state.ron`, mutated only by `set`, referenced by `{var}` interpolation and by decision requests. Keys are declared before use.
+The flat key-value map declared in `state.ron`, mutated by `set`, `add` and `sub`, referenced by `{var}` interpolation and by decision requests. Keys are declared before use.
 _Avoid_: variables, game state, save data
+
+**Persistent key**:
+A key in `state.ron` that `pack.ron`'s `persistent_keys` names. It lives in the progress file, survives New Game and save-slot loads, and is never stored in a save slot.
+_Avoid_: global variable, meta flag
+
+**Named ending**:
+An ending declared in `pack.ron`'s `endings` list and reached by an `ending <id>` command. Reaching it records its id in the progress file and closes the live session on advance.
+_Avoid_: ending flag, route clear
 
 ### Saving
 
@@ -96,11 +104,15 @@ _Avoid_: old save, migration file
 A save slot that refuses to load — its bytes fail to decode, its version is newer than the build, its IO fails, it names a scene the pack lacks, or it fails a semantic check (a `pc` outside its scene, a wait parked at `pc == 0`, an undeclared state key, a wait that does not match its line). Never auto-deleted, and still overwritable.
 _Avoid_: corrupt save, broken save
 
+**Progress file**:
+The fourth persistence class (`<pack-dir>.progress.ron` in portable mode, or inside `<data_dir>/unmei/games/<id>/` for a game bundle). It stores unlocked named endings and persistent keys with an additive version floor.
+_Avoid_: unlock file, meta save, profile file
+
 ### Reading
 
 **Read log**:
-The pack-adjacent `<pack-dir>.read.ron` recording what the player has read in one pack: the say-lines seen, keyed by scene and authored source line, and the scenes visited. Player knowledge — not a save and not a preference: one per pack, versioned, never auto-deleted, and New Game deliberately does not reset it; an unusable file means everything unread rather than an error.
-_Avoid_: progress file, seen-text database, completion tracker
+The pack-adjacent `<pack-dir>.read.ron` recording what the player has read in one pack: the say-lines seen, keyed by scene and authored source line, and the scenes visited. Player knowledge — not a save, not a preference, and not the progress file (which stores unlocked endings and persistent keys): one per pack, versioned, never auto-deleted, and New Game deliberately does not reset it; an unusable file means everything unread rather than an error.
+_Avoid_: seen-text database, completion tracker
 
 **Visited scene**:
 A scene the player has played in — entered with New Game or Continue, crossed into by a jump, or restored by a load — recorded in the read log.
@@ -346,6 +358,10 @@ _Avoid_: redaction filter (implies content awareness), safe-output guarantee
 How one speaker of a content pack talks, held by the authoring profile as a Markdown file or an inline string and sent with every draft. A voice is keyed by its speaker: an NPC's id or display name, ignoring case, or the speaker text itself for a speaker with no NPC. Two keys that name one speaker are the parse rule, and a key no say-line matches is a warning.
 _Avoid_: persona, character sheet, tone
 
+**Placeholder asset**:
+A decodable PNG or OGG stub that `unmei assets stub` writes for a missing asset reference and marks as a placeholder. Checks report it as an `asset.placeholder` warning, and `unmei bundle` refuses it unless `--allow-placeholders` is passed.
+_Avoid_: dummy asset, temp asset, fake asset
+
 ### Decisions
 
 **Provider**:
@@ -408,7 +424,11 @@ _Avoid_: build number, app version, format version
 
 **Player archive**:
 The downloadable per-OS archive that holds the player executable with the default pack, a short player README and the license texts. A stranger plays from its extracted folder.
-_Avoid_: player zip (Linux ships a tarball), bundle, installer
+_Avoid_: player zip (Linux ships a tarball), installer
+
+**Game bundle**:
+A self-contained desktop folder or archive that `unmei bundle` builds from a content pack (`pack/`), a local `unmei-play` executable and its license texts. Bundled games store player data under the OS user-data directory using `pack.ron`'s `id`.
+_Avoid_: game export, standalone exe
 
 **CLI archive**:
 The downloadable per-OS archive that holds the author CLI with a short author README, the license texts and a copy of the demo pack.
@@ -455,6 +475,10 @@ _Avoid_: fuzzing, random walk, crawl
 **Check**:
 The pack-wide report `unmei-play <pack-dir> --check` prints: every finding the loader, the check's own rules and the pack's Keiko cases produce, in one fixed order, as text or as one JSON document. It runs no take, opens no window and reads or writes no pack sidecar or credential file. Exit `0` means no error finding, `1` an error finding and `2` a usage error.
 _Avoid_: validate (the CLI's write-time validation), lint (flow lint is one rule family the check reports, not the whole report)
+
+**Static check**:
+The Bevy-free pack report that `unmei check` prints using the engine's own validation, flow and plugin rules. It shares the check's rule ids and JSON schema, and reports player-only asset decode and layout checks as skipped.
+_Avoid_: quick check, partial check, offline lint
 
 **Flow lint**:
 The check's static read of a pack's control-flow graph, which is state-blind: every line flows to the next except a `jump` (to its target only) and a `choice` or `decide` (to each of its targets), and both `if` arms, every choice option and every landing key of every decision point count as reachable whatever the state or the decision would be. It reports three warnings — a scene no path from the entry scene reaches, a label in a reachable scene that no path reaches, and a reachable scene no path leaves for the end of its file or another scene — and never fails the check on its own. The Timeline is not a path.
