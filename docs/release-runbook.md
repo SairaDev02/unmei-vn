@@ -165,15 +165,17 @@ folder. They run `--take --format json` over the demo pack and over every fixtur
 candidate's `app/tests/keiko/` folder. They also run `--explore --budget 10000 --format json` over
 the demo pack ([Keiko spec §14.1](keiko-spec.md#141-release-evidence-added-2026-11-17)).
 
-The record carries one slot per system, `keiko-linux` and `keiko-windows`. The slot reads `passed`
-only when every command exited `0`. A non-zero exit fails the slot and names the command. The slot
-cites the archive hashes it exercised. Its detail keeps the commands, the pack set, each exit
-status and the parsed take and exploration summaries. The documents upload in two candidate
-artifacts: `keiko-windows-<sha>-attempt<N>` holds `take-windows-*.json` and `explore-windows.json`,
-and `keiko-linux-<sha>-attempt<N>` holds `take-linux-*.json` and `explore-linux.json`.
+The record carries one slot per system, `keiko-linux` and `keiko-windows`, and the documents upload
+in the `keiko-windows-<sha>-attempt<N>` and `keiko-linux-<sha>-attempt<N>` artifacts. The slot rule,
+the commands in their detail and the artifact contents are owned by
+[`release-certification.md` § Keiko replaces the human walks](release-certification.md#keiko-replaces-the-human-walks-decided-2026-11-17).
 
-1. In the shell from § 1 step 3, make the evidence folder and copy the newest attempt's Keiko
-   documents into it:
+1. Check both Keiko slots in `$RECORD_DIR/candidate-record.json` (§ 1 step 4 prints every slot). A
+   slot that reads anything but `passed` blocks the candidate: open an issue, fix the pack and build
+   a new candidate. The `explore-<os>.json` document lists each finding with its case.
+
+2. When both slots read `passed`, make the evidence folder in the shell from § 1 step 3 and copy the
+   newest attempt's documents into it:
 
    ```sh
    KEIKO="$PWD/keiko"
@@ -184,11 +186,6 @@ and `keiko-linux-<sha>-attempt<N>` holds `take-linux-*.json` and `explore-linux.
       "$KEIKO_LINUX_DIR"/explore-linux.json \
       "$KEIKO/"
    ```
-
-2. Check both Keiko slots in `$RECORD_DIR/candidate-record.json` (§ 1 step 4 prints every slot). A
-   slot that reads anything but `passed` blocks the candidate: open an issue, fix the pack and build
-   a new candidate ([`release-certification.md` § Keiko replaces the human walks](release-certification.md#keiko-replaces-the-human-walks-decided-2026-11-17)).
-   The `explore` document and the job log name each finding when an exploration failed.
 
 3. Record the run in the release log (§ 13): the archive SHA-256 values, the commands, the pack names
    and each document's `takes[].result`. Keep the `$KEIKO/*.json` files for upload with the release

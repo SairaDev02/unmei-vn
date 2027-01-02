@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import subprocess
 import sys
 import tarfile
 import zipfile
@@ -30,11 +31,12 @@ from typing import NamedTuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import archive_accept  # noqa: E402
+from linux_walk import PACK_NAME  # noqa: E402
 from package_lib import BINARY_EXE, Refusal, write_json  # noqa: E402
 
-DEMO_PACK = "demo-pack"
 FIXTURE_ROOT = Path("app/tests/keiko")
 EXPLORE_BUDGET = 10000
+COMMAND_SECONDS = 1800.0
 
 
 class Run(NamedTuple):
@@ -55,7 +57,7 @@ def executable_name(os_name):
 
 def fixture_packs(source):
     """Every fixture pack under the candidate's `app/tests/keiko/`, by name."""
-    root = Path(source) / FIXTURE_ROOT
+    root = (Path(source) / FIXTURE_ROOT).resolve()
     if not root.is_dir():
         raise Refusal(f"no fixture pack folder at {root}; the packs come from the candidate checkout")
     packs = sorted((path for path in root.iterdir()
@@ -79,10 +81,10 @@ def plan_runs(os_name, player, demo_pack, packs):
                         [exe, label] + flags))
 
     take = ["--take", "--format", "json"]
-    add("take", demo_pack, DEMO_PACK, take)
+    add("take", demo_pack, PACK_NAME, take)
     for pack in packs:
         add("take", pack, (FIXTURE_ROOT / pack.name).as_posix(), take)
-    add("explore", demo_pack, DEMO_PACK,
+    add("explore", demo_pack, PACK_NAME,
         ["--explore", "--budget", str(EXPLORE_BUDGET), "--format", "json"])
     return runs
 
@@ -131,14 +133,21 @@ def run_release(runner, os_name, archive_dir, source, out_dir):
         player = root / executable_name(os_name)
         if not player.is_file():
             raise Refusal(f"{archive.name} carries no {player.name}")
-        demo_pack = root / DEMO_PACK
+        demo_pack = root / PACK_NAME
         if not (demo_pack / "pack.ron").is_file():
-            raise Refusal(f"{archive.name} carries no {DEMO_PACK}/pack.ron")
+            raise Refusal(f"{archive.name} carries no {PACK_NAME}/pack.ron")
         home = scratch / "home"
         home.mkdir()
         env = archive_accept.clean_env(home)
         for run in plan_runs(os_name, player, demo_pack, packs):
-            result = runner.run(run.argv, root, env, None)
+            try:
+                result = runner.run(run.argv, root, env, COMMAND_SECONDS)
+            except subprocess.TimeoutExpired:
+                failure = (f"the {run.pack} {run.kind} did not finish within "
+                           f"{int(COMMAND_SECONDS)}s")
+                failures.append(failure)
+                print(f"{slot_name(os_name)}: {failure}", file=sys.stderr)
+                break
             text = result.stdout or ""
             (out / run.output).write_bytes(text.encode("utf-8"))
             entry = {"kind": run.kind, "pack": run.pack, "command": run.command,
@@ -151,6 +160,8 @@ def run_release(runner, os_name, archive_dir, source, out_dir):
                 failure = f"the {run.pack} {run.kind} exited {result.returncode}"
                 failures.append(failure)
                 print(f"{slot_name(os_name)}: {failure}", file=sys.stderr)
+                if result.stderr:
+                    print(result.stderr.rstrip(), file=sys.stderr)
     status = "failed" if failures else "passed"
     write_slot(out, os_name, status, "; ".join(failures) if failures else None,
                archive.name, entries)

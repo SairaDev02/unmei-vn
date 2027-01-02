@@ -12,6 +12,7 @@ import contextlib
 import io
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -414,13 +415,17 @@ class AcceptanceSlotsTests(unittest.TestCase):
 
 
 class FakeKeikoRunner(accept.Runner):
-    def __init__(self, exits=None):
+    def __init__(self, exits=None, timeouts=()):
         self.exits = exits or {}
+        self.timeouts = set(timeouts)
         self.calls = []
 
     def run(self, argv, cwd, env, timeout):
         self.calls.append({"argv": list(argv), "cwd": Path(cwd), "timeout": timeout})
         pack = Path(argv[1]).name
+        kind = "explore" if "--explore" in argv else "take"
+        if (kind, pack) in self.timeouts:
+            raise subprocess.TimeoutExpired(argv, timeout)
         if "--explore" in argv:
             document = {"findings": [], "budget": {"limit": 10000, "used": 3}}
             return result(self.exits.get(("explore", pack), 0), json.dumps(document))
@@ -475,6 +480,8 @@ class KeikoReleaseTests(unittest.TestCase):
         self.assertEqual([Path(call["argv"][1]).name for call in runner.calls],
                          ["demo-pack", "b", "d", "l", "demo-pack"])
         self.assertEqual(Path(runner.calls[0]["argv"][0]).name, "unmei-play")
+        self.assertTrue(Path(runner.calls[1]["argv"][1]).is_absolute())
+        self.assertTrue(Path(runner.calls[1]["argv"][1]).is_dir())
         self.assertEqual(runner.calls[0]["argv"][2:], ["--take", "--format", "json"])
         self.assertEqual(runner.calls[-1]["argv"][2:],
                          ["--explore", "--budget", "10000", "--format", "json"])
@@ -554,6 +561,28 @@ class KeikoReleaseTests(unittest.TestCase):
             keiko.run_release(FakeKeikoRunner(), "linux", self.package, self.source,
                               self.root / "keiko-linux")
         self.assertIn("no fixture pack", str(raised.exception))
+
+    def test_a_hung_command_times_out_and_stops_the_run_with_a_failed_slot(self) -> None:
+        self.archives("linux")
+        self.fixture_source()
+        runner = FakeKeikoRunner(timeouts={("take", "b")})
+        out = self.root / "keiko-linux"
+
+        status = keiko.run_release(runner, "linux", self.package, self.source, out)
+
+        self.assertEqual(status, 1)
+        self.assertEqual(len(runner.calls), 2)
+        slot = json.loads((out / "keiko-linux-slot.json").read_text(encoding="utf-8"))
+        self.assertEqual(slot["status"], "failed")
+        self.assertIn("app/tests/keiko/b take did not finish", slot["reason"])
+
+    def test_a_relative_source_still_gives_the_child_absolute_pack_paths(self) -> None:
+        self.fixture_source(names=("b",))
+        relative = os.path.relpath(self.source)
+        packs = keiko.fixture_packs(relative)
+        self.assertEqual([pack.name for pack in packs], ["b"])
+        self.assertTrue(packs[0].is_absolute())
+        self.assertTrue((packs[0] / "pack.ron").is_file())
 
     def test_the_command_records_a_failed_slot_when_the_archive_cannot_be_read(self) -> None:
         self.fixture_source()
