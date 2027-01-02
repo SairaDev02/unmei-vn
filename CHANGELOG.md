@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.4.1 - 2027-01-02
+
+### Fixes
+
+- **release:** Refresh yanked lockfile crates and use client-id ([#415](https://github.com/SairaDev02/unmei-vn/pull/415))
+- **release:** Bump root-level tag-pinned doc links ([#413](https://github.com/SairaDev02/unmei-vn/pull/413))
+
+### Documentation
+
+- Sign residuals after publication and note PowerShell 5.1 pitfalls ([#418](https://github.com/SairaDev02/unmei-vn/pull/418))
+
+### CI
+
+- **release:** Run publish dry runs outside the crates-io environment ([#417](https://github.com/SairaDev02/unmei-vn/pull/417))
+- **release:** Run Keiko archive takes in candidate workflow ([#416](https://github.com/SairaDev02/unmei-vn/pull/416))
+
+### Chores
+
+- **cli:** Hide internal lib exports and disable semver_check on unmei (#412) ([#419](https://github.com/SairaDev02/unmei-vn/pull/419))
+
+
 ## 0.4.0 - 2027-01-01
 
 ### Fixes
