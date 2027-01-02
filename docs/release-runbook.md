@@ -33,9 +33,10 @@ You need:
 - a Windows x64 desktop machine, for § 3.2;
 - the GitHub and crates.io accounts that § 0 checks.
 
-On Windows, use Git Bash for the `sh` blocks. Windows PowerShell 5.1 corrupts a binary pipe such as
-`git archive | tar -x` and writes `>` output as UTF-16 LE with a byte order mark. Write Keiko JSON
-documents as UTF-8 from Git Bash, not with PowerShell 5.1 `>` redirection.
+On Windows, use Git Bash for the `sh` blocks. Windows PowerShell 5.1 corrupts binary pipes such as
+`git archive | tar -x` and writes `>` output as UTF-16 LE with a byte order mark. If you generate
+Keiko JSON documents or redirect command output locally, write UTF-8 from Git Bash instead of
+PowerShell 5.1 `>` redirection.
 
 Set these variables once per release attempt, in the shell you use for every step:
 
@@ -402,12 +403,12 @@ This stage is complete when both `verify` commands in step 6 print `ok` lines an
 
 ## 7.1 Sign the residuals appendix
 
-Prerequisite: `residuals.md` from § 4 and the publication runs from § 6 and § 7, or from [Publish later versions](#publish-later-versions) step 4.
+Prerequisite: `residuals.md` from [§ 4 Record the residuals](#4-record-the-residuals) step 1, and the publication runs from § 6 and § 7 or from [Publish later versions](#publish-later-versions) step 4.
 
-1. Complete the `publish-environment-oidc` section in `residuals.md` with the run ID and OIDC token exchange of each real `publish.yml` run ([Publish later versions](#publish-later-versions) step 4).
+1. When publishing through `publish.yml`, add each real run's ID and OIDC token exchange to the `publish-environment-oidc` section of `residuals.md` ([Publish later versions](#publish-later-versions) step 4). For 0.1.0 hand publication (§ 6 and § 7), record that trusted publishing was not used.
 2. Sign the `Signed by` and `Date` line in `residuals.md`. A residual stays a residual: the record never turns one into a pass.
 
-This stage is complete when `residuals.md` records each real `publish.yml` OIDC run and covers every residual listed in `candidate-record.json`. It marks no residual as passed and carries your signature before § 8.1 uploads it.
+This stage is complete when `residuals.md` covers every residual in `candidate-record.json`, including each real `publish.yml` OIDC run for versions published through `publish.yml`. It marks no residual as passed and carries your signature before § 8.1 uploads it.
 
 ## 8. Publish the release assets
 
@@ -565,7 +566,7 @@ Open one issue per release attempt in the public tracker. Record each step's tim
 
    The merge creates the annotated tag `v<version>` on the merge commit and dispatches `candidate.yml` on that commit, so § 1's dispatch and § 2's tag need no manual step. If changes merged since the last tag and no release pull request is open, read the `release pr` job of the `release` run for the latest merge.
 
-2. Set `SHA` to the merge commit and `RUN` to the `candidate.yml` run it started. Complete § 1 steps 3 to 6 (download the record and confirm every required slot reads `passed`), § 3 (Keiko takes and Windows archive boots), § 4 (start the residuals appendix and record each residual) and § 5 (record first-time acceptance) before dispatching `publish.yml` with `-f dry_run=false`.
+2. Set `SHA` to the merge commit and `RUN` to the `candidate.yml` run it started. Before dispatching `publish.yml` with `-f dry_run=false`, complete § 1 steps 3 to 6 (download the record and confirm every required slot reads `passed`). Also complete § 3 (Keiko takes and Windows archive boots), § 4 (start the residuals appendix and record each residual) and § 5 (record first-time acceptance).
 
 3. Dispatch a dry run of `publish.yml` for `unmei-engine`:
 
