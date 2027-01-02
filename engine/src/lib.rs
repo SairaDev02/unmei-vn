@@ -21,15 +21,15 @@
 //! may change. A build refuses a save whose format version is newer than the
 //! build supports ([`save::SAVE_VERSION`]). [`load_pack`] returns an error for a
 //! pack it cannot load correctly, instead of loading it wrongly. See
-//! [`docs/release-certification.md` § Compatibility during 0.x](https://github.com/SairaDev02/unmei-vn/blob/v0.4.0/docs/release-certification.md#compatibility-during-0x-decided-2026-11-10)
+//! [`docs/release-certification.md` § Compatibility during 0.x](https://github.com/SairaDev02/unmei-vn/blob/v0.4.1/docs/release-certification.md#compatibility-during-0x-decided-2026-11-10)
 //! for the release compatibility contract.
 //!
 //! # Documentation
 //!
-//! - [The pack format overview](https://github.com/SairaDev02/unmei-vn/blob/v0.4.0/docs/guide/format-overview.md): the pack
+//! - [The pack format overview](https://github.com/SairaDev02/unmei-vn/blob/v0.4.1/docs/guide/format-overview.md): the pack
 //!   layout, the `.unmei` DSL and the decision configs, each linked to the
 //!   content format section that owns it.
-//! - [The Guide](https://github.com/SairaDev02/unmei-vn/blob/v0.4.0/docs/guide/README.md): the task-oriented pages for
+//! - [The Guide](https://github.com/SairaDev02/unmei-vn/blob/v0.4.1/docs/guide/README.md): the task-oriented pages for
 //!   players, authors and contributors.
 
 pub mod author;
