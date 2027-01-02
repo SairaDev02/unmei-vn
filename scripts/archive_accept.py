@@ -3,6 +3,8 @@
 
     python3 scripts/archive_accept.py accept --archive-dir <dir> --os windows \
                                              --out accept-windows-slot.json
+    python3 scripts/archive_accept.py slots --out-dir <dir> --static <outcome> \
+                                             --boot <outcome> --walk <outcome>
 
 The archives are extracted to a fresh directory and every check runs from
 another working directory with Cargo off `PATH`, so nothing resolves against the
@@ -34,7 +36,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from package_lib import (BINARY_EXE, FONT_LICENSES, Refusal, archive_stem,  # noqa: E402
-                         indented, sha256_file, target_for)
+                         indented, sha256_file, target_for, write_json)
 from linux_walk import CLI_LIST_EXPECTED, PACK_NAME  # noqa: E402
 
 PROFILE_VARIABLES = ("RUSTUP_TOOLCHAIN", "CARGO", "CARGO_HOME", "RUSTC")
@@ -272,6 +274,32 @@ def accept(args):
     return accept_archives(Runner(), args.archive_dir, args.os, args.out)
 
 
+def acceptance_slots(static, boot, walk):
+    """The Linux acceptance and walk slots for one job's step outcomes."""
+    reasons = []
+    if static != "success":
+        reasons.append("the archive checks failed")
+    if boot != "success":
+        reasons.append("the bounded boots failed")
+    archive = {"slot": "accept-linux", "status": "failed" if reasons else "passed",
+               "reason": "; ".join(reasons) if reasons else None}
+    walked = {"slot": "linux-walk",
+              "status": "passed" if walk == "success" else "failed",
+              "reason": None if walk == "success" else
+              "the walk failed; its log names the step it missed"}
+    return archive, walked
+
+
+def write_acceptance_slots(args):
+    archive, walked = acceptance_slots(args.static, args.boot, args.walk)
+    out = Path(args.out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    write_json(out / "accept-linux-slot.json", archive)
+    write_json(out / "linux-walk-slot.json", walked)
+    print(f"accept-linux: {archive['status']}; linux-walk: {walked['status']}")
+    return 0
+
+
 def boot(args):
     """The Linux shipping boots: a bounded normal launch and a bounded `--dev` one."""
     problems = boot_problems(Runner(), find_player(args.extracted), args.seconds)
@@ -296,6 +324,14 @@ def main(argv=None):
     boot_parser.add_argument("--extracted", required=True)
     boot_parser.add_argument("--seconds", type=int, default=BOOT_SECONDS)
     boot_parser.set_defaults(func=boot)
+
+    slots_parser = commands.add_parser(
+        "slots", help="write the accept-linux and linux-walk slots for step outcomes")
+    slots_parser.add_argument("--out-dir", required=True)
+    slots_parser.add_argument("--static", required=True)
+    slots_parser.add_argument("--boot", required=True)
+    slots_parser.add_argument("--walk", required=True)
+    slots_parser.set_defaults(func=write_acceptance_slots)
 
     args = parser.parse_args(argv)
     try:

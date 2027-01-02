@@ -348,7 +348,6 @@ class RecordTests(unittest.TestCase):
         keiko_linux = self.lib.slot_of(second, "keiko-linux")
         self.assertEqual(keiko_linux["status"], "pending")
         self.assertIn(f"packaging-linux:{PLAYER_LINUX}", keiko_linux["reason"])
-        # The Windows payload was not replaced, so its slot keeps its result.
         self.assertEqual(self.lib.slot_of(second, "keiko-windows")["status"], "passed")
 
     def test_an_unchanged_rerun_resets_nothing(self) -> None:

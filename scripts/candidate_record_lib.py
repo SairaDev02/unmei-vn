@@ -316,7 +316,7 @@ def require_record(record, path="the record"):
     require_sha((record.get("candidate") or {}).get("sha"), f"{path} candidate SHA")
     names = [slot.get("name") for slot in require_entries(record.get("slots"), f"{path} slots")]
     if names != list(SLOTS):
-        raise Refusal(f"{path} does not carry the twelve slots in order")
+        raise Refusal(f"{path} does not carry the {len(SLOTS)} slots in order")
     require_hashes(record.get("hashes"))
     require_entries(record.get("residuals"), f"{path} residuals")
     return record

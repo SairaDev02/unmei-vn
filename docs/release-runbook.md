@@ -30,8 +30,7 @@ You need:
 - a clone whose `origin` is the public repository and which already holds `$SHA`;
 - `git`, `gh` (authenticated), `python3`, `cargo` and `curl`;
 - a POSIX shell, because every `sh` block on this page assumes one;
-- a Windows x64 desktop machine, for § 3;
-- a Linux x64 machine, for the Linux half of § 3.1;
+- a Windows x64 desktop machine, for § 3.2;
 - the GitHub and crates.io accounts that § 0 checks.
 
 Set these variables once per release attempt, in the shell you use for every step:
@@ -104,6 +103,8 @@ This stage is complete when all three account checks are logged and every row in
    WINDOWS_DIR="$(newest packaging-windows)"
    LINUX_DIR="$(newest packaging-linux)"
    COVERAGE_DIR="$(newest coverage)"
+   KEIKO_WINDOWS_DIR="$(newest keiko-windows)"
+   KEIKO_LINUX_DIR="$(newest keiko-linux)"
    ls "$RECORD_DIR/candidate-record.json"
    ```
 
@@ -151,78 +152,57 @@ Confirm the tag resolves to `$SHA` on `origin`: `git ls-remote --tags origin "v$
 
 ## 3. Collect the candidate's evidence
 
-Run both evidence stages after the tag (§ 2) and before any publication. Keiko's takes replace the retired human walks and supply the functional outcomes on both operating systems, while the two Windows archive boots verify that the distributed Windows executable starts on real desktop hardware ([`release-certification.md` § Keiko replaces the human walks](release-certification.md#keiko-replaces-the-human-walks-decided-2026-11-17)).
+Collect both evidence stages after the tag (§ 2) and before any publication. The coordinator's Keiko
+takes supply the functional outcomes on both operating systems. The two Windows archive boots verify
+that the distributed Windows executable starts on real desktop hardware
+([`release-certification.md` § Keiko replaces the human walks](release-certification.md#keiko-replaces-the-human-walks-decided-2026-11-17)).
 
 ### 3.1 Run Keiko over the extracted archives
 
-Run the candidate's own extracted `unmei-play` on both platforms, never a source build. On each
-platform, run three sets of cases: `--take` over the demo pack, `--take` over every fixture pack from
-the tagged source and `--explore --budget 10000` over the demo pack. Every command prints one JSON
-document and must exit `0` ([Keiko spec §14.1](keiko-spec.md#141-release-evidence-added-2026-11-17)).
+The coordinator runs Keiko over the exact player archive it built for each operating system. Its
+`accept-linux` and `accept-windows` jobs extract that archive and run the archived player from its
+folder. They run `--take --format json` over the demo pack and over every fixture pack from the
+candidate's `app/tests/keiko/` folder. They also run `--explore --budget 10000 --format json` over
+the demo pack ([Keiko spec §14.1](keiko-spec.md#141-release-evidence-added-2026-11-17)).
 
-1. Open a POSIX shell in the folder that holds `candidate/` (§ 1 step 3), and make the evidence
-   folder:
+The record carries one slot per system, `keiko-linux` and `keiko-windows`. The slot reads `passed`
+only when every command exited `0`. A non-zero exit fails the slot and names the command. The slot
+cites the archive hashes it exercised. Its detail keeps the commands, the pack set, each exit
+status and the parsed take and exploration summaries. The documents upload in two candidate
+artifacts: `keiko-windows-<sha>-attempt<N>` holds `take-windows-*.json` and `explore-windows.json`,
+and `keiko-linux-<sha>-attempt<N>` holds `take-linux-*.json` and `explore-linux.json`.
+
+1. In the shell from § 1 step 3, make the evidence folder and copy the newest attempt's Keiko
+   documents into it:
 
    ```sh
    KEIKO="$PWD/keiko"
-   mkdir -p "$KEIKO/windows" "$KEIKO/linux" "$KEIKO/source"
+   mkdir -p "$KEIKO"
+   cp "$KEIKO_WINDOWS_DIR"/take-windows-*.json \
+      "$KEIKO_WINDOWS_DIR"/explore-windows.json \
+      "$KEIKO_LINUX_DIR"/take-linux-*.json \
+      "$KEIKO_LINUX_DIR"/explore-linux.json \
+      "$KEIKO/"
    ```
 
-2. Extract both player archives into fresh folders. Extract the fixture packs from the tag, so they
-   are the tagged source and not the clone's working tree:
+2. Check both Keiko slots in `$RECORD_DIR/candidate-record.json` (§ 1 step 4 prints every slot). A
+   slot that reads anything but `passed` blocks the candidate: open an issue, fix the pack and build
+   a new candidate ([`release-certification.md` § Keiko replaces the human walks](release-certification.md#keiko-replaces-the-human-walks-decided-2026-11-17)).
+   The `explore` document and the job log name each finding when an exploration failed.
 
-   ```sh
-   unzip -q "$WINDOWS_DIR"/unmei-play-"$VERSION"-x86_64-windows.zip -d "$KEIKO/windows"
-   tar -xzf "$LINUX_DIR"/unmei-play-"$VERSION"-x86_64-linux.tar.gz -C "$KEIKO/linux"
-   git archive "v$VERSION" app/tests/keiko | tar -x -C "$KEIKO/source"
-   ```
+3. Record the run in the release log (§ 13): the archive SHA-256 values, the commands, the pack names
+   and each document's `takes[].result`. Keep the `$KEIKO/*.json` files for upload with the release
+   assets in § 8.1 step 3.
 
-3. On the Windows machine, run the three sets from the extracted Windows folder. Name the host in the
-   record in step 6:
-
-   ```sh
-   cd "$KEIKO/windows/unmei-play-$VERSION-x86_64-windows"
-   for pack in demo-pack "$KEIKO"/source/app/tests/keiko/*; do
-     name="$(basename "$pack")"
-     ./unmei-play.exe "$pack" --take --format json > "$KEIKO/take-windows-$name.json" || exit 1
-   done
-   ./unmei-play.exe demo-pack --explore --budget 10000 --format json \
-     > "$KEIKO/explore-windows.json" || exit 1
-   ```
-
-4. Copy `$KEIKO/linux` and `$KEIKO/source` from step 2 to the Linux x64 machine (for example with
-   `scp` or a shared directory), and set `KEIKO` on that machine to the folder that holds the copies.
-   Run the same three sets from the extracted Linux folder, then copy the generated
-   `$KEIKO/take-linux-*.json` and `$KEIKO/explore-linux.json` files back into `$KEIKO` on your main
-   release machine:
-
-   ```sh
-   cd "$KEIKO/linux/unmei-play-$VERSION-x86_64-linux"
-   for pack in demo-pack "$KEIKO"/source/app/tests/keiko/*; do
-     name="$(basename "$pack")"
-     ./unmei-play "$pack" --take --format json > "$KEIKO/take-linux-$name.json" || exit 1
-   done
-   ./unmei-play demo-pack --explore --budget 10000 --format json \
-     > "$KEIKO/explore-linux.json" || exit 1
-   ```
-
-5. Check the exit codes. A non-zero exit blocks the candidate, so open an issue, fix the pack and
-   build a new candidate ([`release-certification.md` § Keiko replaces the human walks](release-certification.md#keiko-replaces-the-human-walks-decided-2026-11-17)).
-   An exploration that exits 1 saved its findings under the explored pack's `tests/findings/`, in the
-   extracted folder; read those cases before you decide what failed.
-
-6. Record the run in the release log (§ 13): the archive SHA-256 values, the two hosts, the commands,
-   the pack names and each document's `takes[].result`. Keep the `$KEIKO/*.json` files for upload
-   with the release assets in § 8.1 step 3. The extracted folders and the tagged-source copy are
-   disposable: delete them by path once the JSON files are recorded and § 3.2 is complete.
-
-This stage is complete when every command on Windows and Linux exited `0`, `$KEIKO` holds `take-windows-*.json`, `explore-windows.json`, `take-linux-*.json` and `explore-linux.json`, and every `takes[].result` is recorded in the release log with zero failures.
+This stage is complete when both Keiko slots read `passed`, `$KEIKO` holds `take-windows-*.json`,
+`explore-windows.json`, `take-linux-*.json` and `explore-linux.json`, and every `takes[].result` is
+recorded in the release log with zero failures.
 
 ### 3.2 Boot the Windows player archive
 
-Use the Windows player archive extracted from `$WINDOWS_DIR` (§ 1 step 3) on a Windows x64 desktop machine, never a local source build. The coordinator's `accept-windows` job checks archive integrity and CLI behavior, not the player window; these two boots verify that the distributed player starts on Windows desktop hardware ([`release-certification.md` § Keiko replaces the human walks](release-certification.md#keiko-replaces-the-human-walks-decided-2026-11-17)).
+Use the Windows player archive extracted from `$WINDOWS_DIR` (§ 1 step 3) on a Windows x64 desktop machine, never a local source build. The coordinator's `accept-windows` job checks archive integrity, CLI behavior and the Keiko takes, not the player window. These two boots verify that the distributed player starts on Windows desktop hardware ([`release-certification.md` § Keiko replaces the human walks](release-certification.md#keiko-replaces-the-human-walks-decided-2026-11-17)).
 
-1. Open PowerShell in the extracted Windows player folder (`$KEIKO/windows/unmei-play-$VERSION-x86_64-windows` from § 3.1 step 2, or extract `$WINDOWS_DIR/unmei-play-$VERSION-x86_64-windows.zip` into a fresh folder).
+1. Open PowerShell in a fresh folder, extract `$WINDOWS_DIR/unmei-play-$VERSION-x86_64-windows.zip` there and enter the `unmei-play-$VERSION-x86_64-windows` folder.
 2. Run `.\unmei-play.exe --version` and confirm it prints `unmei-play` with `$VERSION`.
 3. Run `.\unmei-play.exe` as a normal release, confirm the player window opens on the default demo pack's title screen with no developer affordances and close the window.
 4. Run `.\unmei-play.exe --dev`, confirm the player window opens on the title screen and close the window.

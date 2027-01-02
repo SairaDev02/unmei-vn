@@ -61,22 +61,26 @@ SLOT_JOBS = (
     ("linux-walk", "linux-walk"),
 )
 # Slots only their own slot file can fill. A green conclusion says the job ran,
-# not that the policy, the measurement or the boot passed, so a missing file
+# not that its policy, measurement, boot or takes passed, so a missing file
 # reads `inconclusive` rather than `passed`.
 SLOT_FILE_ONLY = (
     ("deny", "deny"),
     ("coverage", "coverage"),
     ("boot", "linux-shipping-boot"),
+    ("accept-windows", "keiko-windows"),
+    ("accept-linux", "keiko-linux"),
 )
-# Which staged files a slot exercised, for the re-run resets. `crate-overlay`,
-# `accept-linux` and the walk consume the Linux payload because the Linux job's
-# files are what publication sends; `accept-windows` consumes the Windows one.
+# Which staged files a slot exercised, for the re-run resets. `crate-overlay` and
+# the Linux acceptance with its walk and takes consume the Linux payload, which
+# publication sends; `accept-windows` and its takes consume the Windows one.
 SLOT_HASH_JOBS = {
     "packaging-windows": ("packaging-windows",),
     "packaging-linux": ("packaging-linux",),
     "crate-overlay": ("packaging-linux",),
     "accept-windows": ("packaging-windows",),
     "accept-linux": ("packaging-linux",),
+    "keiko-windows": ("packaging-windows",),
+    "keiko-linux": ("packaging-linux",),
     "linux-walk": ("packaging-linux",),
 }
 
@@ -324,7 +328,7 @@ def build_facts(observations, artifact_dirs, staging):
 def slot_command(args):
     """Write one slot for a job whose steps decide it, so the record reads a status."""
     if args.name not in SLOTS:
-        raise Refusal(f"{args.name!r} is not one of the twelve slots")
+        raise Refusal(f"{args.name!r} is not one of the {len(SLOTS)} slots")
     if args.status not in SLOT_STATUSES:
         raise Refusal(f"{args.status!r} is not one of " + ", ".join(SLOT_STATUSES))
     write_json(args.out, {"slot": args.name, "status": args.status,
