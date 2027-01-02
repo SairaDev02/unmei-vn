@@ -14,6 +14,7 @@ version_group = "unmei"
 [[package]]
 name = "unmei"
 version_group = "unmei"
+semver_check = false
 git_tag_enable = true
 git_tag_name = "v{{ version }}"
 
