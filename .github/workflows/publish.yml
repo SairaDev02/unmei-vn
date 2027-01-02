@@ -52,11 +52,17 @@ permissions:
   actions: read
 
 jobs:
-  dry-run:
-    name: dry run ${{ inputs.crate }}
-    if: ${{ inputs.dry_run }}
+  publish:
+    name: publish ${{ inputs.crate }}
+    if: ${{ ! inputs.dry_run }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    environment: crates-io
+    permissions:
+      contents: read
+      actions: read
+      # The crates.io token is exchanged through OIDC on this job alone.
+      id-token: write
     env: &publish-env
       GH_TOKEN: ${{ github.token }}
       CANDIDATE_SHA: ${{ inputs.sha }}
@@ -259,16 +265,10 @@ jobs:
           retention-days: 90
           if-no-files-found: warn
 
-  publish:
-    name: publish ${{ inputs.crate }}
-    if: ${{ ! inputs.dry_run }}
+  dry-run:
+    name: dry run ${{ inputs.crate }}
+    if: ${{ inputs.dry_run }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    environment: crates-io
-    permissions:
-      contents: read
-      actions: read
-      # The crates.io token is exchanged through OIDC on this job alone.
-      id-token: write
     env: *publish-env
     steps: *publish-steps

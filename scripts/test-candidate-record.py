@@ -1076,23 +1076,27 @@ def workflow_job_condition(block):
 def workflow_steps(block):
     steps = []
     current = None
+    item_indent = None
     for line in block.splitlines():
         stripped = line.strip()
         if not stripped or stripped.startswith("#"):
             continue
         indent = len(line) - len(line.lstrip())
-        if indent == 6 and stripped.startswith("- "):
+        if stripped.startswith("- ") and (item_indent is None or indent == item_indent):
+            item_indent = indent
             if current is not None:
                 steps.append(current)
             item = stripped[2:].strip()
             current = {"name": None, "if": None, "lines": [item]}
             if item.startswith("name:"):
                 current["name"] = item.split(":", 1)[1].strip()
-        elif current is not None and indent >= 8:
+            elif item.startswith("if:"):
+                current["if"] = item.split(":", 1)[1].strip()
+        elif current is not None and item_indent is not None and indent >= item_indent + 2:
             current["lines"].append(stripped)
-            if indent == 8 and stripped.startswith("name:"):
+            if indent == item_indent + 2 and stripped.startswith("name:"):
                 current["name"] = stripped.split(":", 1)[1].strip()
-            if indent == 8 and stripped.startswith("if:"):
+            elif indent == item_indent + 2 and stripped.startswith("if:"):
                 current["if"] = stripped.split(":", 1)[1].strip()
     if current is not None:
         steps.append(current)
@@ -1101,17 +1105,19 @@ def workflow_steps(block):
 
 
 def workflow_job_steps(text, block):
-    alias = re.search(r"^    steps:\s*\*([A-Za-z0-9_-]+)\s*$", block, re.M)
+    alias = re.search(r"^\s+steps:\s*\*([A-Za-z0-9_-]+)(?:\s+#.*)?\s*$", block, re.M)
     if alias is None:
         return workflow_steps(block)
-    anchor = re.search(rf"^    steps:\s*&{re.escape(alias.group(1))}\n", text, re.M)
+    anchor = re.search(
+        rf"^(\s+)steps:\s*&{re.escape(alias.group(1))}(?:\s+#.*)?\s*\n", text, re.M)
     if anchor is None:
         raise AssertionError(f"steps alias *{alias.group(1)} has no anchor")
+    anchor_indent = len(anchor.group(1))
     picked = []
     for line in text[anchor.end():].splitlines():
         stripped = line.strip()
         if (stripped and not stripped.startswith("#")
-                and len(line) - len(line.lstrip()) <= 4):
+                and len(line) - len(line.lstrip()) <= anchor_indent):
             break
         picked.append(line)
     return workflow_steps("\n".join(picked))
@@ -1288,6 +1294,23 @@ class PublishWorkflowTests(unittest.TestCase):
                 for step in steps[verified + 1:uploaded]:
                     self.assertEqual(step["if"], "${{ ! inputs.dry_run }}",
                                      step["name"])
+
+    def test_workflow_step_parser_handles_if_first_and_anchor_comments(self) -> None:
+        sample = textwrap.dedent("""\
+            jobs:
+              publish:
+                steps: &shared # shared sequence
+                  - if: ${{ ! inputs.dry_run }}
+                    name: Publish
+                    run: echo ok
+              dry-run:
+                steps: *shared # reuse shared sequence
+            """)
+        jobs = workflow_jobs(sample)
+        steps = workflow_job_steps(sample, jobs["dry-run"])
+        self.assertEqual(len(steps), 1)
+        self.assertEqual(steps[0]["name"], "Publish")
+        self.assertEqual(steps[0]["if"], "${{ ! inputs.dry_run }}")
 
 
 if __name__ == "__main__":
