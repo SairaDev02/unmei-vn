@@ -33,6 +33,10 @@ You need:
 - a Windows x64 desktop machine, for § 3.2;
 - the GitHub and crates.io accounts that § 0 checks.
 
+On Windows, use Git Bash for the `sh` blocks. Windows PowerShell 5.1 corrupts a binary pipe such as
+`git archive | tar -x` and writes `>` output as UTF-16 LE with a byte order mark. Write Keiko JSON
+documents as UTF-8, either from Git Bash or with a UTF-8 file write.
+
 Set these variables once per release attempt, in the shell you use for every step:
 
 ```sh
@@ -188,8 +192,9 @@ the commands in their detail and the artifact contents are owned by
    ```
 
 3. Record the run in the release log (§ 13): the archive SHA-256 values, the commands, the pack names
-   and each document's `takes[].result`. Keep the `$KEIKO/*.json` files for upload with the release
-   assets in § 8.1 step 3.
+   and each document's `takes[].result`. On Windows, write any Keiko JSON you generate as UTF-8 from
+   Git Bash ([Before you start](#before-you-start)). Keep the `$KEIKO/*.json` files for upload with
+   the release assets in § 8.1 step 3.
 
 This stage is complete when both Keiko slots read `passed`, `$KEIKO` holds `take-windows-*.json`,
 `explore-windows.json`, `take-linux-*.json` and `explore-linux.json`, and every `takes[].result` is
@@ -224,12 +229,10 @@ Prerequisite: `$RECORD_DIR/candidate-record.json` from § 1 step 3 exists locall
 
    - `linux-rendered-walk`: record only. Record the Linux full-rendered walk as unverified and accepted by you, never as passed ([`release-certification.md` § Release set and blocking evidence](release-certification.md#release-set-and-blocking-evidence-q4-q6q7-q10), Linux rendered residual). Also record real-GPU walkthroughs, heard audio and physical input on both OSes as accepted unverified residuals ([`release-certification.md` § Keiko replaces the human walks](release-certification.md#keiko-replaces-the-human-walks-decided-2026-11-17)).
    - `smart-app-control`: act. On a Windows 11 machine where Smart App Control is on, try to start the archived player and CLI, and record whether the Guide's [Smart App Control](guide/troubleshooting.md#smart-app-control) sentence matches what Windows did. Without such a machine, record the sentence as unverified.
-   - `publish-environment-oidc`: act. Confirm that the public repository's `crates-io` environment requires your approval, and record the OIDC token exchange of the first real `publish.yml` run ([Publish later versions](#publish-later-versions)).
+   - `publish-environment-oidc`: act. Confirm that the public repository's `crates-io` environment requires your approval. Record the OIDC token exchange of each real `publish.yml` run in [Sign the residuals appendix](#sign-the-residuals-appendix).
    - `coverage-app-exclusion`: record only. Record that the coverage report measures `engine/src/**` and `cli/src/**` and excludes the app ([`testing-coverage-evidence.md`](testing-coverage-evidence.md)).
 
-3. Sign the `Signed by` and `Date` line in `residuals.md`. A residual stays a residual: the record never turns one into a pass.
-
-This stage is complete when `residuals.md` exists, covers every residual listed in `candidate-record.json` without marking any residual as a pass and carries your signature.
+This stage is complete when `residuals.md` exists and covers every residual listed in `candidate-record.json` without marking any residual as a pass. Sign it in [Sign the residuals appendix](#sign-the-residuals-appendix) after publication.
 
 ## 5. Record first-time acceptance
 
@@ -396,6 +399,15 @@ Prerequisite: complete § 6 so `unmei-engine` at `$VERSION` is live on crates.io
 
 This stage is complete when both `verify` commands in step 6 print `ok` lines and exit `0`, and `cli-publication.md` holds all three verification entries (`local-crate`, `index-cksum` and `download-crate`).
 
+## Sign the residuals appendix
+
+Prerequisite: `residuals.md` from § 4 and the publication runs from § 6 and § 7, or from [Publish later versions](#publish-later-versions) step 4.
+
+1. Complete the `publish-environment-oidc` section in `residuals.md` with the run ID and OIDC token exchange of each real `publish.yml` run ([Publish later versions](#publish-later-versions) step 4).
+2. Sign the `Signed by` and `Date` line in `residuals.md`. A residual stays a residual: the record never turns one into a pass.
+
+This stage is complete when `residuals.md` records each real `publish.yml` OIDC run and covers every residual listed in `candidate-record.json`. It marks no residual as passed and carries your signature before § 8.1 uploads it.
+
 ## 8. Publish the release assets
 
 ### 8.1 Create and verify the draft release
@@ -425,7 +437,7 @@ This stage is complete when both `verify` commands in step 6 print `ok` lines an
      stranger.md residuals.md engine-publication.md cli-publication.md
    ```
 
-   The upload is the four archives, the record's `SHA256SUMS`, the record, the appendices made so far, the Keiko documents of § 3.1 and the coverage bundle as one `.tar.gz` file. The `release-assets` appendix follows in § 9, once you sign it. The two `.crate` files are not release assets, because crates.io serves them. `$RECORD_DIR/SHA256SUMS` is the merged list the record job wrote. It is the only sums file the release carries. Each packaging job's own `SHA256SUMS` stays in its artifact, where the record rechecked it. A rehearsal bundle and a rehearsal record stay behind, because they are not candidate evidence.
+   The upload is the four archives, the record's `SHA256SUMS`, the record, the appendices made so far, the Keiko documents of § 3.1 and the coverage bundle as one `.tar.gz` file. The `release-assets` appendix follows in § 9, once you sign it. `residuals.md` is already signed in [Sign the residuals appendix](#sign-the-residuals-appendix). The two `.crate` files are not release assets, because crates.io serves them. `$RECORD_DIR/SHA256SUMS` is the merged list the record job wrote. It is the only sums file the release carries. Each packaging job's own `SHA256SUMS` stays in its artifact, where the record rechecked it. A rehearsal bundle and a rehearsal record stay behind, because they are not candidate evidence.
 
 4. Start the `release-assets` appendix:
 
@@ -552,7 +564,7 @@ Open one issue per release attempt in the public tracker. Record each step's tim
 
    The merge creates the annotated tag `v<version>` on the merge commit and dispatches `candidate.yml` on that commit, so § 1's dispatch and § 2's tag need no manual step. If changes merged since the last tag and no release pull request is open, read the `release pr` job of the `release` run for the latest merge.
 
-2. Set `SHA` to the merge commit and `RUN` to the `candidate.yml` run it started. Complete § 1 steps 3 to 6 (download the record and confirm every required slot reads `passed`), § 3 (Keiko takes and Windows archive boots), § 4 (record residuals) and § 5 (record first-time acceptance) before dispatching `publish.yml` with `-f dry_run=false`.
+2. Set `SHA` to the merge commit and `RUN` to the `candidate.yml` run it started. Complete § 1 steps 3 to 6 (download the record and confirm every required slot reads `passed`), § 3 (Keiko takes and Windows archive boots), § 4 (start the residuals appendix and record each residual) and § 5 (record first-time acceptance) before dispatching `publish.yml` with `-f dry_run=false`.
 
 3. Dispatch a dry run of `publish.yml` for `unmei-engine`:
 
@@ -567,7 +579,7 @@ Open one issue per release attempt in the public tracker. Record each step's tim
 
 4. Read the appendix the dry run in step 3 uploads and confirm both `local-crate` checks read `ok`. Then dispatch the same command with `-f dry_run=false` for `unmei-engine`, approve the `crates-io` environment gate and repeat steps 3 and 4 for `unmei`. A real run also checks the published `cksum` and the download against the staged hash, so its appendix proves what crates.io received.
 
-This stage is complete when both `publish.yml` real runs exit `0` and each uploaded appendix shows `ok` for `local-crate`, `index-cksum` and `download-crate`. Continue with § 8 and § 9 to publish the GitHub release assets and close out the release.
+This stage is complete when both `publish.yml` real runs exit `0` and each uploaded appendix shows `ok` for `local-crate`, `index-cksum` and `download-crate`. Complete [Sign the residuals appendix](#sign-the-residuals-appendix), then continue with § 8 and § 9 to publish the GitHub release assets and close out the release.
 
 ## Failure paths
 
