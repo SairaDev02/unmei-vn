@@ -68,11 +68,11 @@ Every command also takes `-h` / `--help`. The command surfaces are
 
 To check the install, open a terminal in the extracted folder (archive route) or in any folder
 (Cargo route) and run `--version`. The command needs no key and prints `unmei` followed by the
-installed release version (for example, `0.3.1`):
+installed release version, in the form `unmei <version>`:
 
 ```console
 $ unmei --version
-unmei 0.3.1
+unmei <version>
 ```
 
 ## Set the API key
