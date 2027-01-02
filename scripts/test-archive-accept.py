@@ -12,6 +12,7 @@ import contextlib
 import io
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -20,6 +21,7 @@ from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import archive_accept as accept  # noqa: E402
+import keiko_release as keiko  # noqa: E402
 import package_lib as packaging  # noqa: E402
 
 COMMIT_EPOCH = 1_793_886_831
@@ -374,6 +376,269 @@ class CommandLineTests(unittest.TestCase):
             status = accept.main(["accept", "--archive-dir", str(directory),
                                   "--os", "windows", "--out", str(self.root / "slot.json")])
         self.assertEqual(status, 2)
+
+
+class AcceptanceSlotsTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tempdir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tempdir.cleanup)
+        self.root = Path(self.tempdir.name)
+
+    def write_slots(self, static, boot, walk):
+        with contextlib.redirect_stdout(io.StringIO()):
+            status = accept.main(["slots", "--out-dir", str(self.root),
+                                  "--static", static, "--boot", boot, "--walk", walk])
+        self.assertEqual(status, 0)
+        return (json.loads((self.root / "accept-linux-slot.json").read_text()),
+                json.loads((self.root / "linux-walk-slot.json").read_text()))
+
+    def test_every_acceptance_step_success_passes_both_slots(self) -> None:
+        archive, walk = self.write_slots("success", "success", "success")
+        self.assertEqual(archive, {"slot": "accept-linux", "status": "passed",
+                                   "reason": None})
+        self.assertEqual(walk, {"slot": "linux-walk", "status": "passed",
+                                "reason": None})
+
+    def test_failed_steps_fail_their_slots_with_the_job_s_wording(self) -> None:
+        archive, walk = self.write_slots("failure", "skipped", "failure")
+        self.assertEqual(archive["status"], "failed")
+        self.assertEqual(archive["reason"],
+                         "the archive checks failed; the bounded boots failed")
+        self.assertEqual(walk["status"], "failed")
+        self.assertEqual(walk["reason"], "the walk failed; its log names the step it missed")
+
+    def test_a_failed_boot_alone_fails_the_archive_slot(self) -> None:
+        archive, walk = self.write_slots("success", "failure", "success")
+        self.assertEqual(archive["status"], "failed")
+        self.assertEqual(archive["reason"], "the bounded boots failed")
+        self.assertEqual(walk["status"], "passed")
+
+
+class FakeKeikoRunner(accept.Runner):
+    def __init__(self, exits=None, timeouts=()):
+        self.exits = exits or {}
+        self.timeouts = set(timeouts)
+        self.calls = []
+
+    def run(self, argv, cwd, env, timeout):
+        self.calls.append({"argv": list(argv), "cwd": Path(cwd), "timeout": timeout})
+        pack = Path(argv[1]).name
+        kind = "explore" if "--explore" in argv else "take"
+        if (kind, pack) in self.timeouts:
+            raise subprocess.TimeoutExpired(argv, timeout)
+        if "--explore" in argv:
+            document = {"findings": [], "budget": {"limit": 10000, "used": 3}}
+            return result(self.exits.get(("explore", pack), 0), json.dumps(document))
+        document = {"takes": [{"case": "a", "result": "pass"}], "plugin": []}
+        return result(self.exits.get(("take", pack), 0), json.dumps(document))
+
+
+class KeikoReleaseTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tempdir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tempdir.cleanup)
+        self.root = Path(self.tempdir.name)
+        self.package = self.root / "package"
+        self.package.mkdir()
+        self.source = self.root / "source"
+
+    def archives(self, os_name):
+        suffix = ".zip" if os_name == "windows" else ".tar.gz"
+        exe_suffix = ".exe" if os_name == "windows" else ""
+        stem = f"unmei-play-{VERSION}-x86_64-{os_name}"
+        entries = [
+            packaging.ArchiveEntry(stem, 0o755, True, b""),
+            packaging.ArchiveEntry(f"{stem}/unmei-play{exe_suffix}", 0o755, False, b"player"),
+            packaging.ArchiveEntry(f"{stem}/demo-pack", 0o755, True, b""),
+            packaging.ArchiveEntry(f"{stem}/demo-pack/pack.ron", 0o644, False, b"(pack)"),
+        ]
+        path = self.package / f"{stem}{suffix}"
+        if suffix == ".zip":
+            packaging.write_zip(path, entries, COMMIT_EPOCH)
+        else:
+            packaging.write_tar_gz(path, entries, COMMIT_EPOCH)
+        return path
+
+    def fixture_source(self, names=("b", "d", "l")):
+        for name in names:
+            pack = self.source / "app" / "tests" / "keiko" / name
+            pack.mkdir(parents=True)
+            (pack / "pack.ron").write_text("(pack)", encoding="utf-8")
+        frames = self.source / "app" / "tests" / "keiko" / "d.keiko" / "frames"
+        frames.mkdir(parents=True)
+        (frames / "1-title.png").write_bytes(b"png")
+
+    def test_every_fixture_pack_and_the_demo_pack_get_a_take_and_the_demo_pack_an_explore(self) -> None:
+        self.archives("linux")
+        self.fixture_source()
+        runner = FakeKeikoRunner()
+        out = self.root / "keiko-linux"
+
+        status = keiko.run_release(runner, "linux", self.package, self.source, out)
+
+        self.assertEqual(status, 0)
+        self.assertEqual([Path(call["argv"][1]).name for call in runner.calls],
+                         ["demo-pack", "b", "d", "l", "demo-pack"])
+        self.assertEqual(Path(runner.calls[0]["argv"][0]).name, "unmei-play")
+        self.assertTrue(Path(runner.calls[1]["argv"][1]).is_absolute())
+        self.assertTrue(Path(runner.calls[1]["argv"][1]).is_dir())
+        self.assertEqual(runner.calls[0]["argv"][2:], ["--take", "--format", "json"])
+        self.assertEqual(runner.calls[-1]["argv"][2:],
+                         ["--explore", "--budget", "10000", "--format", "json"])
+        self.assertEqual(runner.calls[0]["cwd"].name,
+                         f"unmei-play-{VERSION}-x86_64-linux")
+        for name in ("take-linux-demo-pack.json", "take-linux-b.json", "take-linux-d.json",
+                     "take-linux-l.json", "explore-linux.json"):
+            self.assertTrue((out / name).is_file(), name)
+        slot = json.loads((out / "keiko-linux-slot.json").read_text(encoding="utf-8"))
+        self.assertEqual(slot["slot"], "keiko-linux")
+        self.assertEqual(slot["status"], "passed")
+        self.assertIsNone(slot["reason"])
+        self.assertEqual(slot["os"], "linux")
+        self.assertEqual(slot["archive"], f"unmei-play-{VERSION}-x86_64-linux.tar.gz")
+        self.assertEqual([run["pack"] for run in slot["runs"]],
+                         ["demo-pack", "app/tests/keiko/b", "app/tests/keiko/d",
+                          "app/tests/keiko/l", "demo-pack"])
+        self.assertEqual([run["kind"] for run in slot["runs"]],
+                         ["take", "take", "take", "take", "explore"])
+        self.assertEqual(slot["runs"][0]["command"],
+                         ["unmei-play", "demo-pack", "--take", "--format", "json"])
+        self.assertEqual(slot["runs"][1]["command"],
+                         ["unmei-play", "app/tests/keiko/b", "--take", "--format",
+                          "json"])
+        self.assertEqual(slot["runs"][-1]["command"],
+                         ["unmei-play", "demo-pack", "--explore", "--budget", "10000",
+                          "--format", "json"])
+        self.assertEqual(slot["runs"][0]["output"], "take-linux-demo-pack.json")
+        self.assertEqual(slot["runs"][0]["summary"],
+                         {"takes": 1, "passed": 1, "failed": 0})
+        self.assertEqual(slot["runs"][-1]["output"], "explore-linux.json")
+        self.assertEqual(slot["runs"][-1]["summary"],
+                         {"findings": 0, "budget": {"limit": 10000, "used": 3}})
+
+    def test_a_non_zero_exit_fails_the_slot_and_names_the_command(self) -> None:
+        self.archives("linux")
+        self.fixture_source()
+        runner = FakeKeikoRunner(exits={("take", "b"): 1})
+        out = self.root / "keiko-linux"
+
+        status = keiko.run_release(runner, "linux", self.package, self.source, out)
+
+        self.assertEqual(status, 1)
+        self.assertEqual(len(runner.calls), 5)
+        slot = json.loads((out / "keiko-linux-slot.json").read_text(encoding="utf-8"))
+        self.assertEqual(slot["status"], "failed")
+        self.assertIn("app/tests/keiko/b", slot["reason"])
+        self.assertIn("exited 1", slot["reason"])
+        failed = next(run for run in slot["runs"] if run["pack"] == "app/tests/keiko/b")
+        self.assertEqual(failed["exit"], 1)
+        self.assertTrue((out / "take-linux-b.json").read_text(encoding="utf-8"))
+
+    def test_the_windows_release_runs_the_archived_exe_and_names_its_own_slot(self) -> None:
+        self.archives("windows")
+        self.fixture_source(names=("b",))
+        runner = FakeKeikoRunner()
+        out = self.root / "keiko-windows"
+
+        status = keiko.run_release(runner, "windows", self.package, self.source, out)
+
+        self.assertEqual(status, 0)
+        self.assertEqual(Path(runner.calls[0]["argv"][0]).name, "unmei-play.exe")
+        self.assertEqual(runner.calls[0]["cwd"].name,
+                         f"unmei-play-{VERSION}-x86_64-windows")
+        for name in ("take-windows-demo-pack.json", "take-windows-b.json",
+                     "explore-windows.json", "keiko-windows-slot.json"):
+            self.assertTrue((out / name).is_file(), name)
+        slot = json.loads((out / "keiko-windows-slot.json").read_text(encoding="utf-8"))
+        self.assertEqual((slot["slot"], slot["os"]), ("keiko-windows", "windows"))
+        self.assertEqual(slot["runs"][0]["command"][0], "unmei-play.exe")
+
+    def test_a_source_without_fixture_packs_is_refused(self) -> None:
+        self.archives("linux")
+        frames = self.source / "app" / "tests" / "keiko" / "d.keiko" / "frames"
+        frames.mkdir(parents=True)
+        with self.assertRaises(accept.Refusal) as raised:
+            keiko.run_release(FakeKeikoRunner(), "linux", self.package, self.source,
+                              self.root / "keiko-linux")
+        self.assertIn("no fixture pack", str(raised.exception))
+
+    def test_a_hung_command_times_out_and_stops_the_run_with_a_failed_slot(self) -> None:
+        self.archives("linux")
+        self.fixture_source()
+        runner = FakeKeikoRunner(timeouts={("take", "b")})
+        out = self.root / "keiko-linux"
+
+        status = keiko.run_release(runner, "linux", self.package, self.source, out)
+
+        self.assertEqual(status, 1)
+        self.assertEqual(len(runner.calls), 2)
+        slot = json.loads((out / "keiko-linux-slot.json").read_text(encoding="utf-8"))
+        self.assertEqual(slot["status"], "failed")
+        self.assertIn("app/tests/keiko/b take did not finish", slot["reason"])
+
+    def test_a_relative_source_still_gives_the_child_absolute_pack_paths(self) -> None:
+        self.fixture_source(names=("b",))
+        relative = os.path.relpath(self.source)
+        packs = keiko.fixture_packs(relative)
+        self.assertEqual([pack.name for pack in packs], ["b"])
+        self.assertTrue(packs[0].is_absolute())
+        self.assertTrue((packs[0] / "pack.ron").is_file())
+
+    def test_the_command_records_a_failed_slot_when_the_archive_cannot_be_read(self) -> None:
+        self.fixture_source()
+        out = self.root / "keiko-linux"
+        with contextlib.redirect_stdout(io.StringIO()), \
+                contextlib.redirect_stderr(io.StringIO()):
+            status = keiko.main(["run", "--os", "linux", "--archive-dir", str(self.package),
+                                 "--source", str(self.source), "--out-dir", str(out)])
+        self.assertEqual(status, 1)
+        slot = json.loads((out / "keiko-linux-slot.json").read_text(encoding="utf-8"))
+        self.assertEqual(slot["slot"], "keiko-linux")
+        self.assertEqual(slot["status"], "failed")
+        self.assertIn("player archives", slot["reason"])
+
+    def test_the_command_runs_the_release_through_main(self) -> None:
+        self.archives("linux")
+        self.fixture_source(names=("b",))
+        out = self.root / "keiko-linux"
+        real_runner = accept.Runner
+        accept.Runner = FakeKeikoRunner
+        self.addCleanup(setattr, accept, "Runner", real_runner)
+        with contextlib.redirect_stdout(io.StringIO()):
+            status = keiko.main(["run", "--os", "linux", "--archive-dir", str(self.package),
+                                 "--source", str(self.source), "--out-dir", str(out)])
+        self.assertEqual(status, 0)
+        slot = json.loads((out / "keiko-linux-slot.json").read_text(encoding="utf-8"))
+        self.assertEqual(slot["status"], "passed")
+
+    def test_runner_decodes_utf8_subprocess_output(self) -> None:
+        payload = '{"line":"\u65e5\u672c\u8a9e\u2014caf\u00e9"}'
+        code = (
+            "import json, sys; "
+            "sys.stdout.buffer.write("
+            "json.dumps({'line': '\\u65e5\\u672c\\u8a9e\\u2014caf\\u00e9'}, "
+            "ensure_ascii=False, separators=(',', ':')).encode('utf-8'))"
+        )
+        completed = accept.Runner().run([sys.executable, "-c", code], self.root, None, 30.0)
+        self.assertEqual(completed.returncode, 0)
+        self.assertEqual(completed.stdout, payload)
+
+    def test_summarize_handles_malformed_documents_and_failed_takes(self) -> None:
+        self.assertIsNone(keiko.summarize("take", "not json"))
+        self.assertIsNone(keiko.summarize("take", "[1, 2]"))
+        self.assertIsNone(keiko.summarize("take", json.dumps({"takes": "bad"})))
+        self.assertEqual(
+            keiko.summarize("take", json.dumps({"takes": [
+                {"case": "a", "result": "pass"},
+                {"case": "b", "result": "fail"},
+            ]})),
+            {"takes": 2, "passed": 1, "failed": 1},
+        )
+        self.assertIsNone(keiko.summarize("explore", json.dumps({"findings": "bad"})))
+        self.assertEqual(
+            keiko.summarize("explore", json.dumps({"findings": [{"id": 1}]})),
+            {"findings": 1},
+        )
 
 
 if __name__ == "__main__":

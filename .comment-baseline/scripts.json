@@ -1,7 +1,7 @@
 {
   "scripts/archive_accept.py": "5811e4d5 5ba03914 94a32200",
   "scripts/audit-source-size.py": "3391b0c1 daa45a90 edde3047",
-  "scripts/candidate_facts.py": "10a45333 1bb69581 31592551 399d4d5b 3cdc05a8 5d0055e4 61672792 700e0ce7 81599c31 8605823a a0ab6588 a139ea19 b3a6364b d204d800 e5187208",
+  "scripts/candidate_facts.py": "31592551 399d4d5b 3cdc05a8 5d0055e4 5eb09463 61672792 700e0ce7 81599c31 83413371 8936eae9 a0ab6588 a139ea19 c61a4d1d d204d800 e5187208",
   "scripts/candidate_observations.py": "aeaaf7d8",
   "scripts/candidate_record.py": "1c0a4350 c5fd2a1a d07d270f",
   "scripts/candidate_record_facts.py": "9fe4b4e8 fb20ad16",

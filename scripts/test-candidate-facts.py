@@ -215,6 +215,53 @@ class FactsTests(unittest.TestCase):
         self.assertNotIn("crate-parity", slots)
         self.assertNotIn("human", slots)
 
+    def test_a_green_accept_job_without_a_keiko_slot_file_is_inconclusive(self) -> None:
+        slots = facts.slots_from({"accept-windows": "success",
+                                  "accept-linux": "success"}, {})
+        for name in ("keiko-windows", "keiko-linux"):
+            self.assertEqual(slots[name]["status"], "inconclusive")
+            self.assertIn("without writing its", slots[name]["reason"])
+
+    def test_a_skipped_accept_job_leaves_its_keiko_slot_not_run(self) -> None:
+        slots = facts.slots_from({"accept-windows": "skipped",
+                                  "accept-linux": "failure"}, {})
+        self.assertEqual(slots["keiko-windows"]["status"], "not-run")
+        self.assertEqual(slots["keiko-linux"]["status"], "failed")
+
+    def test_a_keiko_slot_cites_its_own_archive_and_keeps_the_run_detail(self) -> None:
+        windows = self.packaging_dir("packaging-windows", "unmei-play.exe", ".zip")
+        linux = self.packaging_dir("packaging-linux", "unmei-play", ".tar.gz")
+        runs = [{"kind": "take", "pack": "demo-pack", "exit": 0}]
+        for os_name in ("windows", "linux"):
+            artifact = self.root / f"keiko-{os_name}-{SHA}-attempt1"
+            artifact.mkdir()
+            (artifact / f"keiko-{os_name}-slot.json").write_text(json.dumps(
+                {"slot": f"keiko-{os_name}", "status": "passed", "reason": None,
+                 "os": os_name, "runs": runs}))
+        obs = observations(conclusions={
+            "packaging-windows": "success", "packaging-linux": "success",
+            "accept-windows": "success", "accept-linux": "success"}, attempt=1)
+
+        built = facts.build_facts(obs, {"packaging-windows": windows,
+                                        "packaging-linux": linux}, self.root)
+
+        self.assertEqual(built["slots"]["keiko-windows"]["status"], "passed")
+        self.assertEqual({ref["job"] for ref in built["slots"]["keiko-windows"]["hashes"]},
+                         {"packaging-windows"})
+        self.assertEqual({ref["job"] for ref in built["slots"]["keiko-linux"]["hashes"]},
+                         {"packaging-linux"})
+        self.assertEqual(built["slots"]["keiko-linux"]["detail"]["runs"], runs)
+
+    def test_keiko_take_documents_with_slot_in_pack_name_are_not_read_as_slot_files(self) -> None:
+        artifact = self.root / f"keiko-linux-{SHA}-attempt1"
+        artifact.mkdir()
+        (artifact / "keiko-linux-slot.json").write_text(json.dumps(
+            {"slot": "keiko-linux", "status": "passed", "reason": None}))
+        (artifact / "take-linux-save-slot.json").write_text(json.dumps(
+            {"takes": [{"case": "a", "result": "pass"}]}))
+        written = facts.slot_files(self.root, 1)
+        self.assertEqual(written["keiko-linux"]["status"], "passed")
+
     def test_job_conclusions_map_to_slot_statuses(self) -> None:
         self.assertEqual(facts.conclusion_slot("success")["status"], "passed")
         self.assertEqual(facts.conclusion_slot("skipped")["status"], "not-run")

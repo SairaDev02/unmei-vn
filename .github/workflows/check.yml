@@ -254,7 +254,7 @@ jobs:
       - name: Candidate coordinator script logic tests
         run: python3 scripts/test-candidate-facts.py
 
-      - name: Archive acceptance script logic tests
+      - name: Archive acceptance and Keiko release logic tests
         run: python3 scripts/test-archive-accept.py
 
       # The Linux walk's suite drives the real step logic against a fake player

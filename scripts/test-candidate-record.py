@@ -233,7 +233,7 @@ class RecordTests(unittest.TestCase):
         cls.lib = sys.modules["candidate_record_lib"]
         cls.facts = sys.modules["candidate_record_facts"]
 
-    def test_the_record_carries_every_field_and_the_twelve_slots(self) -> None:
+    def test_the_record_carries_every_field_and_every_slot(self) -> None:
         record = self.lib.build_record(facts(), None, MOMENT)
         self.assertEqual(record["statement"], "machine evidence only, not certified")
         self.assertEqual(record["schema"], 1)
@@ -257,7 +257,9 @@ class RecordTests(unittest.TestCase):
             self.assertGreater(entry["bytes"], 0)
         self.assertEqual(record["artifacts"][0]["digest"], f"sha256:{DIGEST_2}")
         self.assertEqual([slot["name"] for slot in record["slots"]], list(self.facts.SLOTS))
-        self.assertEqual(len(record["slots"]), 12)
+        self.assertEqual(len(record["slots"]), 14)
+        self.assertIn("keiko-windows", self.facts.SLOTS)
+        self.assertIn("keiko-linux", self.facts.SLOTS)
         for slot in record["slots"]:
             self.assertIn(slot["status"], self.facts.SLOT_STATUSES)
         self.assertEqual([residual["id"] for residual in record["residuals"]],
@@ -327,6 +329,26 @@ class RecordTests(unittest.TestCase):
         self.assertEqual(self.lib.slot_of(second, "deny")["status"], "passed")
         # Parity is derived from the new bytes, so it never goes pending.
         self.assertEqual(self.lib.slot_of(second, "crate-parity")["status"], "passed")
+
+    def test_a_rerun_that_replaced_a_packaging_archive_resets_its_keiko_slot(self) -> None:
+        first_facts = facts(slots={
+            "keiko-windows": {"status": "passed", "reason": None,
+                              "hashes": [{"job": "packaging-windows",
+                                           "name": PLAYER_WINDOWS}]},
+            "keiko-linux": {"status": "passed", "reason": None,
+                            "hashes": [{"job": "packaging-linux",
+                                         "name": PLAYER_LINUX}]},
+        })
+        first = self.lib.build_record(first_facts, None, MOMENT)
+        self.assertEqual(self.lib.slot_of(first, "keiko-linux")["status"], "passed")
+        second_facts = set_hash(first_facts, "packaging-linux", PLAYER_LINUX, DIGEST_3)
+        second_facts["coordinator"]["run_attempt"] = 2
+
+        second = self.lib.build_record(second_facts, first, MOMENT)
+        keiko_linux = self.lib.slot_of(second, "keiko-linux")
+        self.assertEqual(keiko_linux["status"], "pending")
+        self.assertIn(f"packaging-linux:{PLAYER_LINUX}", keiko_linux["reason"])
+        self.assertEqual(self.lib.slot_of(second, "keiko-windows")["status"], "passed")
 
     def test_an_unchanged_rerun_resets_nothing(self) -> None:
         first = self.lib.build_record(facts(), None, MOMENT)

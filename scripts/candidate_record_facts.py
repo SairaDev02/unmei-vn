@@ -34,6 +34,8 @@ SLOTS = (
     "linux-shipping-boot",
     "accept-windows",
     "accept-linux",
+    "keiko-windows",
+    "keiko-linux",
     "linux-walk",
     "human",
 )
@@ -178,7 +180,7 @@ def require_slot_facts(slots):
     slots = require_mapping(slots, "slots")
     unknown = [name for name in slots if name not in SLOTS]
     if unknown:
-        raise Refusal(f"unknown slot(s) {', '.join(unknown)}; the twelve slots are "
+        raise Refusal(f"unknown slot(s) {', '.join(unknown)}; the slots are "
                       + ", ".join(SLOTS))
     for name, slot in slots.items():
         slot = require_mapping(slot, f"slot {name}")
